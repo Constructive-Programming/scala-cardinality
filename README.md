@@ -307,6 +307,14 @@ object foo extends ScalaModule with CardinalityModule { def scalaVersion = "3.9.
 `mill foo.cardinalityReportSelected <qualified-method-name>...` run the reports below; each
 writes `report.txt` under the command's `out/` directory. `mill foo.cardinalitySeedSkill` seeds the reduction skill like `sbt cardinalitySeedSkill` (below), with Mill commands.
 
+If you mix `CardinalityModule` into a module defined in a subfolder `package.mill`, Mill may list
+the commands but fail to run them with `Unable to resolve command cardinalityReport on module …`.
+This is a Mill bug, not a plugin bug: any trait that adds a command does the same (seen on Mill
+1.3.1 and 1.4.0-M2). Mill recompiles only the edited `package.mill`. It does not recompile the root
+`build.mill`, which holds the build's command table, so the table is out of date. Restarting the
+daemon on its own does not help. To fix it, run `./mill --meta-level 1 clean` and then
+`./mill shutdown`, in that order. Any code change to the root `build.mill` also fixes it.
+
 `sbt cardinalityReport` compiles the project's `Compile` sources and measures every definition
 they introduce — nested definitions included — and logs a report: what each
 generic method or constructor can be, then the stored-value estimate over the
