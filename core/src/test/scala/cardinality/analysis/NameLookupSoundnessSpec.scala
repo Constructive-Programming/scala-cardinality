@@ -29,6 +29,12 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
       refuse a path an unsupplied parent may bind                       ${Pending.knownLoss(
       unsuppliedObjectPath
     )}
+    Scopes Scala does not open
+      read the package's member, not the companion's, in a class        $companionMember
+      read a self type's member before a package member of another file ${Pending.knownLoss(
+      selfTypeMember
+    )}
+      read a path's first name through an enclosing export              $exportedPathHead
   """
 
   private val options = List(
@@ -177,5 +183,59 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
       )("w.W.g"),
       "inherited term member not resolved: c (unsupplied parent lib.Base)"
     )
+
+  // Scala does not bring a companion's members into the class's scope, or the other way round:
+  // with `p.T = Unit` in another file, 3.9.0 types `T` in `C` (and in `D`'s companion, and
+  // `Inner.T` in `E`) as the package's, so `def m(t: T): Boolean = t` is a type mismatch there.
+  // Each `m` is `Unit => Unit`: 1. The 2026-11-14 eo ledger recorded 4 from the source front end.
+  def companionMember = {
+    val found = counts(
+      "a.scala" -> """package p
+        |class C { def m(t: T): T = ???; def proof: T = () }
+        |object C { type T = Boolean }
+        |class D { type T = Boolean }
+        |object D { def m(t: T): T = ??? }
+        |class E { def m(x: Inner.T): Inner.T = ??? }
+        |object E { object Inner { type T = Boolean } }""".stripMargin,
+      "t.scala" -> "package p\ntype T = Unit\nobject Inner { type T = Unit }"
+    )
+    (found("p.C.m") === Count.Finite(1))
+      .and(found("p.D.m") === Count.Finite(1))
+      .and(found("p.E.m") === Count.Finite(1))
+  }
+
+  // In `trait A { self: B => ... }` a name `B` declares is a member of `A.this`, ahead of the
+  // package's `p.T = Unit` of another file (3.9.0: `def isBoolean(t: T): Boolean = t` compiles in
+  // `A`). `m` is `Boolean => Boolean`: 4. The 2026-11-14 eo ledger recorded 1; the TASTy front end
+  // refuses it (`an enclosing class with a self type: A`).
+  def selfTypeMember = {
+    val found = counts(
+      "a.scala" -> """package p
+        |trait B { type T = Boolean }
+        |trait A { self: B => def m(t: T): T = ???; def proof: T = true }
+        |final class K extends A with B""".stripMargin,
+      "t.scala" -> "package p\ntype T = Unit"
+    )
+    found("p.A.m") === Count.Finite(4)
+  }
+
+  // `export Holder.Inner` binds `Inner` in `User` before the top-level `Inner` (3.9.0: `val w:
+  // Inner.T = ()` there is a type mismatch, required `User.Inner.T`). `g` is `Boolean => Boolean`,
+  // 4; `t` a `Boolean`, 2 (its `= true` compiles only so). The 2026-11-14 eo ledger recorded 1
+  // for both. `t` must not throw: an object a strict `val` throws in is never built, and its
+  // members read 1 (pure-code.md §2).
+  def exportedPathHead = {
+    val found = counts(
+      "a.scala" -> """package p
+        |object Holder { object Inner { type T = Boolean } }
+        |object Inner { type T = Unit }
+        |object User {
+        |  export Holder.Inner
+        |  def g(x: Inner.T): Inner.T = ???
+        |  val t: Inner.T = true
+        |}""".stripMargin
+    )
+    (found("p.User.g") === Count.Finite(4)).and(found("p.User.t") === Count.Finite(2))
+  }
 
 }
