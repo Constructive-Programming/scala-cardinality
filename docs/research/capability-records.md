@@ -169,8 +169,8 @@ whose `Out` is the goal itself (review fixture `probes/precision/a/closedworld.s
 declared `RC` fixes `Out` to `Unit`, yet `to` reaches `T` through an `RC` it constructs).
 Recovering the 0 needs a dependency name index, higher-kinded capability binders and an
 existential record reading; until they land the rows stay `?` and the lost 0 is recorded here
-instead of reprinted. `Optic.id` and `ModifyF.map.map` never had a number: they wait on the
-dependency name index, an owner decision (FOLLOWUPS 16).
+instead of reprinted. `Optic.id` and `ModifyF.map.map` are not among them: their reduced
+fixtures read 1 (`UnsuppliedWildcardSpec`, D33).
 
 Each of those positions is evaluated only if the compiler inserts no code that defers it
 (`Insertions`, `ReceiverCalls`):
