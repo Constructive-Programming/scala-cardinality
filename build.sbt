@@ -143,7 +143,7 @@ lazy val algebraBench = (project in file("bench-algebra"))
     publish / skip := true,
     coverageEnabled := false,
     Compile / run / fork := true,
-    Compile / run / javaOptions ++= Seq("-Xmx768m", "-Xss8m"),
+    Compile / run / javaOptions ++= Seq("-Xmx6g", "-Xss8m"),
     libraryDependencies ++= Seq(
       "org.matheclipse" % "matheclipse-core" % "3.2.0",
       "cc.redberry" % "rings" % "2.5.5"

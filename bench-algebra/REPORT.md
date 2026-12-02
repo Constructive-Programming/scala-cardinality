@@ -203,12 +203,13 @@ platform separation, not just a version bump.
 
 ## Self-measurement by this library
 
-`Verify self` measures the shared algebra and adapters with sources only: 62 signatures,
-4 finite, 20 countably infinite, 38 unresolved. `DependencyMeasure` adds 262 compiled
-dependency stubs: 42 signatures, 4 finite, 20 countably infinite, 18 unresolved, no analyzer
-errors. The model adapter resolves completely (constructor 1, methods ω); the Symja and
-Rings adapters refuse because `IExpr` inherits `edu.jas.structure.GcdRingElem` and Rings'
-`BigInteger` inherits `java.lang.Number`, neither supplied. This measures exposed
+`Verify self` measures the shared algebra and adapters from their compiled classes, read
+against the full runtime classpath: 62 signatures, 4 finite, 25 countably infinite,
+33 unresolved, no analyzer errors (`results/cardinality.txt`). The model adapter resolves
+completely (constructors 1, methods ω), as does the `Size` baseline. 31 of the unresolved
+rows (the abstract `Algebra` members, every Symja and Rings adapter method and three corpus
+values) are refused as `not read from compiled classes yet`: an overridden member of the
+enclosing template may call them, a case the TASTy front end does not read yet. This measures exposed
 implementation choices under the closed-world contract; it is not a runtime-complexity
 score, and `?` does not mean high cardinality.
 

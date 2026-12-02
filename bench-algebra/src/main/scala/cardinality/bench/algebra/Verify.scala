@@ -3,9 +3,11 @@ package cardinality.bench.algebra
 import cardinality.analysis.inhabitation.Natural
 import cardinality.capacity.*
 import cardinality.reporting.Report
+import cardinality.tasty.CompiledClasses
+import java.io.File
 import java.nio.file.{Files, Path}
-import org.matheclipse.core.interfaces.IExpr
 import org.matheclipse.core.expression.F
+import org.matheclipse.core.interfaces.IExpr
 
 /** Correctness of the two use cases over the twelve-case corpus. Every expectation is derived
   * independently of the backends: polynomial projections and comparison signs by hand from the
@@ -150,12 +152,18 @@ object Verify {
         "ModelAlgebra.scala",
         "CurrentAlgebra.scala"
       ).map(base.resolve)
-      val measured = Report.of(paths)
-      val _ = Files.writeString(out.resolve("cardinality-sources-only.txt"), measured.render)
+      // The TASTy front end reads this module's compiled classes against the run's classpath, which
+      // holds core and the Symja and Rings jars: every dependency signature is the compiled one.
+      val (own, rest) = System
+        .getProperty("java.class.path")
+        .split(File.pathSeparator)
+        .toList
+        .map(Path.of(_))
+        .partition(_.getFileName.toString.contains("algebra-bench"))
+      val measured = Report.of(paths, Some(CompiledClasses(own, rest)))
+      val _ = Files.writeString(out.resolve("cardinality.txt"), measured.render)
       require(measured.errors.isEmpty, measured.errors.toString)
-      println(
-        "Wrote sources-only cardinality report; unresolved external declarations are reported honestly."
-      )
+      println("Wrote the cardinality report of the adapters, read from their compiled classes.")
     }
   }
 

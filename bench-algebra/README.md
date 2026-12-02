@@ -17,7 +17,6 @@ timeout 90s sbt 'algebraBench/runMain cardinality.bench.algebra.Stress'         
 timeout 90s sbt 'algebraBench/runMain cardinality.bench.algebra.Stress huge'
 timeout 90s sbt 'algebraBench/runMain cardinality.bench.algebra.Stress symbolic'
 timeout 90s sbt 'algebraBench/runMain cardinality.bench.algebra.Stress boundary'
-timeout 180s sbt 'algebraBench/runMain cardinality.bench.algebra.DependencyMeasure'
 python3 bench-algebra/summarize.py
 ```
 
@@ -122,10 +121,10 @@ not answer wrong; violations are recorded as `SILENT WRONG ANSWER` in
 `results/correctness.txt`. `Verify` also checks that operands are not mutated, records
 `Size`'s documented coarse semantics, and confirms that `Natural` keeps `2^65537` compact.
 
-`Verify self` runs this library on the shared algebra and adapters with sources only.
-`DependencyMeasure` supplies actual compiled dependency signatures and `Size` source, with
-explicit analysis budgets. It renders selected Symja and Rings packages while using the full
-runtime classpath for type resolution, and records missing declarations/refusals. This
+`Verify self` also runs this library on the shared algebra and adapters. The TASTy front end
+reads their compiled classes against the run's classpath (core, Symja and Rings), so every
+dependency signature is the compiled one, and writes `results/cardinality.txt`. Reading the
+whole Symja classpath is why `run` forks with a 6 GiB heap; the JMH forks keep 768 MiB. This
 measures exposed implementation choices under the cardinality contract, not runtime
 complexity, proof of adapter correctness, or library quality. Do not interpret `?` as high
 cardinality or fewer LOC as fewer possible implementations.

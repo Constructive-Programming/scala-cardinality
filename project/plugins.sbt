@@ -35,6 +35,10 @@ addSbtPlugin("io.stryker-mutator" % "sbt-stryker4s" % "1.1.1")
 libraryDependencies +=
   "org.typelevel" %% "laika-io" % "1.3.2"
 
+// Benchmarks. JMH drives `algebraBench` (bench-algebra/, not aggregated: never part of CI); see
+// bench-algebra/README.md.
+addSbtPlugin("pl.project13.scala" % "sbt-jmh" % "0.4.8")
+
 // Signing for Maven Central (`publishSigned`; the release workflow imports the key).
 addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.3.2")
 

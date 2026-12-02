@@ -121,12 +121,11 @@ No attempt is made to treat a whole upstream library as equivalent adapter code.
 | bench-algebra/src/main/scala/cardinality/bench/algebra/CompareBench.scala | 46 | 35 |
 | bench-algebra/src/main/scala/cardinality/bench/algebra/ConstructBench.scala | 44 | 32 |
 | bench-algebra/src/main/scala/cardinality/bench/algebra/CurrentAlgebra.scala | 20 | 13 |
-| bench-algebra/src/main/scala/cardinality/bench/algebra/DependencyMeasure.scala | 60 | 54 |
 | bench-algebra/src/main/scala/cardinality/bench/algebra/FiniteBench.scala | 43 | 32 |
-| bench-algebra/src/main/scala/cardinality/bench/algebra/ModelAlgebra.scala | 92 | 66 |
+| bench-algebra/src/main/scala/cardinality/bench/algebra/ModelAlgebra.scala | 94 | 68 |
 | bench-algebra/src/main/scala/cardinality/bench/algebra/ProjectBench.scala | 47 | 35 |
 | bench-algebra/src/main/scala/cardinality/bench/algebra/RingsAlgebra.scala | 48 | 36 |
 | bench-algebra/src/main/scala/cardinality/bench/algebra/SymjaAlgebra.scala | 49 | 37 |
-| bench-algebra/src/main/scala/cardinality/bench/algebra/Verify.scala | 213 | 176 |
+| bench-algebra/src/main/scala/cardinality/bench/algebra/Verify.scala | 224 | 185 |
 | core/src/main/scala/cardinality/analysis/inhabitation/Natural.scala | 334 | 246 |
 | core/src/main/scala/cardinality/capacity/Size.scala | 341 | 179 |

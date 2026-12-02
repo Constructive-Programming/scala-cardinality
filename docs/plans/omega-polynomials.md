@@ -101,21 +101,21 @@ may work unchanged after shared operations change, but need source-level regress
 
 | Area | Files | Work |
 | --- | --- | --- |
-| Stored algebra | `capacity/Size.scala` | Add the power coefficient; update construction, arithmetic, predicates, ordering, rendering, widening and optics assumptions. Decide coefficient bounds/lossiness, preserving exact additive coefficients where possible. |
+| Stored algebra | `capacity/Size.scala`, `capacity/BaseTypes.scala` | Add the power coefficient; update construction, arithmetic, predicates, ordering, rendering and widening. Decide coefficient bounds/lossiness, preserving exact additive coefficients where possible. Base types keep their ω reading. |
 | Method algebra | `analysis/inhabitation/Card.scala`, `Natural.scala` | Replace Exact/Omega-only saturation with four-coordinate counts; preserve exact and symbolic finite arithmetic and coefficient budgets. Share tier rules with Size without sharing its rounding. |
 | Public method results | `analysis/inhabitation/Inhabitation.scala` | Extend Count, Card-to-Count and reverse conversion, rendering, threshold predicates and summary classification. Do not lose coefficients through Countable or label all new tiers as mathematically uncountable. |
 | Method graph | `analysis/inhabitation/RuleGraph.scala`, `GoalSolver.scala`, `SequenceElimination.scala` | Update productive-cycle results, surrounding sums/products/powers, result matching and sequence shortcuts. Preserve productivity, absurdity and quotient safeguards. |
-| Closed shapes and builtins | `analysis/inhabitation/ClosedSpaces.scala`, `analysis/BuiltinTypes.scala`, `StdlibModel.scala` | Both readings gain the tier. Replace nonliteral-to-ω conversion shortcuts with explicit conversion. Derive repeated/collection shapes from elements rather than a fixed omega constant. |
-| Receivers and top types | `analysis/SealedReceivers.scala`, `ConstrainedReceivers.scala`, `resolution/TopTypes.scala` | Audit every Card.Omega match and producer: distinguish intentional base ω from destructive saturation. Preserve innermost-arrow top semantics and Rule B. |
-| Type equations | `capacity/Counter.scala` | Audit tuples, class fields, sums, function domains/powers, intersections, Option/Either, Set/Map/PartialFunction, strict sequences and lazy streams. Its finite-collection guard currently only notices ε₀. |
-| Stored recursion | `capacity/Solver.scala` | Revise productive-cycle widening/freezing, label products, cycle contribution and completeCoinduction. Keep termination and preserve settled tiers in consumers. |
-| Constructor bridge | `capacity/Reading.scala`, `Scope.scala`, `analysis/ConstructorPositions.scala` | Replace exact-Omega-only branches and collection-only saturation assumptions. Agree conversions across algebras while preserving finite precision differences. Constructor top input remains 1; stored top field remains ω. |
-| Bounds and aggregation | `capacity/Factories.scala`, `Instantiations.scala`, `Builds.scala`, `Definition.scala`, `ValueRows.scala`, `Walk.scala` | Audit products, factory min/max, bound comparisons, aggregation and settled/cached values. Factories still combine by maximum, not sum. |
+| Closed shapes and builtins | `analysis/inhabitation/ClosedSpaces.scala`, `analysis/BuiltinTypes.scala`, `analysis/StdlibModel.scala` | Both readings gain the tier. Replace nonliteral-to-ω conversion shortcuts with explicit conversion. Derive repeated/collection shapes from elements rather than a fixed omega constant. |
+| Top types and receivers | `analysis/resolution/TopTypes.scala`, `compiled/Receivers.scala`, `compiled/Sums.scala` | Audit every Card.Omega match and producer: distinguish intentional base ω from destructive saturation. Preserve innermost-arrow top semantics and Rule B. |
+| Stored equations | `compiled/Algebra.scala`, `compiled/Stored.scala` | Audit tuples, class fields, sums, function domains/powers, intersections, Option/Either, Set/Map/PartialFunction, strict sequences and lazy streams. The finite-collection guard currently only notices ε₀. |
+| Stored recursion | `compiled/Equations.scala`, `capacity/Fixpoint.scala`, `capacity/Blocked.scala` | Revise productive-cycle widening/freezing, label products, cycle contribution and the ν completion. Keep termination and preserve settled tiers in consumers. |
+| Constructor bridge | `compiled/Constructors.scala`, `compiled/Readings.scala` | Replace exact-Omega-only branches and collection-only saturation assumptions. Agree conversions across algebras while preserving finite precision differences. Constructor top input remains 1; stored top field remains ω. |
+| Bounds and aggregation | `compiled/Factories.scala`, `compiled/Bounds.scala`, `capacity/Definition.scala` | Audit products, factory min/max, bound comparisons and settled values. Factories still combine by maximum, not sum. |
 | Report and API | `reporting/Report.scala`, `Entry.scala` | Replace fixed-coordinate sorting with shared ordering, preserving unresolved-first/abstract-last/name ties. Update method and definition rendering and summaries. Size cells are already text; no new table column is needed. Assess public case-class/enum source and binary compatibility. |
-| Integrations | `plugin-sbt/.../CardinalityTool.scala`, `plugin/`, `sbt1-plugin/`, `mill-plugin/`, `core-native/` | Audit forwarding, snapshots and both sbt integrations. Native shares core sources. No new plugin setting is expected. |
-| Contract | `README.md`, `docs/plans/v1.md`, `docs/type-arithmetic.md`, `docs/counting-type-inhabitants.md`, `docs/research/code-cardinality-foundations.md`, `AGENTS.md` | Document four tiers in both questions, coefficient multiplication and approximations. Revise D2/C11 implications and recursive/collection derivations; remove outdated three-tier and universal method-saturation claims. |
+| Integrations | `plugin/`, `sbt1-plugin/`, `mill-plugin/`, `core-native/` | Audit forwarding and report snapshots in all three plugins. Native shares core sources. No new plugin setting is expected. |
+| Contract | `README.md`, `AGENTS.md`, `docs/plans/v1.md`, `docs/site/arithmetic/counting-data.md`, `docs/site/arithmetic/counting-methods.md`, `docs/research/code-cardinality-foundations.md` | Document four tiers in both questions, coefficient multiplication and approximations. Revise D2/C11 implications and recursive/collection derivations; remove outdated three-tier and universal method-saturation claims. |
 
-Parsing, resolution and dependency-stub extraction need no new syntax. Their
+Reading compiled classes (`tasty/`, `compiled/TastyFrontEnd.scala`) needs no change. Its
 fixtures may have changed counts and belong in the output audit.
 
 ## Algebra library evaluation
@@ -187,14 +187,15 @@ that P*P stays P but addition retains coefficients, and test distributivity on
 exact coefficients across all four tiers.
 
 Primary existing suites: `capacity/SizeSpec`, `CounterSpec`, `CardinalitySpec`,
-`StoredValueSoundnessSpec`, `StoredFactoriesSpec`, `SignatureSpec`,
-`ArticleCardinalitySpec`; `analysis/inhabitation/InhabitationSpec`, `NaturalSpec`,
-`SequenceEliminationSpec`, `ReferenceInhabitantsSpec`; `analysis/ReceiverConstructorsSpec`
-and relevant top-type/capability suites; `reporting/ReportSpec`, `ReportQuerySpec`,
-`ReportHygieneSpec`; `EoArtifactsSpec` and plugin report snapshots. Add a dedicated
-Card algebra suite if direct coverage is missing.
+`StoredValueSoundnessSpec`, `StoredFactoriesSpec`, `ArticleCardinalitySpec`;
+`compiled/SignatureSpec`, `StoredRecursionSpec`, `ProgramRowsSpec`;
+`analysis/inhabitation/InhabitationSpec`, `NaturalSpec`, `SequenceEliminationSpec`,
+`ReferenceInhabitantsSpec`; `analysis/ReceiverConstructorsSpec` and the top-type and
+capability suites; `reporting/ReportSpec`, `ReportHygieneSpec`; `analysis/EoCaseLedgerSpec`
+and the plugins' report snapshots. Add a dedicated Card algebra suite if direct coverage is
+missing.
 
-Run `sbt core/testFull`, `sbt plugin/scripted`, the configured sbt1 scripted suite,
+Run `sbt core/testFull`, `sbt plugin/scripted sbt1Plugin/scripted millPlugin/testFull`,
 `sbt scalafmtAll scalafixAll`, `sbt coverageAll`, `bash scripts/check-file-metrics.sh`
 and the repository CPD gate. Check all changed report rows against derivations.
 
