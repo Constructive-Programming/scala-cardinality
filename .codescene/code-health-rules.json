@@ -33,6 +33,24 @@
       "weight" : 0.0
     } ]
   }, {
+    "matching_content_path" : "bench-algebra/**",
+    "rules" : [ {
+      "name" : "Complex Method",
+      "weight" : 0.0
+    }, {
+      "name" : "Complex Conditional",
+      "weight" : 0.0
+    }, {
+      "name" : "Bumpy Road Ahead",
+      "weight" : 0.0
+    }, {
+      "name" : "Large Method",
+      "weight" : 0.0
+    }, {
+      "name" : "String Heavy Function Arguments",
+      "weight" : 0.0
+    } ]
+  }, {
     "matching_content_path" : "core/src/main/scala/cardinality/compiled/Source.scala",
     "rules" : [ {
       "name" : "Primitive Obsession",
