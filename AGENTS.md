@@ -198,6 +198,11 @@ The analyzer's code does not define what a number means; these documents do.
   `?` with a specific reason. Examples are an unsupplied declaration, an overridable member and
   an inferred type that cannot be typed soundly. Never use `ω`, `ε₀` or a convenient finite
   answer as an unknown-value fallback.
+- The one exception is a marked estimate (docs/plans/estimates.md): a refusal site with an argued
+  fallback reading may give `~count`, its reason saying whether it is a lower bound, an upper
+  bound or a guess. An unmarked number must still be exact; a fallback is a general rule with a
+  pinned fixture in `EstimatesSpec`, never a per-signature patch. Core specs pin the exact model
+  (estimates off in the test JVM).
 - Follow the working loop in v1.md §1:
   - Derive the expected count independently of the analyzer.
   - Add a regression that contains the relevant source and scope.

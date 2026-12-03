@@ -119,7 +119,8 @@ def polynomial(path: String): Polynomial =
   rows(path).map(_._2).foldLeft(Polynomial(Map.empty, Tower.Zero, 0)) {
     case (p, "?")  => p.copy(unresolved = p.unresolved + 1)
     case (p, "—")  => p
-    case (p, size) => size.split(" \\+ ").map(_.trim).foldLeft(p)(term)
+    // An estimate (`~`) counts in the totals like an exact row (docs/plans/estimates.md).
+    case (p, size) => size.stripPrefix("~").split(" \\+ ").map(_.trim).foldLeft(p)(term)
   }
 
 def coefficient(k: Tower): String =

@@ -35,7 +35,8 @@ when the number is not exact.
 | `ω` | Countably infinite: `String`, a productive recursive type such as `Nat`, a list of a finite type, `Boolean` from an infinite domain. |
 | `ωⁿ` | A finite power of $\omega$ above one: a product of two infinite types, e.g. `(String, String)` or `(Nat, Nat)`. |
 | `ε₀` | A power of $\omega$ without bound: a list of an infinite type (`List[String]`) or a function space with infinite domain and codomain (`String => String`). |
-| `?` | The calculator could not bound it. The row still carries the size it reached and names the type that stopped it. `?` is not a proof of infinity. |
+| `~n`, `~ω` | An estimate: the exact reading refused, and a fallback reading gave a number. The `estimated:` lines under the row say how, each labelled a lower bound, an upper bound or a guess (`a recursive occurrence read as one value`). Estimates count in the totals like exact rows; read one as a refactoring signal, not a proof. |
+| `?` | The calculator could not bound it, even as an estimate. The row names the type that stopped it. `?` is not a proof of infinity. |
 | `—` | No cardinality of its own, such as an abstract type. |
 
 Sizes are polynomials $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + m$, compared

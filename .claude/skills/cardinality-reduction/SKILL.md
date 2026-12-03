@@ -68,6 +68,14 @@ afresh (§1) and diff against that.
 `?` means unresolved: the trailing `unresolved:` reasons say what stopped the bound. It is not
 a size and never means infinity. `—` is a definition with no cardinality of its own (abstract).
 
+`~` before a size marks an estimate: the exact reading refused, and a fallback gave a number.
+The `estimated:` lines under the row say how, each labelled: `a lower bound, …` (the exact
+count is at least this), `an upper bound, …` (at most this), or a guess (`… read as one value`,
+`… read as one opaque value`). Estimates count in the tier totals and in `report-diff` like
+exact rows, and the summary's `N estimated on:` lines group them by reason. Use an estimated row
+as a refactoring signal, never as a proof: before claiming a win on one, check the move does not
+just change which fallback applies (the `estimated:` reason should stay the same).
+
 The signature section counts the implementation space of methods and constructors; the
 stored-value section counts the state space of data definitions.
 
@@ -99,6 +107,7 @@ Four stages, ranked by impact. Try the lowest-numbered stage that applies first.
 1. Read the catalog (§7), then run the report (§1).
 2. List stored-value rows from largest to smallest (§1 order). These are the candidates.
    Skip `?` rows in both sections: they are analyzer resolution limits, not reduction targets.
+   A `~` row is a candidate, ranked by its estimate; say in the finding that it is estimated.
 3. For each candidate, read its construction sites before classifying: the report shows
    sizes, not fields.
    - Several numeric fields: stage 1 or 2 only if the fields are not independent knobs.

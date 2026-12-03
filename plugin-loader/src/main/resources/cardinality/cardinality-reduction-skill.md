@@ -25,6 +25,7 @@ tier:
 | `ω`, `3ω`, `≤2^32·ω` | countably infinite: one `String`, a recursive type such as `Nat`, a list of a finite type; the coefficient counts alternatives (`Either[String, String]` is `2ω`) and finite factors (`(Int, String)` is `≤2^32·ω`) |
 | `ωⁿ`, `4ωⁿ + 2ω` | a finite power of ω above one: two infinite factors (`(String, String)`, `(Nat, Nat)`), an integer result over an infinite argument space |
 | `ε₀` | a power of ω without bound: `List[String]`, `String => String`, `Array[Any]` as an output |
+| `~8`, `~ω` | an estimate: the exact reading refused and a fallback gave a number; the `estimated:` lines say how (`a lower bound, …`, `an upper bound, …`, or a guess such as `… read as one value`) |
 | `?` | unresolved — the trailing `unresolved:` reasons say what stopped the bound |
 | `—` | definition with no cardinality of its own (abstract) |
 
@@ -32,7 +33,8 @@ Smaller is better, compared tier by tier from the top: any finite beats `ω` bea
 `ε₀`, then the coefficients decide. All four tiers are countable; the tiers rank them by
 structure. The signature section counts *implementation space* of methods/constructors and
 is not capped at `ω`; the stored-value section counts *state space* of data definitions. Never
-read `?` as infinity. A baseline whose summary line says `countably infinite` rather than naming `ω`,
+read `?` as infinity. Estimates count in the totals like exact rows; treat one as a refactoring
+signal, not a proof, and say a finding rests on an estimate. A baseline whose summary line says `countably infinite` rather than naming `ω`,
 `ωⁿ` and `ε₀` was written by an older plugin that read products and method powers as `ω`:
 measure a fresh starting report instead of diffing against it.
 
@@ -81,7 +83,8 @@ shifts, but highest reuse — the marker of stage-4 code is 3–5 line bodies.
 
 1. Run the report (§1). List stored-value rows from the largest: `ε₀`, then `ωⁿ`, then `ω`, then
    the largest finite (`2^320` before `8`). Ignore `?` signature rows — those are analyzer resolution limits, not
-   reduction targets; the `unresolved:` reasons name what would resolve them.
+   reduction targets; the `unresolved:` reasons name what would resolve them. A `~` row is a
+   candidate ranked by its estimate.
 2. For each top row, classify which stage applies and name the smallest refactor. The report
    shows sizes, not fields — audit the construction sites (there are few) before classifying:
    - Numeric-field products (a limits/budget class whose fields are independent numbers):

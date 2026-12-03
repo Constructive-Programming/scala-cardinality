@@ -1,6 +1,7 @@
 # Estimates instead of `?`
 
-Status: rulings recorded 2026-12-03; slices below in progress on `kryptt/estimates`.
+Status: slices 1–7 landed on `kryptt/estimates`; slice 8 (a formula in the type parameters) is
+open.
 
 ## Why
 
@@ -27,23 +28,60 @@ measured guess, never a claim; its reason says what would make it exact.
 
 ## Mechanism
 
-A refusal site that has a fallback reading records its reason in the row's estimate log and goes
-on with the fallback, instead of returning `Uncovered`. A row that logged anything becomes
-`Count.Estimated(count, reasons)`, rendered `~` + the count. A site with no fallback still
-refuses. Tests pin each fallback with its derivation, as any changed count.
+A refusal site that has a fallback reading asks `Estimates.fallback(reason)(value)`: inside a
+row (`Readings.row` runs `Estimates.collecting`) it logs the reason and goes on with the value;
+outside one it gets nothing and refuses as before. A row that logged anything becomes
+`Count.Estimate(count, reasons)`, rendered `~` + the count, with one `estimated:` line per reason.
+A site with no fallback still refuses, and a row whose reading still ends in `?` stays `?`.
 
-## Inventory and slices (eo 1.1.1 method rows)
+- A reason begins with what kind of estimate it is: `a lower bound, …`, `an upper bound, …`, or a
+  guess worded as what was read in place of what (`… read as one value`).
+- An estimate of 0 says "no implementation", the most misleading guess there is. Where every
+  reason is an upper bound, 0 is the count, printed unmarked; otherwise the row keeps its exact
+  reading (`?` included).
+- `Estimates.exact` suspends fallbacks where a caller has its own reading of a refusal (a
+  constructor's recursive position takes the stored estimate).
+- The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`
+  (`Estimates.exactly`). `EstimatesSpec` turns estimates on (`Estimates.estimating`) and pins one
+  fixture per fallback with its derivation; `ReportSpec.estimatedRow` pins the rendering.
 
-| Slice | Refusal | core | jsoniter | Fallback | Kind |
-| --- | --- | --- | --- | --- | --- |
-| 1 | a type member through a parameter or around the definition (`rc.Out`, `o.X`) | 129 | 0 | one opaque atom per path, as a type parameter | guess |
-| 2 | an overridden capability member that may call the measured method (`andThen`, `unit`) | 124 | 0 | count without that self-call channel | lower bound |
-| 3 | capability record parts not read (hidden member, abstract type member, no public field, unread fields, no builder at the site) | 47 | 35 | the parts that are read | lower bound / guess |
-| 4 | anonymous contextual parameter | 22 | 3 | an ordinary input | guess |
-| 5 | sealed families with hidden parameters or local subclasses | 24 | 9 | the visible cases | lower bound |
-| 6 | `transparent inline` result | 7 | 4 | the declared result type | upper bound |
-| 7 | solver refusals beside a reason-free cycle (higher-order application, unbounded sum elimination, polymorphic binder) | 18 | 0 | the reason-free rules | lower bound |
-| 8 | stored-value rows depending on their instantiation | — | — | a formula in the type parameters | exact in `T` |
+## Fallbacks (as landed)
 
-The remaining refusals (restricted constructors, case binders, match types, unmodelled classes)
-stay `?` until a fallback is argued for each.
+| Refusal | Fallback | Kind |
+| --- | --- | --- |
+| a type member through a parameter or around the definition (`m.X`, `o.X`) | one opaque atom per path, the parameter's package opened at its path | guess |
+| a refinement the reading does not take | its parent | guess |
+| a wildcard | one opaque atom | guess |
+| an enclosing receiver's member that may call the measured one (D31) | the count with those members kept as capabilities | upper bound |
+| a capability record's member that may call the measured one | the member kept as a capability | upper bound |
+| a capability record's member that may be the measured one on its receiver | the record read without it | lower bound |
+| a recursive occurrence (`trait R { def self: R }`, `enum Rose { case Node(kids: List[Rose]) }`) | the inner occurrence read as one value: the type observed one level deep | guess (low for inputs and results alike) |
+| a capability record with a member hidden at the use site | the member read as observable | guess |
+| a capability record with a parameter that is no public field | the public fields and members alone | lower bound |
+| a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |
+| a record's type constructor member beside held values | one rigid constructor every value shares | guess |
+| an anonymous contextual parameter | an ordinary input | guess |
+| a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
+| a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
+| a sealed family with local or anonymous subclasses | its named cases | lower bound |
+| a `transparent inline` result | the declared result type | upper bound |
+| solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, existential repackaging, …) | the rules without a reason | lower bound |
+| polymorphic applications free theorems may merge (PB2) | each counted apart | upper bound |
+| polymorphic instantiations at compound types not searched for | the goal-fixed instantiations | lower bound |
+
+Still `?`: restricted constructors of classes (not sealed cases), case binders, match types,
+classes the algebra does not model, repeated-argument sequence elimination, the solver's depth
+budget, inline methods with compile-time operations, and every row whose fallbacks still meet one
+of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
+parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
+
+## Measured (eo 1.1.1, method rows)
+
+| Corpus | `?` before | `?` after | `~` rows |
+| --- | --- | --- | --- |
+| core (668) | 399 | 284 | 114 |
+| jsoniter (132) | 63 | 23 | 40 |
+
+Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
+on its path has a fallback. About a hundred core rows reach an estimate of 0 (an optic's result
+built through a type member read as one opaque value, which nothing produces) and keep `?`.
