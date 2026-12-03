@@ -246,7 +246,8 @@ class RecordsSpec extends Specification {
   // so `typing` is a Boolean computed from `b`, 2^2; `Pack` is ∃T. (x: T, same: (T, T) => Boolean),
   // whose one observation is `same(x, x)`, so `pack` is one of 2^2. Each value carries its own
   // witness: `q.same` takes no `p.x`, so `two` sees `p.same(p.x, p.x)` and `q.same(q.x, q.x)`, one
-  // of 2^(2 × 2). A type a path names (`p.T`) is not read. A goal of a package needs a
+  // of 2^(2 × 2). A type a path names (`p.T`) is not read exactly: estimated as one opaque value,
+  // with p's package opened at its path, so `path` has `p.x`, ~1. A goal of a package needs a
   // witness chosen, which the solver refuses (`packOut`), as the old front end does.
   private def inherited =
     (count("grown") must_== Count.Finite(16))
@@ -264,7 +265,12 @@ class RecordsSpec extends Specification {
       .and(count("typing") must_== Count.Finite(4))
       .and(count("pack") must_== Count.Finite(4))
       .and(count("two") must_== Count.Finite(16))
-      .and(count("path") must beLike { case Count.Unresolved(_) => ok })
+      .and(
+        count("path") must_== Count.Estimate(
+          Count.Finite(1),
+          List("a type member read as one opaque value: p.T")
+        )
+      )
       .and(count("packOut") must beLike {
         case Count.Unresolved(List(why)) =>
           why must startWith("existential wildcard result construction")

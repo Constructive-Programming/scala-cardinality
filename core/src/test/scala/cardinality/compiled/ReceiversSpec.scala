@@ -460,7 +460,8 @@ class ReceiversSpec extends Specification {
       "Pinned.get" -> "an abstract type member of a class no class written elsewhere extends",
       "Fin.get" -> "an abstract type member of a class no class written elsewhere extends",
       "WishedM.get" -> "a deferred inline member whose type may be empty",
-      "Holds.Fixed.get" -> "a type",
+      // The enclosing `Holds`'s `T`, estimated as one opaque value: `get` has t, ~1.
+      "Holds.Fixed.get" -> "Estimate(Finite(1),List(a type member read as one opaque value: Fixed.this.T))",
       "Twice.Again.get" -> "Finite(1)",
       "Twice.Again.both" -> "Finite(1)",
       "TwiceLow.Again.get" -> "a bounded abstract type member two enclosing instances hold",

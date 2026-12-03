@@ -129,6 +129,16 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       tree: ValOrDefDef,
       around: List[ClassDef],
       written: Readings.Written
+  ): Either[String, (Count, List[String])] = {
+    val (read, estimated) =
+      cardinality.analysis.Estimates.collecting(exactRow(tree, around, written))
+    read.map((count, captures) => (Readings.marked(count, estimated), captures))
+  }
+
+  private def exactRow(
+      tree: ValOrDefDef,
+      around: List[ClassDef],
+      written: Readings.Written
   ): Either[String, (Count, List[String])] =
     (tree match {
       case constructor: DefDef if World.isConstructor(tree.symbol) =>
@@ -406,14 +416,41 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
 
 private[compiled] object Readings {
 
+  /** A parameter's package opened at its own path: each type member witness is the atom `p.X` names
+    * (`PathTypes.member`), so a signature's `p.X` is what `p`'s members hold.
+    */
+  def opened(id: String, shape: Shape): Shape = shape match {
+    case Shape.Existential(witnesses, body) =>
+      // A record's type member witness (`Owner#X`); a wildcard's keeps its package.
+      val atoms = witnesses
+        .filter(_.contains('#'))
+        .map(w => w -> s"path:$id#${w.substring(w.lastIndexOf('#') + 1)}")
+        .toMap
+      val rest = witnesses.filterNot(atoms.contains)
+      val body1 = cardinality.analysis.inhabitation.ExistentialInputs.mapAtoms(body)(atom =>
+        atoms.get(atom.id).fold(atom)(Shape.Atom(_))
+      )
+      if (rest.isEmpty) body1 else Shape.Existential(rest, body1)
+    case _ => shape
+  }
+
+  /** A row's count, an estimate where a fallback reading was logged; a refusal stays one. */
+  def marked(count: Count, estimated: List[String]): Count = count match {
+    case _ if estimated.isEmpty => count
+    case _: Count.Unresolved    => count
+    case _                      => Count.Estimate(count, estimated)
+  }
+
   // The methods a local definition is written in, outermost first, and what their scopes leave
   // of them (`Scopes.local`).
   final private case class Written(methods: List[DefDef], scope: Scopes.Local)
 
   // A value of the environment: a parameter of a definition, of the measured one or of a method it
   // is written in.
-  private def bound(of: ValOrDefDef)(parameter: ValDef, shape: Shape) =
-    Binding(s"${of.symbol.displayFullName}.${parameter.name}", shape, Some(parameter.name.toString))
+  private def bound(of: ValOrDefDef)(parameter: ValDef, shape: Shape) = {
+    val id = s"${of.symbol.displayFullName}.${parameter.name}"
+    Binding(id, Readings.opened(id, shape), Some(parameter.name.toString))
+  }
 
   /** Whether a class is a context function's, which also answers searches for its result. */
   def function(c: ClassSymbol): Boolean = c.displayFullName.startsWith("scala.ContextFunction")

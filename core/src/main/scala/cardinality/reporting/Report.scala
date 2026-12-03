@@ -301,6 +301,26 @@ object Report {
     lens[Entry](_.count)
       .andThen(prism[Inhabitation.Count, Inhabitation.Count.Unresolved])
 
+  // What an estimated row's fallback readings were (docs/plans/estimates.md).
+  private def estimateReasons(entry: Entry): List[String] = entry.count match {
+    case Inhabitation.Count.Estimate(_, reasons) => reasons
+    case _                                       => Nil
+  }
+
+  // The triage lines of one kind of reason: how many rows each category holds, most first.
+  private def triage(
+      entries: List[Entry],
+      reasons: Entry => List[String],
+      label: String
+  ): List[String] =
+    entries
+      .flatMap(entry => reasons(entry).map(entry -> _))
+      .groupBy { case (_, reason) => Blockers.category(reason) }
+      .toList
+      .map { case (kind, blocked) => (blocked.map(_._1).distinct.size, kind) }
+      .sortBy { case (count, kind) => (-count, kind) }
+      .map { case (count, kind) => s"  $count $label on: $kind" }
+
   // The generic method and constructor counts, with what stands between the report and a number
   // for the rest: the triage list a reader works down.
   private def methods(
@@ -312,13 +332,9 @@ object Report {
       val entries = models.map(_._2)
       val tiers = entries.flatMap(_.count.tier).groupMapReduce(identity)(_ => 1)(_ + _)
       val unresolved = entries.size - tiers.values.sum
-      val blocking = entries
-        .flatMap(entry => entryReasons.getOption(entry).toList.flatMap(_.reasons).map(entry -> _))
-        .groupBy { case (_, reason) => Blockers.category(reason) }
-        .toList
-        .map { case (kind, blocked) => (blocked.map(_._1).distinct.size, kind) }
-        .sortBy { case (count, kind) => (-count, kind) }
-        .map { case (count, kind) => s"  $count unresolved on: $kind" }
+      val blocking =
+        triage(entries, entryReasons.getOption(_).toList.flatMap(_.reasons), "unresolved") ++
+          triage(entries, estimateReasons, "estimated")
       val rows = models.flatMap {
         case (source, entry) =>
           List(
@@ -330,7 +346,8 @@ object Report {
               .getOption(entry)
               .toList
               .flatMap(_.reasons)
-              .map(reason => s"    unresolved: $reason")
+              .map(reason => s"    unresolved: $reason") ++
+            estimateReasons(entry).map(reason => s"    estimated: $reason")
       }
       List(
         "Generic method / constructor implementation cardinalities",

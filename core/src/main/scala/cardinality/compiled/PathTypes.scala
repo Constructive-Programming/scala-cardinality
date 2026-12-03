@@ -21,6 +21,7 @@ import tastyquery.Types.*
 final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
   import Shapes.Env
   import Unread.Uncovered
+  import cardinality.analysis.Estimates
 
   // A refinement of type members (`R { type X = A }`, `{ type X <: Tuple }`) over a type whose values
   // nothing tells apart (only type members, or a top type) is that type, where it can be satisfied:
@@ -30,10 +31,17 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
   def refinement(refined: TypeRefinement, env: Env): Either[Unread, Shape] = {
     val satisfiable = PathTypes.freeMember(refined.parent, refined.refinedName) &&
       PathTypes.oneSided(refined.refinedBounds)
-    if (!satisfiable) Left(Uncovered(s"a type: ${refined.showBasic}"))
+    val refused = Uncovered(s"a type: ${refined.showBasic}")
+    // Estimate: the parent alone, the refinement's members not read.
+    def estimate(read: Shape) =
+      Estimates
+        .fallback(s"a refinement read as its parent: ${refined.showBasic}")(read)
+        .toRight(refused)
+    if (!satisfiable) of(refined.parent, env).toOption.toRight(refused).flatMap(estimate)
     else
-      of(refined.parent, env)
-        .filterOrElse(PathTypes.featureless, Uncovered(s"a type: ${refined.showBasic}"))
+      of(refined.parent, env).flatMap(read =>
+        if (PathTypes.featureless(read)) Right(read) else estimate(read)
+      )
   }
 
   // An abstract type member selected on a parameter of the measured definition or of a method
@@ -52,7 +60,18 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
       if PathTypes.featureless(read)
       id = s"path:$where#${ref.name}"
     } yield if (constructor) Shape.Constructor(id) else Shape.Atom(id)
-    atom.toRight(Uncovered(s"a type: ${ref.showBasic}"))
+    // Estimate: one opaque value per path, as a type parameter is, whatever else holds it.
+    def opaque = {
+      val id = path(ref.prefix, env.site).fold(s"estimate:${ref.showBasic}")((where, _) =>
+        s"path:$where#${ref.name}"
+      )
+      if (constructor) Shape.Constructor(id) else Shape.Atom(id)
+    }
+    atom
+      .orElse(
+        Estimates.fallback(s"a type member read as one opaque value: ${ref.showBasic}")(opaque)
+      )
+      .toRight(Uncovered(s"a type: ${ref.showBasic}"))
   }
 
   // The parameter a path names (`p`, or `q` for a `q: p.type`) of the measured definition or of a
@@ -139,7 +158,12 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
   /** A wildcard's witness (`existential`), as its atom. */
   def witness(ref: TypeParamRef): Either[Unread, Shape] =
     witnesses.indexWhere(_ eq ref.binder) match {
-      case -1    => Left(Uncovered(s"a type: ${ref.showBasic}"))
+      case -1 =>
+        Estimates
+          .fallback(s"a wildcard read as one opaque value: ${ref.showBasic}")(
+            Shape.Atom(s"estimate:${ref.showBasic}")
+          )
+          .toRight(Uncovered(s"a type: ${ref.showBasic}"))
       case index => Right(Shape.Atom(witnessId(index + 1, ref.paramNum)))
     }
 

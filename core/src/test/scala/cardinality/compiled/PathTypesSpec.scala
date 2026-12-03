@@ -84,14 +84,20 @@ class PathTypesSpec extends Specification {
 
   // `p.X` is an atom of the path p: `g` has x or y, 2; `f` has no `q.X`, 0; `q: p.type` is p's
   // path, so `h` has x or y, 2; `t` over a structural `{ type X }`, 2. A path whose type holds
-  // members that may supply X (`Mk.mk`) is not read yet.
+  // members that may supply X (`Mk.mk`) is estimated: p.X one opaque value, and p's package opened
+  // at its path, so `mk` holds that value: `k` has `p.mk`, ~1.
   private def paths =
     (List("M.g", "M.f", "M.h", "M.t").map(count) must_== List(
       Count.Finite(2),
       Count.Finite(0),
       Count.Finite(2),
       Count.Finite(2)
-    )).and(count("M.k").toString must contain("a type: p.X"))
+    )).and(
+      count("M.k") must_== Count.Estimate(
+        Count.Finite(1),
+        List("a type member read as one opaque value: p.X")
+      )
+    )
 
   // In `T2 { type X = this.Y }`, `this` is the refinement's own value: `p.X` is `p.Y`, an atom of
   // the path. `self` has x or y, 2; `selfY` is `Boolean => Boolean` beside an atom, 4.
@@ -105,7 +111,7 @@ class PathTypesSpec extends Specification {
 
   // A member of kind `F[_]` of a path is the path's rigid constructor: `kind` has x alone (`y` is
   // `p.F[Boolean]`), 1; `kinds` has no `q.F[Int]`, 0. One declared `F[+_]` relates its
-  // applications by subtyping: not read. A stuck projection of a path's atom is an atom too:
+  // applications by subtyping: not read, even as an estimate (an opaque value is no constructor). A stuck projection of a path's atom is an atom too:
   // `fst` has x alone (y is the other component), 1; `fsts` has no `Fst[q.X]`, 0.
   private def kinds =
     (List("M.kind", "M.kinds", "M.fst", "M.fsts").map(count) must_== List(
@@ -113,7 +119,7 @@ class PathTypesSpec extends Specification {
       Count.Finite(0),
       Count.Finite(1),
       Count.Finite(0)
-    )).and(count("M.covariant").toString must contain("a type: p.F"))
+    )).and(count("M.covariant").toString must contain("p.F"))
 
   // `R { type X = A }` is one value, and `p.X` is A: `r` has a or x, 2. `R { type X <: Tuple }`
   // is one value: `upper` is `Boolean => Boolean`, 4.
@@ -122,15 +128,28 @@ class PathTypesSpec extends Specification {
 
   // `T` fixes X to `Int`, so `T { type X = String }` is not shown satisfiable; nor a refinement
   // of a concrete class, or one bounding the member on both sides. `Mk { type X = Int }` changes
-  // what `mk` supplies. None is read.
+  // what `mk` supplies. None is read exactly; each is estimated by its parent, the refinement
+  // dropped. The parent holds nothing a `Boolean` result could use: `Boolean => Boolean`, ~4.
   private def unsatisfied =
     List("M.conflict", "M.record", "M.onClass", "M.both")
-      .map(count(_).toString)
-      .must(contain(contain("a type:")).forall)
+      .map(name =>
+        count(name) match {
+          case Count.Estimate(count, reasons) => (count, reasons.map(_.takeWhile(_ != ':')))
+          case other                          => (other, Nil)
+        }
+      )
+      .must(contain((Count.Finite(4), List("a refinement read as its parent"))).forall)
 
   // `Dep`'s fields name its constructor's `p`, one path per instance: `two` may not mix `a.x`
-  // into `b`, so the field is not read as one atom shared by every `Dep`.
-  private def otherPaths = count("M.two").toString must contain("a type:")
+  // into `b`, so the field is not read as one atom shared by every `Dep`. Estimated as one opaque
+  // value shared by every `Dep`'s fields, which lets `two` mix them: p from a or b (2), and x and y
+  // each from {a.x, a.y, b.x, b.y} (4 · 4 = 16), but p is one value of the featureless R, so the
+  // constructor reads 16, against an exact 8 (4 per instance). A guess that overcounts.
+  private def otherPaths =
+    count("M.two") must_== Count.Estimate(
+      Count.Finite(16),
+      List("a type member read as one opaque value: p.X")
+    )
 
   // `[a] => a => a` has one implementation, the identity: `u` has no A, 0; `v` has x or y, 2. A
   // polymorphic function of another form is not read.
