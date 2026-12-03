@@ -414,7 +414,8 @@ Users of the plugin can seed the same workflow into their own repositories:
 `sbt cardinalitySeedSkill` writes the reduction skill template — the ranked stage hierarchy
 from the TPC articles, the report-reading table, the per-stage passes — to
 `.claude/skills/cardinality-reduction/SKILL.md` (`cardinalitySkillFile` moves it),
-parameterized by the build; Mill's `<module>.cardinalitySeedSkill` writes the same template
+parameterized by the build and reading the four tiers (`ω`, `ωⁿ`, `ε₀` and what each refactor
+moves); Mill's `<module>.cardinalitySeedSkill` writes the same template
 with Mill's commands. The task refreshes a file that plugin generated and refuses to overwrite
 one it did not, so adopting a newer template means deleting or moving the old copy first.
 
@@ -425,7 +426,8 @@ implementations** a method admits with everything in scope — what it can acces
 `def choose[A](x: A, y: A): A` has 2 (`x` or `y`). A constructor is counted as the product of its
 parameters' value spaces, read where its own source defines them: `Pair[A](x: A, y: A)` has 4 ways
 to build its product, `IntArrBuilder(initialCapacity: Int)` is `2^32`, and
-`Slice(arr: Array[Any], offset: Int, length: Int)` is `ω`. A parameter whose space the estimate
+`Slice(arr: Array[Any], offset: Int, length: Int)` is `≤2^64·ω`: a constructor's top-typed
+input is one value, so the array is a list of one value, ω, times two `Int`s. A parameter whose space the estimate
 cannot read whole — a type parameter nobody supplied, a name outside the sources — stays with the
 shape model, which names it. Both are a different question from the stored-value estimate on the
 data type: `Pair[Int]` still holds `2^64` values.

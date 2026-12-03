@@ -417,7 +417,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   }
 
   private def recursive(c: ClassSymbol): Either[Unread, Shape] =
-    Left(Refused(Shapes.Recursive + c.displayFullName))
+    Fallbacks.recursive(c.displayFullName).toRight(Refused(Shapes.Recursive + c.displayFullName))
 
   // ---- classes of the module ----------------------------------------------------------------
 
@@ -511,7 +511,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       _ <- refused(c.openLevel == OpenLevel.Sealed, "of a sealed class")
       _ <- refused(!World.ownSelf(c), "with a self type")
       _ <- Either.cond(
-        !relations.clash(c, env),
+        !relations.clash(c, env) || !Fallbacks.clash(s"${c.displayFullName}.${env.site.name}"),
         (),
         Refused(
           s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
@@ -550,7 +550,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   }
 
   // Whether a constructor parameter is no public field, nor in a fixed class one the site
-  // observes as itself.
+  // observes as itself, where no estimate reads the public part alone (`Fallbacks`).
   private def hidden(template: ClassDef, site: TermSymbol, read: Env): Boolean = {
     val c = template.symbol
     val fieldNames = template.rhs.body.collect {
@@ -558,7 +558,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     }.toSet
     !Shapes.parameters(template.rhs.constr).forall { p =>
       fieldNames(p.name) || fixed(c) && observers.exposed(template, p.symbol, site, read)
-    }
+    } && Fallbacks.noField(c.displayFullName)
   }
 
   /** A class of the module as the receiver of a member written in it: its type parameters are the

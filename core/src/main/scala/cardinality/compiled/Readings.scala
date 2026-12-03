@@ -1,9 +1,9 @@
 package cardinality.compiled
 
-import cardinality.analysis.AnalysisWork
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.resolution.TopTypes
+import cardinality.analysis.{AnalysisWork, Estimates}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
@@ -106,7 +106,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             (methods :+ tree).find(_.symbol.owner == top).getOrElse(tree).symbol,
             inlined = (tree :: methods).exists(of => inlines.inlineMethod(of.symbol))
           )
-        ) row(tree, around, Readings.Written(methods, scope))
+        ) Readings.estimated(row(tree, around, Readings.Written(methods, scope)))
         // No call of a member of a template that is never built returns: one implementation.
         else Right(Count.Finite(1) -> captures(tree, around, methods))
     } yield count
@@ -170,6 +170,13 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   // A goal with one value has one implementation whatever the environment holds (v1.md §2), so
   // the result is read next, before what an inline body does (a one-valued goal settles it);
   // else the count is the solver's over the parameters and what the receivers hold.
+  // Estimate for a `transparent inline` result (rule X): the declared result, which holds every
+  // expansion's, an upper bound (docs/plans/estimates.md).
+  private def declaredBound(why: String): Boolean = !Estimates.refuses(
+    "an upper bound, a transparent inline method read at its declared result: " +
+      why.split("declared ").last
+  )
+
   private def counted(
       tree: ValOrDefDef,
       around: List[ClassDef],
@@ -182,7 +189,11 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       for {
         // After the one-valued result: such a result needs nothing of the environment.
         _ <- written.scope.blocked.map(Uncovered(_)).toLeft(())
-        _ <- inlines.refusal(tree.symbol).map(Unread.Refused(_)).toLeft(())
+        _ <- inlines
+          .refusal(tree.symbol)
+          .filterNot(why => inlines.narrowed(tree.symbol).contains(why) && declaredBound(why))
+          .map(Unread.Refused(_))
+          .toLeft(())
         wrapping = evidence.binders(tree, declared.toType)
         _ <- evidence.searched(parameters, parameters, wrapping)
         found <- receiverEvidence(tree, around, parameters)
@@ -197,7 +208,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         )
       } yield count
     for {
-      _ <- inlines.narrowed(tree.symbol).map(Unread.Refused(_)).toLeft(())
+      // Estimate: the declared result, which holds every expansion's, an upper bound
+      // (docs/plans/estimates.md).
+      _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
       env <- environment(tree, around, written.methods)
       result <- shapes.of(declared.toType, env)
       count <-
@@ -260,11 +273,21 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       .map(_.flatten)
 
   // Members of a receiver that may call the measured one leave the row. Taken for free capabilities
-  // they bound the count from above (register D31): a count of 0 then is the count.
+  // they bound the count from above (register D31): a count of 0 then is the count, any other is
+  // the estimate (docs/plans/estimates.md, slice 2).
   private def bounded(count: Receivers => Either[Unread, Count]): Either[Unread, Count] =
     count(receivers).left.flatMap {
       case unread @ Uncovered(why) if why.startsWith(Receivers.Reenters) =>
-        count(including).toOption.filter(_.isZero).toRight(unread)
+        count(including).toOption
+          .flatMap(upper =>
+            if (upper.isZero) Some(upper)
+            else
+              Estimates.fallback(
+                "an upper bound, with the members that may call it as free capabilities: " +
+                  why.stripPrefix(Receivers.Reenters).dropWhile(c => c == ' ' || c == ':')
+              )(upper)
+          )
+          .toRight(unread)
       case unread => Left(unread)
     }
 
@@ -406,14 +429,53 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
 
 private[compiled] object Readings {
 
+  /** A parameter's package opened at its own path: each type member witness is the atom `p.X` names
+    * (`PathTypes.member`), so a signature's `p.X` is what `p`'s members hold.
+    */
+  def opened(id: String, shape: Shape): Shape = shape match {
+    case Shape.Existential(witnesses, body) =>
+      // A record's type member witness (`Owner#X`); a wildcard's keeps its package.
+      val atoms = witnesses
+        .filter(_.contains('#'))
+        .map(w => w -> s"path:$id#${w.substring(w.lastIndexOf('#') + 1)}")
+        .toMap
+      val rest = witnesses.filterNot(atoms.contains)
+      val body1 = cardinality.analysis.inhabitation.ExistentialInputs.mapAtoms(body)(atom =>
+        atoms.get(atom.id).fold(atom)(Shape.Atom(_))
+      )
+      if (rest.isEmpty) body1 else Shape.Existential(rest, body1)
+    case _ => shape
+  }
+
+  /** A row's count, an estimate where a fallback reading was logged; a refusal stays one. */
+  /** A row's reading with estimates on, marked where one applied. An estimate of no implementation
+    * is the most misleading guess: from upper bounds alone it is the count; otherwise the row keeps
+    * its exact reading, `?` included.
+    */
+  def estimated[A](read: => Either[String, (Count, A)]): Either[String, (Count, A)] =
+    Estimates.collecting(read) match {
+      case (Right((count, a)), reasons) if reasons.nonEmpty && count.isZero =>
+        if (reasons.forall(_.startsWith(Estimates.Upper))) Right((count, a))
+        else Estimates.exactly(read)
+      case (result, reasons) => result.map((count, a) => (marked(count, reasons), a))
+    }
+
+  def marked(count: Count, estimated: List[String]): Count = count match {
+    case _ if estimated.isEmpty => count
+    case _: Count.Unresolved    => count
+    case _                      => Count.Estimate(count, estimated)
+  }
+
   // The methods a local definition is written in, outermost first, and what their scopes leave
   // of them (`Scopes.local`).
   final private case class Written(methods: List[DefDef], scope: Scopes.Local)
 
   // A value of the environment: a parameter of a definition, of the measured one or of a method it
   // is written in.
-  private def bound(of: ValOrDefDef)(parameter: ValDef, shape: Shape) =
-    Binding(s"${of.symbol.displayFullName}.${parameter.name}", shape, Some(parameter.name.toString))
+  private def bound(of: ValOrDefDef)(parameter: ValDef, shape: Shape) = {
+    val id = s"${of.symbol.displayFullName}.${parameter.name}"
+    Binding(id, Readings.opened(id, shape), Some(parameter.name.toString))
+  }
 
   /** Whether a class is a context function's, which also answers searches for its result. */
   def function(c: ClassSymbol): Boolean = c.displayFullName.startsWith("scala.ContextFunction")
@@ -448,6 +510,11 @@ private[compiled] object Readings {
   def plainInputs(parameters: List[ValDef]): Either[Unread, Unit] =
     parameters
       .find(anonymous)
+      // Estimate: read as an ordinary input, the value search would find among others
+      // (docs/plans/estimates.md).
+      .filter(p =>
+        Estimates.refuses(s"an anonymous contextual parameter read as an ordinary input: ${p.name}")
+      )
       .map(p => Unread.Uncovered(s"an anonymous contextual parameter: ${p.name}"))
       .toLeft(())
 

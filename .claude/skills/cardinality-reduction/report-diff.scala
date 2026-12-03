@@ -1,12 +1,12 @@
 //> using scala 3.8.2
 
-// Total program cardinality before and after a pass, as one polynomial a·ε₀ + b·ω + n.
+// Total program cardinality before and after a pass, as one polynomial a·ε₀ + b·ωⁿ + c·ω + n.
 //
 // Usage: scala-cli run report-diff.scala -- <before report.txt> <after report.txt> [--rows]
 // Native: scala-cli --power package --native report-diff.scala -o report-diff
 // Every row of both sections (implementations and stored values) is summed. `?` rows have no
 // size and are counted beside the polynomial; `—` rows have none of their own. A bound `≤2^k`
-// counts as 2^k. The finite part is exact up to 2^53, otherwise printed as a tower of twos
+// counts as 2^k, a coefficient too (`≤2^64·ω`, `(2^(2^70))·ωⁿ`). The finite part is exact up to 2^53, otherwise printed as a tower of twos
 // (≈2^(2^103.00)). `--rows` also lists every row whose size changed, appeared (`·`) or left;
 // `--check` runs the arithmetic's self-check.
 
@@ -84,7 +84,12 @@ object Tower:
 
 def lg(x: Double): Double = math.log(x) / math.log(2)
 
-final case class Polynomial(eps: BigInt, omega: BigInt, finite: Tower, unresolved: Int)
+/** Coefficients per tier, highest first: ε₀, ωⁿ, ω, then the finite part. */
+final case class Polynomial(terms: Map[String, Tower], finite: Tower, unresolved: Int):
+  def add(tier: String, coefficient: Tower): Polynomial =
+    copy(terms = terms.updated(tier, terms.getOrElse(tier, Tower.Zero) + coefficient))
+
+val Tiers = List("ε₀", "ωⁿ", "ω")
 
 /** (section:name, size) per row; a repeated name is numbered in report order. */
 def rows(path: String): List[(String, String)] =
@@ -103,22 +108,26 @@ def rows(path: String): List[(String, String)] =
   }
   out.toList
 
-val Transfinite = """(\d*)(ε₀|ω)""".r
+// A term of a tier: `ω`, `3ω`, `18446744073709551616ωⁿ`, `≤2^64·ε₀`, `(2^(2^70))·ωⁿ`.
+val Transfinite = """(.*?)·?(ε₀|ωⁿ|ω)""".r
+
+def term(p: Polynomial, text: String): Polynomial = text match
+  case Transfinite(k, tier) => p.add(tier, if k.isEmpty then Tower.One else Tower.parse(k))
+  case finite               => p.copy(finite = p.finite + Tower.parse(finite))
 
 def polynomial(path: String): Polynomial =
-  rows(path).map(_._2).foldLeft(Polynomial(0, 0, Tower.Zero, 0)) {
-    case (p, "?") => p.copy(unresolved = p.unresolved + 1)
-    case (p, "—") => p
-    case (p, size) =>
-      size.split(" \\+ ").map(_.trim).foldLeft(p) {
-        case (q, Transfinite(k, "ε₀")) => q.copy(eps = q.eps + BigInt(if k.isEmpty then "1" else k))
-        case (q, Transfinite(k, _))    => q.copy(omega = q.omega + BigInt(if k.isEmpty then "1" else k))
-        case (q, term)                 => q.copy(finite = q.finite + Tower.parse(term))
-      }
+  rows(path).map(_._2).foldLeft(Polynomial(Map.empty, Tower.Zero, 0)) {
+    case (p, "?")  => p.copy(unresolved = p.unresolved + 1)
+    case (p, "—")  => p
+    // An estimate (`~`) counts in the totals like an exact row (docs/plans/estimates.md).
+    case (p, size) => size.stripPrefix("~").split(" \\+ ").map(_.trim).foldLeft(p)(term)
   }
 
+def coefficient(k: Tower): String =
+  if k == Tower.One then "" else if k.height == 0 then k.render else s"(${k.render})·"
+
 def render(p: Polynomial): String =
-  val parts = Option.when(p.eps != 0)(s"${p.eps}ε₀").toList ++ Option.when(p.omega != 0)(s"${p.omega}ω") :+ p.finite.render
+  val parts = Tiers.flatMap(t => p.terms.get(t).filterNot(_.isZero).map(k => coefficient(k) + t)) :+ p.finite.render
   parts.mkString(" + ") + s"   (${p.unresolved} rows ?)"
 
 // The smallest check that fails if the tower arithmetic breaks.
@@ -133,6 +142,12 @@ def selfCheck(): Unit =
   shows("2^(2^33)·4294967297^(2^32)", "≈2^146028888065.44")
   shows("2^(2^32·3^(2^32)·4294967297^(2^32))", "≈2^(2^144246315611.43)")
   shows("2^(2^103) + 2^(2^102)", "≈2^(2^103.00)")
+  def sums(sizes: List[String], rendered: String): Unit =
+    val got = render(sizes.foldLeft(Polynomial(Map.empty, Tower.Zero, 0))((p, s) => s.split(" \\+ ").foldLeft(p)(term)))
+    assert(got == rendered, s"$sizes sum to $got, not $rendered")
+  sums(List("ω", "3ω + 4", "ωⁿ + 2ω", "ε₀"), "ε₀ + ωⁿ + 6ω + 4   (0 rows ?)")
+  sums(List("3ωⁿ", "4ωⁿ"), "7ωⁿ + 0   (0 rows ?)")
+  sums(List("≤2^64·ε₀ + ≤2^64", "(2^(2^70))·ωⁿ"), "(≈2^64.00)·ε₀ + (≈2^(2^70.00))·ωⁿ + ≈2^64.00   (0 rows ?)")
 
 @main def reportDiff(args: String*): Unit =
   args.filterNot(_ == "--rows") match

@@ -2,6 +2,7 @@ package cardinality.analysis.inhabitation
 
 import scala.collection.mutable
 
+import cardinality.analysis.Estimates
 import dev.constructive.eo.optics.Getter
 
 import Inhabitation.{Binder, Binding, Count, Head, Shape}
@@ -81,7 +82,13 @@ final private[inhabitation] class GoalSolver(
       // carries their reasons as a finite one does.
       case _ if reasons.isEmpty || vacuous => count
       case _: Count.Unresolved             => count
-      case _                               => Count.Unresolved(reasons)
+      // Estimate: the goal-fixed instantiations alone, a lower bound (docs/plans/estimates.md).
+      case _ =>
+        Estimates
+          .fallback(s"a lower bound, instantiations not searched for left out: ${reasons.head}")(
+            count
+          )
+          .getOrElse(Count.Unresolved(reasons))
     }
   }
 

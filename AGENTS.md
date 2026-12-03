@@ -194,10 +194,19 @@ The analyzer's code does not define what a number means; these documents do.
 
 ## Correct numbers before coverage
 
-- A wrong number is worse than a `?`. When the supplied sources do not determine a count, report
-  `?` with a specific reason. Examples are an unsupplied declaration, an overridable member and
-  an inferred type that cannot be typed soundly. Never use `ω`, `ε₀` or a convenient finite
-  answer as an unknown-value fallback.
+- The order of preference is: **an exact count, then a marked estimate, then `?`, and last a wrong
+  number.**
+  - **Exact is best.** An unmarked number is exact within the model, always.
+  - **An estimate is better than `?`.** Where the exact reading refuses and an argued fallback
+    reading exists, give `~count` (docs/plans/estimates.md), its reason saying whether it is a
+    lower bound, an upper bound or a guess. A fallback is a general rule with a pinned fixture in
+    `EstimatesSpec`, never a per-signature patch. Core specs pin the exact model (estimates off in
+    the test JVM).
+  - **`?` is better than a wrong answer.** Where no reading bounds the count, report `?` with a
+    specific reason: an unsupplied declaration, an overridable member, an inferred type that
+    cannot be typed soundly. A wrong answer is an unmarked number that is not exact, or an
+    estimate whose label misstates it (a "lower bound" above the exact count). Never use `ω`, `ε₀`
+    or a convenient finite answer as an unknown-value fallback.
 - Follow the working loop in v1.md §1:
   - Derive the expected count independently of the analyzer.
   - Add a regression that contains the relevant source and scope.

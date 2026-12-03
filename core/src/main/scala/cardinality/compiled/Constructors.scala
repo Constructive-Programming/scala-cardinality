@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.inhabitation.{Card, ClosedSpaces as Spaces}
 import cardinality.analysis.resolution.{StuckProjections, TopTypes}
@@ -164,7 +165,8 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
 
     def read: Either[Unread, Position] =
       // A position is an input: a top type in it is one value.
-      shapes.of(tpe, env).map(TopTypes.polarized(_, false)) match {
+      // A recursive position takes the stored estimate below, not the method side's fallback.
+      Estimates.exact(shapes.of(tpe, env)).map(TopTypes.polarized(_, false)) match {
         case Left(Unread.Refused(reason)) if recursive(reason) =>
           estimated.map(Constructors.fromEstimate(reason, _, ground))
         // A recursive position the method side refuses for a parameter a class does not show:
@@ -192,7 +194,7 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
     // recursive position where no part beside the cycle is refused too (`p: (B, Outer#In)`, `B`
     // in the cycle, keeps `Outer#In`'s refusal whichever part comes first).
     private def beside(part: Type): Option[Unread] =
-      shapes.of(part, env) match {
+      Estimates.exact(shapes.of(part, env)) match {
         case Right(_)                                                            => None
         case Left(Unread.Refused(reason)) if reason.startsWith(Shapes.Recursive) => parts(part)
         case Left(Constructors.Hidden(_)) if stored.recursive(tree, part)        => parts(part)

@@ -156,12 +156,19 @@ object Inhabitation {
     case Bounded(size: Size)
     case Unresolved(reasons: List[String])
 
+    /** A count read with a fallback where the exact reading refuses (docs/plans/estimates.md): a
+      * measured guess, never a claim. `reasons` say how it was obtained and what would make it
+      * exact.
+      */
+    case Estimate(count: Count, reasons: List[String])
+
     def render: String = this match {
       case Finite(value)   => Natural.Lit(value).render
       case Symbolic(value) => value.render
       case Infinite(card)  => Count.render(card)
       case Bounded(size)   => size.render
       case Unresolved(_)   => "?"
+      case Estimate(c, _)  => "~" + c.render
     }
 
     /** The exact count zero: no implementation at all. */
@@ -171,6 +178,7 @@ object Inhabitation {
       case Finite(_) | Symbolic(_)     => true
       case Bounded(space)              => !space.hasInfinite
       case Infinite(_) | Unresolved(_) => false
+      case Estimate(c, _)              => c.isFinite
     }
 
     /** The highest tier the count reaches (`Tiers`: finite, ω, ωⁿ, ε₀); none for `?`. */
@@ -179,13 +187,14 @@ object Inhabitation {
       case Infinite(card)          => Some(card.top)
       case Bounded(space)          => Some(space.top)
       case Unresolved(_)           => None
+      case Estimate(c, _)          => c.tier
     }
 
     /** Whether the solver's count is known to be at least `n`; an estimate's bound is not. */
     def atLeast(n: BigInt): Boolean = this match {
-      case Finite(value)              => value >= n
-      case Symbolic(_) | Infinite(_)  => true
-      case Bounded(_) | Unresolved(_) => false
+      case Finite(value)                               => value >= n
+      case Symbolic(_) | Infinite(_)                   => true
+      case Bounded(_) | Unresolved(_) | Estimate(_, _) => false
     }
 
   }
@@ -231,8 +240,9 @@ object Inhabitation {
       */
     def product(exact: List[Card], estimated: List[Size], implementations: Count): Count =
       implementations match {
-        case Unresolved(reasons) => Unresolved(reasons)
-        case solved              =>
+        case Unresolved(reasons)  => Unresolved(reasons)
+        case Estimate(c, reasons) => Estimate(product(exact, estimated, c), reasons)
+        case solved               =>
           Natural
             .attempt {
               val card = exact.foldLeft(cardOf(solved))(_ * _)
@@ -247,10 +257,10 @@ object Inhabitation {
 
     // The solver answers with an exact count, ω or a reason, never with an estimate's bound.
     private def cardOf(count: Count): Card = count match {
-      case Finite(value)              => Card.exact(value)
-      case Symbolic(value)            => Card.Exact(value)
-      case Infinite(card)             => card
-      case Bounded(_) | Unresolved(_) =>
+      case Finite(value)                               => Card.exact(value)
+      case Symbolic(value)                             => Card.Exact(value)
+      case Infinite(card)                              => card
+      case Bounded(_) | Unresolved(_) | Estimate(_, _) =>
         throw new IllegalArgumentException(s"a solver count has no exact card: $count")
     }
 
@@ -315,10 +325,10 @@ object Inhabitation {
   // The result's choices over ω arguments: a function from them, `choices ^ ω` — ω for a finite
   // number of choices, ε₀ for an infinite one (finite programs).
   private def overUnbounded(choices: Count): Count = choices match {
-    case Finite(n) if n <= 1        => choices
-    case Unresolved(_) | Bounded(_) => choices
-    case Finite(_) | Symbolic(_)    => Countable
-    case Infinite(_)                => Epsilon
+    case Finite(n) if n <= 1                         => choices
+    case Unresolved(_) | Bounded(_) | Estimate(_, _) => choices
+    case Finite(_) | Symbolic(_)                     => Countable
+    case Infinite(_)                                 => Epsilon
   }
 
   private def solved(

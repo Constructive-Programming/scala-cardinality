@@ -72,6 +72,9 @@ lazy val core = project
         "-Xss8m",
         // The forked JVM's temporary files go where sbt's own do.
         s"-Djava.io.tmpdir=${sys.props("java.io.tmpdir")}",
+        // Specs pin the exact model; `EstimatesSpec` and the report's estimate example turn the
+        // estimates on (`Estimates.estimating`).
+        "-Dcardinality.estimates=off",
         s"-Dcardinality.test.classpath=${classpath.mkString(java.io.File.pathSeparator)}"
       )
     },
@@ -156,6 +159,11 @@ lazy val algebraBench = (project in file("bench-algebra"))
 // plugin is then built for its tool's Scala, whatever `core`'s is: sbt 1 runs Scala 2.12, and a
 // tool on another Scala 3 minor cannot read this one's classes either.
 lazy val loaderSettings = Seq(
+  // Classes, not an internal jar, on the plugins' own classpaths: sbt 2 zips the jar from the
+  // classes directory while copying resources into it can still be writing a `.tmp` file there,
+  // which failed `packageInternal` now and then (`scalafixAll --check` in CI). Publishing still
+  // packages its own jar.
+  exportJars := false,
   Compile / unmanagedSourceDirectories +=
     (ThisBuild / baseDirectory).value / "plugin-loader" / "src" / "main" / "scala",
   Compile / unmanagedResourceDirectories +=

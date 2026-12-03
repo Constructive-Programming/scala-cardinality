@@ -2,6 +2,7 @@ package cardinality.analysis.inhabitation
 
 import scala.collection.mutable
 
+import cardinality.analysis.Estimates
 import cardinality.capacity.{FinitePart, Kleene, Size, UnitSize}
 
 import Inhabitation.Count
@@ -78,7 +79,15 @@ final private[inhabitation] class Live(
     */
   def result(root: Int): Count = {
     val (reasons, quotients) = marks(root)
-    if (reasons.nonEmpty) Count.Unresolved(reasons)
+    if (reasons.nonEmpty)
+      // Estimate: the rules without a reason alone, a lower bound (docs/plans/estimates.md).
+      Estimates
+        .fallback(
+          s"a lower bound, the constructions the solver does not vouch for left out: ${reasons.head}"
+        )(
+          new Live(rules.map(_.filter(_.reason.isEmpty)), inspect, maxDepth, verdicts).result(root)
+        )
+        .getOrElse(Count.Unresolved(reasons))
     else if (cyclic(root)) throughCycle(root, quotients)
     else total(root, quotients)
   }
@@ -89,7 +98,7 @@ final private[inhabitation] class Live(
   // polymorphic instantiation a vouched cycle is at least ω, and only that much is sure: any more
   // may merge (PB2).
   private def throughCycle(root: Int, quotients: List[String]): Count =
-    if (quotients.nonEmpty && !unbounded(root)) Count.Unresolved(quotients)
+    if (merges(root, quotients)) Count.Unresolved(quotients)
     else {
       val read = Natural.attempt(unfolded[Card, Natural](root)(_.count(_)).map(Count.of)) match {
         case Right(count) => Right(count)
@@ -100,9 +109,23 @@ final private[inhabitation] class Live(
         case Left(reason) => Count.Unresolved(List(reason))
         case Right(None)  => Count.Unresolved(List(Live.Unsettled))
         case Right(Some(count)) if quotients.isEmpty || count == Count.Countable => count
-        case Right(Some(_)) => Count.Unresolved(quotients)
+        case Right(Some(count)) => merged(quotients, count)
       }
     }
+
+  // Whether applications free theorems may merge leave a bounded cycle unread (no estimate).
+  private def merges(root: Int, quotients: List[String]): Boolean =
+    quotients.nonEmpty && !unbounded(root) &&
+      Estimates.refuses(
+        s"an upper bound, polymorphic applications counted apart: ${quotients.head}"
+      )
+
+  // Estimate: the count of applications free theorems may merge, each taken as its own term, an
+  // upper bound (docs/plans/estimates.md).
+  private def merged(quotients: List[String], count: Count): Count =
+    Estimates
+      .fallback(s"an upper bound, polymorphic applications counted apart: ${quotients.head}")(count)
+      .getOrElse(Count.Unresolved(quotients))
 
   // The Kleene iteration of the goals the root reaches, each the sum of its rules' counts from
   // nothing; None when the budget ends before it settles.
@@ -159,7 +182,7 @@ final private[inhabitation] class Live(
 
   private def total(root: Int, quotients: List[String]): Count = {
     val card = Live.count((this, root, 0))
-    if (quotients.nonEmpty && !card.isZero && !card.isOne) Count.Unresolved(quotients)
+    if (quotients.nonEmpty && !card.isZero && !card.isOne) merged(quotients, Count.of(card))
     else Count.of(card)
   }
 

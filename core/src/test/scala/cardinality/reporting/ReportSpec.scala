@@ -44,6 +44,7 @@ class ReportSpec extends Specification {
       reports a source it cannot parse          ${Pending.uncompiled(unparsable)}
       renders the numbers it found              $renders
       counts an exact symbolic row as finite    $symbolicRow
+      prints an estimate with its marker and reason $estimatedRow
       orders rows by cardinality                $orders
       renders an empty report                   $empty
 
@@ -385,6 +386,23 @@ class ReportSpec extends Specification {
     val rendered = report.render
     (rendered must contain("2^(2^37)  p.f  f(x: Int): Int  Ints.scala:2  [method]"))
       .and(rendered must contain("1 signature: 1 finite · 0 unresolved"))
+  }
+
+  // `p.X` over a record whose member `mk` may supply X is estimated (docs/plans/estimates.md):
+  // one opaque value, `p.mk`, ~1. The row prints `~1` with how it was obtained, the triage counts
+  // it, and its tier merges with the exact finite rows.
+  def estimatedRow = {
+    val report = cardinality.analysis.Estimates.estimating(
+      cardinality.Compiled.report(
+        "Mk.scala" -> "package p\ntrait Mk { type X; def mk: X }\ndef k(m: Mk): m.X = m.mk"
+      )
+    )
+    val rendered = report.render
+    (rendered must contain("~1  p.k  k(m: Mk): m.X  Mk.scala:3  [method]"))
+      .and(rendered must contain("    estimated: a type member read as one opaque value: m.X"))
+      .and(rendered must contain("  1 estimated on: a type member read as one opaque value"))
+      // `mk` (abstract, 0) and `k` (~1): both finite.
+      .and(rendered must contain("2 signatures: 2 finite · 0 unresolved"))
   }
 
   def appliedType = {

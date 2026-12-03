@@ -16,17 +16,27 @@ This repository measures itself with `{{tool}}`; the report is one command away.
 
 ### Reading rows
 
+A size is the polynomial `a·ε₀ + b·ωⁿ + c·ω + n`, in both sections. It falls in its highest
+tier:
+
 | Size | Meaning |
 | --- | --- |
-| `2^n`, `8`, `3` | finite upper bound (constructor inputs only) |
-| `ω` | countably infinite value space (recursive fixed point, lazy hole, `String`-like base) |
-| `ωⁿ` | a finite power of ω above one (a product of infinite spaces, `Int` from a countable domain) |
-| `ε₀`, `aω` | a power of ω without bound (`List[String]`, `String => String`) / coefficient of countable alternatives |
+| `2^n`, `8`, `3` | finite; `≤2^n` is a capacity bound |
+| `ω`, `3ω`, `≤2^32·ω` | countably infinite: one `String`, a recursive type such as `Nat`, a list of a finite type; the coefficient counts alternatives (`Either[String, String]` is `2ω`) and finite factors (`(Int, String)` is `≤2^32·ω`) |
+| `ωⁿ`, `4ωⁿ + 2ω` | a finite power of ω above one: two infinite factors (`(String, String)`, `(Nat, Nat)`), an integer result over an infinite argument space |
+| `ε₀` | a power of ω without bound: `List[String]`, `String => String`, `Array[Any]` as an output |
+| `~8`, `~ω` | an estimate: the exact reading refused and a fallback gave a number; the `estimated:` lines say how (`a lower bound, …`, `an upper bound, …`, or a guess such as `… read as one value`) |
 | `?` | unresolved — the trailing `unresolved:` reasons say what stopped the bound |
 | `—` | definition with no cardinality of its own (abstract) |
 
-The signature section counts *implementation space* of methods/constructors; the stored-value
-section counts *state space* of data definitions. Never read `?` as infinity.
+Smaller is better, compared tier by tier from the top: any finite beats `ω` beats `ωⁿ` beats
+`ε₀`, then the coefficients decide. All four tiers are countable; the tiers rank them by
+structure. The signature section counts *implementation space* of methods/constructors and
+is not capped at `ω`; the stored-value section counts *state space* of data definitions. Never
+read `?` as infinity. Estimates count in the totals like exact rows; treat one as a refactoring
+signal, not a proof, and say a finding rests on an estimate. A baseline whose summary line says `countably infinite` rather than naming `ω`,
+`ωⁿ` and `ε₀` was written by an older plugin that read products and method powers as `ω`:
+measure a fresh starting report instead of diffing against it.
 
 ## 2. The hierarchy: where the value is
 
@@ -71,9 +81,10 @@ shifts, but highest reuse — the marker of stage-4 code is 3–5 line bodies.
 
 ## 3. Workflow for a reduction pass
 
-1. Run the report (§1). List stored-value rows ordered by size: `2^320` beats `ω` beats `ε₀`
-   beats finite. Ignore `?` signature rows — those are analyzer resolution limits, not
-   reduction targets; the `unresolved:` reasons name what would resolve them.
+1. Run the report (§1). List stored-value rows from the largest: `ε₀`, then `ωⁿ`, then `ω`, then
+   the largest finite (`2^320` before `8`). Ignore `?` signature rows — those are analyzer resolution limits, not
+   reduction targets; the `unresolved:` reasons name what would resolve them. A `~` row is a
+   candidate ranked by its estimate.
 2. For each top row, classify which stage applies and name the smallest refactor. The report
    shows sizes, not fields — audit the construction sites (there are few) before classifying:
    - Numeric-field products (a limits/budget class whose fields are independent numbers):
@@ -92,19 +103,23 @@ shifts, but highest reuse — the marker of stage-4 code is 3–5 line bodies.
      message): leave them.
    - Method rows with enum/`Option` parameters: stage 3 — split per case. The report only
      flags the parameter; finding the case splits themselves is a source-level pass — §4.
+   - Method rows at `ωⁿ` or `ε₀`: an infinite space in the exponent, usually a `String`, a list
+     or `Any` passed where a narrower type would do — stage 2 on the method side.
 3. Propose, then re-measure: behavior preserved is the hard gate — the project's test suite
    first, scripted/ integration tests for anything a build plugin does. The report is the
-   scoreboard with one blind spot: products are deliberately coarse, so a class with any
-   `ω`-factor (`String`, `List`) reads `ω` no matter how the other factors shrink. Narrowing
-   a finite factor beside an `ω` factor (a hidden enum inside such a product) shows no
-   change — groundwork, not a win. Splitting the product into a sum does move the row:
-   `ω` → `3ω`, the case count surfaced as an explicit coefficient. Count that as a win even
-   though the tier is unchanged, and record the before/after reading in the baseline note
-   per the ratchet.
+   scoreboard, and products multiply, so every narrowing shows:
+   - a finite factor beside an infinite one shrinks the coefficient (`≤2^32·ω` → `3ω` when an
+     `Int` becomes a three-case enum);
+   - removing or narrowing one of two infinite factors drops the row a tier (`ωⁿ` → `kω`);
+   - narrowing a list's element from an infinite type to a finite one drops two tiers
+     (`List[String]` `ε₀` → `List[Kind]` `ω`);
+   - splitting a product into a sum keeps the tier and surfaces the case count (`ω` → `3ω`):
+     a win even though the tier is unchanged.
+   Record the before/after reading in the baseline note per the ratchet.
 4. Ratchet: refresh the baseline and never land a run that moves an existing row **up a tier**
-   (`ω` → `ε₀`, `2^n` growing) without an explicit justification. A same-tier coefficient
-   appearing (`ω` → `3ω`) is precision gained by a sum split, not a regression — justify it
-   in the baseline note.
+   (`ω` → `ωⁿ` → `ε₀`, `2^n` growing) or grows a coefficient inside its tier without an
+   explicit justification. A same-tier coefficient appearing (`ω` → `3ω`) from a sum split is
+   precision gained, not a regression — justify it in the baseline note.
 
 ## 4. Stage-3 pass: sums in exponents (source-level audit)
 

@@ -57,9 +57,10 @@ Stored-value estimates are kept in a separate report section.
 
 *Revised 2026-12-03 (issue #39).* Every tier is a countable family: the tiers rank the countably
 many expressible implementations structurally, by the finite-program reading, and claim no
-cardinal difference. A method count may therefore exceed ω. `def f(b: Boolean): String` is
-`(ω + 1)² = ωⁿ + 2ω + 1`; `def f(s: String): String` is `(ω + 1)^ω = ε₀`, whose finite programs
-are the finite exception tables plus a default. The earlier saturation of every method power at
+cardinal difference. A method count may therefore exceed ω. `def f(b: Byte): String` is
+`ω^256`, reported `ωⁿ`; `def f(b: Boolean): Option[Any]` is `(ω + 1)² = ωⁿ + 2ω + 1`; and
+`def f(s: String): String` is `ω^ω = ε₀`, whose finite programs are the finite exception tables
+plus a default (`GroundTypesSpec.stringGoal`, `TopTypesUnionSpec.containers`). The earlier saturation of every method power at
 ω is withdrawn. A finite base over an infinite exponent `cω + n` is `ω^c · b^n`, so
 `b^(x + y) = b^x · b^y` holds over the tiers. Recursion settles at the Kleene sup with its degree
 tracked (docs/plans/omega-polynomials.md, "Decided rules").

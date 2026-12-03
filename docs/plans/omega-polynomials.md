@@ -141,8 +141,8 @@ subtraction, so no closed form is attempted.
 
 **Method counts above ω.** D2 bounds the expressible implementations by countably many classes.
 The tiers order those countable families structurally, by the finite-program reading, so a method
-count may now be `P` or `ε₀`. `def f(b: Boolean): String` is `(ω + 1)² = P + 2ω + 1`.
-`def f(s: String): String` is `(ω + 1)^ω = ε₀`: its finite programs are the finite exception
+count may now be `P` or `ε₀`. `def f(b: Boolean): Option[Any]` is `(ω + 1)² = P + 2ω + 1`, and `def f(b: Byte): String` is `ω^256`, `P`.
+`def f(s: String): String` is `ω^ω = ε₀`: its finite programs are the finite exception
 tables plus a default. An output-top argument space gives a result's choices raised to `ω`
 (`overUnbounded`). One or no choice stays 1 or 0, a finite number of choices gives `ω`, and an
 infinite number gives `ε₀`.
