@@ -22,7 +22,8 @@ estimate there is more useful to the reduction skill and to people refactoring t
 - **Generic definitions.** A stored-value row that depends on its instantiation prints a formula
   in its type parameters (`Holder[A]`: `2^32·|A|`) instead of `?`.
 
-This amends AGENTS.md "a wrong number is worse than a `?`": an unmarked number must still be
+This replaces AGENTS.md's "a wrong number is worse than a `?`" with an order of preference:
+exact, then a marked estimate, then `?`, then a wrong number. An unmarked number must still be
 exact within the model, and `?` stays for what no reading bounds at all. A `~` number is a
 measured guess, never a claim; its reason says what would make it exact.
 
