@@ -590,7 +590,7 @@ class TopTypesUnionSpec extends Specification {
       "final class WalkRes(val cur: Any, val parents: Array[Any], val parentsLen: Int)",
       "WalkRes.<init>"
     )
-    (walk.isCountable must beTrue).and(walk.render === "≤2^32·ω")
+    (walk.tier must beSome(cardinality.capacity.Tiers.Omega)).and(walk.render === "≤2^32·ω")
   }
 
   def nullCtor = {

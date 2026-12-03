@@ -173,18 +173,12 @@ object Inhabitation {
       case Infinite(_) | Unresolved(_) => false
     }
 
-    def isCountable: Boolean = this match {
-      case Infinite(card)                          => card.epsilon == Natural.Zero
-      case Bounded(space)                          => space.hasInfinite && space.epsilon.isZero
-      case Finite(_) | Symbolic(_) | Unresolved(_) => false
-    }
-
-    /** Above countable: the ε₀ tier the size algebra places a function space over a countable type.
-      */
-    def isBeyondCountable: Boolean = this match {
-      case Infinite(card) => card.epsilon != Natural.Zero
-      case Bounded(space) => !space.epsilon.isZero
-      case _              => false
+    /** The highest tier the count reaches (`Tiers`: finite, ω, ωⁿ, ε₀); none for `?`. */
+    def tier: Option[Int] = this match {
+      case Finite(_) | Symbolic(_) => Some(cardinality.capacity.Tiers.Finite)
+      case Infinite(card)          => Some(card.top)
+      case Bounded(space)          => Some(space.top)
+      case Unresolved(_)           => None
     }
 
     /** Whether the solver's count is known to be at least `n`; an estimate's bound is not. */

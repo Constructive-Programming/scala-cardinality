@@ -69,30 +69,22 @@ object CorpusRun {
     println(s"ROWS ${rows(report)}")
   }
 
-  // Rows by kind. A method row is finite, countably infinite, beyond countable or `?`; a stored
-  // value row is one of those or `—` (an abstract type, with no size of its own).
+  // Rows by kind. A method row reaches a tier (finite, ω, ωⁿ, ε₀) or is `?`; a stored value row
+  // is one of those or `—` (an abstract type, with no size of its own).
   private def rows(report: Report): String = {
-    val methods = report.methods.map(_.count)
-    val finite = methods.count(_.isFinite)
-    val countable = methods.count(_.isCountable)
-    val beyond = methods.count(_.isBeyondCountable)
-    val definitions = report.definitionRows
-      .groupMapReduce { row =>
-        (row.size, row.definition.size) match {
-          case ("?", _)                            => "?"
-          case (_, None)                           => "—"
-          case (_, Some(size)) if size.epsilon > 0 => "beyond"
-          case (_, Some(size)) if size.omega > 0   => "countable"
-          case _                                   => "finite"
-        }
-      }(_ => 1)(_ + _)
-      .withDefaultValue(0)
-    s"sources=${report.sources.size} " +
-      s"signatures=${methods.size} finite=$finite countable=$countable beyond=$beyond " +
-      s"unresolved=${methods.size - finite - countable - beyond} | " +
-      s"definitions=${report.definitionRows.size} finite=${definitions("finite")} " +
-      s"countable=${definitions("countable")} beyond=${definitions("beyond")} " +
-      s"unresolved=${definitions("?")} abstract=${definitions("—")}"
+    val names = Vector("finite", "omega", "power", "epsilon")
+    def kinds(found: List[String]) =
+      (names :+ "?").map(k => s"$k=${found.count(_ == k)}").mkString(" ")
+    val methods = report.methods.map(_.count.tier.fold("?")(names))
+    val definitions = report.definitionRows.map { row =>
+      (row.size, row.definition.size) match {
+        case ("?", _)        => "?"
+        case (_, None)       => "—"
+        case (_, Some(size)) => names(size.top)
+      }
+    }
+    s"sources=${report.sources.size} signatures=${methods.size} ${kinds(methods)} | " +
+      s"definitions=${definitions.size} ${kinds(definitions)} abstract=${definitions.count(_ == "—")}"
   }
 
 }

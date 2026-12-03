@@ -98,6 +98,9 @@ final case class Size(
   /** Exactly one value. */
   def isOne: Boolean = finite.isOne && !hasInfinite
 
+  /** The highest tier with a coefficient (`Tiers.top`). */
+  def top: Int = Tiers.top(coordinates)
+
   /** The coordinates and the `ωⁿ` degree, as `Tiers` reads them. */
   def poly: Tiers.Poly[FinitePart] = Tiers.Poly(coordinates, powerDegree)
 

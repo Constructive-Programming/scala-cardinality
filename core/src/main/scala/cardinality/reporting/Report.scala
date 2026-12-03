@@ -310,10 +310,8 @@ object Report {
     if (models.isEmpty) Nil
     else {
       val entries = models.map(_._2)
-      val finite = entries.count(_.count.isFinite)
-      val countable = entries.count(_.count.isCountable)
-      val beyond = entries.count(_.count.isBeyondCountable)
-      val unresolved = entries.size - finite - countable - beyond
+      val tiers = entries.flatMap(_.count.tier).groupMapReduce(identity)(_ => 1)(_ + _)
+      val unresolved = entries.size - tiers.values.sum
       val blocking = entries
         .flatMap(entry => entryReasons.getOption(entry).toList.flatMap(_.reasons).map(entry -> _))
         .groupBy { case (_, reason) => Blockers.category(reason) }
@@ -337,12 +335,12 @@ object Report {
       List(
         "Generic method / constructor implementation cardinalities",
         s"  ${plural(entries.size, "signature")}: " +
-          List(
-            s"$finite finite",
-            s"$countable countably infinite",
-            if (beyond == 0) "" else s"$beyond beyond countable",
-            s"$unresolved unresolved",
-          ).filter(_.nonEmpty).mkString(" · "),
+          // Finite and unresolved always; an infinite tier where a count reaches it.
+          (s"${tiers.getOrElse(Tiers.Finite, 0)} finite" ::
+            (Tiers.Omega to Tiers.Epsilon).toList.flatMap(t =>
+              tiers.get(t).map(n => s"$n ${Tiers.Names(t)}")
+            ) :::
+            List(s"$unresolved unresolved")).mkString(" · "),
       ) ++ blocking ++ List("") ++ rows
     }
 

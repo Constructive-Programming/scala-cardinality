@@ -384,7 +384,7 @@ class ReportSpec extends Specification {
     val report = cardinality.Compiled.report("Ints.scala" -> "package p\ndef f(x: Int): Int = x")
     val rendered = report.render
     (rendered must contain("2^(2^37)  p.f  f(x: Int): Int  Ints.scala:2  [method]"))
-      .and(rendered must contain("1 signature: 1 finite · 0 countably infinite · 0 unresolved"))
+      .and(rendered must contain("1 signature: 1 finite · 0 unresolved"))
   }
 
   def appliedType = {
