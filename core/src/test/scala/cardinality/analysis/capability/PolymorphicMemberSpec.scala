@@ -326,12 +326,17 @@ class PolymorphicMemberSpec extends Specification {
     |}
     |""".stripMargin)
 
-  // `f(a)._2: A` mentions no binder: a free endomap, a, f(a)._2, … — ω. Its Boolean twin is cased
+  // `f(a)._2: A` mentions no binder: a free endomap, a, f(a)._2, … — but `f[M]` at a compound M
+  // is a term too, an instantiation the search does not read, and a vouched cycle beside a reason
+  // is refused (C11, decided 2026-12-03), never ω. Its Boolean twin is cased
   // like any callable's, but an A argument may also come from `f(a)._1` at M := A, an instantiation
   // the argument enumeration does not read, and M := Boolean meets the goal: refused (true 4 —
   // `f(a)._1` is the identity — f(a)._2's two cases, a Boolean each).
   def monomorphicPaths =
-    (paths("paths.U.g") === Count.Countable)
+    refused(
+      paths("paths.U.g"),
+      "polymorphic capability binder: M (instantiations at compound types not searched for paths.Mixed3.f)"
+    )
       .and(
         refused(
           paths("paths.U.h"),

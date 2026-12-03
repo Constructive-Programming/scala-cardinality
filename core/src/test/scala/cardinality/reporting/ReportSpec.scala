@@ -397,12 +397,12 @@ class ReportSpec extends Specification {
     )
     // A reference to a generic definition supplies its arguments: `Pair[Boolean]` is `Pair`'s
     // equation read with `A` bound to 2, and an alias' body substitutes the same way. The
-    // definition's own row keeps its parameters free — `Pair` as a template is `ω`, with `A` as
-    // the reason — while a use site multiplies what the instantiation is worth.
+    // definition's own row keeps its parameters free — `Pair` as a template is `ω · ω`, the ωⁿ
+    // tier (each free parameter ω; it read ω), with `A` as the reason — while a use site multiplies what the instantiation is worth.
     // A row whose reasons are its own parameters says so instead of listing names, and the
     // summary counts it apart from what the calculator could not read.
     (found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
-      ("Pair", Some(EffectiveOmega), List("A")),
+      ("Pair", Some(EffectivePower), List("A")),
       ("Opt", Some(EffectiveOmega + UnitSize), List("A")),
       ("TwoBools", Some(TinySize(4)), Nil),
       ("Use", Some(TinySize(48)), Nil),
@@ -422,10 +422,11 @@ class ReportSpec extends Specification {
       "case class Node[A](value: A, next: Option[Node[A]])",
     )
     // `Node[A]` inside `Node`'s own equation is the definition's own parameters: it borrows the
-    // fixed point the solver gives the name, so the parameterised recursion keeps its ω reading
-    // and reports the parameter, not the name.
+    // fixed point the solver gives the name, so the parameterised recursion keeps its reading and
+    // reports the parameter, not the name. With `A` at ω, Node = ω × (1 + Node) is a list of ω
+    // values, its degree rising every lap: ε₀ (it read ω before the ωⁿ tier).
     found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
-      ("Node", Some(EffectiveOmega), List("A"))
+      ("Node", Some(EffectiveEpsilon0), List("A"))
     )
   }
 
@@ -454,7 +455,7 @@ class ReportSpec extends Specification {
       "Use.scala" -> "package p\ncase class Use(p: Pair[Boolean])",
     )
     found === List(
-      ("p.Pair", Some(EffectiveOmega), List("A")),
+      ("p.Pair", Some(EffectivePower), List("A")),
       ("p.Use", Some(TinySize(4)), Nil),
     )
   }
@@ -674,10 +675,11 @@ class ReportSpec extends Specification {
     )
     // A refinement's base type is what a reference means: `Value { type X = Boolean }` is worth 2,
     // and refining an open trait is still open — a fact about the sources, not a missing rule.
+    // `Use` holds the open trait's placeholder ω beside the 2: 2ω.
     (found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
       ("Open", None, Nil),
       ("Value", Some(BooleanSize), Nil),
-      ("Use", Some(EffectiveOmega), List("Open")),
+      ("Use", Some(EffectiveOmega + EffectiveOmega), List("Open")),
     ))
       .and(found.find(_.name == "Use").exists(d => Definition.gap(d).contains(Definition.Gap.Open)))
   }
@@ -717,12 +719,13 @@ class ReportSpec extends Specification {
          |""".stripMargin,
     )
     // `Null` has the one value `null`; `Any` holds every value a finite program builds, ω (v1.md
-    // §2; it was ε₀) — and an `Array[Any]` holds each array, `Σₙ ωⁿ` = ω, never below its element.
+    // §2; it was ε₀) — and an `Array[Any]` holds each array, `Σₙ ωⁿ`, a degree without bound, ε₀
+    // (ω before the ωⁿ tier).
     // eo's `PSVec.Slice` is that shape.
     found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
       ("MaybeNull", Some(UnitSize), Nil),
       ("Anything", Some(EffectiveOmega), Nil),
-      ("Elements", Some(EffectiveOmega), Nil),
+      ("Elements", Some(EffectiveEpsilon0), Nil),
       ("Nullable", Some(EffectiveOmega + UnitSize), Nil),
     )
   }

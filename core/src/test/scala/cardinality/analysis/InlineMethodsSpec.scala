@@ -233,10 +233,12 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       .and(found("Neg.isAd") === Count.Finite(2))
   }
 
-  // The given the compiler resolved is read (D4): `useShow(a)` takes the plain `Show.anyShow`, so
-  // implicitly1 reads as explicit and its def twin, a String parametric in A: countably many
-  // constants (review-A6 q pins2). `summon[A]` is the using parameter, 1. `valueOf` is the
-  // library's inline method, whose body matches inline: refused.
+  // The given the compiler resolved is read (D4): `useShow(a)` takes the supplied, final
+  // `Show.anyShow`, whose `show` is the constant "any", so implicitly1 is a String of a constant:
+  // the string literals, ω. `explicit` and its def twin receive a `Show` whose `show(a)` is any
+  // String: a function of it into a String, ω^ω = ε₀ (review-A6 q pins2; ω before the ωⁿ tier).
+  // `summon[A]` is the using parameter, 1. `valueOf` is the library's inline method, whose body
+  // matches inline: refused.
   def searches = {
     val found = rows("""trait Show[A] { def show(a: A): String }
       |object Show { given anyShow[A]: Show[A] = (a: A) => "any" }
@@ -250,7 +252,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |}""".stripMargin)
     (found("Neg.implicitly1") === Count.Countable)
       .and(found("Neg.explicit") === found("Neg.explicitD"))
-      .and(found("Neg.explicit") === Count.Countable)
+      .and(found("Neg.explicit") === Count.Epsilon)
       .and(found("Neg.summoned") === Count.Finite(1))
       .and(
         refused(found("Neg.v"), "calls inline method scala.Predef.valueOf, which uses inline match")
@@ -312,11 +314,11 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
 
   // Top-level definitions live in a synthetic object, whose members include `Any`'s: `toString` is
   // that object's, bound before the root imports, as in any package scope. The inline method
-  // counts as its def twin: countably many Strings (review-A6 q pins1).
+  // counts as its def twin: a String of an Int, ω^(2^32), the ωⁿ tier (review-A6 q pins1).
   def packageMembers = {
     val found = rows("""inline def shown(x: Int): String = toString
       |def shownD(x: Int): String = toString""".stripMargin)
-    (found("shown") === found("shownD")).and(found("shown") === Count.Countable)
+    (found("shown") === found("shownD")).and(found("shown") === Count.Power)
   }
 
   // Fixture a6 spec s3 compiles all three; S[0] is the literal type 1.

@@ -640,8 +640,8 @@ class TastyFrontEndSpec extends Specification {
   //   - `Prj[Unit]#Me` is `Prj`'s A as its prefix fixes it: Unit, 1.
   //   - A sealed family is the sum of its cases: `Fam` is its one object, and `HasFam` 1 × 2.
   //     `Ior[A, B]` is A + B + A × B, no one size, the reasons its parameters; at Boolean and
-  //     Boolean it is 2 + 2 + 4 = 8 (`Iors`). (Its row shows 3ω: each unbound parameter is ω, and
-  //     ω + ω + ω × ω is 3ω in the size algebra.) A class nothing extends is final in the closed
+  //     Boolean it is 2 + 2 + 4 = 8 (`Iors`). (Its row shows ωⁿ + 2ω: each unbound parameter is ω,
+  //     and ω + ω + ω × ω is 2ω + ω², the ωⁿ tier; it showed 3ω before it.) A class nothing extends is final in the closed
   //     world, written so or not, whatever members it declares: `Kept`, `Loose`, `Prot` and
   //     `Impl` are each their one case class's 2 (the old estimate refuses the last three). A case under a
   //     sealed trait that extends a sealed class is the trait's: `Lvl2` is 1 + 1.
@@ -674,7 +674,8 @@ class TastyFrontEndSpec extends Specification {
       "Un" -> sized("3"),
       "Same" -> sized("2"),
       "Meet" -> sized("2"),
-      "Strs" -> sized("ω"),
+      // A list of Strings is `μX. 1 + ω·X`, its degree rising every lap: ε₀ (ω before the ωⁿ tier).
+      "Strs" -> sized("ε₀"),
       "Fns" -> sized("ε₀"),
       "Rec" -> sized("ω"),
       "Never" -> sized("0"),
@@ -695,7 +696,7 @@ class TastyFrontEndSpec extends Specification {
       "Seen" -> sized("1"),
       "Fam" -> sized("1"),
       "HasFam" -> sized("2"),
-      "Ior" -> (Some("3ω"), List("param:A", "param:B")),
+      "Ior" -> (Some("ωⁿ + 2ω"), List("param:A", "param:B")),
       "Iors" -> sized("8"),
       "Kept" -> sized("2"),
       "Loose" -> sized("2"),
@@ -764,7 +765,8 @@ class TastyFrontEndSpec extends Specification {
 
   // A constructor's positions are value spaces: `Pt` is 2 × 2; `Walk` is 1 × 2^32, a top type in
   // an input being one value, `AnyVal` too (`Vals`), also behind an alias (`Aliased`); `Txt` is ω; `Fun` the tier of functions over
-  // strings, and a list of them saturates at ω as the method side does (`Fns`); a top in an
+  // strings, and a list of them ε₀, a list over an infinite element (`Fns`; both sides read ω
+  // before the ωⁿ tier); a top in an
   // output is ω (`Out`); the type `Null` is empty on the method side (`Nul`). `Via` names a Byte
   // through a value's path: 2^8, where the old reading reports the estimate's bound, `≤2^8`. A
   // type parameter's slot is the shape model's: `Pair` builds (x, x), (x, y), (y, x) or (y, y).
@@ -784,7 +786,7 @@ class TastyFrontEndSpec extends Specification {
       "Pair" -> "4",
       "Txt" -> "ω",
       "Fun" -> "ε₀",
-      "Fns" -> "ω",
+      "Fns" -> "ε₀",
       "Rest" -> "ω",
       "Anything" -> "1",
       "Out" -> "ω",

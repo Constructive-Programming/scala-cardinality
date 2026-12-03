@@ -277,14 +277,15 @@ class StdlibModelSpec extends Specification {
       .and(count(code, "S.nothing") === Count.Finite(1))
   }
 
-  // Closed elements are transparent data: every length of Byte literals (ω); an Array[Any] is a
-  // sequence of `()`, one per length (ω).
+  // Closed elements are transparent data: every length of Byte literals (ω), one per Int the body
+  // cases on, ω^(2^32), the ωⁿ tier; an Array[Any] in a result holds ω-valued tops (v1.md §2), a
+  // sequence of them `μX. 1 + ω·X`, ε₀ (both ω before the ωⁿ tier).
   def arrays = {
     val code = """object A {
       |  def bytes(n: Int): Array[Byte] = ???
       |  def anys(n: Int): Array[Any] = ???
       |}""".stripMargin
-    (count(code, "A.bytes") === Count.Countable).and(count(code, "A.anys") === Count.Countable)
+    (count(code, "A.bytes") === Count.Power).and(count(code, "A.anys") === Count.Epsilon)
   }
 
   // Scala 3.9.0 builds `new Array[E](0)` for every E but a type parameter or an abstract member —
@@ -304,7 +305,7 @@ class StdlibModelSpec extends Specification {
     (count(code, "A.empty") === Count.Finite(1))
       .and(count(code, "A.void") === Count.Finite(2))
       .and(count(code, "A.wrap") === Count.Countable)
-      .and(count(code, "A.lists") === Count.Countable)
+      .and(count(code, "A.lists") === Count.Epsilon)
       .and(count(code, "A.read") === Count.Countable)
   }
 
@@ -353,8 +354,9 @@ class StdlibModelSpec extends Specification {
       .and(count(code, "T.module") === Count.Countable)
   }
 
-  // `forList` implements the trait's `fromList` (List keys alike in both): ω by sequence
-  // elimination — Nil at length 0, every list of e₁ at length 1.
+  // `forList` implements the trait's `fromList` (List keys alike in both), a List endomap in A:
+  // Nil at length 0, and at every length n ≥ 1 the ω lists of its n elements, `Π_{n≥1} ω`, a
+  // product of infinitely many infinite factors — ε₀ (sequence elimination's longer variant).
   def fromList =
     count(
       """trait FromList[F[_]] { def fromList[A](xs: List[A]): F[A] }
@@ -363,7 +365,7 @@ class StdlibModelSpec extends Specification {
         |    def fromList[A](xs: List[A]): List[A] = xs
         |}""".stripMargin,
       "FromList.forList.fromList"
-    ) === Count.Countable
+    ) === Count.Epsilon
 
   // Reading is no effect (v1.md §2), so a single-pass type is the sequence it yields, `Σₙ Eⁿ`:
   // from a List, every Iterator of its elements by length (ω, as for a List result); an Iterator
@@ -381,10 +383,10 @@ class StdlibModelSpec extends Specification {
       |  def buf(b: ByteBuffer): Boolean = ???
       |  def in(): InputStream = ???
       |}""".stripMargin
-    (count(code, "X.it") === Count.Countable)
+    (count(code, "X.it") === Count.Epsilon)
       .and(count(code, "X.none") === Count.Finite(1))
       .and(count(code, "X.once") === Count.Countable)
-      .and(count(code, "X.jit") === Count.Countable)
+      .and(count(code, "X.jit") === Count.Epsilon)
       .and(count(code, "X.buf") === Count.Countable)
       .and(count(code, "X.in") === Count.Countable)
   }
@@ -477,14 +479,15 @@ class StdlibModelSpec extends Specification {
       |  def decimal(b: Boolean): scala.math.BigDecimal = ???
       |}""".stripMargin
     // A throwable is built from any message (register D26): `new IllegalArgumentException(s)` for
-    // each string s, which `getMessage` tells apart — ω, `java.util`'s `NoSuchElementException` too.
-    // `java.util.List` holds the sequences a Scala List does (v1.md §2): every list of a, ω.
-    (count(code, "O.boom") === Count.Countable)
+    // each string s, which `getMessage` tells apart — ω, `java.util`'s `NoSuchElementException` too,
+    // so ω^2 of a Boolean, the ωⁿ tier. `java.util.List` holds the sequences a Scala List does
+    // (v1.md §2): every list of a, ω.
+    (count(code, "O.boom") === Count.Power)
       .and(count(code, "O.f") === Count.Countable)
-      .and(count(code, "O.missing") === Count.Countable)
+      .and(count(code, "O.missing") === Count.Power)
       // An arbitrary-precision number is one of countably many literals, as a `String` is.
-      .and(count(code, "O.big") === Count.Countable)
-      .and(count(code, "O.decimal") === Count.Countable)
+      .and(count(code, "O.big") === Count.Power)
+      .and(count(code, "O.decimal") === Count.Power)
   }
 
   // A boxed `java.lang.Integer` holds the values an Int does (`null` aside): a Boolean of one is
@@ -525,9 +528,10 @@ class StdlibModelSpec extends Specification {
     )
 
   // Vector and String are disjoint classes the compiler names, so `Vector[Int] | String` is their
-  // sum, an infinite input: a Boolean of it is ω, as `String => Boolean` is.
+  // sum, 2ω inputs: a Boolean of each summand is ω, as `String => Boolean` is, so a Boolean of the
+  // sum is ω · ω, the ωⁿ tier.
   def unionClass =
-    count("object U { def v(x: Vector[Int] | String): Boolean = ??? }", "U.v") === Count.Countable
+    count("object U { def v(x: Vector[Int] | String): Boolean = ??? }", "U.v") === Count.Power
 
   def namedImport =
     count(
@@ -888,7 +892,8 @@ class StdlibModelSpec extends Specification {
     )
 
   // Without `iterator` the trait leaves an Iterator-valued member abstract: a capability of the
-  // receiver, a sequence of Ints f may read, so f is ω. With it defined, nothing supplied extends T,
+  // receiver, a sequence of Ints f may read (ω), so f is a Boolean of 2 · ω values, 2^(2ω) = ω^2, the
+  // ωⁿ tier. With it defined, nothing supplied extends T,
   // so `knownSize` and `stepper` are the library's code, which no subclass replaces, and f is
   // Boolean => Boolean: 4, as with all three defined final.
   def iterableOnce = {
@@ -903,7 +908,7 @@ class StdlibModelSpec extends Specification {
       |  final override def stepper[S <: Stepper[?]](implicit shape: StepperShape[Int, S]): S = ???
       |  def f(b: Boolean): Boolean = ???
       |}""".stripMargin
-    (count(bare, "T.f") === Count.Countable)
+    (count(bare, "T.f") === Count.Power)
       .and(count(implemented, "T.f") === Count.Finite(4))
       .and(count(complete, "T.f") === Count.Finite(4))
   }

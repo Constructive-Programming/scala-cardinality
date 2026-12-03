@@ -152,13 +152,13 @@ class NamespaceSpec extends Specification {
     Rows.total("case class Spot(on: Boolean)\nobject Spot") === TinySize(3)
 
   // |Span| = 2^32 · 2^32 = 2^64, non-empty, so |List[Span]| = ω and |(Boolean, List[Span])| = 2 · ω
-  // = ω, read through the object in the file and through the package path from another package.
+  // = 2ω, read through the object in the file and through the package path from another package.
   def nestedMember = {
     val found = rowsOf(
       "m/A.scala" -> "package m\nobject Scanner { final case class Span(start: Int, end: Int) }\ntype X1 = (Boolean, List[Scanner.Span])",
       "n/B.scala" -> "package n\ntype X2 = (Boolean, List[m.Scanner.Span])",
     )
-    (found(("m.X1", Alias)) === "ω").and(found(("n.X2", Alias)) === "ω")
+    (found(("m.X1", Alias)) === "2ω").and(found(("n.X2", Alias)) === "2ω")
   }
 
   def nestedObjects =
@@ -280,7 +280,7 @@ class NamespaceSpec extends Specification {
     ) === "2"
 
   // `p.X` is the class's member: (Array[Byte], (Array[Byte], Int, Int)) = ω · (ω · 2^32 · 2^32) =
-  // ω. `Other.W` is the object's member, Unit: 1 — not the class's `W = Boolean`. Before, the
+  // 2^64·ω², the ωⁿ tier (it read ω). `Other.W` is the object's member, Unit: 1 — not the class's `W = Boolean`. Before, the
   // companion overwrote the class's members (then `X = p.X` captured itself: 0), and `Other.W`
   // read the class's 2.
   def membersByOwner = {
@@ -292,7 +292,7 @@ class NamespaceSpec extends Specification {
          |object Other { type W = Unit }
          |""".stripMargin
     )
-    (found(("Holder#X", Alias)) === "ω").and(found(("Other#V", Alias)) === "1")
+    (found(("Holder#X", Alias)) === "≤2^64·ωⁿ").and(found(("Other#V", Alias)) === "1")
   }
 
   // `b.Bytes` is `a.Bytes` = Array[Byte] = ω. Read by its last segment it named itself, and the

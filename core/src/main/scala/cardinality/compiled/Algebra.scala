@@ -20,7 +20,7 @@ private[compiled] object Algebra {
 
   // The standard library's types the algebra models, by the class the compiler bound.
   def standard(name: String, sizes: List[Held], input: Boolean): Either[String, Held] =
-    nullary(name, sizes, input).map(Right(_)).getOrElse(applied(name, sizes, input))
+    nullary(name, sizes, input).map(Right(_)).getOrElse(applied(name, sizes))
 
   // The modelled classes without type arguments.
   private def nullary(name: String, sizes: List[Held], input: Boolean): Option[Held] =
@@ -37,7 +37,7 @@ private[compiled] object Algebra {
     }
 
   // The modelled classes applied to type arguments, and the tuples.
-  private def applied(name: String, sizes: List[Held], input: Boolean): Either[String, Held] =
+  private def applied(name: String, sizes: List[Held]): Either[String, Held] =
     (name, sizes) match {
       case _ if name.matches("""scala\.(Tuple\d+|\*:)""") => Right(product(sizes))
       case (_, parameters :+ result) if name.matches("""scala\.(Context)?Function\d+""") =>
@@ -45,13 +45,13 @@ private[compiled] object Algebra {
       case ("scala.Option", List(element))                   => Right(element.map(UnitSize + _))
       case ("scala.util.Either", List(left, right))          => Right(left.zip(right)(_ + _))
       case ("scala.collection.immutable.Set", List(element)) =>
-        Right(element.map(e => lifted(input)(e, BooleanSize.pow(e))))
+        Right(element.map(BooleanSize.pow(_)))
       case ("scala.collection.immutable.Map", List(key, value)) =>
-        Right(key.zip(value)((k, v) => lifted(input)(k, (v + UnitSize).pow(k))))
+        Right(key.zip(value)(partial))
       case ("scala.PartialFunction", List(key, value)) =>
-        Right(key.domain.zip(value)((k, v) => (v + UnitSize).pow(k)))
+        Right(key.domain.zip(value)(partial))
       case (_, List(element)) if Sequences(name) =>
-        Right(element.map(linear(input)))
+        Right(element.map(linear))
       // The finite lists and the infinite streams together, collapsed to the highest tier.
       case (_, List(element)) if Lazy(name) =>
         Right(element.map { e =>
@@ -59,6 +59,9 @@ private[compiled] object Algebra {
         })
       case _ => Left(s"a class the algebra does not model: $name")
     }
+
+  // A partial function from K to V, a map's abstract value: `(1 + V)^K`.
+  private def partial(key: Size, value: Size): Size = (value + UnitSize).pow(key)
 
   def product(sizes: List[Held]): Held = sizes.foldLeft(Held(UnitSize))(_.zip(_)(_ * _))
   def sum(sizes: List[Held]): Held = sizes.foldLeft(Held(NothingSize))(_.zip(_)(_ + _))
@@ -70,20 +73,14 @@ private[compiled] object Algebra {
       domain.zip(codomain)((_, _) => NothingSize).copy(undecided = true)
     else codomain.zip(domain)(_.pow(_))
 
-  // A linear collection over an empty element type holds the empty one; over any other it is at
-  // least ω and, by its one-element term, its element's tier.
-  def linear(saturating: Boolean)(element: Size): Size =
-    if (element == NothingSize) UnitSize else lifted(saturating)(element, EffectiveOmega)
-
-  // A finite collection holds each one-element collection, so it is never below its element's
-  // tier; the method side saturates at ω, and so does a reading compared with it.
-  private def lifted(saturating: Boolean)(element: Size, collection: Size): Size =
-    if (!saturating && rises(element, collection)) Size.order.max(collection, EffectiveEpsilon0)
-    else collection
-
-  // Whether a collection above one value holds an element beyond ω's tier.
-  private def rises(element: Size, collection: Size): Boolean =
-    collection.larger(UnitSize) && element.epsilon > 0
+  // A linear collection is the list equation `μX. 1 + E·X` (omega-polynomials.md, "Decided
+  // rules"): over an empty element type the empty one; over a finite one its lengths, ω; over an
+  // infinite one each lap multiplies by ω, a degree without bound, ε₀ (`List[String]`). A set or
+  // a map is a function into Boolean or an option, read by `Size.pow`: `Set[String]` is `2^ω`, ω.
+  def linear(element: Size): Size =
+    if (element == NothingSize) UnitSize
+    else if (element.hasInfinite) EffectiveEpsilon0
+    else EffectiveOmega
 
   // The base types of `BaseTypes` that are classes, by fully qualified name.
   private val Based: Map[String, Size] =

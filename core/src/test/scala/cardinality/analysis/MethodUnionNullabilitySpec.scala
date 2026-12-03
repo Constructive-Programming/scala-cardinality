@@ -54,10 +54,10 @@ class MethodUnionNullabilitySpec extends Specification {
     entry("case class One()\ncase class Two()\ndef pick(): One | Two = One()").count === Count
       .Finite(2)
 
-  // `String` and `Boolean` are distinct final classes: the result has ω + 2 values, and a closed
-  // input split ω ways leaves ω.
+  // `String` and `Boolean` are distinct final classes: the result has ω + 2 values, and a String
+  // input makes it (ω + 2)^ω, an infinite base over an infinite exponent: ε₀.
   def builtins =
-    entry("def pick(x: String): String | Boolean = x").count === Count.Countable
+    entry("def pick(x: String): String | Boolean = x").count === Count.Epsilon
 
   // `Both` is a `P` and a `Q`: no class test tells which alternative it was injected from. The
   // refusal names the union as the compiler spells it, from the empty package (it no longer names

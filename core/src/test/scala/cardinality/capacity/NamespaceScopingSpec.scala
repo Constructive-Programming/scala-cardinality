@@ -334,12 +334,12 @@ class NamespaceScopingSpec extends Specification {
   // `focus: Fam[A]` is over `A`, the shape model's to count; the family is read: `Leaf[A](a: A)`
   // and the plain `Open[A]`, final in the closed world and stateless, A + 1. Beside it `steps:
   // List[Boolean]`, whose slot is filled from countably many definable functions of the
-  // parameters: ω.
+  // parameters: ω; 2 · ω = 2ω.
   def declarationSlot =
     constructor(
       "f.P.<init>",
       "F.scala" -> "package f\nsealed trait Fam[A]\nobject Fam { final case class Leaf[A](a: A) extends Fam[A]; class Open[A] extends Fam[A] }\nfinal class P[A](steps: List[Boolean], focus: Fam[A])",
-    ).render === "ω"
+    ).render === "2ω"
 
   // The refusal of an imported `Int` names the path the import binds (the method side's reason; the
   // estimate's refusal of the same name is not repeated); a stuck match type slot is named once, by

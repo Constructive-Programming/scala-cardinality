@@ -1,8 +1,8 @@
 package cardinality.compiled
 
 import cardinality.analysis.AnalysisWork
+import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
-import cardinality.analysis.inhabitation.{ClosedSpaces, Inhabitation}
 import cardinality.analysis.resolution.TopTypes
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
@@ -203,22 +203,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       count <-
         if (TopTypes.terminalGoal(TopTypes.polarized(result, true))) Right(Count.Finite(1))
         else
-          solved(env, result, around).left.flatMap {
-            // A sum receiver not read cannot change a goal of infinitely many literals once the
-            // context is not absurd: the solver's ω over the rest proves the rest is not, and an
-            // enum with a case built from nothing keeps it so (finite programs bound it at ω): a
-            // sum receiver adds choices only to a goal already countable.
-            case unread @ Uncovered(why)
-                if why.startsWith(Receivers.Unsplit) &&
-                  ClosedSpaces.count(result).map(Count.of).contains(Count.Countable) =>
-              val unsplit = unsplitReceivers(around, env)
-              if (unsplit.forall(r => builtFromNothing(r.symbol, tree.symbol)))
-                solved(env, result, around.diff(unsplit)).toOption
-                  .filter(_ == Count.Countable)
-                  .toRight(unread)
-              else Left(unread)
-            case unread => Left(unread)
-          }
+          // A sum receiver not read is refused: its cases multiply a goal's choices
+          // (omega-polynomials.md), so no bound on the rest stands for the whole.
+          solved(env, result, around)
     } yield count
   }
 
@@ -236,15 +223,6 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
     )
       evidence.receiverSearch(around, tree.symbol, parameters)
     else Right(Set.empty[Symbol])
-
-  // The receivers `Receivers.supplied` words as sums not read.
-  private def unsplitReceivers(around: List[ClassDef], env: Shapes.Env): List[ClassDef] =
-    around.filter { r =>
-      Receivers.split(r.symbol) && (shapes.receiver(r.symbol, env) match {
-        case Left(_: Unread.Refused) => true
-        case _                       => false
-      })
-    }
 
   // The parameters of the methods a local definition is written in that it may name, as values of
   // its environment. Their anonymous ones compete with the contextual parameters of the methods
@@ -280,29 +258,6 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             .map(taken.lazyZip(_).map(Readings.bound(method)))
       }.toList)
       .map(_.flatten)
-
-  // An enum without type parameters (a case of a generic one may be of one instantiation alone)
-  // one of whose cases the reading shows built from nothing: a value case, or a class case, each
-  // parameter of it and of the enum of a closed nonempty space, its templates ever built. A sealed
-  // trait is not taken (not read yet); a recursive field is not shown nonempty.
-  private def builtFromNothing(c: ClassSymbol, site: Symbol): Boolean = {
-    def ground(k: ClassSymbol) = k.tree.exists(t =>
-      Shapes.parameters(t.rhs.constr).forall { p =>
-        shapes
-          .of(p.tpt.toType, Shapes.Env(Map.empty, site))
-          .toOption
-          .flatMap(ClosedSpaces.count)
-          .exists(!_.isZero)
-      }
-    )
-    // Every template that builds the case is built (register D26): a value case's companion and
-    // anonymous class, a class case's own.
-    def built(k: ClassSymbol) = !world.unbuilt(k, Some(site))
-    c.isEnum && c.typeParams.isEmpty && ground(c) && built(c) && c.sealedChildren.exists {
-      case _: TermSymbol  => Sums.singletons(c).forall(t => built(t.symbol))
-      case k: ClassSymbol => ground(k) && built(k)
-    }
-  }
 
   // Members of a receiver that may call the measured one leave the row. Taken for free capabilities
   // they bound the count from above (register D31): a count of 0 then is the count.

@@ -351,7 +351,7 @@ object Report {
       definitions: List[DefinitionRow],
       location: String => String
   ): List[String] = {
-    val rows = definitions.sortBy(found => order(found.definition)).map(row(_, location))
+    val rows = definitions.sortBy(_.definition)(using order).map(row(_, location))
     if (rows.isEmpty) Nil
     else {
       val widths = List(
@@ -393,19 +393,18 @@ object Report {
   // The order the report reads in: what the calculator could not bound first, then the bounded
   // sizes from the largest down — ε₀, then ω, then finite capacities and exact counts — and the
   // definitions with no cardinality of their own — abstract types — last. Names break ties.
-  private def order(definition: Definition): (Int, BigInt, BigInt, Int, BigInt, String) =
-    if (definition.unbound.nonEmpty) (0, BigInt(0), BigInt(0), 0, BigInt(0), definition.name)
-    else
-      definition.size match {
-        case Some(size) =>
-          (1, -size.epsilon, -size.omega, -size.finite.rank, -magnitude(size), definition.name)
-        case None => (2, BigInt(0), BigInt(0), 0, BigInt(0), definition.name)
-      }
-
-  // The magnitude inside one finite rank: the count itself for an exact size, the bit width
-  // otherwise, which is what `FinitePart.order` compares.
-  private def magnitude(size: Size): BigInt =
-    cardinality.capacity.SizeOptics.exactFiniteValue.getOption(size).getOrElse(size.finite.bits)
+  private val order: Ordering[Definition] = {
+    def group(definition: Definition): Int =
+      if (definition.unbound.nonEmpty) 0 else if (definition.size.isDefined) 1 else 2
+    Ordering
+      .by[Definition, Int](group)
+      .orElse(
+        Ordering
+          .Option(using Size.order.toOrdering.reverse)
+          .on[Definition](d => if (group(d) == 1) d.size else None)
+      )
+      .orElseBy(_.name)
+  }
 
   // How the summary counts a definition: by the cardinality of its type, with what the estimate
   // could not bound and the abstract types that have no cardinality of their own held apart. A row

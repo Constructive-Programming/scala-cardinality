@@ -2,7 +2,7 @@ package cardinality.analysis
 
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
-import cardinality.capacity.EffectiveOmega
+import cardinality.capacity.{BooleanSize, EffectiveOmega}
 import cardinality.reporting.Report
 import org.specs2.Specification
 
@@ -177,10 +177,10 @@ class TopTypesUnionSpec extends Specification {
   def anyIn = count("def anyIn[A](x: Any, a: A): A = a", "anyIn") === Count.Finite(1)
 
   // A bare Any parameter is one value (a Boolean of it: 2^1); a bare Any result is ω whatever the
-  // inputs (ω^2 = ω from a Boolean; it was ε₀).
+  // inputs (ω^2 from a Boolean, the ωⁿ tier; it was ε₀, then ω).
   def polarity =
     (count("def p(x: Any): Boolean = true", "p") === Count.Finite(2))
-      .and(count("def r(b: Boolean): Any = b", "r") === Count.Countable)
+      .and(count("def r(b: Boolean): Any = b", "r") === Count.Power)
 
   def noEquality =
     (count("def eqAny(x: Any, y: Any): Boolean = true", "eqAny") === Count.Finite(2))
@@ -213,11 +213,13 @@ class TopTypesUnionSpec extends Specification {
     (count("def u[A](f: Any => A, g: A => Any): A = f(())", "u") === Count.Finite(1))
       .and(count("def u[A, X](f: X => A, g: A => X): A = ???", "u") === Count.Finite(0))
 
-  // An output top is ω and absorbs what is beside it: Option[Any] is 1 + ω, Either[Any, Any]
+  // An output top is ω, and a sum keeps what is beside it: Option[Any] is ω + 1, Either[Any, Any]
   // ω + ω, A => Any ω^1, and a Box holding an Any ω (all were ε₀).
   def structural =
-    (count("def opt: Option[Any] = None", "opt") === Count.Countable)
-      .and(count("def e: Either[Any, Any] = Left(())", "e") === Count.Countable)
+    (count("def opt: Option[Any] = None", "opt") === Count.Infinite(Card.Omega + Card.one))
+      .and(
+        count("def e: Either[Any, Any] = Left(())", "e") === Count.Infinite(Card.Omega + Card.Omega)
+      )
       .and(count("def f[A](a: A): A => Any = _ => a", "f") === Count.Countable)
       .and(
         count(
@@ -255,22 +257,28 @@ class TopTypesUnionSpec extends Specification {
       "E.equals"
     ) === Count.Finite(4)
 
-  // An inline method counts as a def: a top-typed parameter is one value (2^1), a top result ω.
+  // An inline method counts as a def: a top-typed parameter is one value (2^1), a top result ω, so
+  // ω^2 of a Boolean.
   def inlineTop =
     (count("inline def ik(x: Any): Boolean = true", "ik") === Count.Finite(2))
-      .and(count("inline def ir(b: Boolean): Any = b", "ir") === Count.Countable)
+      .and(count("inline def ir(b: Boolean): Any = b", "ir") === Count.Power)
 
-  // Option[Any] as an input is 1 + 1 = 2 values (a Boolean of it: 2^2), as an output 1 + ω = ω.
-  // A Set[Any] input's size is not known: empty or not, 2 values (2^2 Booleans); as an output or
-  // a val it is ω. Map[Any, Boolean] as an input is 3 values (2^3), as an output ω.
+  // Option[Any] as an input is 1 + 1 = 2 values (a Boolean of it: 2^2), as an output ω + 1, so
+  // (ω + 1)^2 = ωⁿ + 2ω + 1 of a Boolean. A Set[Any] input's size is not known: empty or not, 2
+  // values (2^2 Booleans); as an output it is ω, ω^2 of a Boolean, and a val ω. Map[Any, Boolean]
+  // as an input is 3 values (2^3), as an output ω, ω^2 of a Boolean.
   def containers =
     (count("def oi(o: Option[Any]): Boolean = true", "oi") === Count.Finite(4))
-      .and(count("def oo(b: Boolean): Option[Any] = None", "oo") === Count.Countable)
+      .and(
+        count("def oo(b: Boolean): Option[Any] = None", "oo") === Count.Infinite(
+          Card.Power + Card.Omega + Card.Omega + Card.one
+        )
+      )
       .and(count("def si(s: Set[Any]): Boolean = true", "si") === Count.Finite(4))
-      .and(count("def so(b: Boolean): Set[Any] = Set.empty", "so") === Count.Countable)
+      .and(count("def so(b: Boolean): Set[Any] = Set.empty", "so") === Count.Power)
       .and(count("val sv: Set[Any] = Set.empty", "sv") === Count.Countable)
       .and(count("def mi(m: Map[Any, Boolean]): Boolean = true", "mi") === Count.Finite(8))
-      .and(count("def mo(b: Boolean): Map[Any, Boolean] = Map.empty", "mo") === Count.Countable)
+      .and(count("def mo(b: Boolean): Map[Any, Boolean] = Map.empty", "mo") === Count.Power)
 
   // AnyRef, Object and Matchable are Any (v1.md §2): one value as an input (2^1), the unit of `&`
   // (A & AnyRef is A: 1, it was refused), absorbing in a union (A | AnyRef is ω, an output).
@@ -341,11 +349,11 @@ class TopTypesUnionSpec extends Specification {
   }
 
   // The package object's unsupplied parent rebinds no builtin name (the never-shadowed assumption):
-  // k reads a top as (), so it is a Boolean, 2; r's result is an output top, ω.
+  // k reads a top as (), so it is a Boolean, 2; r's result is an output top, ω, so ω^2 of a Boolean.
   def packageObject = {
     val code = "package p\npackage object p2 extends ext.X\npackage p2 {\n" +
       "  object M { def k(x: Any): Boolean = true; def r(b: Boolean): Any = b } }" + ext("trait X")
-    (count(code, "p.p2.M.k") === Count.Finite(2)).and(count(code, "p.p2.M.r") === Count.Countable)
+    (count(code, "p.p2.M.k") === Count.Finite(2)).and(count(code, "p.p2.M.r") === Count.Power)
   }
 
   // An unsupplied wildcard import rebinds neither `Any` nor `Unit` (the never-shadowed
@@ -550,8 +558,8 @@ class TopTypesUnionSpec extends Specification {
   }
 
   // Before: the estimate read `cur: Any` as everything (ε₀). Now 1 × lengths × 2^32.
-  // The definition Walk stores what a value holds: Any is ω there (v1.md §2), so Walk is ω · 2^32
-  // = ω, the tuple (Any, Int)'s value space too (it was ε₀). Its constructor row reads cur as an
+  // The definition Walk stores what a value holds: Any is ω there (v1.md §2), so Walk is ω · 2^32,
+  // the capacity ≤2^32·ω, the tuple (Any, Int)'s value space too (it was ε₀, then ω). Its constructor row reads cur as an
   // input: 1 · 2^32 (walkCtor). A top behind an alias is ω on the stored side too, not refused.
   def walkType = {
     def stored(code: String, name: String) =
@@ -561,28 +569,28 @@ class TopTypesUnionSpec extends Specification {
         .flatMap(_.size)
         .map(_.render)
     val walk = "final class Walk(val cur: Any, val n: Int)"
-    (stored(walk, "Walk") === Some("ω"))
-      .and(stored("type P = (Any, Int)", "P") === Some("ω"))
+    (stored(walk, "Walk") === Some("≤2^32·ω"))
+      .and(stored("type P = (Any, Int)", "P") === Some("≤2^32·ω"))
       .and(count(walk, "Walk.<init>") === Count.Finite(BigInt(2).pow(32)))
-      .and(stored("type Top = Any\nfinal case class TA(x: Top, b: Boolean)", "TA") === Some("ω"))
+      .and(stored("type Top = Any\nfinal case class TA(x: Top, b: Boolean)", "TA") === Some("2ω"))
       .and(stored("type R = AnyRef", "R") === Some("ω"))
       .and(stored("type O = java.lang.Object", "O") === Some("ω"))
       .and(stored("type M = Matchable", "M") === Some("ω"))
       .and(stored("type S = Set[Any]", "S") === Some("ω"))
   }
 
-  // f: Unit => Any returns a top: ω functions, so K is ω · 2 = ω; the estimate, asked of the slot
+  // f: Unit => Any returns a top: ω functions, so K is ω · 2 = 2ω; the estimate, asked of the slot
   // with its tops read as `()`, would say 1, so the method side's tier stands.
   def outputSlot =
     count("final case class K(f: Unit => Any, b: Boolean)", "K.<init>") ===
-      Count.Bounded(EffectiveOmega)
+      Count.Bounded(EffectiveOmega * BooleanSize)
 
   def walkResCtor = {
     val walk = count(
       "final class WalkRes(val cur: Any, val parents: Array[Any], val parentsLen: Int)",
       "WalkRes.<init>"
     )
-    (walk.isCountable must beTrue).and(walk.render === "ω")
+    (walk.isCountable must beTrue).and(walk.render === "≤2^32·ω")
   }
 
   def nullCtor = {
@@ -614,7 +622,7 @@ class TopTypesUnionSpec extends Specification {
   // A constructor is a method: x is an input, so the alias's top is one value, and O.type a stable
   // path's one value: (1 · 1) · 2 = 2, read on the method side (it was refused: `constructor
   // position reads a top type or Null through an alias`); so is the top spelled directly. The type
-  // as a value is the stored side's: Top is ω there, ω · 1 · 2 = ω.
+  // as a value is the stored side's: Top is ω there, ω · 1 · 2 = 2ω.
   def aliasSingletonCtor = {
     val code = "type Top = Any\nobject O\nfinal case class K(x: (Top, O.type), b: Boolean)\n" +
       "final case class D(x: (Any, O.type), b: Boolean)"
@@ -625,7 +633,7 @@ class TopTypesUnionSpec extends Specification {
       .map(_.render)
     (count(code, "K.<init>") === Count.Finite(2))
       .and(count(code, "D.<init>") === Count.Finite(2))
-      .and(stored === Some("ω"))
+      .and(stored === Some("2ω"))
   }
 
   def nothingBinderCtor =
@@ -787,11 +795,11 @@ class TopTypesUnionSpec extends Specification {
 
   // AnyRef absorbs a union as Any does (v1.md §2): AnyRef | Boolean is AnyRef, an output, ω (it
   // was refused: boxing makes a Boolean an AnyRef). AnyVal keeps its own reading: Boolean <: AnyVal,
-  // so AnyVal | Boolean is AnyVal, an output top, ω.
+  // so AnyVal | Boolean is AnyVal, an output top, ω. Each of a Boolean: ω^2.
   def topLike =
-    (count("def t(x: AnyRef, i: Boolean): AnyRef | Boolean = i", "t") === Count.Countable)
-      .and(count("def m(i: Boolean): Matchable | Boolean = i", "m") === Count.Countable)
-      .and(count("def v(i: Boolean): AnyVal | Boolean = i", "v") === Count.Countable)
+    (count("def t(x: AnyRef, i: Boolean): AnyRef | Boolean = i", "t") === Count.Power)
+      .and(count("def m(i: Boolean): Matchable | Boolean = i", "m") === Count.Power)
+      .and(count("def v(i: Boolean): AnyVal | Boolean = i", "v") === Count.Power)
 
   def missingDecl =
     reasonContains(

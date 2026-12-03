@@ -278,11 +278,12 @@ private[compiled] object Constructors {
       case Left(reason) => Unresolved(List(reason))
       // A top in an output (`f: Unit => Any`) is ω here and one value in the estimate, which
       // reads every top as an input: the two are not compared, and the tier is the shape's.
-      case Right(Card.Omega) if TopTypes.unbounded(shape) => Estimated(Spaces.estimate(shape))
+      case Right(space) if !space.isFinite && TopTypes.unbounded(shape) =>
+        Estimated(Spaces.estimate(shape))
       case Right(space) if size.exists(!agrees(space, shape, _)) =>
         Unresolved(size.toList.map(Spaces.disagreement(name, space, _)))
-      case Right(Card.Omega) => Estimated(size.getOrElse(Spaces.estimate(shape)))
-      case Right(space)      => Exact(space)
+      case Right(space) if !space.isFinite => Estimated(size.getOrElse(Spaces.estimate(shape)))
+      case Right(space)                    => Exact(space)
     }
 
   private def valued(name: String, shape: Shape, size: Option[Size]): Either[Unread, Position] = {
@@ -353,8 +354,8 @@ private[compiled] object Constructors {
   // Whether the estimate agrees with the value space (`ClosedSpaces.agrees`): infinite against
   // infinite.
   private def agrees(space: Card, shape: Shape, size: Size): Boolean = space match {
-    case Card.Omega        => size.hasInfinite
     case Card.Exact(value) => Spaces.agrees(value, shape, size)
+    case _                 => size.hasInfinite
   }
 
   // The product of the positions' value spaces with the shape model's count of the slots left to

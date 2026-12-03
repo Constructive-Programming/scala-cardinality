@@ -16,6 +16,10 @@ import Inhabitation.{Binding, Count, Shape}
   *     `kᵢ ≥ 1` (the valuation that told them apart repeats an element `i` already has), so every
   *     longer length along `i` has its own choice — infinitely many families, which finite programs
   *     bound by ℵ₀ (register D2): `ω`;
+  *   - `c(0̄) ≥ 1` and `c(k̄)` infinite for some `k̄ ≠ 0̄`: the same weakening keeps every longer
+  *     length along `i` infinite, so the family is a product of infinitely many infinite factors,
+  *     an infinite base over an infinite exponent: `ε₀` (docs/plans/omega-polynomials.md);
+  *   - a variant `?` leaves the tier open between those two: `?`;
   *   - otherwise `?`. Two answers at length 0 alone decide nothing: an element type with no
   *     instance (`A => Nothing` beside an `a: A`) makes every longer environment absurd.
   *
@@ -49,12 +53,11 @@ private[cardinality] object SequenceElimination {
         case zero if zero.isZero          => zero
         case unresolved: Count.Unresolved => unresolved
         case empty                        =>
-          vectors.tail.iterator
-            .map(variant)
-            .collectFirst {
-              case unresolved: Count.Unresolved  => unresolved
-              case several if several.atLeast(2) => Count.Countable
-            }
+          val longer = vectors.tail.map(variant)
+          longer
+            .collectFirst { case unresolved: Count.Unresolved => unresolved }
+            .orElse(longer.collectFirst { case _: Count.Infinite => Count.Epsilon })
+            .orElse(Option.when(longer.exists(_.atLeast(2)))(Count.Countable))
             .getOrElse(Count.Unresolved(List(undecided(empty.atLeast(2)))))
       }
     }

@@ -136,19 +136,34 @@ class NaturalSpec extends Specification {
   }
 
   "Card" should {
-    "saturate the finite-program way" in {
+    "keep coefficients and multiply tiers" in {
       import Card.*
       val many = Card.exact(5)
+      val two = Card.exact(2)
       ((Omega * zero) mustEqual zero)
         .and((zero * Omega) mustEqual zero)
-        .and((Omega * many) mustEqual Omega)
-        .and((many + Omega) mustEqual Omega)
+        .and((Omega * many) mustEqual Card(Natural.Zero, Natural.Zero, Natural(5), Natural.Zero)())
+        .and((many + Omega) mustEqual Card(Natural.Zero, Natural.Zero, Natural.One, Natural(5))())
+        .and(((Omega * two) * (Omega * Card.exact(3))) mustEqual Power * Card.exact(6))
+        .and(((Omega + one) ^ two) mustEqual Power + Omega * two + one)
         .and((zero ^ Omega) mustEqual zero)
         .and((one ^ Omega) mustEqual one)
-        .and((many ^ Omega) mustEqual Omega)
         .and((Omega ^ zero) mustEqual one)
-        .and((Omega ^ many) mustEqual Omega)
-        .and((many ^ Card.exact(2)) mustEqual Card.exact(25))
+        .and((Omega ^ many) mustEqual Power)
+        .and((Omega ^ Omega) mustEqual Epsilon)
+        .and((many ^ two) mustEqual Card.exact(25))
+    }
+
+    "raise a finite base over an infinite exponent by its omega coefficient" in {
+      import Card.*
+      val many = Card.exact(5)
+      val two = Card.exact(2)
+      // b^(cω + n) = ω^c · b^n: b^ω = ω, b^(ω + 2) = b²·ω, b^(2ω) = ω², and b^(ω²) the ε₀ tier.
+      ((many ^ Omega) mustEqual Omega)
+        .and((many ^ (Omega + two)) mustEqual Omega * Card.exact(25))
+        .and((many ^ (Omega * two)) mustEqual Power)
+        .and((two ^ (Omega * two)) mustEqual (two ^ Omega) * (two ^ Omega))
+        .and((many ^ Power) mustEqual Epsilon)
     }
   }
 

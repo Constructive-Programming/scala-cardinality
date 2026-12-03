@@ -166,7 +166,8 @@ class ContextualSpec extends Specification {
   // returns `x` or what its `Option[A]` may hold, 2, as the named `pick`; `bound`'s `List[A]` holds any
   // number of As: ω. `twin`: a `Show` and a `Pick[A]`, traits of the module neither of which
   // extends the other, so no search finds both; `pick` nests without end (`pick(x, pick(x,
-  // x))`, …): ω.
+  // x))`, …): ω trees, chosen per behaviour of the Boolean endomap `show` the body may case on,
+  // ω^4, the ωⁿ tier (it read ω).
   // A body is counted, not read: the given `local` and `near` declare in theirs competes with no
   // other body, `local` is ω as `Pick[A]` nests, and `near` 2, as `anon`. Two of one type at one
   // level are ambiguous (`same`); an `Option` beside a `List`, classes of the standard library
@@ -199,7 +200,7 @@ class ContextualSpec extends Specification {
     ).map(count) must_== List(
       Count.Finite(2),
       Count.Countable,
-      Count.Countable,
+      Count.Power,
       Count.Countable,
       Count.Finite(2),
       Count.Countable,

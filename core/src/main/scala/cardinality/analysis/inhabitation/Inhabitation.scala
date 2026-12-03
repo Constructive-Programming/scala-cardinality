@@ -143,7 +143,11 @@ object Inhabitation {
 
     /** An exact count too large for a literal: `2^(2^37)` for an `Int` endomorphism. */
     case Symbolic(value: Natural)
-    case Countable
+
+    /** An infinite count: `a·ε₀ + b·ωⁿ + c·ω + n`, every coefficient exact (`Count.Countable` is
+      * one unit of ω).
+      */
+    case Infinite(card: Card)
 
     /** A value space the estimate read: the capacity `≤2^32` for an `Int`, `ω` for a sealed family,
       * `ε₀` for a function space. The size's own rendering, bound and not proof — an exact count
@@ -155,7 +159,7 @@ object Inhabitation {
     def render: String = this match {
       case Finite(value)   => Natural.Lit(value).render
       case Symbolic(value) => value.render
-      case Countable       => "ω"
+      case Infinite(card)  => Count.render(card)
       case Bounded(size)   => size.render
       case Unresolved(_)   => "?"
     }
@@ -164,28 +168,29 @@ object Inhabitation {
     def isZero: Boolean = this == Finite(0)
 
     def isFinite: Boolean = this match {
-      case Finite(_) | Symbolic(_)   => true
-      case Bounded(space)            => !space.hasInfinite
-      case Countable | Unresolved(_) => false
+      case Finite(_) | Symbolic(_)     => true
+      case Bounded(space)              => !space.hasInfinite
+      case Infinite(_) | Unresolved(_) => false
     }
 
     def isCountable: Boolean = this match {
-      case Countable                               => true
-      case Bounded(space)                          => space.hasInfinite && space.epsilon == 0
+      case Infinite(card)                          => card.epsilon == Natural.Zero
+      case Bounded(space)                          => space.hasInfinite && space.epsilon.isZero
       case Finite(_) | Symbolic(_) | Unresolved(_) => false
     }
 
     /** Above countable: the ε₀ tier the size algebra places a function space over a countable type.
       */
     def isBeyondCountable: Boolean = this match {
-      case Bounded(space) => space.epsilon > 0
+      case Infinite(card) => card.epsilon != Natural.Zero
+      case Bounded(space) => !space.epsilon.isZero
       case _              => false
     }
 
     /** Whether the solver's count is known to be at least `n`; an estimate's bound is not. */
     def atLeast(n: BigInt): Boolean = this match {
       case Finite(value)              => value >= n
-      case Symbolic(_) | Countable    => true
+      case Symbolic(_) | Infinite(_)  => true
       case Bounded(_) | Unresolved(_) => false
     }
 
@@ -193,11 +198,35 @@ object Inhabitation {
 
   object Count {
 
+    /** One unit of ω: countably many. */
+    val Countable: Count = Infinite(Card.Omega)
+
+    /** One unit of `ωⁿ`: a finite power of ω above one. */
+    val Power: Count = Infinite(Card.Power)
+
+    /** One unit of ε₀: an infinite base over an infinite exponent. */
+    val Epsilon: Count = Infinite(Card.Epsilon)
+
     /** The exact count a solver's card stands for. */
     def of(card: Card): Count = card match {
       case Card.Exact(Natural.Lit(value)) => Finite(value)
       case Card.Exact(value)              => Symbolic(value)
-      case Card.Omega                     => Countable
+      case infinite                       => Infinite(infinite)
+    }
+
+    /** `a·ε₀ + b·ωⁿ + c·ω + n`: zero terms drop out, a unit coefficient too, and a symbolic one
+      * prints in parentheses before its tier.
+      */
+    def render(card: Card): String =
+      (cardinality.capacity.Tiers.Epsilon to cardinality.capacity.Tiers.Omega by -1)
+        .map(i => term(card.coordinates(i), cardinality.capacity.Tiers.Names(i)))
+        .:+(if (card.finite == Natural.Zero) "" else card.finite.render)
+        .filter(_.nonEmpty)
+        .mkString(" + ")
+
+    private def term(coefficient: Natural, tier: String): String = coefficient match {
+      case Natural.Lit(n) => cardinality.capacity.Tiers.term(n, tier)
+      case symbolic       => s"(${symbolic.render})·$tier"
     }
 
     /** The count a constructor admits: the product of its positions' value spaces. Exact spaces
@@ -226,16 +255,20 @@ object Inhabitation {
     private def cardOf(count: Count): Card = count match {
       case Finite(value)              => Card.exact(value)
       case Symbolic(value)            => Card.Exact(value)
-      case Countable                  => Card.Omega
+      case Infinite(card)             => card
       case Bounded(_) | Unresolved(_) =>
         throw new IllegalArgumentException(s"a solver count has no exact card: $count")
     }
 
+    /** A count the capacity algebra read: exact where every coefficient is, a bound otherwise. */
+    def estimated(space: Size): Count =
+      Card.ofSize(space).fold(bounded(space))(of)
+
     private def bounded(space: Size): Count =
       if (space.hasInfinite) Bounded(space)
       else
-        cardinality.capacity.SizeOptics.exactFiniteValue
-          .getOption(space)
+        cardinality.capacity.SizeOptics.exactValue
+          .getOption(space.finite)
           .fold[Count](Bounded(space))(Finite(_))
 
   }
@@ -285,10 +318,13 @@ object Inhabitation {
       case error: Natural.Exceeded => Unresolved(List(error.getMessage))
     }
 
+  // The result's choices over ω arguments: a function from them, `choices ^ ω` — ω for a finite
+  // number of choices, ε₀ for an infinite one (finite programs).
   private def overUnbounded(choices: Count): Count = choices match {
-    case Finite(n) if n <= 1 => choices
-    case Unresolved(_)       => choices
-    case _                   => Countable
+    case Finite(n) if n <= 1        => choices
+    case Unresolved(_) | Bounded(_) => choices
+    case Finite(_) | Symbolic(_)    => Countable
+    case Infinite(_)                => Epsilon
   }
 
   private def solved(

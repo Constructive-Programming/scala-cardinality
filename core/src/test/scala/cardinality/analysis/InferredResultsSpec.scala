@@ -59,11 +59,11 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
   }
 
   // `(x: A)` is an A: x (1). A union ascription is kept by the compiler: `Int | String`, an output
-  // with a `String` side, is ω.
+  // with a `String` side, is the sum ω + 2^32.
   def ascriptions = {
     val found = rows("object I { def asc[A](x: A) = (x: A); def u = (1: Int | String) }")
     (found("I.asc") === Count.Finite(1))
-      .and(found("I.u") === Count.Countable)
+      .and(found("I.u") === Count.Infinite(Card.Omega + Card.exact(BigInt(2).pow(32))))
   }
 
   // Scala 3.9.0 types an overriding member by the member it overrides (fixtures: `Some(1)`
@@ -119,27 +119,30 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
   // An abstract `var` declares a getter and a setter `f_=(x: Any): Unit`, and a given a method; a
   // member implementing one is typed by it (3.9.0 fixtures: `def f = true` there is an `Any`, `def
   // f_=(x: Any) = true` a `Unit`, value discarded): never the body's Boolean 2. The Any results are
-  // outputs, ω (v1.md §2; they were ε₀); the setter's Unit is 1.
+  // outputs, ω (v1.md §2; they were ε₀), and h's of an Int ω^(2^32), the ωⁿ tier; the setter's
+  // Unit is 1.
   def variableOverrides = {
     val found = rows("""trait P { var f: Any }
       |final class C extends P { def f = true; def f_=(x: Any) = true }
       |trait G { given f: Any; given h(using x: Int): Any }
       |final class D extends G { def f = true; def h(using x: Int) = true }""".stripMargin)
     (found("C.f_=") === Count.Finite(1))
-      .and(List("C.f", "D.f", "D.h").map(found(_).render === "ω").reduce(_ and _))
+      .and(List("C.f", "D.f").map(found(_).render === "ω").reduce(_ and _))
+      .and(found("D.h") === Count.Power)
   }
 
   // Every template extends `Any` and `Object`; a case class or object `Product` and `Equals`, an enum
   // `scala.reflect.Enum` with both: scalac types `productElement` as `Any`, `clone` as `Object` and
-  // `toString` as `String` (outputs: ω each), `canEqual` as `Boolean` (2) — never by the body.
+  // `toString` as `String` (outputs: ω each, an Any of an Int ω^(2^32), the ωⁿ tier), `canEqual` as
+  // `Boolean` (2) — never by the body.
   def implicitParents = {
     val found = rows("""final case class G(a: Int) { def productElement(n: Int) = true }
       |case object CO { def productElement(n: Int) = true }
       |final class K { override def clone() = new K }
       |enum E { case A; def canEqual(x: Any) = true }
       |object R { override def toString = "r" }""".stripMargin)
-    (found("G.productElement") === Count.Countable)
-      .and(found("CO.productElement") === Count.Countable)
+    (found("G.productElement") === Count.Power)
+      .and(found("CO.productElement") === Count.Power)
       .and(found("K.clone") === Count.Countable)
       .and(found("E.canEqual") === Count.Finite(2))
       .and(found("R.toString") === Count.Countable)
@@ -301,7 +304,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       .and(found("O.u2") === Count.Finite(BigInt(2).pow(32)))
       .and(found("O.ga") === Count.Finite(2))
       .and(found("O.gm") === Count.Finite(1))
-      .and(found("O.kk") === Count.Countable)
+      .and(found("O.kk") === Count.Infinite(Card.Omega + Card.exact(BigInt(2).pow(32))))
   }
 
   // `new Object` is an Object (a top in an output: ω, v1.md §2); `new StringBuilder` a

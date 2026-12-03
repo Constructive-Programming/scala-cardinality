@@ -54,8 +54,8 @@ class TransparentInlineSpec extends Specification {
           "not the declared Option[Any]"
         )
       )
-      // A plain inline Any result is an output: ω (v1.md §2; it was ε₀).
-      .and(count("inline def plain(b: Boolean): Any = b", "plain").render === "ω")
+      // A plain inline Any result is an output: ω (v1.md §2; it was ε₀), ω^2 of a Boolean.
+      .and(count("inline def plain(b: Boolean): Any = b", "plain").render === "ωⁿ")
       .and(
         reasonContains(
           "transparent inline def u(b: Boolean): Unit = ()",

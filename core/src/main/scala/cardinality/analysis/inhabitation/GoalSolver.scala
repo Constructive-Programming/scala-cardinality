@@ -77,9 +77,11 @@ final private[inhabitation] class GoalSolver(
         .flatMap(PolymorphicMembers.uncovered(_, supply(shapes)))
     }.distinct
     count match {
-      case _ if reasons.isEmpty || vacuous       => count
-      case Count.Countable | _: Count.Unresolved => count
-      case _                                     => Count.Unresolved(reasons)
+      // An infinite count is no longer a cap the uncovered members cannot raise (D2's ω): it
+      // carries their reasons as a finite one does.
+      case _ if reasons.isEmpty || vacuous => count
+      case _: Count.Unresolved             => count
+      case _                               => Count.Unresolved(reasons)
     }
   }
 

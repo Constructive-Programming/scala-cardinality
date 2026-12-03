@@ -1,41 +1,55 @@
 package cardinality.capacity
 
 import cats.kernel.Order
-import dev.constructive.eo.generics.lens
 import dev.constructive.eo.optics.Prism
 
-/** How many values a type can hold: a natural-sum polynomial `a·ε₀ + b·ω + n` over three tiers. The
-  * coefficients count additive contributions at the ε₀ and ω tiers; `n` is exact up to 127 and a
-  * rounded bit capacity above. Addition is componentwise (Hessenberg natural sum): `ω + ω = 2ω`,
-  * and `ε₀ + 3` keeps both summands; comparison is lexicographic by tier.
+/** How many values a type can hold: a natural-sum polynomial `a·ε₀ + b·ωⁿ + c·ω + n` over four
+  * tiers (docs/plans/omega-polynomials.md). `ωⁿ` stands for every finite power of ω above one: `ω²`
+  * and `ω³` are one tier. Each coefficient is a `FinitePart`, as the finite part is — exact up to
+  * 127, a rounded bit capacity above — so `(Int, String)` is `≤2^32·ω`. Addition is componentwise
+  * (Hessenberg natural sum): `ω + ω = 2ω`, and `ε₀ + 3` keeps both summands; comparison is
+  * lexicographic by tier.
   *
-  * Multiplication and exponentiation stay coarse above the finite tier: after the zero and one
-  * identities, an infinite operand is projected to its dominant tier, so `2 * ω = ω` and
-  * `ω * ω = ω`. Coefficients therefore count additive contributions, not repeated products:
-  * `Either[String, String]` is `2ω` while the isomorphic `(String, String)` is `ω`.
+  * Multiplication is bilinear over the tier table `Tiers.product`: `2ω · 3ω = 6ωⁿ`,
+  * `(ωⁿ + ω) · ω = 2ωⁿ`; zero annihilates and one preserves. A finite power of an infinite size
+  * multiplies out by repeated squaring, so `(String, String)` is `ωⁿ`, above `Either[String,
+  * String]`'s `2ω`.
   *
   * `EffectiveEpsilon0` is an analysis tier, not the ordinal ε₀ (see its value below).
+  *
+  * `powerDegree` is the most factors of ω in any term the `ωⁿ` coefficient stands for (`ω³` is 3),
+  * at least 2. It takes no part in equality: the fixed point reads it to tell a cycle that keeps
+  * multiplying by ω (`List[String]`, ε₀) from one that only adds (`μX. 1 + ω + X`, `ωⁿ`).
   */
-final case class Size(epsilon: BigInt, omega: BigInt, finite: FinitePart) { self =>
+final case class Size(
+    epsilon: FinitePart,
+    power: FinitePart,
+    omega: FinitePart,
+    finite: FinitePart
+)(
+    val powerDegree: Int = Tiers.MinPower
+) {
+  self =>
+
+  import Size.given
 
   /** Strict comparison through `Size.order`: a size is never larger than itself. */
   def larger(other: Size): Boolean = Size.order.compare(self, other) > 0
 
   /** Componentwise addition: every coefficient survives the sum. */
-  def add(other: Size): Size =
-    Size(epsilon + other.epsilon, omega + other.omega, finite.add(other.finite))
+  def add(other: Size): Size = Size.of(Tiers.added(poly, other.poly))
 
-  /** Product of value spaces: 0 annihilates, 1 preserves, `2 * ω = ω` above the finite tier. */
+  /** Product of value spaces, bilinear over the tiers: 0 annihilates, 1 preserves. */
   def mul(other: Size): Size =
     if (isZero || other.isZero) NothingSize
     else if (isOne) other
     else if (other.isOne) this
-    else if (hasInfinite || other.hasInfinite) dominant.widest(other.dominant)
-    else Size(0, 0, finite.mul(other.finite))
+    else Size.of(Tiers.multiplied(poly, other.poly))
 
-  /** `self ^ other`, the size of a function space when `self` is the codomain. Coarse above the
-    * finite tier: a finite base over an infinite domain stays countable, an infinite base over an
-    * infinite domain is `ε₀`, and an infinite base over a finite exponent keeps its tier.
+  /** `self ^ other`, the size of a function space when `self` is the codomain (counting-data §3). A
+    * finite base over an infinite domain stays countable, an infinite base over an infinite domain
+    * is `ε₀`, and an infinite base over a finite exponent multiplies out: exactly for an exact
+    * exponent, as a bound on each tier `a²` holds for a capacity (`Size.bounded`).
     */
   def pow(other: Size): Size =
     if (other.isZero) UnitSize
@@ -43,11 +57,27 @@ final case class Size(epsilon: BigInt, omega: BigInt, finite: FinitePart) { self
     else if (isOne) UnitSize
     else if (isZero) NothingSize
     else if (hasInfinite) {
-      if (other.hasInfinite) EffectiveEpsilon0 else dominant
-    } else if (other.hasInfinite) EffectiveOmega
+      if (other.hasInfinite) EffectiveEpsilon0
+      else
+        other.finite match {
+          case FinitePart.Exact(k) => Size.of(Tiers.raised(poly, k))
+          case exponent            => Size.bounded(this, exponent)
+        }
+    } else if (other.hasInfinite)
+      Tiers.overInfinite(other.coordinates) match {
+        case Tiers.Epsilon => EffectiveEpsilon0
+        // `b^n` past what a capacity holds still grows the coefficient: the tier above bounds it.
+        case tier =>
+          val unit = Size.unit(tier, Size.atMost(other.omega))
+          finite
+            .pow(other.finite)
+            .fold(Size.unit(Tiers.above(tier), Tiers.saturated(BigInt(unit.degree) + 1)))(
+              unit * Size.finite(_)
+            )
+      }
     // A finite base over an exponent too large to materialize is still finite; the calculator
     // reports it as countable.
-    else finite.pow(other.finite).fold(EffectiveOmega: Size)(Size(0, 0, _))
+    else finite.pow(other.finite).fold(EffectiveOmega: Size)(Size.finite)
 
   def +(other: Size): Size = add(other)
 
@@ -56,55 +86,57 @@ final case class Size(epsilon: BigInt, omega: BigInt, finite: FinitePart) { self
   def min(other: Size): Size = Size.order.min(self, other)
 
   /** How many values this size holds, in a report's language: exact counts as digits, capacities as
-    * the bounds they are (`≤2^33`, never the digits a bound might stand for), tiers as `ω` and
-    * `ε₀`. `toString` instead names the algebra's constructors (`TinySize(2)`) for failing tests.
+    * the bounds they are (`≤2^33`, never the digits a bound might stand for), tiers as `ω`, `ωⁿ`
+    * and `ε₀`. `toString` instead names the algebra's constructors (`TinySize(2)`) for failing
+    * tests.
     */
   def render: String = Size.render(self)
 
   /** No values at all. */
-  def isZero: Boolean = epsilon == 0 && omega == 0 && finite.isZero
+  def isZero: Boolean = coordinates.forall(_.isZero)
 
   /** Exactly one value. */
-  def isOne: Boolean = epsilon == 0 && omega == 0 && finite.isOne
+  def isOne: Boolean = finite.isOne && !hasInfinite
 
-  /** The top tier present in this size, as one unit; none when the size is finite. */
-  private def tier: Option[Size] =
-    if (epsilon > 0) Some(EffectiveEpsilon0)
-    else if (omega > 0) Some(EffectiveOmega)
-    else None
+  /** The coordinates and the `ωⁿ` degree, as `Tiers` reads them. */
+  def poly: Tiers.Poly[FinitePart] = Tiers.Poly(coordinates, powerDegree)
 
-  /** A contribution at the ω or ε₀ tier. */
-  def hasInfinite: Boolean = tier.isDefined
+  /** The coordinates, finite first (`Tiers` indexes them). */
+  def coordinates: IndexedSeq[FinitePart] = IndexedSeq(finite, omega, power, epsilon)
 
-  /** This size as a single unit of its highest tier, or itself when it is finite. */
-  private def dominant: Size = tier.getOrElse(self)
+  /** The most factors of ω in any term: 0 for a finite size, 1 at the ω tier, `powerDegree` at
+    * `ωⁿ`, unbounded at ε₀.
+    */
+  def degree: Int = Tiers.degree(coordinates, powerDegree)
 
-  /** The larger of two sizes, as one of them. */
-  private def widest(other: Size): Size = Size.order.max(self, other)
+  /** A contribution at the ω, `ωⁿ` or ε₀ tier. */
+  def hasInfinite: Boolean = !(omega.isZero && power.isZero && epsilon.isZero)
 
   /** Analysis widening: the tier a growing estimate has grown into, as a single unit. The solver
     * applies it to recognized productive cycles so iteration terminates; drops coefficients (`2ω`
     * widens to `ω`), never demotes, and leaves finite zero at zero. Analysis loss, not arithmetic:
     * ordinary addition never coarsens a sum this way.
     */
-  def widen: Size = tier.getOrElse(if (finite.isZero) NothingSize else EffectiveOmega)
+  def widen: Size =
+    if (hasInfinite) Size.unit(Tiers.top(coordinates), degree)
+    else if (finite.isZero) NothingSize
+    else EffectiveOmega
 
   /** `TinySize(7)`, `2ε₀ + ω + 3` — zero terms and unit coefficients drop out, exact finite counts
     * print as digits.
     */
   override def toString: String =
-    if (epsilon == 0 && omega == 0) finite.toString
+    if (!hasInfinite) finite.toString
     else
-      List(
-        if (epsilon == 0) "" else if (epsilon == 1) "ε₀" else s"${epsilon}ε₀",
-        if (omega == 0) "" else if (omega == 1) "ω" else s"${omega}ω",
-        if (finite.isZero) "" else finite.term
-      ).filter(_.nonEmpty).mkString(" + ")
+      (Tiers.Epsilon to Tiers.Omega by -1)
+        .map(i => Size.term(coordinates(i), Tiers.Names(i), _.toString))
+        .:+(if (finite.isZero) "" else finite.term)
+        .filter(_.nonEmpty)
+        .mkString(" + ")
 
 }
 
 private[cardinality] object SizeOptics {
-  val finite = lens[Size](_.finite)
 
   val exactValue = Prism.optional[FinitePart, BigInt](
     {
@@ -114,18 +146,77 @@ private[cardinality] object SizeOptics {
     FinitePart.Exact(_)
   )
 
-  val exactFiniteValue = finite.andThen(exactValue)
 }
 
 object Size {
 
-  /** Lexicographic order: the ε₀ coefficient, then ω, then the finite component. */
+  given Tiers.Coefficients[FinitePart] with {
+    def zero: FinitePart = FinitePart.Zero
+    def one: FinitePart = FinitePart.One
+    def add(a: FinitePart, b: FinitePart): FinitePart = a.add(b)
+    def mul(a: FinitePart, b: FinitePart): FinitePart = a.mul(b)
+    def isZero(a: FinitePart): Boolean = a.isZero
+    def isOne(a: FinitePart): Boolean = a.isOne
+  }
+
+  given Kleene.Carrier[Size, FinitePart] with {
+    def degree(v: Size): Int = v.degree
+    def powerDegree(v: Size): Int = v.powerDegree
+    def coordinates(v: Size): IndexedSeq[FinitePart] = v.coordinates
+
+    def of(coordinates: IndexedSeq[FinitePart], powerDegree: Int): Size =
+      Size.of(coordinates, powerDegree)
+
+    def epsilon: Size = EffectiveEpsilon0
+    def plus(a: Size, b: Size): Size = a + b
+    def coefficients: Tiers.Coefficients[FinitePart] = Size.given_Coefficients_FinitePart
+  }
+
+  /** A size from its coordinates, finite first, its `ωⁿ` term of degree `powerDegree`. */
+  def of(coordinates: IndexedSeq[FinitePart], powerDegree: Int = Tiers.MinPower): Size =
+    of(Tiers.Poly(coordinates, powerDegree))
+
+  /** A size from its tier polynomial. */
+  def of(p: Tiers.Poly[FinitePart]): Size = Size(p.epsilon, p.power, p.omega, p.finite)(p.held)
+
+  /** A finite size. */
+  def finite(part: FinitePart): Size =
+    Size(FinitePart.Zero, FinitePart.Zero, FinitePart.Zero, part)()
+
+  // The largest count a coefficient may stand for, as a degree.
+  private[capacity] def atMost(part: FinitePart): Int = part match {
+    case FinitePart.Exact(n) => Tiers.saturated(n)
+    case other               => if (other.bits < 31) 1 << other.bits.toInt else Tiers.Unbounded
+  }
+
+  /** One unit of a tier; at `ωⁿ`, of the given degree. */
+  def unit(tier: Int, powerDegree: Int = Tiers.MinPower): Size =
+    of(
+      (0 until Tiers.Count).map(i => if (i == tier) FinitePart.One else FinitePart.Zero),
+      powerDegree
+    )
+
+  /** `base ^ k` for an infinite base and an exponent known only as a capacity (more than 127, at
+    * most `2^bits`): each tier `base²` holds, bounded by the total of base's coefficients raised to
+    * the exponent. A bound too large to materialize takes one unit of the tier above it (`c·t` to
+    * `ω·t`), as an unmaterializable finite becomes ω.
+    */
+  private[capacity] def bounded(base: Size, exponent: FinitePart): Size = {
+    val present = Tiers.presentInPowers(base.coordinates)
+    val degree = Tiers.saturated(BigInt(base.degree) * atMost(exponent))
+    base.coordinates.reduce(_.add(_)).pow(exponent) match {
+      case Some(bound) =>
+        of((0 until Tiers.Count).map(i => if (present(i)) bound else FinitePart.Zero), degree)
+      case None => unit(Tiers.above(present.max), degree)
+    }
+  }
+
+  /** Lexicographic order: the ε₀ coefficient, then ωⁿ, then ω, then the finite component. */
   implicit val order: Order[Size] = Order.from { (a, b) =>
-    val byEpsilon = a.epsilon.compare(b.epsilon)
-    val byOmega = a.omega.compare(b.omega)
-    if (byEpsilon != 0) byEpsilon
-    else if (byOmega != 0) byOmega
-    else FinitePart.order.compare(a.finite, b.finite)
+    (Tiers.Epsilon to Tiers.Finite by -1).iterator
+      .map(i => FinitePart.order.compare(a.coordinates(i), b.coordinates(i)))
+      .find(_ != 0)
+      .getOrElse(0)
   }
 
   /** The number of bits a finite cardinality needs: the smallest `b` with `cardinality <= 2^b`.
@@ -134,19 +225,24 @@ object Size {
   def bits(cardinality: BigInt): Int = (cardinality - 1).bitLength
 
   /** The report's rendering of a size: exact digits, capacities as upper bounds (`≤2^b`), lossy
-    * stand-ins as bounds marked `(lossy)`, tiers as `ε₀` and `ω`; zero terms drop out.
+    * stand-ins as bounds marked `(lossy)`, tiers as `ε₀`, `ωⁿ` and `ω`; zero terms drop out.
     */
   def render(size: Size): String = {
-    val terms = List(
-      coefficient(size.epsilon, "ε₀"),
-      coefficient(size.omega, "ω"),
-      FinitePart.render(size.finite)
-    ).filter(_.nonEmpty)
+    val terms = (Tiers.Epsilon to Tiers.Omega by -1)
+      .map(i => term(size.coordinates(i), Tiers.Names(i), FinitePart.render))
+      .:+(FinitePart.render(size.finite))
+      .filter(_.nonEmpty)
     if (terms.isEmpty) "0" else terms.mkString(" + ")
   }
 
-  private def coefficient(value: BigInt, tier: String): String =
-    if (value == 0) "" else if (value == 1) tier else s"$value$tier"
+  // One tier's term: nothing at zero, the tier alone at one, an exact coefficient as digits, a
+  // bound as the bound it is (`≤2^32·ω`, `≤2^64·ω (lossy)`).
+  private[capacity] def term(value: FinitePart, tier: String, bound: FinitePart => String) =
+    value match {
+      case FinitePart.Exact(n) => Tiers.term(n, tier)
+      case FinitePart.Lossy(b) => s"≤2^${b}·$tier (lossy)"
+      case other               => s"${bound(other)}·$tier"
+    }
 
 }
 
@@ -303,21 +399,21 @@ object FinitePart {
 /** A size that is exactly `repr` values, for counts up to 127. */
 object TinySize {
 
-  def apply(repr: Byte): Size = Size(0, 0, FinitePart.Exact(BigInt(repr)))
+  def apply(repr: Byte): Size = Size.finite(FinitePart.Exact(BigInt(repr)))
 
 }
 
 /** A size of `2^bits` at most: a capacity, which a report prints as `≤2^bits`. */
 object FiniteSize {
 
-  def apply(bits: BigInt): Size = Size(0, 0, FinitePart.Capacity(bits))
+  def apply(bits: BigInt): Size = Size.finite(FinitePart.Capacity(bits))
 
 }
 
 /** A size of unmodelled precision and at most `2^bits` values: the floating-point stand-in. */
 object LossyInfiniteSize {
 
-  def apply(bits: BigInt): Size = Size(0, 0, FinitePart.Lossy(bits))
+  def apply(bits: BigInt): Size = Size.finite(FinitePart.Lossy(bits))
 
 }
 
@@ -333,9 +429,12 @@ val FloatSize: Size = LossyInfiniteSize(32)
 val DoubleSize: Size = LossyInfiniteSize(64)
 
 /** Countable infinity: one unit of the ω tier. */
-val EffectiveOmega: Size = Size(0, 1, FinitePart.Zero)
+val EffectiveOmega: Size = Size.unit(Tiers.Omega)
+
+/** The ωⁿ tier: one unit of every finite power of ω above one, `ω²` and `ω³` alike. */
+val EffectivePower: Size = Size.unit(Tiers.Power)
 
 /** The ε₀ tier: everything the finite-program reading places from `ω^ω` up to the least fixed point
   * of `α ↦ ω^α`. A tier marker, not the ordinal itself.
   */
-val EffectiveEpsilon0: Size = Size(1, 0, FinitePart.Zero)
+val EffectiveEpsilon0: Size = Size.unit(Tiers.Epsilon)

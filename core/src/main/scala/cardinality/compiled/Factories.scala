@@ -384,23 +384,21 @@ private[compiled] object Factories {
       }
   }
 
-  // Whether one count is below another, where their magnitudes compare: ω is above every exact
-  // count, a literal below every symbolic one, and two symbolic ones compare only when equal.
+  // Whether one count is below another, where their magnitudes compare: tier by tier from ε₀ down
+  // (lexicographic), a literal coefficient below every symbolic one, and two symbolic ones
+  // compare only when equal.
   private def below(a: Card, b: Card): Option[Boolean] =
-    if (a == b) Some(false)
-    else
-      (rank(a), rank(b)) match {
-        case (Some(x), Some(y))      => Some(x._1 < y._1 || x._1 == y._1 && x._2 < y._2)
-        case (Some((tier, _)), None) => Some(tier == 0)
-        case (None, Some((tier, _))) => Some(tier != 0)
-        case _                       => None
+    a.coordinates.reverse
+      .zip(b.coordinates.reverse)
+      .iterator
+      .map {
+        case (x, y) if x == y                 => Some(0)
+        case (Natural.Lit(x), Natural.Lit(y)) => Some(x.compare(y))
+        case (Natural.Lit(_), _)              => Some(-1)
+        case (_, Natural.Lit(_))              => Some(1)
+        case _                                => None
       }
-
-  // A literal's tier and value, or ω's tier; none for a symbolic count.
-  private def rank(card: Card): Option[(Int, BigInt)] = card match {
-    case Card.Omega                 => Some(2 -> BigInt(0))
-    case Card.Exact(Natural.Lit(n)) => Some(0 -> n)
-    case _                          => None
-  }
+      .find(_ != Some(0))
+      .fold(Some(false))(_.map(_ < 0))
 
 }

@@ -392,7 +392,8 @@ class OwnersAndRecordsSpec extends Specification {
   }
 
   // A final case class's record is its constructor arguments, members and marker parents adding
-  // none: Span is (Int, Int), 2^64 values; find reaches its countable data — ω, as the plain twin's;
+  // none: Span is (Int, Int), 2^64 values; find is a Span of (Array[Byte], Int), 2^32·ω inputs:
+  // (2^64)^(2^32·ω) = ω^(2^32), the ωⁿ tier, as the plain twin's;
   // body(x) builds Body(f(x), g(x)) — 4 · 4 = 16; CE(a) is a Boolean: g 4, j 4 (it read `?`).
   def caseRecords = {
     val found = one("""
@@ -404,7 +405,7 @@ class OwnersAndRecordsSpec extends Specification {
       object Use { def body(x: Boolean): Body = Body(x, x); def g(x: Boolean): CE = CE(x); def j(c: CE): Boolean = c.a }
     """)
     (found("Scanner.Miss") === Count.Finite(BigInt(2).pow(64)))
-      .and(found("Scanner.find") === Count.Countable)
+      .and(found("Scanner.find") === Count.Power)
       .and(found("Use.body") === Count.Finite(16))
       .and(found("Use.g") === Count.Finite(4))
       .and(found("Use.j") === Count.Finite(4))

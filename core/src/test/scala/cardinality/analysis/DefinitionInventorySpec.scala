@@ -503,7 +503,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
   }
 
   // The primary's arguments as one type: (Boolean, Seq[Boolean]) for a by-name and a repeated
-  // parameter, from u: Booleans and countably many sequences, ω; none: Unit, 1; a context bound's
+  // parameter, from u: Booleans and countably many sequences, 2 · ω = 2ω; none: Unit, 1; a context bound's
   // evidence last: (A, Ev[A]) from b and the secondary's own evidence, 1 · 2^2 (an Ev[A] is one of
   // two values, chosen as a function of the evidence's), 4 — 1 without the bound.
   def primaryArguments = {
@@ -515,7 +515,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
          |final class R2[A](a: A) { def this(u: Unit, b: A) = this(b) }
          |""".stripMargin
     )
-    (found(("method", "P.<init>")) === "ω")
+    (found(("method", "P.<init>")) === "2ω")
       .and(found(("method", "N.<init>")) === "1")
       .and(found(("method", "R.<init>")) === "4")
       .and(found(("method", "R2.<init>")) === "1")

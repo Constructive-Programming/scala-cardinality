@@ -31,7 +31,7 @@ class NeutralSaturationSpec extends Specification {
       a record's callable is named by its field                     $recordField
       a callable is named by its source name, whatever it spells    $sourceNames
     ω with reasons elsewhere (C11, restricted by X3)
-      a reason-free cycle beside a reasoned producer is ω           $reasonedCycle
+      a reason-free cycle beside a reasoned producer is refused     $reasonedCycle
       the same below a split and below a product                    $vouchedBelow
       a branch absurd only through a reasoned rule is never ω       $branchAbsurd
       a sibling that may truly be empty is never ω                  $siblingZero
@@ -240,16 +240,18 @@ class NeutralSaturationSpec extends Specification {
   // Right has no B: ω · 0 = 0.
   def siblingEmpty = c11("c11.T.siblingEmpty") === Count.Finite(0)
 
-  // h's application carries a reason, but b, step(b), … is a reason-free cycle in a context nothing
-  // makes absurd: ω.
-  def reasonedCycle = c11("c11.T.reasonedCycle") === Count.Countable
+  // h's application carries a reason, and b, step(b), … is a reason-free cycle beside it. The cycle
+  // alone is ω, but h's answers may add to every B goal it feeds, which the unread rule does not
+  // tell: the owner's ruling (docs/plans/omega-polynomials.md, C11) refuses with the reasons.
+  def reasonedCycle =
+    refused(c11("c11.T.reasonedCycle"), "Higher-order application is unsupported")
 
   // The vouched path runs through a split (Left: b, step(b), … beside h(…); Right: its own b — ω ·
   // ≥ 1) and through a product (the B field cycles, the C field is c) with h's reasoned rule at
-  // every B goal: ω both.
+  // every B goal: refused both, as above.
   def vouchedBelow =
-    (c11("c11.T.branchCycleReasoned") === Count.Countable)
-      .and(c11("c11.T.pairCycleReasoned") === Count.Countable)
+    refused(c11("c11.T.branchCycleReasoned"), "Higher-order application is unsupported")
+      .and(refused(c11("c11.T.pairCycleReasoned"), "Higher-order application is unsupported"))
 
   // k(h(step)) may make the context absurd (true count 1), and only a reasoned rule says so.
   def reasonedAbsurd =

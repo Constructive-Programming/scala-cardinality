@@ -78,7 +78,7 @@ class CardinalitySpec extends Specification {
       BigInt(1) << 32
     )}
     Boolean ?=> Boolean                      ${tpe("Boolean ?=> Boolean") === TinySize(4)}
-    Int => String                            ${tpe("Int => String") === EffectiveOmega}
+    Int => String                            ${tpe("Int => String") === EffectivePower}
     String => Boolean                        ${tpe("String => Boolean") === EffectiveOmega}
     Set[Boolean]                             ${tpe("Set[Boolean]") === TinySize(4)}
     Set[Byte]                                ${tpe("Set[Byte]") === FiniteSize(256)}
@@ -295,10 +295,10 @@ class CardinalitySpec extends Specification {
     ) === EffectiveOmega + EffectiveOmega} (A's thunk returns A or B(b, A): ω each)
     a lazy child outside the parent's cycle    ${src(
       "sealed trait Pt; final class Pa(t: => Pt) extends Pt; final class Pb(h: Boolean, t: => Pb) extends Pt"
-    ) === EffectiveOmega + EffectiveOmega} (Pb = 2^ω; Pa = Pt = Pa + Pb: ω, where the one Pa tower read 1)
+    ) === EffectivePower + EffectiveOmega} (Pb = 2^ω; Pa = Pt = Pa + Pb: n Pa then a Pb, μX. ω + X = ωⁿ, where it read ω)
     a lazy child under a nested sum           ${src(
       "sealed trait Ut; sealed trait Ui extends Ut; final class Ua(t: => Ut) extends Ut; final class Ub(h: Boolean, t: => Ub) extends Ui"
-    ) === EffectiveOmega + EffectiveOmega} (Ui = Ub = ω; Ua = Ut = Ua + Ui: ω, where it read 1)
+    ) === EffectivePower + EffectiveOmega} (Ui = Ub = ω; Ua = Ut = Ua + Ui: μX. ω + X = ωⁿ, where it read ω)
     a field over a lazy cycle outside it      ${src(
       "final class Ra(t: => Ra, c: Rc); case class Rc(b: Rb); final class Rb(h: Boolean, t: => Rb)"
     ) === EffectiveEpsilon0 + EffectiveOmega + EffectiveOmega} (Rc = Rb = ω; Ra streams ω labels: ε₀, where it read 0)
@@ -313,7 +313,7 @@ class CardinalitySpec extends Specification {
     ) === EffectiveOmega + EffectiveEpsilon0} (Nqo ω; Nc streams Nqo or Nc per lap: ε₀, which read ω)
     a one-hole arm ends at a value outside     ${src(
       "sealed trait Cq; case class Cq1(s: String) extends Cq; case class Sh(c: Cq) extends Cq; final class Lh(t: => Cq) extends Cq"
-    ) === EffectiveOmega + EffectiveOmega + EffectiveOmega} (Lh/Sh words ending in a Cq1, or endless: ω each)
+    ) === EffectivePower + EffectivePower + EffectiveOmega} (Cq1 ω; Lh/Sh words ending in a Cq1, μX. ω + 2X = ωⁿ, or endless: ωⁿ each, where they read ω)
     a capacity label beside one hole           ${src(
       "case class Ck(p: (Int, () => Ck))"
     ) === EffectiveOmega} (νX. 2^32·X: one hole, 2^32 labels per lap)
@@ -378,10 +378,12 @@ class CardinalitySpec extends Specification {
     a function space beside a countable type   ${tpe(
       "Either[String => String, String]"
     ) === EffectiveEpsilon0 + EffectiveOmega}
-    two countable fields multiply coarsely     ${tpe(
+    two countable fields make a power          ${tpe(
       "(String, String)"
-    ) === EffectiveOmega} (ω * ω = ω: the documented product loss)
-    a finite factor does not scale a product   ${tpe("(Boolean, String)") === EffectiveOmega}
+    ) === EffectivePower} (ω * ω = ωⁿ)
+    a finite factor scales a product           ${tpe(
+      "(Boolean, String)"
+    ) === EffectiveOmega * BooleanSize}
     a function between countable types         ${tpe(
       "String => String"
     ) === EffectiveEpsilon0} (ω^ω, capped at the ε₀ tier)
@@ -401,7 +403,7 @@ class CardinalitySpec extends Specification {
     ) === TinySize(3)} (one tower each: every consumer sees the settled value)
     a definition agrees with its reference     ${src(
       "case class Q(next: Option[Q]); case class Use(q: Q)"
-    ) === Size(
+    ) === tiers(
       0,
       2,
       FinitePart.Zero
@@ -419,16 +421,37 @@ class CardinalitySpec extends Specification {
       "enum Nat2 { case Zero; case Succ(n: Nat2) }"
     ) === EffectiveOmega} (same shape, counted once)
 
+  Kleene sup with degree (omega-polynomials.md, decided rules)
+    a list of strings multiplies by ω per lap  ${tpe(
+      "List[String]"
+    ) === EffectiveEpsilon0} (degree 0, 1, 2, …: ε₀)
+    a custom one agrees                        ${src(
+      "enum Ls { case Nil; case Cons(s: String, t: Ls) }"
+    ) === EffectiveEpsilon0} (μX. 1 + ω·X)
+    a cycle adding ω per lap grows its coefficient ${src(
+      "enum Xs { case E; case S(s: String); case N(x: Xs) }"
+    ) === EffectivePower} (μX. 1 + ω + X: ω, 2ω, … at degree 1: ωⁿ)
+    a binary tree of units stays countable     ${src(
+      "enum Tr { case L; case N(l: Tr, r: Tr) }"
+    ) === EffectiveOmega} (μX. 1 + X·X: finite iterates, ω)
+    a pair of naturals is a product of tiers   ${src(
+      "enum Nat3 { case Z; case S(n: Nat3) }; final case class P2(a: Nat3, b: Nat3)"
+    ) === EffectivePower + EffectiveOmega} (Nat3 ω, beside P2 = ω · ω)
+    the sup of n + 2ω is 3ω                    ${Kleene.limit(
+      EffectiveOmega + EffectiveOmega + BooleanSize,
+      EffectiveOmega + EffectiveOmega + TinySize(3)
+    ) === EffectiveOmega + EffectiveOmega + EffectiveOmega}
+
   Completed lazy types collapse before enclosing sums
     LazyList[Unit] collapses finite depths and the tower ${tpe("LazyList[Unit]") === EffectiveOmega}
     Stream[Unit] uses the same completion rule ${tpe("Stream[Unit]") === EffectiveOmega}
     Stream[Nothing] keeps its single empty value ${tpe("Stream[Nothing]") === UnitSize}
     an outer sum keeps two high-tier lazy values ${tpe(
       "Either[LazyList[String], LazyList[String]]"
-    ) === Size(2, 0, FinitePart.Zero)}
+    ) === tiers(2, 0, FinitePart.Zero)}
     an outer sum keeps two countable lazy values ${tpe(
       "Either[LazyList[Unit], Stream[Boolean]]"
-    ) === Size(0, 2, FinitePart.Zero)}
+    ) === tiers(0, 2, FinitePart.Zero)}
     an outer option keeps its finite alternative ${tpe(
       "Option[LazyList[String]]"
     ) === EffectiveEpsilon0 + UnitSize}
@@ -446,7 +469,7 @@ class CardinalitySpec extends Specification {
     ) === UnitSize}
     consumers of a lazy type may add finite terms ${src(
       "final class CoNat(pred: => Option[CoNat]); case class Use(value: Option[CoNat])"
-    ) === Size(
+    ) === tiers(
       0,
       2,
       FinitePart.Zero
