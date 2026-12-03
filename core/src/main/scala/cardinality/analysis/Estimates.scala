@@ -11,17 +11,34 @@ private[cardinality] object Estimates {
 
   private val log = new DynamicVariable[Option[ListBuffer[String]]](None)
 
-  /** Runs `body` with a fresh log; its result and the distinct reasons it logged, in order. */
-  def collecting[A](body: => A): (A, List[String]) = {
-    val reasons = ListBuffer.empty[String]
-    val result = log.withValue(Some(reasons))(body)
-    (result, reasons.distinct.toList)
-  }
+  // Off where the JVM says so (`-Dcardinality.estimates=off`: the exact model's own specs).
+  private val off =
+    new DynamicVariable[Boolean](sys.props.get("cardinality.estimates").contains("off"))
+
+  /** Runs `body` with a fresh log; its result and the distinct reasons it logged, in order. Inside
+    * `exactly`, no log: every refusal stands.
+    */
+  def collecting[A](body: => A): (A, List[String]) =
+    if (off.value) (body, Nil)
+    else {
+      val reasons = ListBuffer.empty[String]
+      val result = log.withValue(Some(reasons))(body)
+      (result, reasons.distinct.toList)
+    }
+
+  /** `body` with no estimate in any row it reads: the exact counts and refusals alone. */
+  def exactly[A](body: => A): A = off.withValue(true)(body)
+
+  /** `body` with estimates on, whatever the JVM says. */
+  def estimating[A](body: => A): A = off.withValue(false)(body)
 
   /** `body` read exactly: no fallback inside it, as where a caller has its own reading of a refusal
     * (a constructor's recursive position takes the stored estimate).
     */
   def exact[A](body: => A): A = log.withValue(None)(body)
+
+  /** How a reason that bounds the count from above begins. */
+  val Upper = "an upper bound"
 
   /** `value`, logging `reason`, where a row is collecting; none elsewhere. */
   def fallback[A](reason: String)(value: => A): Option[A] =

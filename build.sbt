@@ -72,6 +72,9 @@ lazy val core = project
         "-Xss8m",
         // The forked JVM's temporary files go where sbt's own do.
         s"-Djava.io.tmpdir=${sys.props("java.io.tmpdir")}",
+        // Specs pin the exact model; `EstimatesSpec` and the report's estimate example turn the
+        // estimates on (`Estimates.estimating`).
+        "-Dcardinality.estimates=off",
         s"-Dcardinality.test.classpath=${classpath.mkString(java.io.File.pathSeparator)}"
       )
     },

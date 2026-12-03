@@ -1,7 +1,6 @@
 package cardinality.compiled
 
 import cardinality.analysis.Estimates
-
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.inhabitation.{Card, ClosedSpaces as Spaces}
 import cardinality.analysis.resolution.{StuckProjections, TopTypes}

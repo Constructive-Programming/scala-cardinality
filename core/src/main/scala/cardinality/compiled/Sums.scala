@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.types.Traversals
 import tastyquery.Contexts.{defn, Context}
@@ -98,7 +99,12 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
           val children = symbol.sealedChildren
           if (isUninhabited) Right(Nil)
           // A local or anonymous subclass registers the family as its own child.
-          else if (children.contains(symbol))
+          // Estimate: the named cases alone, a lower bound (docs/plans/estimates.md).
+          else if (
+            children.contains(symbol) && Estimates
+              .fallback(s"a lower bound, the named cases of a sealed family: ${symbol.name}")(())
+              .isEmpty
+          )
             Left(
               Refused(
                 s"sealed family has local or anonymous subclasses in its file: ${symbol.name}"
@@ -106,7 +112,7 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
             )
           // A family without subtypes has no value; one something extends has them listed.
           else if (children.isEmpty && world.extended(symbol)) Left(unlisted)
-          else Traversals.sequence(children.map(subtype)).map(_.flatten)
+          else Traversals.sequence(children.filter(_ != symbol).map(subtype)).map(_.flatten)
         }
 
     private def unlisted: Unread =
@@ -176,18 +182,25 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
       val accessors = below.rhs.body.collect {
         case v: ValDef if v.symbol.isParamAccessor => v.symbol
       }
+      // Each refusal has an estimate: the case's fields read as if public, an upper bound
+      // (rule B: no builder makes more than its fields hold; docs/plans/estimates.md).
+      def upper(refusal: Unread): Option[Unread] =
+        Option.when(
+          Estimates
+            .fallback(s"an upper bound, the fields of a case read as public: $name")(())
+            .isEmpty
+        )(refusal)
       // Rule B: a constructor the site may call (`private[p]` inside `p`) builds every value.
       if (!World.callable(below.rhs.constr.symbol, env.site))
-        Some(Uncovered(s"a restricted constructor: $name"))
+        upper(Uncovered(s"a restricted constructor: $name"))
       // The compiler gives a plain class's parameter without `val` an accessor private to
       // the instance. It is no member: values that differ only there may be one value.
       else if (accessors.exists(_.visibility == Visibility.PrivateThis))
-        Some(Refused(s"${Sums.Hides}${cls.name}"))
+        upper(Refused(s"${Sums.Hides}${cls.name}"))
       // A field the site may not select, or may select on `this` alone (`protected[this]`).
-      else
-        Option.when(!accessors.forall(World.selectable(_, env.site)))(
-          Uncovered(s"a restricted field: $name")
-        )
+      else if (!accessors.forall(World.selectable(_, env.site)))
+        upper(Uncovered(s"a restricted field: $name"))
+      else None
     }
 
     // The arguments this level was named with, carried to a subtype's own type parameters as its
@@ -204,6 +217,20 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
     private def instantiated(child: ClassSymbol | TermSymbol): Either[Unread, List[Shape]] =
       Sums
         .carried(child, symbol, arguments)
+        // Estimate: the subtype's own parameters as the parent's arguments where they line up,
+        // else each one opaque value (docs/plans/estimates.md).
+        .orElse(
+          Estimates.fallback(
+            s"a sealed subtype's parameters read as its parent's arguments: ${child.displayFullName}"
+          ) {
+            val own = child match {
+              case c: ClassSymbol => c.typeParams
+              case _              => Nil
+            }
+            if (own.sizeIs == arguments.size) arguments
+            else own.map(p => Shape.Atom(s"estimate:${child.displayFullName}#${p.name}"))
+          }
+        )
         .toRight(
           Uncovered(
             "a sealed subtype that does not pass its own parameters to its parent: " +

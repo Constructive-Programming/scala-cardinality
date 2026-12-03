@@ -392,8 +392,10 @@ class ReportSpec extends Specification {
   // one opaque value, `p.mk`, ~1. The row prints `~1` with how it was obtained, the triage counts
   // it, and its tier merges with the exact finite rows.
   def estimatedRow = {
-    val report = cardinality.Compiled.report(
-      "Mk.scala" -> "package p\ntrait Mk { type X; def mk: X }\ndef k(m: Mk): m.X = m.mk"
+    val report = cardinality.analysis.Estimates.estimating(
+      cardinality.Compiled.report(
+        "Mk.scala" -> "package p\ntrait Mk { type X; def mk: X }\ndef k(m: Mk): m.X = m.mk"
+      )
     )
     val rendered = report.render
     (rendered must contain("~1  p.k  k(m: Mk): m.X  Mk.scala:3  [method]"))

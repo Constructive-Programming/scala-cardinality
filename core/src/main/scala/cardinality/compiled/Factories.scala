@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.analysis.inhabitation.{Card, ClosedSpaces, Natural}
 import tastyquery.Contexts.*
@@ -45,9 +46,21 @@ final private[compiled] class Factories(world: World)(using Context) {
         .flatMap(read => ClosedSpaces.count(Shape.Product(read)))
     val made = builders(tree, site)
     if (made.isEmpty)
-      Left(
-        Uncovered(s"a capability record with no constructor or factory the site may call: $name")
-      )
+      // Estimate: what the observed fields hold, the most any builder could build (rule B).
+      closed(observed(tree, site))
+        .flatMap(space =>
+          Estimates.fallback(
+            s"an upper bound, the observed fields' space with no builder at the site: $name"
+          )(space)
+        )
+        .orElse(
+          Estimates.fallback(s"a record with no builder at the site read as one value: $name")(
+            Card.Exact(Natural.One)
+          )
+        )
+        .toRight(
+          Uncovered(s"a capability record with no constructor or factory the site may call: $name")
+        )
     else if (toParent(tree))
       Left(Uncovered(s"a capability record passing a parameter to a parent: $name"))
     else

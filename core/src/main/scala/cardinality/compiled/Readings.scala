@@ -1,11 +1,12 @@
 package cardinality.compiled
 
-import cardinality.analysis.Estimates
-
-import cardinality.analysis.AnalysisWork
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.resolution.TopTypes
+import cardinality.analysis.{
+  AnalysisWork,
+  Estimates
+}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
@@ -132,9 +133,15 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       around: List[ClassDef],
       written: Readings.Written
   ): Either[String, (Count, List[String])] = {
-    val (read, estimated) =
-      cardinality.analysis.Estimates.collecting(exactRow(tree, around, written))
-    read.map((count, captures) => (Readings.marked(count, estimated), captures))
+    val (read, estimated) = Estimates.collecting(exactRow(tree, around, written))
+    read match {
+      // An estimate of no implementation is the most misleading guess: from upper bounds alone it
+      // is the count; otherwise the row keeps its exact reading, `?` included.
+      case Right((count, captures)) if estimated.nonEmpty && count.isZero =>
+        if (estimated.forall(_.startsWith(Estimates.Upper))) Right((count, captures))
+        else exactRow(tree, around, written)
+      case _ => read.map((count, captures) => (Readings.marked(count, estimated), captures))
+    }
   }
 
   private def exactRow(
@@ -182,6 +189,16 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   // A goal with one value has one implementation whatever the environment holds (v1.md §2), so
   // the result is read next, before what an inline body does (a one-valued goal settles it);
   // else the count is the solver's over the parameters and what the receivers hold.
+  // Estimate for a `transparent inline` result (rule X): the declared result, which holds every
+  // expansion's, an upper bound (docs/plans/estimates.md).
+  private def declaredBound(why: String): Boolean =
+    Estimates
+      .fallback(
+        "an upper bound, a transparent inline method read at its declared result: " +
+          why.split("declared ").last
+      )(())
+      .nonEmpty
+
   private def counted(
       tree: ValOrDefDef,
       around: List[ClassDef],
@@ -194,7 +211,11 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       for {
         // After the one-valued result: such a result needs nothing of the environment.
         _ <- written.scope.blocked.map(Uncovered(_)).toLeft(())
-        _ <- inlines.refusal(tree.symbol).map(Unread.Refused(_)).toLeft(())
+        _ <- inlines
+          .refusal(tree.symbol)
+          .filterNot(why => inlines.narrowed(tree.symbol).contains(why) && declaredBound(why))
+          .map(Unread.Refused(_))
+          .toLeft(())
         wrapping = evidence.binders(tree, declared.toType)
         _ <- evidence.searched(parameters, parameters, wrapping)
         found <- receiverEvidence(tree, around, parameters)
@@ -209,7 +230,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         )
       } yield count
     for {
-      _ <- inlines.narrowed(tree.symbol).map(Unread.Refused(_)).toLeft(())
+      // Estimate: the declared result, which holds every expansion's, an upper bound
+      // (docs/plans/estimates.md).
+      _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
       env <- environment(tree, around, written.methods)
       result <- shapes.of(declared.toType, env)
       count <-
@@ -282,7 +305,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             if (upper.isZero) Some(upper)
             else
               Estimates.fallback(
-                s"an upper bound, with the members that may call it as free capabilities: " +
+                "an upper bound, with the members that may call it as free capabilities: " +
                   why.stripPrefix(Receivers.Reenters).dropWhile(c => c == ' ' || c == ':')
               )(upper)
           )
@@ -497,6 +520,13 @@ private[compiled] object Readings {
   def plainInputs(parameters: List[ValDef]): Either[Unread, Unit] =
     parameters
       .find(anonymous)
+      // Estimate: read as an ordinary input, the value search would find among others
+      // (docs/plans/estimates.md).
+      .filter(p =>
+        Estimates
+          .fallback(s"an anonymous contextual parameter read as an ordinary input: ${p.name}")(())
+          .isEmpty
+      )
       .map(p => Unread.Uncovered(s"an anonymous contextual parameter: ${p.name}"))
       .toLeft(())
 

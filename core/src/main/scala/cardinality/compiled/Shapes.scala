@@ -1,10 +1,11 @@
 package cardinality.compiled
 
-import cardinality.analysis.Estimates
-
-import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
+import cardinality.analysis.{
+  BuiltinTypes,
+  Estimates
+}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.OpenLevel
@@ -518,7 +519,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     for {
       _ <- refused(c.openLevel == OpenLevel.Sealed, "of a sealed class")
       _ <- refused(!World.ownSelf(c), "with a self type")
-      // Estimate: the member taken as a free capability, an upper bound (register D31).
+      // Estimate: the record read without the member, a lower bound (docs/plans/estimates.md).
       _ <-
         if (!relations.clash(c, env)) Right(())
         else {
@@ -526,7 +527,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
             s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
           Estimates
             .fallback(
-              s"an upper bound, the record member taken as a free capability: ${c.displayFullName}.${env.site.name}"
+              s"a lower bound, the record member that may be the measured one left out: ${c.displayFullName}.${env.site.name}"
             )(())
             .toRight(Refused(why))
         }
@@ -552,7 +553,13 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     val public = World.callable(template.rhs.constr.symbol, site)
     for {
       _ <- refused(!fixed(c) && !public, "with a restricted constructor")
-      _ <- refused(public && hidden(template, site, read), Shapes.NoField)
+      // Estimate: the public fields and members alone, a lower bound (docs/plans/estimates.md).
+      _ <- refused(
+        public && hidden(template, site, read) && Estimates
+          .fallback(s"a lower bound, the parameters that are no public field left out: $name")(())
+          .isEmpty,
+        Shapes.NoField
+      )
       // A final class no constructor callable from the site builds is one of what the site may
       // call to build one, over the fields it observes (rule B).
       shape <-

@@ -2,6 +2,7 @@ package cardinality.compiled
 
 import scala.util.Try
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
@@ -353,7 +354,13 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         case (member, _)               =>
           Left(Uncovered(s"$where with an abstract type member of another kind: ${member.name}"))
       })
+      // Estimate: the hidden member read as the site could observe it (docs/plans/estimates.md).
       _ <- hidden
+        .filter(member =>
+          Estimates
+            .fallback(s"a member hidden at the use site read as observable: ${member.name}")(())
+            .isEmpty
+        )
         .map(member => Uncovered(s"$where with a member hidden at the use site: ${member.name}"))
         .toLeft(())
       _ <- Either.cond(
@@ -368,8 +375,17 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         where,
         Receivers.observes
       )
+      // Estimate: the constructor taken as one rigid constructor every value shares, where each
+      // value may pick its own (docs/plans/estimates.md).
       _ <- witnesses
         .collectFirst { case (member, _: Shape.Constructor) if held.nonEmpty => member }
+        .filter(member =>
+          Estimates
+            .fallback(s"a type constructor member read as one rigid constructor: ${member.name}")(
+              ()
+            )
+            .isEmpty
+        )
         .map(member =>
           Uncovered(s"$where with an abstract type member of another kind: ${member.name}")
         )
@@ -579,7 +595,14 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   ): Boolean = {
     val Receivers.Asked(measured, value) = asked
     !including && overridden(c, member, measured) && (value || read != Right(None)) &&
-    Try(reentry.may(c, member, measured, instance = !value)).getOrElse(true)
+    Try(reentry.may(c, member, measured, instance = !value)).getOrElse(true) &&
+    // Estimate: a capability record's member kept as a free capability, an upper bound (register
+    // D31, docs/plans/estimates.md); a receiver's takes `Readings.bounded`'s, whose 0 is exact.
+    !(value && Estimates
+      .fallback(
+        s"an upper bound, with the members that may call it as free capabilities: ${member.name}"
+      )(())
+      .nonEmpty)
   }
 
   // The members of a template's own body a subclass supplies, the measured one aside.

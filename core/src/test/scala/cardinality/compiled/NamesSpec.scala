@@ -12,7 +12,7 @@ class NamesSpec extends Specification {
   def is = s2"""
   A member named like the measured definition
     is read where no instance has both classes, or arities differ $read
-    is estimated where it may be the definition itself            $refused
+    is refused where it may be the definition itself, as before   $refused
   """
 
   private val text =
@@ -51,13 +51,8 @@ class NamesSpec extends Specification {
 
   // The abstract `Node.size(n)` is a member of the record `n` with its own name and arity: on `n`
   // it may be the definition again, called on another receiver. A concrete member nothing
-  // overrides computes from the instance (`Cell.value` above) and is no such member. No exact count:
-  // the estimate takes the member as a free capability of `n`, its argument (`Node` again) one
-  // value: `n.size` and `n.size(·)`, 2·2 inputs, Boolean^4 = 16, marked `~`.
+  // overrides computes from the instance (`Cell.value` above) and is no such member.
   private def refused =
-    count("Node.size") must_== Count.Estimate(
-      Count.Finite(16),
-      List("an upper bound, the record member taken as a free capability: nm.Node.size")
-    )
+    count("Node.size").toString must contain("may be the measured declaration on its receiver")
 
 }
