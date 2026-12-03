@@ -94,6 +94,59 @@ branches are unresolved. Revisit the C11 shortcut: preserve its evidence without
 turning a lower bound into an unsupported exact tier; retain a reason when the new
 contract cannot determine the result. Keep quotient/free-theorem guards intact.
 
+## Decided rules (2026-12-03)
+
+The owner settled the open points above as follows. These rules replace the "proposed" wording
+where the two disagree.
+
+**Recursion and cycles: the limit of the finite unfoldings.** A productive cycle, a stored type's
+least fixed point or a method goal's rule-graph cycle, denotes the supremum of its Kleene iterates
+`X₀ = 0, Xₙ₊₁ = F(Xₙ)`. The four-coordinate carrier forgets the degree, so the solver tracks one more
+number per iterate: its degree, the most `ω` factors any of its terms multiplies, with `P` counted
+as at least two. The limit is read from how the iterates grow:
+
+- They stop changing: the last iterate, exact.
+- The degree grows without bound: `ε₀`, which is `ω^ω` and above. This covers `List[String]`
+  (`1 + ω + ω² + …`), a `String`-labelled tree and `μX. ω + X·X`.
+- The degree settles at `d` while the top coefficient grows: one unit of the tier above `d`. A
+  finite top gives `ω` (`μX. 1 + X`, `List[Boolean]`, `μX. 1 + X·X`). An `ω` top gives `P`
+  (`μX. 1 + ω + X`, whose values are `ℕ × (1 + ω)`). A `P` or `ε₀` top keeps its tier, since
+  `ω·P = P` and `ω·ε₀ = ε₀`.
+
+Iterates rise monotonically and the degree is a max-plus function of the previous degrees. So the
+degree vector either repeats, and then it is stable for good, or it gains at least one per
+`#variables` steps. The solver therefore iterates until the degrees repeat, or until one passes
+`2·(#variables + 1)`, which is unbounded. A settled consumer is computed from its settled
+components: `(Nat, Nat)` is `ω·ω = P`. Lazy-type completion (policy B) keeps its normalization to
+one unit of the top tier, now with `P` among the tiers.
+
+**C11.** A vouched cycle beside rules that carry reasons proves only "at least ω", so the root is
+`?` with those reasons. The C11 conditions stay recorded as evidence. A 2026-12-03 probe on the
+eo 1.1.1 core and jsoniter corpora found that C11 decides no row there.
+
+**Stored coefficients are capacity-aware.** Each tier coefficient of `Size` is a `FinitePart`
+(exact, capacity or lossy), as the finite part is, and it combines with the same rounding.
+`(Int, String)` is `≤2^32·ω`, and `(Boolean, String)` is `2ω`. A coefficient too large to
+materialize takes one unit of the tier above it, `c·t` becoming `ω·t`. This extends the existing
+rule that turns an unmaterializable finite into `ω`.
+
+**Method coefficients are exact `Natural`s.** A power with a finite exponent is computed by
+repeated squaring on the four coordinates. A coefficient past `Natural`'s representation budget
+makes the count `?` with the budget's reason, as any exceeded count does. `Natural` has no
+subtraction, so no closed form is attempted.
+
+**Method counts above ω.** D2 bounds the expressible implementations by countably many classes.
+The tiers order those countable families structurally, by the finite-program reading, so a method
+count may now be `P` or `ε₀`. `def f(b: Boolean): String` is `(ω + 1)² = P + 2ω + 1`.
+`def f(s: String): String` is `(ω + 1)^ω = ε₀`: its finite programs are the finite exception
+tables plus a default. An output-top argument space gives a result's choices raised to `ω`
+(`overUnbounded`). One or no choice stays 1 or 0, a finite number of choices gives `ω`, and an
+infinite number gives `ε₀`.
+
+**Delivery.** One branch, `kryptt/omega-power-tier`, with staged commits in this order: the
+contract, the algebra, the solvers, the results, then the docs. One PR at the end, with an audit
+of every moved count against the eo 1.1.1 core and jsoniter baselines measured at `6c0dce5`.
+
 ## Code impact map
 
 Core paths below are relative to `core/src/main/scala/cardinality/`. Audit entries
