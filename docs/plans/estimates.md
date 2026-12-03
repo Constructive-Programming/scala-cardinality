@@ -89,6 +89,15 @@ parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
 | core (668) | 399 | 261 | 113 |
 | jsoniter (132) | 63 | 22 | 13 |
 
+After the third round, the remaining buckets are taken one by one (exact readings first):
+
+- A sum receiver's abstract type member (eo's `Optional`, `type M`, 14 rows): each case sets it, and
+  its fields already hold what it stands for, so the sum is read as before; only a signature that
+  names the member stays refused (`M` differs per case). A case's type parameter its parent clause
+  does not mention (`Fused[S, T, A, B, M0] extends Optional[S, T, A, B]`) is the witness each value
+  hides, `∃M0. fields`, where the estimate read every parameter as an unrelated atom. Core `?`:
+  113 to 102 (14 rows to `~`, 3 `~` rows over the state budget now that the cases are read).
+
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
 capabilities, sequences) moved 23 core rows and 1 jsoniter row from `?` to `~` and changed no

@@ -286,11 +286,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       _ <- if (sum) Right(()) else inherits(tree).flatMap(_ => inheriting)
       _ <- refused(unsettled(tree), "an enclosing class whose overriders are not read")
       _ <- refused(!World.ownSelf(c), "an enclosing class with a self type")
-      // A class's abstract type members are atoms (`atoms`); a sum's are not read yet.
-      _ <- refused(
-        sum && (Shapes.abstractTypeMember(tree) || Shapes.abstractType(inheriting.getOrElse(Nil))),
-        "an enclosing class with an abstract type member"
-      )
     } yield ()
   }
 
@@ -446,7 +441,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         val c = tree.symbol
         for {
           named = c.typeParams.map(Shapes.binder(c, _, Shapes.typeParameters(tree.rhs.constr)))
-          held <- typeMembers(tree, inherited(c).getOrElse(Nil))
+          held <-
+            if (Receivers.split(c)) Right(Nil) else typeMembers(tree, inherited(c).getOrElse(Nil))
         } yield c.typeParams.zip(named) ++ Shapes.typeParameters(tree.rhs.constr).zip(named) ++
           held.map((member, shape) => member -> Right(shape))
       })
