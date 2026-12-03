@@ -51,20 +51,26 @@ final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: 
     */
   def ^(exponent: Card): Card =
     if (exponent.isZero) Card.one
-    else if (isZero || isOne || exponent.isOne) this
-    else if (!exponent.isFinite)
-      if (!isFinite) Card.Epsilon
-      else
-        Tiers.overInfinite(exponent.coordinates) match {
-          case Tiers.Epsilon => Card.Epsilon
-          case tier          =>
-            Card.Exact(finite ^ exponent.finite) * Card.unit(tier, Card.atMost(exponent.omega))
-        }
+    else if (fixedUnder(exponent)) this
+    else if (!exponent.isFinite) overInfinite(exponent)
     else if (isFinite) Card.Exact(finite ^ exponent.finite)
     else
       exponent.finite match {
         case Natural.Lit(k) => Card.of(Tiers.raised(poly, k))
         case _              => throw new Natural.Exceeded(Natural.Breach.Literal)
+      }
+
+  // 0 and 1 are their own powers, and so is every count to the first.
+  private def fixedUnder(exponent: Card): Boolean = isZero || isOne || exponent.isOne
+
+  // This count over an infinite exponent: ε₀ from an infinite base, else the exponent's tier.
+  private def overInfinite(exponent: Card): Card =
+    if (!isFinite) Card.Epsilon
+    else
+      Tiers.overInfinite(exponent.coordinates) match {
+        case Tiers.Epsilon => Card.Epsilon
+        case tier          =>
+          Card.Exact(finite ^ exponent.finite) * Card.unit(tier, Card.atMost(exponent.omega))
       }
 
   /** This count in the capacity algebra: a literal coefficient exactly up to 127, a symbolic one as

@@ -33,6 +33,11 @@ private[cardinality] object Kleene {
     */
   final case class Track[K, V](rises: Int, steady: Int, origin: Map[K, V], start: Map[K, V])
 
+  /** One lap of the iteration: the names that grew in it and in the one before, and every name's
+    * value before and after it.
+    */
+  final case class Lap[K, V](grown: Set[K], grewLastRound: Set[K], before: K => V, after: K => V)
+
   /** The cycles of a dependency graph: each name's strongly connected group (empty off a cycle). */
   final case class Groups[K](reach: K => Set[K], group: K => Set[K]) {
     def cyclic(name: K): Boolean = group(name)(name)
@@ -62,14 +67,11 @@ private[cardinality] object Kleene {
     * cycle may grow every other round: a track is kept between, and restarts only while an input
     * from outside the group moves (`moving`: grown this round or the last).
     */
-  def round[K, V, C](
-      groups: Groups[K],
-      grown: Set[K],
-      moving: Set[K],
-      before: K => V,
-      after: K => V,
-      tracks: Map[Set[K], Track[K, V]]
-  )(using carrier: Carrier[V, C]): (Map[Set[K], Track[K, V]], Map[K, V]) = {
+  def round[K, V, C](groups: Groups[K], lap: Lap[K, V], tracks: Map[Set[K], Track[K, V]])(using
+      carrier: Carrier[V, C]
+  ): (Map[Set[K], Track[K, V]], Map[K, V]) = {
+    import lap.{after, before, grown}
+    val moving = grown ++ lap.grewLastRound
     def settled(g: Set[K]) = g.forall(n => (groups.reach(n) -- g).intersect(moving).isEmpty)
     val kept = tracks.filter((g, _) => settled(g))
     val updated = grown

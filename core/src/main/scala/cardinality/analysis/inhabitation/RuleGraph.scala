@@ -148,10 +148,7 @@ final private[inhabitation] class Live(
         val (next, limits) =
           Kleene.round(
             groups,
-            grown,
-            grown ++ grewLastRound,
-            value,
-            n => evaluated.getOrElse(n, value(n)),
+            Kleene.Lap(grown, grewLastRound, value, n => evaluated.getOrElse(n, value(n))),
             tracks
           )
         step(values ++ evaluated ++ limits, grown, next, widened ++ limits.keySet, budget - 1)

@@ -153,10 +153,12 @@ private[cardinality] object Fixpoint {
         val (next, limits) =
           Kleene.round(
             groups,
-            grown,
-            grown ++ grewLastRound,
-            scope.value(_),
-            n => evaluated.getOrElse(n, scope.value(n)),
+            Kleene.Lap(
+              grown,
+              grewLastRound,
+              scope.value(_),
+              n => evaluated.getOrElse(n, scope.value(n))
+            ),
             tracks
           )
         step(

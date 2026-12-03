@@ -47,37 +47,42 @@ final case class Size(
     else Size.of(Tiers.multiplied(poly, other.poly))
 
   /** `self ^ other`, the size of a function space when `self` is the codomain (counting-data §3). A
-    * finite base over an infinite domain stays countable, an infinite base over an infinite domain
-    * is `ε₀`, and an infinite base over a finite exponent multiplies out: exactly for an exact
-    * exponent, as a bound on each tier `a²` holds for a capacity (`Size.bounded`).
+    * finite base over an infinite exponent takes the exponent's tier (`Tiers.overInfinite`), an
+    * infinite base over an infinite exponent is `ε₀`, and an infinite base over a finite exponent
+    * multiplies out: exactly for an exact exponent, as a bound on each tier `a²` holds for a
+    * capacity (`Size.bounded`).
     */
   def pow(other: Size): Size =
     if (other.isZero) UnitSize
     else if (other.isOne) this
     else if (isOne) UnitSize
     else if (isZero) NothingSize
-    else if (hasInfinite) {
-      if (other.hasInfinite) EffectiveEpsilon0
-      else
-        other.finite match {
-          case FinitePart.Exact(k) => Size.of(Tiers.raised(poly, k))
-          case exponent            => Size.bounded(this, exponent)
-        }
-    } else if (other.hasInfinite)
-      Tiers.overInfinite(other.coordinates) match {
-        case Tiers.Epsilon => EffectiveEpsilon0
-        // `b^n` past what a capacity holds still grows the coefficient: the tier above bounds it.
-        case tier =>
-          val unit = Size.unit(tier, Size.atMost(other.omega))
-          finite
-            .pow(other.finite)
-            .fold(Size.unit(Tiers.above(tier), Tiers.saturated(BigInt(unit.degree) + 1)))(
-              unit * Size.finite(_)
-            )
-      }
-    // A finite base over an exponent too large to materialize is still finite; the calculator
-    // reports it as countable.
+    else if (hasInfinite) infiniteBase(other)
+    else if (other.hasInfinite) overInfinite(other)
     else finite.pow(other.finite).fold(EffectiveOmega: Size)(Size.finite)
+
+  // An infinite base: ε₀ over an infinite exponent, multiplied out over a finite one.
+  private def infiniteBase(exponent: Size): Size =
+    if (exponent.hasInfinite) EffectiveEpsilon0
+    else
+      exponent.finite match {
+        case FinitePart.Exact(k) => Size.of(Tiers.raised(poly, k))
+        case bound               => Size.bounded(this, bound)
+      }
+
+  // A finite base over an infinite exponent: the exponent's tier times `b^n`.
+  private def overInfinite(exponent: Size): Size =
+    Tiers.overInfinite(exponent.coordinates) match {
+      case Tiers.Epsilon => EffectiveEpsilon0
+      // `b^n` past what a capacity holds still grows the coefficient: the tier above bounds it.
+      case tier =>
+        val unit = Size.unit(tier, Size.atMost(exponent.omega))
+        finite
+          .pow(exponent.finite)
+          .fold(Size.unit(Tiers.above(tier), Tiers.saturated(BigInt(unit.degree) + 1)))(
+            unit * Size.finite(_)
+          )
+    }
 
   def +(other: Size): Size = add(other)
 
