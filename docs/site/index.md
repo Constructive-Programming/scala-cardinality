@@ -40,7 +40,7 @@ Stored-value estimates (constructor inputs; `?` = unresolved)
 
 ?   example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
 ε₀  example.Reducer    class     Light.scala:20
-ω   example.Cursor     class     Light.scala:16
+2ω  example.Cursor     class     Light.scala:16
 ω   example.Nat        abstract  Natural.scala:5
 ω   example.Succ       class     Natural.scala:7
 ω   example.Timeline   class     Light.scala:18

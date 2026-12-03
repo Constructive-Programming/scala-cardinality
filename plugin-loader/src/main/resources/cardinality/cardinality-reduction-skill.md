@@ -20,7 +20,8 @@ This repository measures itself with `{{tool}}`; the report is one command away.
 | --- | --- |
 | `2^n`, `8`, `3` | finite upper bound (constructor inputs only) |
 | `ω` | countably infinite value space (recursive fixed point, lazy hole, `String`-like base) |
-| `ε₀`, `aω` | beyond countable / coefficient of countable alternatives |
+| `ωⁿ` | a finite power of ω above one (a product of infinite spaces, `Int` from a countable domain) |
+| `ε₀`, `aω` | a power of ω without bound (`List[String]`, `String => String`) / coefficient of countable alternatives |
 | `?` | unresolved — the trailing `unresolved:` reasons say what stopped the bound |
 | `—` | definition with no cardinality of its own (abstract) |
 

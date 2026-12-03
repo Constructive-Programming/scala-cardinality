@@ -1,5 +1,9 @@
 # Intermediate power tier in both counting algebras
 
+Status: implemented on `kryptt/omega-power-tier` (issue #39). The deviations from the decided
+rules are listed under "Implementation notes"; the output audit is
+[omega-power-tier-audit.md](../baselines/omega-power-tier-audit.md).
+
 ## Agreed scope
 
 Add one tier between ω and ε₀ to both stored-value estimates and method
@@ -146,6 +150,26 @@ infinite number gives `ε₀`.
 **Delivery.** One branch, `kryptt/omega-power-tier`, with staged commits in this order: the
 contract, the algebra, the solvers, the results, then the docs. One PR at the end, with an audit
 of every moved count against the eo 1.1.1 core and jsoniter baselines measured at `6c0dce5`.
+
+## Implementation notes
+
+The code differs from the rules above in three places, each for a reason found while building it.
+
+- **The ε₀ threshold counts rises, not the degree.** A group's degree may be large without
+  growing: `Int => String` has degree `2^32` on its first lap. So `capacity/Kleene.scala` reads ε₀
+  only when the degree rose in more than `2·(|group| + 1)` of the grown rounds, and a steady
+  window of that length gives the tier-above limit. The window is per strongly connected group,
+  once its upstream has stopped moving, and the limit is read for the whole group at once, so
+  evaluation order does not change it (`A = 2S, S = 1 + 2A` gives ω for both).
+- **A method coefficient past `Natural`'s budget is a bound, not `?`.** When exact iteration
+  raises `Natural.Exceeded`, the same Kleene iteration runs over `Size`, the stored side's
+  capacity arithmetic, and the count is exact if every coefficient stayed exact, else the bound
+  `≤…`. A cycle with quotients still accepts only an exact ω. `Array[Any]` elements as outputs
+  (`ε₀`) are the common case in the corpora.
+- **Strict collections are read by tier, not iterated.** `List`, `Vector`, `Seq`, `IndexedSeq`
+  and `Array` are `μX. 1 + E·X` read in closed form: 1 over an empty element, ω over a finite
+  one, ε₀ over an infinite one. `Set[E]` is `2^E` and `Map[K, V]` is `(1 + V)^K`, both through the
+  shared power, with no saturating special case.
 
 ## Code impact map
 

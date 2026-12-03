@@ -51,8 +51,18 @@ surviving shadowing) are defended by our own regressions, not by 1907.
 
 ## D2. Mathematical inhabitants are not expressible implementations
 
-**Decision.** The analyzer reports `Finite`, `Countable` (ω), or `Unresolved` — never an
-uncountable implementation count. Stored-value estimates are kept in a separate report section.
+**Decision.** The analyzer reports a finite count, an infinite count in the tiers
+`a·ε₀ + b·ωⁿ + c·ω + n`, or `Unresolved` — never an uncountable implementation count.
+Stored-value estimates are kept in a separate report section.
+
+*Revised 2026-12-03 (issue #39).* Every tier is a countable family: the tiers rank the countably
+many expressible implementations structurally, by the finite-program reading, and claim no
+cardinal difference. A method count may therefore exceed ω. `def f(b: Boolean): String` is
+`(ω + 1)² = ωⁿ + 2ω + 1`; `def f(s: String): String` is `(ω + 1)^ω = ε₀`, whose finite programs
+are the finite exception tables plus a default. The earlier saturation of every method power at
+ω is withdrawn. A finite base over an infinite exponent `cω + n` is `ω^c · b^n`, so
+`b^(x + y) = b^x · b^y` holds over the tiers. Recursion settles at the Kleene sup with its degree
+tracked (docs/plans/omega-polynomials.md, "Decided rules").
 
 **Evidence.**
 
@@ -1127,9 +1137,9 @@ lead back to its own argument types, or whose argument types a producer cycle bu
 elimination over an unbounded argument space: p`; ground, sum, sequence or lower-bounded argument
 types, and types a polymorphic input may build, are `sum elimination over an argument space not
 enumerated: p`; higher-order arguments keep the elimination reason. A root whose rules carry
-reasons is ω when it reaches, along rules with no reason and no polymorphic instantiation whose
-every child is built without reasons, a cycle, and the empty goal is not built even optimistically
-at any goal on the way (C11 as restricted by crosscheck X3). Details: [polymorphic members and
+reasons is `?` with those reasons, even when it reaches a reason-free cycle: such a cycle proves
+only "at least ω", and the reasoned rules may add a higher tier (C11, option 1, ruled 2026-12-03;
+it replaces the restricted ω of crosscheck X3). Details: [polymorphic members and
 saturation](polymorphic-members-and-saturation.md).
 
 **Evidence.**
@@ -1152,7 +1162,7 @@ saturation](polymorphic-members-and-saturation.md).
   cycle, literal, sum, lower-bounded, polymorphically built and higher-order refusals, a record's
   callable named by its field; neutrals identified by structure, not by spelled names: 2^(2^16)
   however the values are named; `branchCycle` ω, `branchAbsurd` and `reasonedAbsurd` never ω,
-  `branchAbsurdPlain` 1, `siblingZero` never ω, `siblingEmpty` 0, `reasonedCycle` ω, a cycle
+  `branchAbsurdPlain` 1, `siblingZero` never ω, `siblingEmpty` 0, `reasonedCycle` `?`, a cycle
   through a polymorphic instantiation never ω),
   `OpaqueSumForwardingSpec` (saturation agrees with the certificate where it applies: 2, 1, 1, 2;
   12, 12, 4, 1, ω, 6, 6, 2, 2, 2 beyond it), `InhabitationSpec`, `GroundTypesSpec.groundCallable`,
@@ -1160,7 +1170,7 @@ saturation](polymorphic-members-and-saturation.md).
 
 **Boundary.** Arguments over ground (literal) spaces, sums, sequences, lower-bounded types or
 polymorphic producers are not enumerated, and unbounded families are not counted; ω for them is
-claimed only under C11's conditions, which a cycle behind a reason-carrying rule never meets.
+never claimed beside a reason-carrying rule (C11, option 1).
 
 ## D26. Code has no side effects: a `var` is its value, a throw supplies nothing, a throwable is data
 
@@ -1900,7 +1910,7 @@ or `Set` uses on its keys is lawful — structural, consistent with the value id
 gives the key type — so a `Map[K, V]` is its abstract value, a finite partial function, and a
 `Set[E]` a finite subset; iteration order and hash structure are not observed. Over closed
 arguments the value space is `(|V| + 1)^|K|` (`2^|E|`), ω over an infinite key, exactly the
-closed space of `K => 1 + V` (`E => Boolean`) under the saturating power of D2, so the method
+closed space of `K => 1 + V` (`E => Boolean`) under the tiered power of D2, so the method
 side reads it as that function (`StdlibModel`, reading `Tabulated`); the stored-value side
 already read the same formulas (`Counter`). An open argument is refused: no parametric program
 has the key equality. A top type among the keys takes the container's place (D38): one value in
