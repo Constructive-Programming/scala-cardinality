@@ -77,7 +77,8 @@ class StoredValueSoundnessSpec extends Specification {
     )}
     """
 
-  // |Tree| = μX. 1 + X·X = ω (Leaf and Node sit in the companion, Scala 3's usual shape).
+  // |Tree| = μX. 1 + X·X = ω (Leaf and Node sit in the companion, Scala 3's usual shape): `Node`
+  // is on Tree's cycle, and both settle at the sup of their unfoldings, finite at every lap, ω.
   // `Light` sums two case objects: 2.
   def companionFamily = {
     val found = rows(
@@ -783,10 +784,12 @@ class StoredValueSoundnessSpec extends Specification {
       "sealed trait Ord[A]\nfinal case class ByBool[A](f: A => Boolean) extends Ord[A]\nfinal case class C3[T: Ord as o](t: T)\nfinal case class U3(c: C3[Unit])"
     )(("U3", Class)) === "2"
 
-  // |C[A]| ≥ |A| (the one-element collections): over an ε₀-tier element (`String => String`) a
-  // List, Set, a Map's keys or values, or a repeated parameter is ε₀; over a finite or countable
-  // one ω (`Array[Any]`, `Vector[Vector[Any]]`: `Any` is ω, v1.md §2; they were ε₀) (`Set[Boolean]` = 2² = 4); over `Nothing` 1 (`Map[Boolean,
-  // Nothing]` = 1¹… the empty map). The method side keeps its own saturating reading (ω).
+  // A sequence is `μX. 1 + E·X`: over an infinite element each lap multiplies by ω, ε₀
+  // (`List[String => String]`, `Array[Any]` with `Any` ω, v1.md §2, and `Vector[Vector[Any]]`;
+  // the last two read ω before the ωⁿ tier); over a finite one ω (`List[Boolean]`). A set is
+  // `2^E`: `Set[Boolean]` = 4, `Set[String]` = 2^ω = ω, over an ε₀ element ε₀. A map is
+  // `(1 + V)^K`: ε₀ keys give ε₀; `Map[Boolean, String => String]` is (1 + ε₀)², 1 + 2ε₀ + ε₀² =
+  // 3ε₀ + 1 (ε₀·ε₀ stays in its tier; it read ε₀); `Map[Boolean, Nothing]` = 1¹, the empty map.
   def containers = {
     val code =
       """|type L = List[String => String]
@@ -804,10 +807,10 @@ class StoredValueSoundnessSpec extends Specification {
          |""".stripMargin
     val found = rows(code)
     def sizes(names: String*) = names.map(n => found((n, Alias)))
-    (sizes("L", "A", "S", "MK", "MV", "VV") === List("ε₀", "ω", "ε₀", "ε₀", "ε₀", "ω"))
+    (sizes("L", "A", "S", "MK", "MV", "VV") === List("ε₀", "ε₀", "ε₀", "ε₀", "3ε₀ + 1", "ε₀"))
       .and(sizes("LB", "LN", "SB", "SS", "MV0") === List("ω", "1", "4", "ω", "1"))
       .and(found(("Rep", Class)) === "ε₀")
-      .and(constructor("Rep.<init>", "A.scala" -> code) === Count.Bounded(EffectiveOmega))
+      .and(constructor("Rep.<init>", "A.scala" -> code) === Count.Bounded(EffectiveEpsilon0))
   }
 
   // Inside `Opt[T]`, `M` is `this.M`, which each instance chooses: `X = (T, M)` is a function of

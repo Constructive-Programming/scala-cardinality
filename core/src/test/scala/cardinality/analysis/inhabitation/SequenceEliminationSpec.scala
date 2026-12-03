@@ -93,8 +93,9 @@ class SequenceEliminationSpec extends Specification {
       .and(entry(code, "E.seqTotal") === Count.Finite(0))
   }
 
-  // headOption: None at 0; None or Some(e₁) at 1. isEmpty: true/false at every length. tail: Nil
-  // at 0; every list of e₁ at 1. A lazy Seq is read by the same total observations.
+  // headOption: None at 0; None or Some(e₁) at 1. isEmpty: true/false at every length. A lazy Seq
+  // is read by the same total observations: finitely many answers per length, ω. tail: Nil at 0;
+  // every list of e₁ at 1, infinitely many, so a product of infinitely many infinite factors, ε₀.
   def omega = {
     val code = """object E {
       |  def headOption[A](xs: List[A]): Option[A] = ???
@@ -104,9 +105,10 @@ class SequenceEliminationSpec extends Specification {
       |  def varargHead[A](xs: A*): Option[A] = ???
       |  def fromVector[A](xs: Vector[A]): Option[A] = ???
       |}""".stripMargin
-    List("headOption", "isEmpty", "tail", "lazyHead", "varargHead", "fromVector")
+    List("headOption", "isEmpty", "lazyHead", "varargHead", "fromVector")
       .map(name => entry(code, s"E.$name") === Count.Countable)
       .reduce(_.and(_))
+      .and(entry(code, "E.tail") === Count.Epsilon)
   }
 
   def unit = entry("object E { def unit[A](xs: List[A]): Unit = () }", "E.unit") === Count.Finite(1)
@@ -120,14 +122,15 @@ class SequenceEliminationSpec extends Specification {
   def field =
     entry("object E { def pair[A](p: (List[A], A)): A = ??? }", "E.pair") === Count.Countable
 
-  // An empty outer list leaves no A (0); one inner list of one element already gives None or
-  // Some (ω).
+  // An empty outer list leaves no A (0). At outer length 1 the inner list is eliminated in turn:
+  // None or Some(e₁) at inner length 1, ω inner families; ω at every outer length is a product of
+  // infinitely many infinite factors, ε₀.
   def nested = {
     val code = """object E {
       |  def total[A](xs: List[List[A]]): A = ???
       |  def first[A](xs: List[List[A]]): Option[A] = ???
       |}""".stripMargin
-    (entry(code, "E.total") === Count.Finite(0)).and(entry(code, "E.first") === Count.Countable)
+    (entry(code, "E.total") === Count.Finite(0)).and(entry(code, "E.first") === Count.Epsilon)
   }
 
   // `List[A] => Option[A]` is its body under `xs`: ω as headOption. `(A*, A) => A` likewise: y at

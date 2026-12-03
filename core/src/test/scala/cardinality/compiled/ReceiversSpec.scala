@@ -288,10 +288,10 @@ class ReceiversSpec extends Specification {
   // A sealed family or an enum is one value of its sum as a receiver: which case, and what the
   // case holds. `Fam` has the one case `One`, so `get` is one of 2 Booleans; `Color` has two
   // cases, so `f` is one of the 2^2 functions of them. The row captures the receiver as a whole.
-  // A sum receiver that is not read (`Rose` is recursive) cannot change a `String` goal once the
-  // context is not absurd: the solver's ω without it stands, `Leaf` being built from nothing, so
-  // `Rose.name` is ω. Left uncovered, as the old front end left them: a
-  // finite goal (`Rose.flag`), an enum whose only case has a recursive field (`Thorn`; the reading
+  // A sum receiver that is not read (`Rose` is recursive) is refused, a `String` goal included:
+  // the String may be any function of the receiver's ω trees, ω^ω = ε₀, which the unread sum does
+  // not show (C11, decided 2026-12-03; it read ω, the String literals alone). Left uncovered, as
+  // the old front end left them: `Rose.name`, a finite goal (`Rose.flag`), an enum whose only case has a recursive field (`Thorn`; the reading
   // does not show `Node(Nil)` built from nothing), a generic enum, whose case may be of one
   // instantiation alone (`Gadt`: no `Gadt[A]` but at `A = Int`, where `g` is absurd, so the count
   // is 1, not ω) and a sealed trait (`Bush`).
@@ -311,7 +311,13 @@ class ReceiversSpec extends Specification {
       .and(count("recv.Twin.g") must_== Count.Finite(4))
       .and(count("recv.Wide.get") must_== Count.Finite(16))
       .and(count("recv.Sub.more") must_== Count.Finite(4))
-      .and(count("recv.Rose.name") must_== Count.Countable)
+      .and(
+        count("recv.Rose.name") must_== Count.Unresolved(
+          List(
+            "not read from compiled classes yet: an enclosing sum not read: recursive type not read: recv.Rose"
+          )
+        )
+      )
       .and(count("recv.Exp.g") must_== Count.Finite(4))
       .and(count("recv.Exp.P.<init>") must_== Count.Finite(2))
 

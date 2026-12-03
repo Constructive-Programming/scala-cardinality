@@ -60,10 +60,11 @@ class OpaqueSumForwardingSpec extends Specification {
   def crossCall =
     count(List(s, tear, Function(List(a), Sum(List(unit, b)))), sum) === Count.Finite(1)
 
-  // `pick(s)`: None (1); Some(a) reaches a, f(a), f(f(a)), … — ω. A picker of its own argument type
+  // `pick(s)`: None (1); Some(a) answers None or one of a, f(a), f(f(a)), … — 1 · (1 + ω) = ω + 1
+  // (it read ω before the ωⁿ tier). A picker of its own argument type
   // has the unbounded family p(s), p(s'), … of neutrals.
   def payloadConsumer =
-    (count(List(s, pick, Function(List(a), a)), opt) === Count.Countable).and(
+    (count(List(s, pick, Function(List(a), a)), opt) === Count.Infinite(Card.Omega + Card.one)).and(
       count(List(s, Function(List(s), Sum(List(unit, s)))), Sum(List(unit, s))) must beLike {
         case Count.Unresolved(reasons) =>
           reasons.exists(_.contains("sum elimination over an unbounded argument space")) must beTrue
@@ -109,8 +110,8 @@ class OpaqueSumForwardingSpec extends Specification {
       .and(found("Optional.<init>") === Count.Finite(2))
       // Each `S ⇒ Option[A]` field reads both pickers: 12, twice.
       .and(found("ManyCalls.<init>") === Count.Finite(144))
-      // `step` cycles on the picked A (and on A alone): ω.
-      .and(found("TransformPayload.<init>") === Count.Countable)
+      // `pick` is ω + 1, as in `payloadConsumer`; `step` cycles on its A, ω: (ω + 1) · ω = ω² + ω.
+      .and(found("TransformPayload.<init>") === Count.Infinite(Card.Power + Card.Omega))
   }
 
   def compiled = {

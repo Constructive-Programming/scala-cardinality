@@ -68,15 +68,14 @@ private[cardinality] object Fixpoint {
   def solve[K, S](eqs: List[(K, S => Size)], empty: S, nu: Lazy[K, S], reaches: Map[K, Set[K]])(
       using Store[K, S]
   ): S = {
-    val cyclic = reaches.keySet.filter(name => reaches(name)(name))
-    val mu = iterate(eqs, cyclic, empty, frozen = Set.empty)
+    val mu = iterate(eqs, reaches, empty, frozen = Set.empty)
     // A definition between the cycle's nodes (one that reaches a node without being one) is read
     // again from the values a lap reads the nodes at.
     val nodes = nu.arms.keySet ++ nu.parents.keySet
     val between = eqs.map(_._1).filter { k =>
       !nodes(k) && reaches.getOrElse(k, Set.empty).exists(nodes)
     }
-    val read = iterate(eqs, cyclic, _: S, eqs.map(_._1).toSet -- between)
+    val read = iterate(eqs, reaches, _: S, eqs.map(_._1).toSet -- between)
     val (groups, closed, readable) = cycleGroups(nu, mu, read)
     val completed = groups.flatten.toSet
     // What each definition names where its constructor does not demand it (a strict `Option[X]`
@@ -95,7 +94,7 @@ private[cardinality] object Fixpoint {
     // all the way down.
     // `around(group)` keeps the other completed cycles and re-derives the rest, the group's own
     // nodes from the empty type.
-    val around = (group: Set[K]) => iterate(eqs, cyclic, _: S, completed -- group)
+    val around = (group: Set[K]) => iterate(eqs, reaches, _: S, completed -- group)
     val settled =
       if (groups.isEmpty) mu
       else around(Set.empty)(greatestFixpoint(readable, groups, mu, read, around))
@@ -108,59 +107,71 @@ private[cardinality] object Fixpoint {
     deps.keySet.map(name => name -> closure(succ, succ(name), Set.empty)).toMap
   }
 
-  // The widening iteration. `base` seeds every equation — except the frozen ones — with the
-  // empty type, and a frozen name keeps the value `base` gives it instead of being
-  // re-evaluated, which is how the caller re-derives consumers around a settled cycle. A name the
-  // budget guard widens (below) is on a cycle neither the graph nor positivity saw: blocked, so
-  // every read of it is a reason, never the number.
-  private def iterate[K, S](eqs: List[(K, S => Size)], cyclic: Set[K], base: S, frozen: Set[K])(
-      using Store[K, S]
-  ): S = {
+  // The Kleene iteration, each cycle's limit read from its iterates (`Kleene`). `base` seeds every
+  // equation — except the frozen ones — with the empty type, and a frozen name keeps the value
+  // `base` gives it instead of being re-evaluated, which is how the caller re-derives consumers
+  // around a settled cycle. A name still growing after the budget is on a cycle neither the graph
+  // nor positivity saw, or one whose growth did not settle: blocked, so every read of it is a
+  // reason, never the number.
+  private def iterate[K, S](
+      eqs: List[(K, S => Size)],
+      reaches: Map[K, Set[K]],
+      base: S,
+      frozen: Set[K]
+  )(using Store[K, S]): S = {
     val seeded =
       base.withValues(eqs.collect {
         case (name, _) if !frozen(name) => name -> (NothingSize: Size)
       })
-    val rounds = eqs.size + 8
+    val names = eqs.map(_._1)
+    val groups = Kleene.Groups(names, (n: K) => reaches.getOrElse(n, Set.empty))
 
     @tailrec
     def step(
         scope: S,
         grewLastRound: Set[K],
-        grewEver: Set[K],
+        tracks: Map[Set[K], Kleene.Track[K, Size]],
         widened: Set[K],
         budget: Int
     ): S = {
       val evaluated = eqs.collect {
         case (name, equation) if !frozen(name) && !widened(name) => name -> equation(scope)
       }.toMap
-      val grown = evaluated.collect { case (name, size) if scope.value(name) != size => name }.toSet
+      val grown = evaluated.keySet.filter { name =>
+        val (before, after) = (scope.value(name), evaluated(name))
+        before != after || before.degree != after.degree
+      }
       if (grown.isEmpty)
-        scope.withValues(evaluated).withBlocked((widened -- cyclic).map(_ -> Blocked.Unseen))
+        scope.withValues(evaluated)
+      else if (budget <= 0)
+        scope
+          .withValues(evaluated ++ grown.map(name => name -> evaluated(name).widen))
+          .withBlocked(
+            grown.map(n => n -> (if (groups.cyclic(n)) Blocked.Unsettled else Blocked.Unseen))
+          )
       else {
-        val lastRounds = if (budget > 0) grewLastRound else grewEver
-        // An acyclic chain settles within as many rounds as it has links once its inputs settle,
-        // so a name still growing a whole budget after the first one ran out is on a cycle the
-        // graph could not see, and takes a cycle's widening: a termination guard (no fixture
-        // reaches it since a member read off a value is a dependency, `capacity.Shapes.reads`).
-        val recursive = if (budget > -rounds) cyclic else grown
-        val toWiden = grown.intersect(lastRounds).intersect(recursive)
+        val (next, limits) =
+          Kleene.round(
+            groups,
+            Kleene.Lap(
+              grown,
+              grewLastRound,
+              scope.value(_),
+              n => evaluated.getOrElse(n, scope.value(n))
+            ),
+            tracks
+          )
         step(
-          scope = scope.withValues(evaluated ++ toWiden.map(name => name -> evaluated(name).widen)),
+          scope = scope.withValues(evaluated ++ limits),
           grewLastRound = grown,
-          grewEver = grewEver.union(grown),
-          widened = widened.union(toWiden),
+          tracks = next,
+          widened = widened ++ limits.keySet,
           budget = budget - 1
         )
       }
     }
 
-    step(
-      seeded,
-      grewLastRound = Set.empty,
-      grewEver = Set.empty,
-      widened = Set.empty,
-      budget = rounds
-    )
+    step(seeded, Set.empty, Map.empty, Set.empty, Kleene.budget(names, groups))
   }
 
   // Expands `succ` transitively from `frontier` until nothing new is reachable.

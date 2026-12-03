@@ -124,9 +124,11 @@ The zero and one rules are essential, not exceptional failures:
 ```
 
 The identities hold for the infinite tiers too: $b^{0} = 1$, $b^{1} = b$, $1^{b} = 1$
-and $0^{b} = 0$ for every nonzero $b$, $b = \omega$ included. A finite base over an
-infinite domain stays countable ($2^{\omega} = \omega$ in the ordinal arithmetic of §4), and
-an infinite base over an infinite exponent is $\varepsilon_0$.
+and $0^{b} = 0$ for every nonzero $b$, $b = \omega$ included. A finite base $b \ge 2$ over an
+infinite exponent $c\omega + n$ is $\omega^{c}\cdot b^{n}$ in the ordinal arithmetic of §4: $2^{\omega} = \omega$,
+$2^{2\omega} = \omega^{2}$ (reported in the $\omega^n$ tier), and an exponent reaching $\omega^n$ or
+$\varepsilon_0$ gives $\varepsilon_0$. So $b^{x+y} = b^{x}\cdot b^{y}$ holds over the tiers. An infinite base
+over an infinite exponent is $\varepsilon_0$.
 
 The empty-domain rule departs from set-theoretic arithmetic, where $b^{0} = 1$
 counts the single empty function. Scala is eager: applying a function evaluates
@@ -200,7 +202,9 @@ Lists preserve order and repetition and permit every finite length:
 ```
 
 Finite lists over a nonempty finite or countably infinite alphabet are countably
-infinite ($\aleph_0$). This is a least-fixed-point/finite-value interpretation, not a
+infinite ($\aleph_0$). The tiers of this page tell them apart: over a finite alphabet
+$\omega$, over an infinite one $\varepsilon_0$, since each element multiplies by $\omega$ and the length
+has no bound (§8). A `Set[A]` is $2^{a}$ and a `Map[K, V]` is $(1 + v)^{k}$, read by §3. This is a least-fixed-point/finite-value interpretation, not a
 statement about potentially infinite lazy streams; those are greatest fixed points
 (§8).
 
@@ -215,9 +219,12 @@ For infinite sets of values, cardinal arithmetic and this page part ways:
   countably many of those. So `String => Boolean`, and every other finite base
   over a countably infinite domain, counts $\aleph_0$ — written $\omega$ in the ordinal
   arithmetic used below.
-- It also keeps one **tier** above that, by the ordinal laws of §3 rather than by
-  cardinal arithmetic: $\omega^{\omega} > \omega$, and everything from there up to the least fixed
-  point of $\alpha \mapsto \omega^{\alpha}$ is reported as the $\varepsilon_0$ tier. So `String => String` is $\varepsilon_0$,
+- It also keeps two **tiers** above that, by the ordinal laws of §3 rather than by
+  cardinal arithmetic. Every finite power $\omega^{n}$, $n \ge 2$, is the $\omega^n$ tier (printed
+  `ωⁿ`; the analysis tracks $n$ but reports the tier): a product of two infinite types,
+  `(String, String)`, is $\omega^{2}$. Then $\omega^{\omega}$, and everything from there up to the
+  least fixed point of $\alpha \mapsto \omega^{\alpha}$, is reported as the $\varepsilon_0$ tier. A count is
+  $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$ (docs/plans/omega-polynomials.md). So `String => String` is $\varepsilon_0$,
   and so is `String => String => String`. $\varepsilon_0$ is a countable ordinal, so this is
   a *ranking* of function spaces, not a claim that they have different
   cardinalities. It keeps a space between two infinite types apart from one into
@@ -414,7 +421,9 @@ Examples:
 | --- | --- | --- |
 | Wrapper that requires another wrapper | $\mu X.\, X$ | $0$ |
 | Peano naturals (`Zero` or `Succ`) | $\mu X.\, (1 + X)$ | $\omega$ |
-| Finite lists of `A` | $\mu X.\, (1 + A\cdot X)$ | $1$ if $a=0$; $\omega$ if $0 < a \le \omega$ |
+| Finite lists of `A` | $\mu X.\, (1 + A\cdot X)$ | $1$ if $a=0$; $\omega$ if $a$ is nonempty and finite; $\varepsilon_0$ if $a$ is infinite |
+| A cycle that adds $\omega$ per lap | $\mu X.\, (1 + \omega + X)$ | $\omega^n$ |
+| Binary trees of `Unit` | $\mu X.\, (1 + X\cdot X)$ | $\omega$ |
 | Church numerals | $\forall A.\, (A \Rightarrow A) \Rightarrow A \Rightarrow A$ | $\omega$ |
 | Endofunction without a seed | $\forall A.\, (A \Rightarrow A) \Rightarrow A$ | $0$ |
 | Iteration with an extra argument | $\forall A\, B.\, (A \Rightarrow B \Rightarrow A) \Rightarrow A \Rightarrow B \Rightarrow A$ | $\omega$ |
@@ -428,6 +437,19 @@ large values. Concluding **countably** infinite additionally needs countably man
 constructor/label choices and finite arity. Do not generalize the article's
 informal infinity argument to infinitely branching trees or uncountable labels.
 An impossible recursive branch, such as `Nothing * X`, adds no values.
+
+**Kleene sup with degree.** The analysis iterates each equation system from $0$,
+one strongly connected group at a time once everything the group reads from
+outside has settled. It reads the group's growth over a window of $2(\lvert g\rvert + 1)$
+rounds. If every growing coordinate keeps its tier, the limit is one unit of the
+tier above the highest growing coordinate: a growing finite part gives $\omega$
+(Peano, trees of `Unit`), a growing $\omega$ coefficient gives $\omega^n$
+($\mu X.\, 1 + \omega + X$), with the higher coordinates kept. If the degree (the most
+factors of $\omega$ in a term) rises in more rounds than the window, it has no bound
+and the members that moved are $\varepsilon_0$: `List[String]` multiplies by $\omega$ each lap.
+The threshold counts the rises, not the degree itself, because a power such as
+`String => Int` has a large degree without growing. The group is read as a
+whole, so evaluation order does not change the result.
 
 ### Lazy recursion: greatest fixed points
 
@@ -596,14 +618,14 @@ it separates implemented rules from executable **targets**:
 | Base types, sums, products, and ADT normal forms | Asserted counts (or explicitly identified bit capacities) |
 | Exponentials, currying, distributivity, the `0`/`1` rules, double negation | Asserted against independently known results |
 | Finite powersets and finite-list boundary cases | Asserted for empty, singleton, and nontrivial element types |
-| Polynomial sums across the three tiers | Asserted: $\omega + \omega = 2\omega$, lexicographic comparison, coarse products and powers, and the zero/one identities |
+| Polynomial sums across the four tiers | Asserted: $\omega + \omega = 2\omega$, lexicographic comparison, coarse products and powers, and the zero/one identities |
 | Parametric identity, projections, composition, contradiction, Option transformations | Pending: needs parametricity, which the type traversal does not model |
 | Recursive types (eager) with no base constructor | Asserted: least fixed points of the equation system; $\mu X.\, X$ counts $0$ |
-| Recursive types (eager) with a base constructor | Asserted: productive recursion widened to $\omega$, and an $\varepsilon_0$ payload never demoted |
+| Recursive types (eager) with a base constructor | Asserted: the Kleene sup with degree tracked (§8) — $\omega$, $\omega^n$ or $\varepsilon_0$ — and an $\varepsilon_0$ payload never demoted |
 | Lazy (coinductive) recursion through recognized continuations — holes, strict `Option[X]` fields, inhabited function fields `D => X`, sealed-parent pass-throughs | Asserted: each cycle adds its per-lap label space raised to $\omega$, then lazy-type completion normalizes the combined total ($\nu X.\, X = 1$, conaturals $= \omega$, endless $\nu X.\, (2\cdot X) = \omega$, `LazyList[String]` $= \varepsilon_0$); a cycle's label space counts its choices, not its holes ($\nu X.\, X\cdot X = 1$; a second hole holds any value of its node, so Boolean-labelled binary trees are $\varepsilon_0$), an empty label space stays $0$, and a chain of consumers sees the settled value |
 | Coiteration blocked by a strict self argument (`x: X`) or a mention nested past the recognized forms (tuples, `Set[X]`, function domains, `Either`) | Totals keep the least-fixed-point value; rows on a blocked cycle a by-name or function field closes are `?` (`lazy cycle not completed`), never the under-count |
 | Union and intersection overlap beyond identical syntax | Pending: needs overlap and subtyping information |
-| Functions from countably infinite domains | Asserted at $\omega$ into a finite codomain and $\varepsilon_0$ into an infinite one (§4) |
+| Functions from countably infinite domains | Asserted at $\omega^{c}$ into a finite codomain over a domain $c\omega + n$, and $\varepsilon_0$ into an infinite one (§3, §4) |
 | Containers, rank-N and higher-kinded types, counts under extra laws | Targets with nothing behind them yet |
 
 A pending example is a keyed expectation: it fails today, so specs2 reports it as pending and

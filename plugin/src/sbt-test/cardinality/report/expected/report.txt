@@ -1,10 +1,10 @@
 Generic method / constructor implementation cardinalities
-  6 signatures: 2 finite · 3 countably infinite · 1 beyond countable · 0 unresolved
+  6 signatures: 2 finite · 3 ω · 1 ε₀ · 0 unresolved
 
 2  example.Custom.<init>  Custom(on: Boolean)  Light.scala:5  [constructor]
 2^32  example.Holder.<init>  Holder[A](value: A, count: Int)  Light.scala:11  [constructor]
-ω  example.Cursor.<init>  Cursor(at: Nat, open: Boolean)  Light.scala:16  [constructor]
-ω  example.Timeline.<init>  Timeline(head: Boolean, tail: => Timeline)  Light.scala:18  [constructor]
+2ω  example.Cursor.<init>  Cursor(at: Nat, open: Boolean)  Light.scala:16  [constructor]
+2ω  example.Timeline.<init>  Timeline(head: Boolean, tail: => Timeline)  Light.scala:18  [constructor]
 ε₀  example.Reducer.<init>  Reducer(run: String => String)  Light.scala:20  [constructor]
 ω  example.Succ.<init>  Succ(n: Nat)  Natural.scala:7  [constructor]
 scala-cardinality — 2 sources, 11 definitions
@@ -15,7 +15,7 @@ Stored-value estimates (constructor inputs; `?` = unresolved)
 
 ?   example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
 ε₀  example.Reducer    class     Light.scala:20
-ω   example.Cursor     class     Light.scala:16
+2ω  example.Cursor     class     Light.scala:16
 ω   example.Nat        abstract  Natural.scala:5
 ω   example.Succ       class     Natural.scala:7
 ω   example.Timeline   class     Light.scala:18

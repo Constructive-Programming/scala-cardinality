@@ -292,7 +292,9 @@ class GroundEnvironmentSpec extends Specification {
   // eo's PSVec: V[B] = Empty + Single(b: B) + Slice(arr: Array[Any], offset: Int, length: Int),
   // Slice's fields private[data] and read in data. apply and head: the Empty case holds no B, and
   // no case member is a B of its own (Slice's is a cast) — 0; next in the anonymous iterator reads
-  // the same receiver — 0. length: Int over an infinite receiver space — ω. S.pick: S1(Boolean) +
+  // the same receiver — 0. length is a product over the cases: Empty and Single read no Int, 2^32
+  // each; Slice's Int of (Array[Any], Int, Int), 2^64·ω values, is (2^32)^(2^64·ω) = ω^(2^64), the
+  // ωⁿ tier — 2^64·ωⁿ. S.pick: S1(Boolean) +
   // S2 is 3 values, (3 × 2) → 2 is 2^6 = 64.
   def splitMembers = {
     val rows = counts(
@@ -334,7 +336,7 @@ class GroundEnvironmentSpec extends Specification {
     (rows("data.V.apply") === Count.Finite(0))
       .and(rows("data.V.head") === Count.Finite(0))
       .and(rows("data.V.iterator.<new#1>.next") === Count.Finite(0))
-      .and(rows("data.V.length") === Count.Countable)
+      .and(rows("data.V.length") === Count.Infinite(Card.Power * Card.exact(BigInt(2).pow(64))))
       .and(rows("data.S.pick") === Count.Finite(64))
   }
 
@@ -352,7 +354,7 @@ class GroundEnvironmentSpec extends Specification {
       "Example.scala" ->
         "enum E { case A(x: Int); case B; def name: String = \"\"; def unit(i: Int): Unit = () }"
     )
-    (rows("E.name") === Count.Countable).and(rows("E.unit") === Count.Finite(1))
+    (rows("E.name") === Count.Power).and(rows("E.unit") === Count.Finite(1))
   }
 
   def inheritedBuiltin = {

@@ -369,8 +369,8 @@ final private[compiled] class Stored(world: World)(using Context) {
   private def of(tpe: Type, env: Env): Either[String, Held] = tpe match {
     case by: ByNameType           => of(by.resultType, env)
     case annotated: AnnotatedType => of(annotated.typ, env)
-    case repeated: RepeatedType => of(repeated.elemType, env).map(_.map(Algebra.linear(env.input)))
-    case _: NothingType         => Right(Held(NothingSize))
+    case repeated: RepeatedType   => of(repeated.elemType, env).map(_.map(Algebra.linear))
+    case _: NothingType           => Right(Held(NothingSize))
     // A literal type has one value. A singleton is read as one too, which does not say that its
     // path denotes a value.
     case _: ConstantType         => Right(Held(UnitSize))

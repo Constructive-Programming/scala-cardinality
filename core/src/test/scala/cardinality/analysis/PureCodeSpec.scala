@@ -714,8 +714,9 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  }
       |}""".stripMargin)("M2.mk.F.m") === Count.Finite(2)
 
-  // `new Exception(s)` for every string s, which `getMessage` tells apart: ω for each throwable,
-  // `Either[Throwable, A]` (Left of any, or Right(a)) included.
+  // `new Exception(s)` for every string s, which `getMessage` tells apart: ω for each throwable.
+  // g1 is one, ω; g2 one of a Boolean, ω^2, the ωⁿ tier; g3 a Left of any or Right(a), ω + 1; g4 of
+  // a String and g5 of a throwable, (ω)^ω = ε₀.
   def throwableGoals = {
     val found = rows("""object G {
       |  def g1(): Throwable = ???
@@ -724,14 +725,17 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def g4(name: String): IllegalArgumentException = ???
       |  def g5(e: java.lang.Throwable): scala.Throwable = ???
       |}""".stripMargin)
-    List("g1", "g2", "g3", "g4", "g5")
-      .map(name => found(s"G.$name") === Count.Countable)
-      .reduce(_ and _)
+    (found("G.g1") === Count.Countable)
+      .and(found("G.g2") === Count.Power)
+      .and(found("G.g3") === Count.Infinite(Card.Omega + Card.one))
+      .and(found("G.g4") === Count.Epsilon)
+      .and(found("G.g5") === Count.Epsilon)
   }
 
   // A supplied throwable is observed through its message: a Boolean of it is any decidable
   // predicate on strings — ω, as for a String (it read "open stdlib type with unmodelled members").
-  // Two As told apart by it: ω. With k: Throwable => Nothing the context is absurd: 1.
+  // Two As told apart by it: ω. A Boolean of two throwables is 2^(ω·ω), a finite base over the ωⁿ
+  // tier: ε₀. With k: Throwable => Nothing the context is absurd: 1.
   def throwableInputs = {
     val found = rows("""object I {
       |  def i1(e: Throwable): Boolean = ???
@@ -741,7 +745,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |}""".stripMargin)
     (found("I.i1") === Count.Countable)
       .and(found("I.i2") === Count.Countable)
-      .and(found("I.i3") === Count.Countable)
+      .and(found("I.i3") === Count.Epsilon)
       .and(found("I.i4") === Count.Finite(1))
   }
 
@@ -809,10 +813,11 @@ class PureCodeSpec extends Specification with InventoryFixtures {
     )("W.w") === Count.Countable
 
   // Exception and the final Plan are disjoint classes, so the union is their sum: an Exception is
-  // open data built from any message, ω, beside Plan's 2 — ω results, so u is ω.
+  // open data built from any message, ω, beside Plan's 2 — ω + 2 results, so u is (ω + 2)^2 =
+  // ωⁿ + 4ω + 4.
   def exceptionUnion =
     rows(
       "final class Plan(val n: Boolean)\nobject U { def u(b: Boolean): Exception | Plan = ??? }"
-    )("U.u") === Count.Countable
+    )("U.u") === Count.Infinite(Card.Power + Card.Omega * Card.exact(4) + Card.exact(4))
 
 }

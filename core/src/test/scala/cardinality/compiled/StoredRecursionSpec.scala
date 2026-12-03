@@ -228,14 +228,14 @@ class StoredRecursionSpec extends Specification {
 
   // `Loop` needs a `Loop`: L = L from 0 stays 0. `Nat` is N = 1 + N: 1, then 2, a cycle that
   // keeps growing widens to its tier, ω, and so does each subtype that holds one (`S`); `Use` is
-  // ω × 2, ω in the size algebra. `Expr` is E = 2 + E × E: ω. `Ta` reads `Box` at itself, in place
+  // ω × 2, 2ω (ω before the ωⁿ tier). `Expr` is E = 2 + E × E: ω. `Ta` reads `Box` at itself, in place
   // (its argument holds the system's value): T = 1 + T, ω.
   // `Str` is S = String × (1 + S), a
   // list of strings in effect, the ε₀ tier. `AbsR` is A = A^0, the algebra's 0 for a function
   // from `Nothing` (the stored side's convention), whatever A is.
   private def least =
     List("Loop", "Nat", "S", "Use", "Expr", "Ta", "Str", "AbsR").map(definition) must_==
-      List("0", "ω", "ω", "ω", "ω", "ω", "ε₀", "0")
+      List("0", "ω", "ω", "2ω", "ω", "ω", "ε₀", "0")
 
   // A by-name field does not demand its value: `Lz` has no finite value (μ is 0) and the one lazy
   // knot `lazy val l: Lz = Lz(l)`, νX.X = 1. `Bits` is an endless Boolean stream: the per-lap label
@@ -284,32 +284,34 @@ class StoredRecursionSpec extends Specification {
 
   // An arm with no value continues nothing: `Zb.Never` holds a `Nothing`, so `Za` is the endless
   // stream of its Boolean, 2^ω = ω (the empty arm in the cycle read 0). A name under an empty factor
-  // is no edge: `Ia`'s `o` is always `None`, so `Ia` = νX. 2·X = ω and `Ib` = String × Ia = ω (the
-  // `Ib` inside it read as a label: ε₀).
+  // is no edge: `Ia`'s `o` is always `None`, so `Ia` = νX. 2·X = ω and `Ib` = String × Ia = ω·ω,
+  // the ωⁿ tier (the `Ib` inside it read as a label: ε₀; then ω before the ωⁿ tier).
   private def emptyParts =
-    List("Za", "Ia", "Ib").map(definition) must_== List("ω", "ω", "ω")
+    List("Za", "Ia", "Ib").map(definition) must_== List("ω", "ω", "ωⁿ")
 
   // A sum's arm outside its cycle that holds only lazy values has μ 0 and its ν value beside it.
   // `Pb` is an endless Boolean stream, 2^ω = ω, and `Pt` holds every `Pb`: with `Pb` at ω, Pt = Pa +
-  // ω and Pa = Pt is ω, so `Pt` and `Pa` are ω (they read 1: the one `Pa` tower, a wrong number).
+  // ω and Pa = Pt, n `Pa`s then a `Pb`: μX. ω + X, whose ω coefficient grows at one degree, ωⁿ
+  // (they read 1: the one `Pa` tower, a wrong number; then ω before the ωⁿ tier).
   // `Qb` continues the parent's own cycle: two children branch, ω each. `Ub` sits under a nested
-  // sum `Ui` outside the cycle: Ui = Ub = ω, Ut = Ua + Ui = ω (`Ut`, `Ua` read 1). `Mc` is a strict
-  // child beside the lazy `Mb`: Mt = Ma + Mb + 2 = ω whichever way. `Ra` holds `Rc`, a definition
+  // sum `Ui` outside the cycle: Ui = Ub = ω, Ut = Ua + Ui = μX. ω + X, ωⁿ (`Ut`, `Ua` read 1, then
+  // ω). `Mc` is a strict child beside the lazy `Mb`: Mt = Ma + Mb + 2 = μX. ω + 2 + X, ωⁿ, and
+  // `Ma` = Mt (both read ω). `Ra` holds `Rc`, a definition
   // outside its cycle over the stream `Rb`: Rc = ω, so `Ra` is a stream of ω labels, ω^ω = ε₀ (it
   // read 0: `Rc` at its μ value emptied the lap).
   private def lazyArms = expect(
-    "Pt" -> "ω",
-    "Pa" -> "ω",
+    "Pt" -> "ωⁿ",
+    "Pa" -> "ωⁿ",
     "Pb" -> "ω",
     "Qt" -> "ω",
     "Qa" -> "ω",
     "Qb" -> "ω",
-    "Ut" -> "ω",
+    "Ut" -> "ωⁿ",
     "Ui" -> "ω",
-    "Ua" -> "ω",
+    "Ua" -> "ωⁿ",
     "Ub" -> "ω",
-    "Mt" -> "ω",
-    "Ma" -> "ω",
+    "Mt" -> "ωⁿ",
+    "Ma" -> "ωⁿ",
     "Mb" -> "ω",
     "Mc" -> "2",
     "Ra" -> "ε₀",
@@ -344,7 +346,8 @@ class StoredRecursionSpec extends Specification {
   // (they read ω). `Rbt(b, l, r)`: `r` is any `Rbt`, of which there are ω (Boolean-labelled), so ε₀.
   // `Bi(t: => Bi, x: Int, b: Bqi)`: `b` beside the tail is a second hole, any `Bqi`, ε₀. A capacity
   // label leaves the degree readable (the fields' width grows once per hole): `Gr(x: Int, p: Gp)`
-  // with `Gp` = `Go(s: String)` | `Gl(t: => Gr)` holds `p` once, 2^32 labels per lap, ω; `Nd(v:
+  // with `Gp` = `Go(s: String)` | `Gl(t: => Gr)` holds `p` once: finitely Gr = 2^32 × (ω + Gr),
+  // whose ω coefficient grows at one degree, ωⁿ, beside 2^32 labels per lap, ω (it read ω); `Nd(v:
   // Int, next: Option[() => Nd])` and `Ck(p: (Int, () => Ck))` one hole each, ω; `Ci` is `Cq` with
   // `Int` labels, ω each. A wide constant beside the cycle does not hide a second hole: `Eb(t: =>
   // Eb, e: Either[Long => Boolean, Eb])` and `Sl` over `Set[Long]` hold any `Eb` (`Sl`) beside the
@@ -354,7 +357,8 @@ class StoredRecursionSpec extends Specification {
   // tail, ε₀ (they read ω: the sum's width hid `e`'s name). `Sb(s: String, x: Set[Sa])` beside
   // `Sa(t: => Sb)`: a String label and a set of any `Sa` per lap, ε₀. A one-hole
   // arm keeps one value per lap: `Sh(c: Cq)` ends the unfolding when `c` is a `Cq1`, so `Cq` is
-  // Lh/Sh words, ω, not ε₀. Holes alone are no choice: `Tt(l: => Tt, r: => Tt)` and `Nf(f: Int =>
+  // Lh/Sh words ending in a String, μX. ω + 2X, ωⁿ (`Sh`, `Lh` hold one; all three read ω), not
+  // ε₀ (`Ci`'s `Int` labels keep its iterates finite: ω). Holes alone are no choice: `Tt(l: => Tt, r: => Tt)` and `Nf(f: Int =>
   // Nf)` are the one knot each, νX.X·X = 1 (they read ω).
   private def holes = expect(
     "Np" -> "ε₀",
@@ -367,15 +371,15 @@ class StoredRecursionSpec extends Specification {
     "Fh" -> "ε₀",
     "En" -> "ε₀",
     "Em" -> "ε₀",
-    "Cq" -> "ω",
-    "Sh" -> "ω",
-    "Lh" -> "ω",
+    "Cq" -> "ωⁿ",
+    "Sh" -> "ωⁿ",
+    "Lh" -> "ωⁿ",
     "Tt" -> "1",
     "Nf" -> "1",
     "Rbt" -> "ε₀",
     "Bqi" -> "ε₀",
     "Bi" -> "ε₀",
-    "Gr" -> "ω",
+    "Gr" -> "ωⁿ",
     "Nd" -> "ω",
     "Ck" -> "ω",
     "Ci" -> "ω",
@@ -406,11 +410,12 @@ class StoredRecursionSpec extends Specification {
       )
 
   // The method side refuses a recursive position; the row takes the estimate's size: `Loop`'s
-  // position is 0, `Lz`'s 1, `Str`'s String × Option[Str] = ω × (1 + ε₀), ε₀. `AbsR` reads 0, the
+  // position is 0, `Lz`'s 1, `Str`'s String × Option[Str] = ω × (1 + ε₀) = ε₀ + ω (ε₀ before the
+  // tiers kept their sum). `AbsR` reads 0, the
   // algebra's value of a function from `Nothing`, which does not say that no value exists (the
   // absurd function is one): `HoldsAbs` keeps the method side's refusal.
   private def positions =
-    List("Loop", "Lz", "Str", "HoldsAbs").map(constructor) must_== List("0", "1", "ε₀", "?")
+    List("Loop", "Lz", "Str", "HoldsAbs").map(constructor) must_== List("0", "1", "ε₀ + ω", "?")
 
   // A recursive position the method side refuses because a class does not show a parameter: under
   // rule B the constructor observes no plain parameter of another instance, so such a class holds
@@ -474,11 +479,11 @@ class StoredRecursionSpec extends Specification {
     )
 
   // A class read with two argument lists, one below the other, is two classes of the system:
-  // `C[Int]` is 2^32 × (1 + C[Int]), widened to ω; `C[Boolean]` is 2 × (1 + ω); `R1` and `R2` hold
-  // one of each, whichever comes first: countably many, ω. `C[A]` holds an A beside an
+  // `C[Int]` is 2^32 × (1 + C[Int]), its iterates finite, ω; `C[Boolean]` is 2 × (1 + ω) = 2ω + 2;
+  // `R1` and `R2` hold one of each, ω × (2ω + 2) = 2ω² + 2ω, the ωⁿ tier (both read ω). `C[A]` holds an A beside an
   // `Option[C[Int]]`: no one size, the reason its parameter `A`.
   private def instantiations =
-    List("R1", "R2", "C").map(definition) must_== List("ω", "ω", "A")
+    List("R1", "R2", "C").map(definition) must_== List("2ωⁿ + 2ω", "2ωⁿ + 2ω", "A")
 
   // A top-level value holds one value where its type has one and an instance is built: `nat` (Nat
   // is ω), `lz` (1, the lazy knot). `Thr` stores 2 but its construction always throws, so whether

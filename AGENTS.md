@@ -60,6 +60,10 @@ Further idealizations stand beside it (v1.md §2):
   is the stored side's: a top there is ω. `final class Walk(val cur: Any, val n: Int)`: constructor
   2^32, type ω.
 - **`X*` is a possibly empty list** (`Σ_{n≥0} Xⁿ`): `def first[A](xs: A*): A` is 0, `Any*` ω.
+- **A count has four tiers**, `a·ε₀ + b·ωⁿ + c·ω + n`, on both sides (docs/plans/omega-polynomials.md).
+  `ωⁿ` is every finite power of ω above one; method counts may exceed ω. A recursion settles at its
+  Kleene sup with the degree tracked (`Nat` ω, `(Nat, Nat)` ωⁿ, `List[String]` ε₀); a cycle reached
+  through a rule that carries a reason is `?` (register C11).
 
 ## The modelling assumption: a closed world
 

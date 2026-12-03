@@ -562,7 +562,8 @@ class UnsuppliedWildcardSpec extends Specification {
   }
 
   // The method side reads constructor slots through the table too (eo's avro constructors): the
-  // conversions declare no `Any`, `Array` or `Int`, so `WalkRes` holds `1 · ω · 2^32` = ω values
+  // conversions declare no `Any`, `Array` or `Int`, so `WalkRes` holds `1 · ω · 2^32` values, the
+  // capacity ≤2^32·ω,
   // and `DirectPlan` 2^32. The stub `zz` declares no `Int`, so `ZPlan` is 2^32 too.
   def listedConstructors = {
     val found = counts(
@@ -573,7 +574,7 @@ class UnsuppliedWildcardSpec extends Specification {
            |final case class DirectPlan(slot: Int)""".stripMargin,
       "p/Z.scala" -> "package p\nimport zz.*\nfinal case class ZPlan(slot: Int)"
     )
-    (found("p.WalkRes.<init>").render === "ω")
+    (found("p.WalkRes.<init>").render === "≤2^32·ω")
       .and(found("p.DirectPlan.<init>") === Count.Finite(BigInt(2).pow(32)))
       .and(found("p.ZPlan.<init>") === Count.Finite(BigInt(2).pow(32)))
   }

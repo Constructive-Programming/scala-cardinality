@@ -123,8 +123,11 @@ class GroundTypesSpec extends Specification {
       .and(count("def f(n: Int): Unit = ()") === Count.Finite(1))
       .and(count("def f(n: Int, z: Nothing): Int = n") === Count.Finite(1))
 
+  // `step` iterated on `a` is μX. 1 + X, ω, chosen anew for every Int the body cases on:
+  // ω^(2^32), the ωⁿ tier. With the Int an argument of `step`, each lap has 2^32 choices,
+  // μX. 1 + 2^32·X: its iterates finite, ω.
   def atomCycle =
-    (count("def f[A](x: Int, step: A => A, a: A): A = a") === Count.Countable)
+    (count("def f[A](x: Int, step: A => A, a: A): A = a") === Count.Power)
       .and(count("def f[A](step: (A, Int) => A, a: A): A = a") === Count.Countable)
 
   def orderInvariant = {
@@ -157,10 +160,12 @@ class GroundTypesSpec extends Specification {
       .and(count("def f(x: Float): Boolean = true") === Count.Symbolic(pow(2, N(float))))
   }
 
+  // A String is one of countably many literals, ω. A String of a String is (ω)^ω = ε₀; of a Byte,
+  // ω^256, the ωⁿ tier.
   def stringGoal =
     (count("def f: String = \"\"") === Count.Countable)
-      .and(count("def f(s: String): String = s") === Count.Countable)
-      .and(count("def f(b: Byte): String = \"\"") === Count.Countable)
+      .and(count("def f(s: String): String = s") === Count.Epsilon)
+      .and(count("def f(b: Byte): String = \"\"") === Count.Power)
 
   def stringSplit =
     (count("def f[A](s: String, a: A): A = a") === Count.Finite(1))
@@ -169,7 +174,7 @@ class GroundTypesSpec extends Specification {
       .and(count("def f(s: String, z: Nothing): String = s") === Count.Finite(1))
       .and(count("def f[A](s: String, a: A, b: A): A = a") === Count.Countable)
       .and(count("def f(s: String): Boolean = true") === Count.Countable)
-      .and(count("def f[A](s: String, g: String => A): A = g(s)") === Count.Countable)
+      .and(count("def f[A](s: String, g: String => A): A = g(s)") === Count.Epsilon)
 
   // `Predef.String` is relative to the root import of `scala.Predef`: a top-level package `Predef`
   // outside the sources would outrank it (Scala 3.9.0 fixture), but none is assumed (the
@@ -225,10 +230,12 @@ class GroundTypesSpec extends Specification {
       s"package $name\nfinal case class Inner(b: Byte)\nfinal case class Outer(x: Long, i: Inner)\n" +
         "final case class C(n: String)\nfinal case class O(id: Long, c: C)"
     val rows = all("a.scala" -> pkg("ka"), "b.scala" -> pkg("kb"))
-    // |Long|·|Inner| = 2^64 · 2^8, not 2^64 · (2^8)^(2^8).
+    // |Long|·|Inner| = 2^64 · 2^8, not 2^64 · (2^8)^(2^8); |Long|·|C| is the capacity 2^64 times ω.
     (rows.filter(_.name.endsWith(".Outer.<init>")).map(_.count).distinct === List(
       Count.Finite(BigInt(2).pow(72))
-    )).and(rows.filter(_.name.endsWith(".O.<init>")).map(_.count.render).distinct === List("ω"))
+    )).and(
+      rows.filter(_.name.endsWith(".O.<init>")).map(_.count.render).distinct === List("≤2^64·ω")
+    )
   }
 
   def finiteFunctionPosition =
@@ -238,7 +245,7 @@ class GroundTypesSpec extends Specification {
 
   def infinitePosition =
     (count("case class Reducer(run: String => String)", "Reducer.<init>").render === "ε₀")
-      .and(count("case class Name(n: String, k: Int)", "Name.<init>").render === "ω")
+      .and(count("case class Name(n: String, k: Int)", "Name.<init>").render === "≤2^32·ω")
 
   def mixed =
     unresolvedOn(
@@ -249,7 +256,7 @@ class GroundTypesSpec extends Specification {
   // `g(a)` is eliminated once by its literals (capabilities C10): an Int-valued function of one Int,
   // (2^32)^(2^32) = 2^(2^37). With `h: Int => A` the arguments of `g` include `h(n)` for every
   // literal `n`, an argument space this does not enumerate. A String result splits into countably
-  // many literals, and the definable functions of one String are countably many (register D2): ω.
+  // many literals, and a String of one String is (ω)^ω = ε₀.
   def groundCallable =
     (count("def f[A](g: A => Int, a: A): Int = g(a)") === Count.Symbolic(pow(2, pow(2, 37))))
       .and(
@@ -258,7 +265,7 @@ class GroundTypesSpec extends Specification {
           "sum elimination over an argument space not enumerated: g"
         )
       )
-      .and(count("def f[A](a: A, h: A => String): String = h(a)") === Count.Countable)
+      .and(count("def f[A](a: A, h: A => String): String = h(a)") === Count.Epsilon)
 
   def closedCallable =
     // Finite — the functionals of (g, x) — never the ω a producer cycle would claim.
@@ -310,7 +317,7 @@ class GroundTypesSpec extends Specification {
   // `fs` empty: only x (1); one f: x, f(x), f(f(x)), … — ω. Every length has 2^32 Int constants,
   // so c(0) ≥ 2 and c(1) ≥ 2: ω (finite programs bound it by ℵ₀).
   def repeatedAtoms =
-    (count("def f[A](x: A)(fs: (A => A)*): A = x") === Count.Countable)
+    (count("def f[A](x: A)(fs: (A => A)*): A = x") === Count.Epsilon)
       .and(count("def f[A](xs: A*): Int = 0") === Count.Countable)
 
 }

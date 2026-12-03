@@ -177,16 +177,19 @@ of the definitions a source introduces — classes, enums, modules, type aliases
 opaque types, nested definitions included. Every type is the compiler's; the sources only name
 and place the rows.
 
-Sizes are polynomials over three tiers — `a·ε₀ + b·ω + n` — added componentwise, so two
+Sizes are polynomials over four tiers — `a·ε₀ + b·ωⁿ + c·ω + n` — added componentwise, so two
 countable alternatives stay `2ω` (`Either[String, String]`) instead of collapsing into one
-`ω`, while products and powers stay deliberately coarse (`(String, String)` is `ω`).
+`ω`. `ωⁿ` stands for every finite power of ω above one: a product of two infinite types is
+`ωⁿ` (`(String, String)`), and ε₀ is reached by a power without bound (`List[String]`). Method
+counts use the same tiers with exact coefficients and are not capped at ω.
 
 Recursive types are counted as fixed points: each source is solved as a system of equations by
 Kleene iteration from the empty type, so a strict `case class Loop(next: Loop)` comes out empty
 while Peano-style `Nat` is countably infinite (`ω`), and forward references resolve exactly. A
-recursive component that keeps growing is widened to the tier it has grown into, one of the
-solver's approximations: only a component that can reach itself is widened, so however long a
-chain of forward references is, it settles exactly, and an `ε₀` payload is never demoted.
+recursive group that keeps growing settles at its Kleene sup with the degree tracked: one unit of
+the tier above its highest growing coordinate (`Nat` is ω, `μX. 1 + ω + X` is ωⁿ), or ε₀ when the
+degree keeps rising (`List[String]`). Only a group that can reach itself is widened, so however
+long a chain of forward references is, it settles exactly, and an `ε₀` payload is never demoted.
 Laziness is what separates the least fixed point from the greatest: a cycle through a position
 the constructor never demands — a hole (`=> X`, `() => X`), a strict `Option[X]` field, or a
 function field `D => X` — also counts its infinite values, so
@@ -331,7 +334,7 @@ Stored-value estimates (constructor inputs; `?` = unresolved)
 
 ?   example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
 ε₀  example.Reducer    class     Light.scala:20
-ω   example.Cursor     class     Light.scala:16
+2ω  example.Cursor     class     Light.scala:16
 ω   example.Nat        abstract  Natural.scala:5
 ω   example.Succ       class     Natural.scala:7
 ω   example.Timeline   class     Light.scala:18
@@ -343,7 +346,8 @@ Stored-value estimates (constructor inputs; `?` = unresolved)
 ```
 
 A row carries the number and the reason: `ω` is a countably infinite value space (a recursive
-type solved as a fixed point, a lazy hole that unfolds for ever), `ε₀` the tier above it,
+type solved as a fixed point, a lazy hole that unfolds for ever), `ωⁿ` a finite power of ω above
+one (a product of infinite types), `ε₀` a power of ω without bound,
 `2^32` an upper bound on a finite count the calculator tracks in bits, `?` a size some name
 stopped it from bounding, and `—` a definition with no cardinality of its own (an abstract
 type). A `?` row still carries the size the calculator reached, and the summary tells definitions
@@ -436,7 +440,7 @@ into the triage list:
 
 ```
 Generic method / constructor implementation cardinalities
-  53 signatures: 41 finite · 3 countably infinite · 9 unresolved
+  53 signatures: 41 finite · 3 ω · 9 unresolved
   8 unresolved on: unresolved type
   1 unresolved on: given environment not resolved
 

@@ -66,7 +66,7 @@ class SizeSpec extends Specification {
     tiny times finite rounds up                ${TinySize(3) * IntSize === FiniteSize(34)}
 
   Natural sums keep every contribution
-    omega plus omega keeps its coefficient     ${(EffectiveOmega + EffectiveOmega) === Size(
+    omega plus omega keeps its coefficient     ${(EffectiveOmega + EffectiveOmega) === tiers(
       0,
       2,
       FinitePart.Zero
@@ -78,21 +78,22 @@ class SizeSpec extends Specification {
     zero is an identity for sums               ${(EffectiveOmega + NothingSize) === EffectiveOmega}
     a capacity sum absorbs zero                ${(FiniteSize(32) + NothingSize) === FiniteSize(32)}
     a lossy sum absorbs zero                   ${(FloatSize + NothingSize) === FloatSize}
-    comparison reads epsilon-zero first        ${Size(2, 0, FinitePart.Zero)
-      .larger(Size(1, 5, FinitePart.Zero))
-      .and(Size(1, 5, FinitePart.Zero).larger(Size(1, 2, FinitePart.Zero) + TinySize(100)))}
-    the finite part breaks a tie last          ${(Size(0, 2, FinitePart.Zero) + TinySize(3)).larger(
-      Size(0, 2, FinitePart.Zero) + TinySize(2)
-    )}
-    ties are equal, not larger                 ${!Size(1, 1, FinitePart.Zero).larger(
-      Size(1, 1, FinitePart.Zero)
+    comparison reads epsilon-zero first        ${tiers(2, 0, FinitePart.Zero)
+      .larger(tiers(1, 5, FinitePart.Zero))
+      .and(tiers(1, 5, FinitePart.Zero).larger(tiers(1, 2, FinitePart.Zero) + TinySize(100)))}
+    the finite part breaks a tie last          ${(tiers(0, 2, FinitePart.Zero) + TinySize(3))
+      .larger(
+        tiers(0, 2, FinitePart.Zero) + TinySize(2)
+      )}
+    ties are equal, not larger                 ${!tiers(1, 1, FinitePart.Zero).larger(
+      tiers(1, 1, FinitePart.Zero)
     )}
     min picks the smaller side                 ${(EffectiveEpsilon0.min(
       EffectiveOmega
     )) === EffectiveOmega}
     a unit coefficient is implicit             ${(EffectiveEpsilon0 + EffectiveOmega).toString === "ε₀ + ω"}
     a coefficient prints before its tier       ${(EffectiveOmega + EffectiveOmega).toString === "2ω"}
-    every term of a polynomial prints          ${(Size(2, 1, FinitePart.Zero) + TinySize(
+    every term of a polynomial prints          ${(tiers(2, 1, FinitePart.Zero) + TinySize(
       3
     )).toString === "2ε₀ + ω + 3"}
     an exact finite part prints as digits      ${(EffectiveOmega + TinySize(
@@ -103,12 +104,22 @@ class SizeSpec extends Specification {
       3
     )).toString === "TinySize(5)"}
 
-  Products and powers stay coarse above the finite tier
-    a finite factor keeps the tier             ${(TinySize(2) * EffectiveOmega) === EffectiveOmega}
-    infinite times infinite stays in the tier  ${(EffectiveOmega * EffectiveOmega) === EffectiveOmega}
+  Products keep coefficients and multiply tiers
+    a finite factor scales the tier            ${(TinySize(2) * EffectiveOmega).render === "2ω"}
+    omega times omega is a power               ${(EffectiveOmega * EffectiveOmega) === EffectivePower}
+    a finite base over 2ω is a power           ${TinySize(2).pow(
+      EffectiveOmega * BooleanSize
+    ) === EffectivePower}
+    a finite base over ω + 1 scales omega      ${TinySize(2)
+      .pow(EffectiveOmega + UnitSize)
+      .render === "2ω"}
     a coarse product never demotes epsilon     ${(EffectiveEpsilon0 * EffectiveOmega) === EffectiveEpsilon0}
     zero annihilates any polynomial            ${(EffectiveEpsilon0 * NothingSize) === NothingSize}
-    one preserves a whole polynomial           ${(Size(2, 1, FinitePart.Zero) * UnitSize) === Size(
+    one preserves a whole polynomial           ${(tiers(
+      2,
+      1,
+      FinitePart.Zero
+    ) * UnitSize) === tiers(
       2,
       1,
       FinitePart.Zero
@@ -122,8 +133,8 @@ class SizeSpec extends Specification {
     an infinite base over an infinite exponent ${EffectiveOmega.pow(
       EffectiveOmega
     ) === EffectiveEpsilon0}
-    a power of one preserves the polynomial    ${Size(2, 0, FinitePart.Zero)
-      .pow(UnitSize) === Size(2, 0, FinitePart.Zero)}
+    a power of one preserves the polynomial    ${tiers(2, 0, FinitePart.Zero)
+      .pow(UnitSize) === tiers(2, 0, FinitePart.Zero)}
     zero to the zeroeth is one                 ${NothingSize.pow(NothingSize) === UnitSize}
     zero over an infinite exponent stays empty ${NothingSize.pow(EffectiveOmega) === NothingSize}
     one over an infinite exponent stays one    ${UnitSize.pow(EffectiveOmega) === UnitSize}
@@ -134,7 +145,7 @@ class SizeSpec extends Specification {
     omega widens to a single omega             ${(EffectiveOmega + EffectiveOmega + TinySize(
       2
     )).widen === EffectiveOmega}
-    a polynomial keeps its highest tier        ${(Size(3, 4, FinitePart.Zero) + TinySize(
+    a polynomial keeps its highest tier        ${(tiers(3, 4, FinitePart.Zero) + TinySize(
       9
     )).widen === EffectiveEpsilon0}
 
@@ -153,7 +164,7 @@ class SizeSpec extends Specification {
     the tiers render as ε₀ and ω               ${(EffectiveOmega.render === "ω").and(
       EffectiveEpsilon0.render === "ε₀"
     )}
-    a polynomial renders every term            ${(Size(2, 1, FinitePart.Zero) + TinySize(
+    a polynomial renders every term            ${(tiers(2, 1, FinitePart.Zero) + TinySize(
       3
     )).render === "2ε₀ + ω + 3"}
   """

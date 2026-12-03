@@ -23,7 +23,7 @@ The rules below follow Alex Knvl's
   inhabitants.
 - $\mathit{Void} \sim 0$, $() \sim 1$, $\mathit{Bool} \sim 2$, $\mathit{Int} \sim 2^{32}$. On the method side a ground type is a
   supplied one case-split into $\lvert G\rvert$ identical branches (one goal raised to $\lvert G\rvert$), so
-  $\mathit{Int} \to \mathit{Int} \sim 2^{(2^{37})}$ exactly. `String` is $\omega$ and its split saturates at $0$, $1$ or $\omega$
+  $\mathit{Int} \to \mathit{Int} \sim 2^{(2^{37})}$ exactly. `String` is $\omega$ and its split raises the goal to $\omega$: $0$ or $1$ stay, a finite goal $b \ge 2$ gives $\omega$, an infinite one $\varepsilon_0$
   ([ground scalar types](https://github.com/Constructive-Programming/scala-cardinality/blob/main/docs/research/ground-scalar-types.md)).
 - A coproduct adds: $\mathit{Either}\ a\ b \sim \lvert a\rvert + \lvert b\rvert$, and $\mathit{Option}\ a \sim 1 + \lvert a\rvert$.
 - A product multiplies: $(a, b) \sim \lvert a\rvert \cdot \lvert b\rvert$; the empty product is $1$ and an empty
@@ -39,6 +39,12 @@ The rules below follow Alex Knvl's
   $\forall a.\, (a \to a) \to a \to a \sim \mu x.\, 1 + x \sim \aleph_0$, and
   only when a starting inhabitant exists: $\forall a.\, (a \to a) \to a \sim 0$,
   $\forall a.\, (a, a) \to a \sim 2$.
+- Method counts are not capped at $\omega$. They use the four tiers of the stored side,
+  $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$ with exact coefficients:
+  $(\mathit{Nat}, \mathit{Nat}) \to (\mathit{Nat}, \mathit{Nat})$ counts $\omega^n$. A recursion settles at its Kleene sup
+  with its degree tracked ([counting data](counting-data.md) §8); one whose coefficients
+  outgrow the exact budget is read in the stored side's capacity arithmetic and reported
+  as a bound. A cycle reached through a rule that carries a reason is `?`.
 - Negation: $x \to 0$ has at most one inhabitant, and $\mathit{Set}\ a$ is a predicate $a \to \mathit{Bool}$, so
   $\lvert\mathit{Set}\ a\rvert = 2^{\lvert a\rvert}$.
 
@@ -52,7 +58,7 @@ into a triage list:
 
 ```
 Generic method / constructor implementation cardinalities
-  53 signatures: 41 finite · 3 countably infinite · 9 unresolved
+  53 signatures: 41 finite · 3 ω · 9 unresolved
   8 unresolved on: unresolved type
   1 unresolved on: given environment not resolved
 

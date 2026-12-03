@@ -107,7 +107,7 @@ class ConstructionSpec extends Specification {
   // A secondary constructor's row is a method from its parameters to the primary's arguments.
   // `Two`: a Boolean from `u`, 2; from two Booleans, 2^4 = 16. `Gen[A]`, whose primary is
   // private: `(A, Boolean)` from `(u, a)`, `a` the one `A` and any Boolean, 2. `Lazy`: a by-name
-  // argument is its Boolean, a repeated one a sequence of them, ω. `In` is built on an instance of
+  // argument is its Boolean, a repeated one a sequence of them, 2 · ω = 2ω. `In` is built on an instance of
   // `Outer`, whose `o` it may pass: a Boolean from `u` and `o`, 2^2 = 4. `Rec`'s argument is its
   // own class, which the method side refuses: no estimate stands for a secondary constructor.
   // `OA.In()` may pass only the instance's `a`: 1. `OB.In(x)` calls a primary without
@@ -117,7 +117,11 @@ class ConstructionSpec extends Specification {
   private def secondary =
     (counts("ctor.Two.<init>") must_== List(2, 2, 16).map(Count.Finite(_)))
       .and(counts("ctor.Gen.<init>").last must_== Count.Finite(2))
-      .and(counts("ctor.Lazy.<init>").last must_== Count.Countable)
+      .and(
+        counts("ctor.Lazy.<init>").last must_== Count.Infinite(
+          cardinality.analysis.inhabitation.Card.Omega + cardinality.analysis.inhabitation.Card.Omega
+        )
+      )
       .and(counts("ctor.Outer.In.<init>").last must_== Count.Finite(4))
       .and(
         List("ctor.OA.In.<init>", "ctor.OB.In.<init>")
@@ -171,13 +175,13 @@ class ConstructionSpec extends Specification {
 
   // A position over a type parameter whose shape is open is the shape model's alone, whatever the
   // stored estimate says of its class: `Wrap` stores the sequence of `A`s it is given, any of
-  // infinitely many built from the input's, ω; `Ev` stores the evidence it is given, of which there
+  // infinitely many built from the input's at every nonempty length, ε₀; `Ev` stores the evidence it is given, of which there
   // is one at most, 1 (the old front end's counts).
   // `Rose`'s companion always throws, so its value case `Leaf` is never built, and `Node` has no
   // base case: no `Rose` exists, and `name` is the one function from none, 1, never the ω an
   // inhabited receiver would leave; the empty sum is not read: `?`.
   private def open =
-    (count("ctor.Wrap.<init>") must_== Count.Countable)
+    (count("ctor.Wrap.<init>") must_== Count.Epsilon)
       .and(count("ctor.Rose.name").toString must contain("an enclosing sum not read"))
       .and(count("ctor.Ev.<init>") must_== Count.Finite(1))
 

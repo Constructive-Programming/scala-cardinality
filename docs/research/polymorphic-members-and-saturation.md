@@ -135,6 +135,10 @@ rendering of names, so two distinct neutrals never merge however their values ar
 The forwarding certificate (`OpaqueSumForwarding`) still answers where nothing was eliminated yet;
 on every case it covered, saturation agrees with it.
 
+*Superseded 2026-12-03 (issue #39, option 1): a root whose rules carry reasons is `?`, cycle or
+not, since the cycle proves only a lower bound once counts may exceed ω. The conditions below stay
+recorded as evidence.*
+
 **C11 — ω beside reasons (restricted).** A root whose rules carry reasons is ω when it reaches a
 cycle along rules with no reason and no polymorphic instantiation, every child of every such rule
 is built by rules with no reason, and at every goal on the way (the cycle included) the empty goal

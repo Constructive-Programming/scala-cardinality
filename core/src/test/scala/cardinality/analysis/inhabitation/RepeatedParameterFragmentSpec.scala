@@ -76,13 +76,13 @@ class RepeatedParameterFragmentSpec extends Specification {
     entry("case class Empty(xs: Nothing*)", "Empty.<init>").count === Count.Finite(1)
 
   // The slot `xs: A*` is filled from `xs` itself: Nil alone at length 0, every list of e₁ at length
-  // 1 — ω implementations (identity, tail, reverse, …).
+  // 1, infinitely many (identity, tail, reverse, …): infinitely many infinite factors, ε₀.
   def ordinaryConstructor =
-    entry("case class Many[A](xs: A*)", "Many.<init>").count === Count.Countable
+    entry("case class Many[A](xs: A*)", "Many.<init>").count === Count.Epsilon
 
-  // No f: only x. One f: x, f(x), f(f(x)), … — two answers at length 1 already, so ω.
+  // No f: only x. One f: x, f(x), f(f(x)), … — infinitely many at length 1, so ε₀.
   def repeatedFunctions =
-    (entry("def use[A](x: A)(fs: (A => A)*): A = x", "use").count === Count.Countable).and(
+    (entry("def use[A](x: A)(fs: (A => A)*): A = x", "use").count === Count.Epsilon).and(
       entry("def ignore[A](fs: (A => Unit)*): Unit = ()", "ignore").count === Count.Finite(1)
     )
 
