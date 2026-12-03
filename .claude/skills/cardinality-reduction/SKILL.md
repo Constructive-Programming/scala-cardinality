@@ -38,19 +38,32 @@ sbt -Dcardinality.self=0.1.0-SNAPSHOT cardinalityReport   # target/**/<module>/c
 
 ### Reading sizes
 
-A size is the polynomial `a·ε₀ + b·ω + n` (`docs/site/arithmetic/counting-data.md`). It falls in one tier:
+A size is the polynomial `a·ε₀ + b·ωⁿ + c·ω + n` (`docs/site/arithmetic/counting-data.md`,
+`docs/plans/omega-polynomials.md`). Both sections use it: method rows are no longer capped at
+`ω`. A size falls in its highest tier:
 
-| Tier | Condition | Examples |
-| --- | --- | --- |
-| finite | `a = 0` and `b = 0` | `3`, `2^64` |
-| `ω` | `a = 0`, `b > 0` | `ω`, `3ω + 4` |
-| `ε₀` | `a > 0` | `ε₀`, `2ε₀ + 7` |
+| Tier | Condition | Examples | Typical source |
+| --- | --- | --- | --- |
+| finite | `a = b = c = 0` | `3`, `2^64` | enums, numbers, products of them |
+| `ω` | `a = b = 0`, `c > 0` | `ω`, `3ω + 4`, `≤2^32·ω` | one `String`, `Nat`, a list of a finite type, `Boolean^String` |
+| `ωⁿ` | `a = 0`, `b > 0` | `ωⁿ`, `4ωⁿ + 2ω` | two infinite factors: `(String, String)`, `(Nat, Nat)`, `Int^(Array[Byte], Int)` |
+| `ε₀` | `a > 0` | `ε₀`, `2^64·ε₀ + 1` | no bound on the degree: `List[String]`, `Array[Any]` as an output, `String => String` |
 
-Both infinite tiers are countable ordinals; `ε₀` is the larger one.
+`ωⁿ` stands for every finite power of ω above one; the analysis tracks the power but reports
+the tier. All four tiers are countable; the tiers rank them structurally.
 
-Smaller is better, compared lexicographically (`a`, then `b`, then `n`): `16` beats `2^10`
-beats any larger finite beats `ω` beats `ε₀`. Moving a row down a tier (`ε₀` → `ω`, `ω` → finite)
-is the largest win; shrinking a coefficient or a finite size inside a tier is also a win.
+Products now multiply: `(Int, String)` is `≤2^32·ω`, `(Boolean, String)` is `2ω`, and a second
+infinite factor moves the row up to `ωⁿ`. A coefficient written `≤2^k·` is a capacity bound,
+like a finite `≤2^k`.
+
+Smaller is better, compared lexicographically (`a`, then `b`, then `c`, then `n`): `16` beats
+`2^10` beats any larger finite beats `ω` beats `ωⁿ` beats `ε₀`. Moving a row down a tier
+(`ε₀` → `ωⁿ` → `ω` → finite) is the largest win; shrinking a coefficient or a finite size inside
+a tier is also a win.
+
+Baselines measured before the four tiers (`docs/baselines/self-2026-11-06.txt` and older) read
+products and method powers as `ω`. Never diff a new run against one; measure the starting report
+afresh (§1) and diff against that.
 
 `?` means unresolved: the trailing `unresolved:` reasons say what stopped the bound. It is not
 a size and never means infinity. `—` is a definition with no cardinality of its own (abstract).
@@ -75,7 +88,9 @@ Four stages, ranked by impact. Try the lowest-numbered stage that applies first.
    - a supertype where only one subtype is ever supplied → that subtype.
 3. **Take sums out of exponents.** `aᵇ + aᶜ` < `a^(b+c)`: a sum-typed parameter multiplies
    the implementation space by its case count. Distribute: one method per case, dispatch on
-   the sum, map over an `Option` instead of passing it.
+   the sum, map over an `Option` instead of passing it. Method rows now show the exponent: a
+   `String` parameter beside an `Int` one makes `Int^(ω·2^32)`, an `ωⁿ` row, and two infinite
+   parameters make `ε₀`.
 4. **Generics.** Parametricity shrinks implementation space toward one inhabitant
    (`[A] A => A`). Smallest absolute shift, highest reuse.
 
@@ -93,16 +108,24 @@ Four stages, ranked by impact. Try the lowest-numbered stage that applies first.
    - An open `String` (identifiers, source text, type syntax): leave it.
 
    Check the catalog's R entries for each shape's worked example and boundary.
-4. Re-measure. A product with any `ω` factor (`String`, `List`) stays in the `ω` tier however
-   its finite factors shrink, so narrowing one of those shows no movement: groundwork, not a
-   win. Splitting the product into a sum does move it (`ω` → `3ω`): count that as a win.
-5. Ratchet: no existing row may move up a tier, or grow inside its tier, without a
-   justification in the baseline note. Refresh the baseline when the pass is committed.
+4. Re-measure. Every narrowing now shows:
+   - a finite factor beside an infinite one shrinks the coefficient (`≤2^32·ω` → `3ω` when an
+     `Int` becomes a three-case enum);
+   - removing or narrowing one of two infinite factors drops the row a tier (`ωⁿ` → `kω`);
+   - narrowing a list's element from an infinite type to a finite one drops it two tiers
+     (`List[String]` `ε₀` → `List[Kind]` `ω`);
+   - splitting a product into a sum keeps the tier and surfaces the case count (`ω` → `3ω`).
+     Count that as a win.
+5. Ratchet: no existing row may move up a tier (`ω` → `ωⁿ` → `ε₀`), or grow inside its tier,
+   without a justification in the baseline note. Refresh the baseline when the pass is
+   committed.
 
 ## 4. Sums pass (stage 3)
 
 The report shows a sum-typed parameter's size but not whether callers branch on it, so find
-those sites in the sources.
+those sites in the sources. Method rows at `ωⁿ` or `ε₀` are a second lead: an infinite space in
+an exponent, usually a `String`, a list or a top type passed where a narrower one would do
+(stage 2 on the method side).
 
 1. Inventory the build's own sums: `enum`, `sealed trait`, `sealed abstract class` under
    `core/src/main`. Third-party hierarchies (tasty-query's `Tree`, `Type`, `Symbol`) are
@@ -192,7 +215,7 @@ should move:
 
 | Pass | Expected report movement |
 | --- | --- |
-| Data (§3) | rows shrink or split into sums |
+| Data (§3) | rows shrink, drop a tier, or split into sums |
 | Sums (§4) | new `def` rows, none removed |
 | Generics (§5) | none |
 | Duplication (§6) | none for an alias or predicate; a new definitions row for a new type |
@@ -231,16 +254,17 @@ scala-cli run .claude/skills/cardinality-reduction/report-diff.scala -- /tmp/car
 # native binary, once: scala-cli --power package --native .claude/skills/cardinality-reduction/report-diff.scala -o /tmp/report-diff
 ```
 
-It sums every row of both sections into one polynomial `a·ε₀ + b·ω + n`, with the `?` rows
-counted beside it:
+It sums every row of both sections into one polynomial `a·ε₀ + b·ωⁿ + c·ω + n`, with the `?`
+rows counted beside it:
 
 ```
-before: 62ε₀ + 672ω + ≈2^(2^103.00)   (3480 rows ?)
-after:  62ε₀ + 671ω + ≈2^(2^103.00)   (3481 rows ?)
+before: 62ε₀ + 41ωⁿ + 672ω + ≈2^(2^103.00)   (3480 rows ?)
+after:  62ε₀ + 40ωⁿ + 674ω + ≈2^(2^103.00)   (3481 rows ?)
 ```
 
-Show the user these two lines. Compare lexicographically (§1): the ε₀ and ω coefficients
-carry the result; the finite part is dominated by its largest row, so a finite change rarely
-shows. When the finite part grows, a new row outgrew the largest one: find it with `--rows`
+Show the user these two lines. Compare lexicographically (§1): the tier coefficients carry the
+result, highest first (one `ωⁿ` row dropping to `2ω` above is a win). A coefficient a bound
+writes (`≤2^64·ε₀`) is summed like a finite part and prints as a tower (`(≈2^64.00)·ε₀`), so
+it is dominated by its largest row, as the finite part is: a change there rarely shows. When the finite part grows, a new row outgrew the largest one: find it with `--rows`
 and fix it before landing (catalog M5). `--rows` lists every row that changed, appeared (`·`) or left: use it to explain
 movement (§7), not in the final message.
