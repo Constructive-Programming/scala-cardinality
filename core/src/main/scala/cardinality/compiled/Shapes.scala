@@ -1,11 +1,8 @@
 package cardinality.compiled
 
+import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
-import cardinality.analysis.{
-  BuiltinTypes,
-  Estimates
-}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.OpenLevel
@@ -419,14 +416,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       }
   }
 
-  // Estimate: the inner occurrence as one value, the class observed one level deep
-  // (docs/plans/estimates.md). An opaque atom instead would leave a goal of it unbuildable, `~0`.
   private def recursive(c: ClassSymbol): Either[Unread, Shape] =
-    Estimates
-      .fallback(s"a recursive occurrence read as one value: ${c.displayFullName}")(
-        Shape.Product(Nil)
-      )
-      .toRight(Refused(Shapes.Recursive + c.displayFullName))
+    Fallbacks.recursive(c.displayFullName).toRight(Refused(Shapes.Recursive + c.displayFullName))
 
   // ---- classes of the module ----------------------------------------------------------------
 
@@ -519,18 +510,13 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     for {
       _ <- refused(c.openLevel == OpenLevel.Sealed, "of a sealed class")
       _ <- refused(!World.ownSelf(c), "with a self type")
-      // Estimate: the record read without the member, a lower bound (docs/plans/estimates.md).
-      _ <-
-        if (!relations.clash(c, env)) Right(())
-        else {
-          val why =
-            s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
-          Estimates
-            .fallback(
-              s"a lower bound, the record member that may be the measured one left out: ${c.displayFullName}.${env.site.name}"
-            )(())
-            .toRight(Refused(why))
-        }
+      _ <- Either.cond(
+        !relations.clash(c, env) || !Fallbacks.clash(s"${c.displayFullName}.${env.site.name}"),
+        (),
+        Refused(
+          s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
+        )
+      )
       // A concrete case class open to extension (closed world: a supplied subclass): not read
       // yet.
       _ <- refused(
@@ -553,13 +539,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     val public = World.callable(template.rhs.constr.symbol, site)
     for {
       _ <- refused(!fixed(c) && !public, "with a restricted constructor")
-      // Estimate: the public fields and members alone, a lower bound (docs/plans/estimates.md).
-      _ <- refused(
-        public && hidden(template, site, read) && Estimates
-          .fallback(s"a lower bound, the parameters that are no public field left out: $name")(())
-          .isEmpty,
-        Shapes.NoField
-      )
+      _ <- refused(public && hidden(template, site, read), Shapes.NoField)
       // A final class no constructor callable from the site builds is one of what the site may
       // call to build one, over the fields it observes (rule B).
       shape <-
@@ -570,7 +550,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   }
 
   // Whether a constructor parameter is no public field, nor in a fixed class one the site
-  // observes as itself.
+  // observes as itself, where no estimate reads the public part alone (`Fallbacks`).
   private def hidden(template: ClassDef, site: TermSymbol, read: Env): Boolean = {
     val c = template.symbol
     val fieldNames = template.rhs.body.collect {
@@ -578,7 +558,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     }.toSet
     !Shapes.parameters(template.rhs.constr).forall { p =>
       fieldNames(p.name) || fixed(c) && observers.exposed(template, p.symbol, site, read)
-    }
+    } && Fallbacks.noField(c.displayFullName)
   }
 
   /** A class of the module as the receiver of a member written in it: its type parameters are the

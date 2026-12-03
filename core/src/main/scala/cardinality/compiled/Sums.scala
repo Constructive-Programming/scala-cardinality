@@ -101,9 +101,8 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
           // A local or anonymous subclass registers the family as its own child.
           // Estimate: the named cases alone, a lower bound (docs/plans/estimates.md).
           else if (
-            children.contains(symbol) && Estimates
-              .fallback(s"a lower bound, the named cases of a sealed family: ${symbol.name}")(())
-              .isEmpty
+            children.contains(symbol) &&
+            Estimates.refuses(s"a lower bound, the named cases of a sealed family: ${symbol.name}")
           )
             Left(
               Refused(
@@ -186,10 +185,10 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
       // (rule B: no builder makes more than its fields hold; docs/plans/estimates.md).
       def upper(refusal: Unread): Option[Unread] =
         Option.when(
-          Estimates
-            .fallback(s"an upper bound, the fields of a case read as public: $name")(())
-            .isEmpty
-        )(refusal)
+          Estimates.refuses(s"an upper bound, the fields of a case read as public: $name")
+        )(
+          refusal
+        )
       // Rule B: a constructor the site may call (`private[p]` inside `p`) builds every value.
       if (!World.callable(below.rhs.constr.symbol, env.site))
         upper(Uncovered(s"a restricted constructor: $name"))

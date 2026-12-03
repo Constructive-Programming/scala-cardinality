@@ -3,10 +3,7 @@ package cardinality.compiled
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.resolution.TopTypes
-import cardinality.analysis.{
-  AnalysisWork,
-  Estimates
-}
+import cardinality.analysis.{AnalysisWork, Estimates}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
@@ -109,7 +106,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             (methods :+ tree).find(_.symbol.owner == top).getOrElse(tree).symbol,
             inlined = (tree :: methods).exists(of => inlines.inlineMethod(of.symbol))
           )
-        ) row(tree, around, Readings.Written(methods, scope))
+        ) Readings.estimated(row(tree, around, Readings.Written(methods, scope)))
         // No call of a member of a template that is never built returns: one implementation.
         else Right(Count.Finite(1) -> captures(tree, around, methods))
     } yield count
@@ -129,22 +126,6 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
 
   // The count of a row whose templates are built, and its captures.
   private def row(
-      tree: ValOrDefDef,
-      around: List[ClassDef],
-      written: Readings.Written
-  ): Either[String, (Count, List[String])] = {
-    val (read, estimated) = Estimates.collecting(exactRow(tree, around, written))
-    read match {
-      // An estimate of no implementation is the most misleading guess: from upper bounds alone it
-      // is the count; otherwise the row keeps its exact reading, `?` included.
-      case Right((count, captures)) if estimated.nonEmpty && count.isZero =>
-        if (estimated.forall(_.startsWith(Estimates.Upper))) Right((count, captures))
-        else exactRow(tree, around, written)
-      case _ => read.map((count, captures) => (Readings.marked(count, estimated), captures))
-    }
-  }
-
-  private def exactRow(
       tree: ValOrDefDef,
       around: List[ClassDef],
       written: Readings.Written
@@ -191,13 +172,10 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   // else the count is the solver's over the parameters and what the receivers hold.
   // Estimate for a `transparent inline` result (rule X): the declared result, which holds every
   // expansion's, an upper bound (docs/plans/estimates.md).
-  private def declaredBound(why: String): Boolean =
-    Estimates
-      .fallback(
-        "an upper bound, a transparent inline method read at its declared result: " +
-          why.split("declared ").last
-      )(())
-      .nonEmpty
+  private def declaredBound(why: String): Boolean = !Estimates.refuses(
+    "an upper bound, a transparent inline method read at its declared result: " +
+      why.split("declared ").last
+  )
 
   private def counted(
       tree: ValOrDefDef,
@@ -470,6 +448,18 @@ private[compiled] object Readings {
   }
 
   /** A row's count, an estimate where a fallback reading was logged; a refusal stays one. */
+  /** A row's reading with estimates on, marked where one applied. An estimate of no implementation
+    * is the most misleading guess: from upper bounds alone it is the count; otherwise the row keeps
+    * its exact reading, `?` included.
+    */
+  def estimated[A](read: => Either[String, (Count, A)]): Either[String, (Count, A)] =
+    Estimates.collecting(read) match {
+      case (Right((count, a)), reasons) if reasons.nonEmpty && count.isZero =>
+        if (reasons.forall(_.startsWith(Estimates.Upper))) Right((count, a))
+        else Estimates.exactly(read)
+      case (result, reasons) => result.map((count, a) => (marked(count, reasons), a))
+    }
+
   def marked(count: Count, estimated: List[String]): Count = count match {
     case _ if estimated.isEmpty => count
     case _: Count.Unresolved    => count
@@ -523,9 +513,7 @@ private[compiled] object Readings {
       // Estimate: read as an ordinary input, the value search would find among others
       // (docs/plans/estimates.md).
       .filter(p =>
-        Estimates
-          .fallback(s"an anonymous contextual parameter read as an ordinary input: ${p.name}")(())
-          .isEmpty
+        Estimates.refuses(s"an anonymous contextual parameter read as an ordinary input: ${p.name}")
       )
       .map(p => Unread.Uncovered(s"an anonymous contextual parameter: ${p.name}"))
       .toLeft(())

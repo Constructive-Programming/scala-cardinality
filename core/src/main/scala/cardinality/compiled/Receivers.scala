@@ -356,10 +356,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       })
       // Estimate: the hidden member read as the site could observe it (docs/plans/estimates.md).
       _ <- hidden
-        .filter(member =>
-          Estimates
-            .fallback(s"a member hidden at the use site read as observable: ${member.name}")(())
-            .isEmpty
+        .filter(m =>
+          Estimates.refuses(s"a member hidden at the use site read as observable: ${m.name}")
         )
         .map(member => Uncovered(s"$where with a member hidden at the use site: ${member.name}"))
         .toLeft(())
@@ -379,12 +377,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       // value may pick its own (docs/plans/estimates.md).
       _ <- witnesses
         .collectFirst { case (member, _: Shape.Constructor) if held.nonEmpty => member }
-        .filter(member =>
-          Estimates
-            .fallback(s"a type constructor member read as one rigid constructor: ${member.name}")(
-              ()
-            )
-            .isEmpty
+        .filter(m =>
+          Estimates.refuses(s"a type constructor member read as one rigid constructor: ${m.name}")
         )
         .map(member =>
           Uncovered(s"$where with an abstract type member of another kind: ${member.name}")
@@ -598,11 +592,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     Try(reentry.may(c, member, measured, instance = !value)).getOrElse(true) &&
     // Estimate: a capability record's member kept as a free capability, an upper bound (register
     // D31, docs/plans/estimates.md); a receiver's takes `Readings.bounded`'s, whose 0 is exact.
-    !(value && Estimates
-      .fallback(
-        s"an upper bound, with the members that may call it as free capabilities: ${member.name}"
-      )(())
-      .nonEmpty)
+    !(value && !Estimates.refuses(
+      s"an upper bound, with the members that may call it as free capabilities: ${member.name}"
+    ))
   }
 
   // The members of a template's own body a subclass supplies, the measured one aside.

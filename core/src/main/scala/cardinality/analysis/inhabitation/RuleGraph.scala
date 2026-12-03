@@ -98,12 +98,7 @@ final private[inhabitation] class Live(
   // polymorphic instantiation a vouched cycle is at least ω, and only that much is sure: any more
   // may merge (PB2).
   private def throughCycle(root: Int, quotients: List[String]): Count =
-    if (
-      quotients.nonEmpty && !unbounded(root) &&
-      Estimates
-        .fallback(s"an upper bound, polymorphic applications counted apart: ${quotients.head}")(())
-        .isEmpty
-    ) Count.Unresolved(quotients)
+    if (merges(root, quotients)) Count.Unresolved(quotients)
     else {
       val read = Natural.attempt(unfolded[Card, Natural](root)(_.count(_)).map(Count.of)) match {
         case Right(count) => Right(count)
@@ -117,6 +112,13 @@ final private[inhabitation] class Live(
         case Right(Some(count)) => merged(quotients, count)
       }
     }
+
+  // Whether applications free theorems may merge leave a bounded cycle unread (no estimate).
+  private def merges(root: Int, quotients: List[String]): Boolean =
+    quotients.nonEmpty && !unbounded(root) &&
+      Estimates.refuses(
+        s"an upper bound, polymorphic applications counted apart: ${quotients.head}"
+      )
 
   // Estimate: the count of applications free theorems may merge, each taken as its own term, an
   // upper bound (docs/plans/estimates.md).

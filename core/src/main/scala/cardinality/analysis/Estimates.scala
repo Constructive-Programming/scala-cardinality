@@ -40,9 +40,12 @@ private[cardinality] object Estimates {
   /** How a reason that bounds the count from above begins. */
   val Upper = "an upper bound"
 
+  /** Whether a refusal stands: not where a row is collecting, which logs `reason` and goes on. */
+  def refuses(reason: String): Boolean = fallback(reason)(()).isEmpty
+
   /** `value`, logging `reason`, where a row is collecting; none elsewhere. */
   def fallback[A](reason: String)(value: => A): Option[A] =
-    log.value.map { reasons =>
+    log.value.filterNot(_ => off.value).map { reasons =>
       reasons += reason
       value
     }
