@@ -508,7 +508,9 @@ class CapabilitySpec extends Specification {
 
   // Both mixes Wrap and Pick: `other` may be this, and other.pick re-enter Wrap.pick. Two
   // unrelated classes share no instance: D's t is a capability of C.t, never C.t itself — a, d.b,
-  // d.t, 3. Mix extends D and C2, so C2's d may be this: refused. In the closed world no other
+  // d.t, 3. Mix extends D and C2, so C2's d may be this: estimated with d.t a free capability, an
+  // upper bound (a, d.b, d.t), and Wrap.pick likewise with other.pick: x, y, other.pick(x, y),
+  // … ω. Both are marked `~` (docs/plans/estimates.md). In the closed world no other
   // template mixes them: without Both, other.pick is a capability — x, y, other.pick(x, y), … ω;
   // without Mix, D is final (d.t is d.b) and C2's d is never this — a, d.b, 2.
   def selfView = {
@@ -527,16 +529,10 @@ class CapabilitySpec extends Specification {
     """
     )
     val closed = one(code)
-    refused(
-      found("Wrap.pick"),
-      "capability record member may be the measured declaration on its receiver: Pick.pick"
-    ).and(found("C.t") === Count.Finite(3))
-      .and(
-        refused(
-          found("C2.t"),
-          "capability record member may be the measured declaration on its receiver: D.t"
-        )
-      )
+    val upper = "an upper bound, the record member taken as a free capability: "
+    (found("Wrap.pick") === Count.Estimate(Count.Countable, List(upper + "Pick.pick")))
+      .and(found("C.t") === Count.Finite(3))
+      .and(found("C2.t") === Count.Estimate(Count.Finite(3), List(upper + "D.t")))
       .and(closed("Wrap.pick") === Count.Countable)
       .and(closed("C2.t") === Count.Finite(2))
   }
@@ -775,8 +771,9 @@ class CapabilitySpec extends Specification {
 
   // `java.lang.Comparable[T]` declares one abstract `compareTo(T): Int`. K implements it, so K is
   // the record of x: 2 values, 2^2 maps to Boolean. J leaves compareTo(o: J) abstract, so J's record
-  // holds a function of J itself: a recursion through a function's domain, refused by name, not as
-  // an unsupplied declaration. D declares it again, so it is D's own abstract member, read with its
+  // holds a function of J itself: a recursion through a function's domain, estimated by name, not
+  // refused as an unsupplied declaration. The inner J reads as one value, so compareTo is 2^32 and
+  // J is 2·2^32 = 2^33: Boolean^(2^33) = 2^(2^33) = 2^8589934592, marked `~`. D declares it again, so it is D's own abstract member, read with its
   // type: refused for the same recursion, not for Comparable.
   def comparableParent = {
     val found = one("""
@@ -789,7 +786,10 @@ class CapabilitySpec extends Specification {
     (found("Use.k") === Count.Finite(4))
       .and(found("UseD.d").toString must not(contain("java.lang.Comparable")))
       .and(
-        refused(found("Use.j"), "recursive type not read: J")
+        found("Use.j") === Count.Estimate(
+          Count.Symbolic(pow(2, BigInt(8589934592L))),
+          List("a recursive occurrence read as one value: J")
+        )
       )
   }
 
@@ -830,7 +830,9 @@ class CapabilitySpec extends Specification {
       .and(refused(found("Destr.pick"), "destructured member of an open receiver not read: Destr"))
   }
 
-  // y's result is inferred, and y is open (Inf2O overrides it): its type is unknown. Rec's records nest without end.
+  // y's result is inferred, and y is open (Inf2O overrides it): its type is unknown. Rec's records
+  // nest without end: the inner Rec reads as one value, so rec sees t.x alone, ~1 (a lower bound:
+  // t.next.x, t.next.next.x, … are ω exactly).
   def inferredAndRecursive = {
     val found = one("""
       trait Inf2[A] { def x: A; def z: A; def y = z }
@@ -840,7 +842,12 @@ class CapabilitySpec extends Specification {
     """)
     // scalac types `y = z` an A: Inf2.x is z or the open y (2).
     (found("Inf2.x") === Count.Finite(2))
-      .and(refused(found("U.rec"), "recursive type not read: Rec"))
+      .and(
+        found("U.rec") === Count.Estimate(
+          Count.Finite(1),
+          List("a recursive occurrence read as one value: Rec")
+        )
+      )
   }
 
   // Only the final get observes H's hidden x: refused (the true count is 4: t.get, !t.get, true,

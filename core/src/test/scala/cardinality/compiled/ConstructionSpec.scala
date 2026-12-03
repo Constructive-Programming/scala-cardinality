@@ -109,7 +109,8 @@ class ConstructionSpec extends Specification {
   // private: `(A, Boolean)` from `(u, a)`, `a` the one `A` and any Boolean, 2. `Lazy`: a by-name
   // argument is its Boolean, a repeated one a sequence of them, 2 · ω = 2ω. `In` is built on an instance of
   // `Outer`, whose `o` it may pass: a Boolean from `u` and `o`, 2^2 = 4. `Rec`'s argument is its
-  // own class, which the method side refuses: no estimate stands for a secondary constructor.
+  // own class: the method side reads the inner `Rec` as one value, so `Rec` is `Option[1]`, 2, and
+  // the argument `Option[Rec]` is 1 + 2 = 3, marked `~` (a lower bound: the nesting is ω).
   // `OA.In()` may pass only the instance's `a`: 1. `OB.In(x)` calls a primary without
   // parameters: 1. A lower bound is a proof (`Boolean <:< A`): `Low(u, b)` passes an A built from `b`,
   // one of the 2^2 functions of it, 4; `OL.In(x)` passes `x`, `a`, `true` or `false`, 4, and
@@ -129,7 +130,12 @@ class ConstructionSpec extends Specification {
       )
       .and(counts("ctor.Low.<init>").last must_== Count.Finite(4))
       .and(counts("ctor.OL.In.<init>") must_== List(4, 3).map(Count.Finite(_)))
-      .and(counts("ctor.Rec.<init>").last must beLike { case Count.Unresolved(_) => ok })
+      .and(
+        counts("ctor.Rec.<init>").last must_== Count.Estimate(
+          Count.Finite(3),
+          List("a recursive occurrence read as one value: ctor.Rec")
+        )
+      )
 
   // A tuple holding a singleton beside values, no type parameter: `(Sing.type, Boolean)` is the
   // estimate's 1 · 2; beside a top, `(Any, Sing.type)` is read on the method side, the top one
@@ -179,10 +185,17 @@ class ConstructionSpec extends Specification {
   // is one at most, 1 (the old front end's counts).
   // `Rose`'s companion always throws, so its value case `Leaf` is never built, and `Node` has no
   // base case: no `Rose` exists, and `name` is the one function from none, 1, never the ω an
-  // inhabited receiver would leave; the empty sum is not read: `?`.
+  // inhabited receiver would leave. The empty sum is not read exactly; the estimate reads the inner
+  // `Rose` as one value, which makes `Node` buildable, and gives the ω an inhabited receiver leaves,
+  // marked `~`: an estimate the exact reading would correct to 1.
   private def open =
     (count("ctor.Wrap.<init>") must_== Count.Epsilon)
-      .and(count("ctor.Rose.name").toString must contain("an enclosing sum not read"))
+      .and(
+        count("ctor.Rose.name") must_== Count.Estimate(
+          Count.Countable,
+          List("a recursive occurrence read as one value: ctor.Rose")
+        )
+      )
       .and(count("ctor.Ev.<init>") must_== Count.Finite(1))
 
 }

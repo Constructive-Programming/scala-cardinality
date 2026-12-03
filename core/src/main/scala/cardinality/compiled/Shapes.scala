@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
+
 import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
@@ -416,8 +418,14 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       }
   }
 
+  // Estimate: the inner occurrence as one value, the class observed one level deep
+  // (docs/plans/estimates.md). An opaque atom instead would leave a goal of it unbuildable, `~0`.
   private def recursive(c: ClassSymbol): Either[Unread, Shape] =
-    Left(Refused(Shapes.Recursive + c.displayFullName))
+    Estimates
+      .fallback(s"a recursive occurrence read as one value: ${c.displayFullName}")(
+        Shape.Product(Nil)
+      )
+      .toRight(Refused(Shapes.Recursive + c.displayFullName))
 
   // ---- classes of the module ----------------------------------------------------------------
 
@@ -510,13 +518,18 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     for {
       _ <- refused(c.openLevel == OpenLevel.Sealed, "of a sealed class")
       _ <- refused(!World.ownSelf(c), "with a self type")
-      _ <- Either.cond(
-        !relations.clash(c, env),
-        (),
-        Refused(
-          s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
-        )
-      )
+      // Estimate: the member taken as a free capability, an upper bound (register D31).
+      _ <-
+        if (!relations.clash(c, env)) Right(())
+        else {
+          val why =
+            s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
+          Estimates
+            .fallback(
+              s"an upper bound, the record member taken as a free capability: ${c.displayFullName}.${env.site.name}"
+            )(())
+            .toRight(Refused(why))
+        }
       // A concrete case class open to extension (closed world: a supplied subclass): not read
       // yet.
       _ <- refused(

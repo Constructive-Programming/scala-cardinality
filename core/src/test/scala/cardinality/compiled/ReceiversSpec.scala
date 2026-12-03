@@ -294,7 +294,11 @@ class ReceiversSpec extends Specification {
   // the old front end left them: `Rose.name`, a finite goal (`Rose.flag`), an enum whose only case has a recursive field (`Thorn`; the reading
   // does not show `Node(Nil)` built from nothing), a generic enum, whose case may be of one
   // instantiation alone (`Gadt`: no `Gadt[A]` but at `A = Int`, where `g` is absurd, so the count
-  // is 1, not ω) and a sealed trait (`Bush`).
+  // is 1, not ω) and a sealed trait (`Bush`). None of these sums is read exactly; the recursive
+  // ones are estimated (docs/plans/estimates.md), the inner occurrence one value: `Rose` is `Leaf`
+  // or a `Node` of a list of one value, 1 + ω receivers, so `name` is ~String^ω = ~ε₀ and `flag`
+  // 2 (on `Leaf`) times Boolean^ω = ω (on `Node`), ~2ω; `Thorn` and `Bush` hold a list of one value,
+  // ω receivers, and `name` is ~ε₀ each. `Gadt` keeps its refusal.
   // An export's alias is the type it exports, no abstract type member: `Exp.T` is `Boolean`, so
   // `g` is one of the 2^2 functions and `P` holds one of 2 Booleans.
   private def inherited =
@@ -312,10 +316,9 @@ class ReceiversSpec extends Specification {
       .and(count("recv.Wide.get") must_== Count.Finite(16))
       .and(count("recv.Sub.more") must_== Count.Finite(4))
       .and(
-        count("recv.Rose.name") must_== Count.Unresolved(
-          List(
-            "not read from compiled classes yet: an enclosing sum not read: recursive type not read: recv.Rose"
-          )
+        count("recv.Rose.name") must_== Count.Estimate(
+          Count.Epsilon,
+          List("a recursive occurrence read as one value: recv.Rose")
         )
       )
       .and(count("recv.Exp.g") must_== Count.Finite(4))
@@ -466,10 +469,10 @@ class ReceiversSpec extends Specification {
       "Twice.Again.both" -> "Finite(1)",
       "TwiceLow.Again.get" -> "a bounded abstract type member two enclosing instances hold",
       "Mixed.get" -> "an abstract type member another declaration of its name bounds or hides",
-      "Rose.flag" -> "an enclosing sum not read",
-      "Thorn.name" -> "an enclosing sum not read",
+      "Rose.flag" -> "Estimate(Infinite(Card(Lit(0),Lit(0),Lit(2),Lit(0))),List(a recursive occurrence read as one value: recv.Rose))",
+      "Thorn.name" -> "Estimate(Infinite(Card(Lit(1),Lit(0),Lit(0),Lit(0))),List(a recursive occurrence read as one value: recv.Thorn))",
       "Gadt.name" -> "a sealed subtype that does not pass its own parameters to its parent",
-      "Bush.name" -> "an enclosing sum not read"
+      "Bush.name" -> "Estimate(Infinite(Card(Lit(1),Lit(0),Lit(0),Lit(0))),List(a recursive occurrence read as one value: recv.Bush))"
     )
     val prefix = s"${TastyFrontEnd.Uncovered}: "
     expected.map { (name, _) =>

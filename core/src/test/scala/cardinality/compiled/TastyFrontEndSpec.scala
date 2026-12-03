@@ -530,13 +530,16 @@ class TastyFrontEndSpec extends Specification {
   // A plain class's parameter without `val` is no member: values that differ only there may be
   // one. A type that reaches itself (through a class, or through an opaque alias read in its
   // scope), a family with an anonymous instance, an enum under a sealed family and an enum's class
-  // case as a type are not read by the counting model: each is its `?`, with the model's reason.
+  // case as a type are not read by the counting model: each is its `?`, with the model's reason,
+  // but a recursive type, which is estimated (docs/plans/estimates.md).
   // So is a family with a case its file does not enumerate whole: a given object, an object nested
   // in a class, an open trait, a class something extends, a class with two parameter lists.
   private def refusals = {
     val expected = List(
       "hidden" -> "sealed subtype hides a parameter",
-      "loop" -> "recursive type not read",
+      // `Loop`'s one case holds the inner `Loop`, read as one value: one `Step`, ~1 (exactly 0:
+      // no base case builds one).
+      "loop" -> "Estimate(Finite(1),List(a recursive occurrence read as one value: types.Loop))",
       "anon" -> "sealed family has local or anonymous subclasses in its file",
       "holder" -> "sealed subtype outside the closed fragment",
       "sm" -> "enum case type not read",
@@ -547,9 +550,14 @@ class TastyFrontEndSpec extends Specification {
       "cls" -> "sealed subtype shape unreadable"
     )
     (reasons(false, expected.map(_._1)) must_== expected.map(_._2))
-      .and(count("types.Knot.none") must beLike {
-        case Count.Unresolved(List(reason)) => reason must startWith("recursive type not read")
-      })
+      // Through the opaque alias read in its scope: `T = Option[Tie]`, the inner `Tie` one value, so
+      // `Tie` is `Option[1]`, 2, and `T` 1 + 2 = 3: ~3 (exactly ω).
+      .and(
+        count("types.Knot.none") must_== Count.Estimate(
+          Count.Finite(3),
+          List("a recursive occurrence read as one value: types.Knot$.Tie")
+        )
+      )
   }
 
   // What no slice reads yet, each for its own reason, and what decision D5 now counts.

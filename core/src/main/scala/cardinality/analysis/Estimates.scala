@@ -18,6 +18,11 @@ private[cardinality] object Estimates {
     (result, reasons.distinct.toList)
   }
 
+  /** `body` read exactly: no fallback inside it, as where a caller has its own reading of a refusal
+    * (a constructor's recursive position takes the stored estimate).
+    */
+  def exact[A](body: => A): A = log.withValue(None)(body)
+
   /** `value`, logging `reason`, where a row is collecting; none elsewhere. */
   def fallback[A](reason: String)(value: => A): Option[A] =
     log.value.map { reasons =>

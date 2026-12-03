@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
+
 import cardinality.analysis.AnalysisWork
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
@@ -270,11 +272,21 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       .map(_.flatten)
 
   // Members of a receiver that may call the measured one leave the row. Taken for free capabilities
-  // they bound the count from above (register D31): a count of 0 then is the count.
+  // they bound the count from above (register D31): a count of 0 then is the count, any other is
+  // the estimate (docs/plans/estimates.md, slice 2).
   private def bounded(count: Receivers => Either[Unread, Count]): Either[Unread, Count] =
     count(receivers).left.flatMap {
       case unread @ Uncovered(why) if why.startsWith(Receivers.Reenters) =>
-        count(including).toOption.filter(_.isZero).toRight(unread)
+        count(including).toOption
+          .flatMap(upper =>
+            if (upper.isZero) Some(upper)
+            else
+              Estimates.fallback(
+                s"an upper bound, with the members that may call it as free capabilities: " +
+                  why.stripPrefix(Receivers.Reenters).dropWhile(c => c == ' ' || c == ':')
+              )(upper)
+          )
+          .toRight(unread)
       case unread => Left(unread)
     }
 

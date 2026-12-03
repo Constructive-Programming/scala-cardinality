@@ -83,8 +83,17 @@ class ProgramRowsSpec extends Specification {
     case Count.Unresolved(List(reason)) => reason must contain(what)
   }
 
-  // A row left because a behavior of an overridden member may call it (`Receivers.Reenters`).
-  private def reenters(count: Count) = uncovered(count, Receivers.Reenters)
+  // A row a behavior of an overridden member may call (`Receivers.Reenters`): no exact count, the
+  // estimate takes those members as free capabilities, an upper bound marked `~` (register D31,
+  // docs/plans/estimates.md). A bound of 0 is the count, exact. Where the bound itself is not read
+  // the row stays `?`.
+  private def reenters(count: Count) = count must beLike {
+    case Count.Estimate(_, List(reason)) =>
+      reason must startWith(
+        "an upper bound, with the members that may call it as free capabilities"
+      )
+    case Count.Unresolved(List(reason)) => reason must contain(Receivers.Reenters)
+  }
 
   // Each of `names` among the rows `found`, left as `reenters` leaves it.
   private def reenterAll(found: Map[String, Count], names: String*) =
@@ -275,7 +284,7 @@ class ProgramRowsSpec extends Specification {
       |class K2 extends K(0) { override def m = true }
       |""".stripMargin)
     List("Loop.get", "Sup.get", "Esc.get", "Wide.get", "C.g", "K.compare")
-      .map(n => uncovered(found(n), "an overridden member that may call it"))
+      .map(n => reenters(found(n)))
       .reduce(_ and _)
   }
 
