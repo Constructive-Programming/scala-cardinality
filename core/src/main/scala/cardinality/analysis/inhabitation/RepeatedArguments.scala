@@ -1,5 +1,6 @@
 package cardinality.analysis.inhabitation
 
+import cardinality.analysis.Estimates
 import dev.constructive.eo.generics.lens
 
 import Inhabitation.{Binding, Count, Shape}
@@ -63,6 +64,15 @@ private[cardinality] object RepeatedArguments {
       val split = introduced.map(binding => extract(binding.id, binding.shape))
       val stranded = split.flatMap(_.stranded) ++ unsplit(goal, read = false)
       stranded.headOption match {
+        case Some(_)
+            if stranded.exists(Unread) &&
+              Estimates
+                .fallback(s"$Ignored: ${stranded.filter(Unread).distinct.mkString(", ")}")(())
+                .nonEmpty =>
+          prepare(
+            bindings.map(bindingShapeLens.modify(ignoring(_, read = true))),
+            ignoring(result, read = false)
+          )
         case Some(place) => Left(Count.Unresolved(List(s"$Refused $place")))
         case None        =>
           val rest = introduced.zip(split).map((binding, part) => binding.copy(shape = part.kept))
@@ -134,11 +144,11 @@ private[cardinality] object RepeatedArguments {
   private def unsplit(shape: Shape, read: Boolean): List[String] =
     shape match {
       case Sum(alternatives) =>
-        crossing(read, alternatives, "a sequence inside a supplied sum") ++
+        crossing(read, alternatives, Summed) ++
           alternatives.flatMap(unsplit(_, read))
       case Function(parameters, result) =>
-        crossing(!read, parameters, "a sequence parameter of a built function") ++
-          crossing(read, List(result), "a sequence a supplied callable returns") ++
+        crossing(!read, parameters, Built) ++
+          crossing(read, List(result), Returned) ++
           parameters.flatMap(unsplit(_, !read)) ++ unsplit(result, read)
       case _: Existential | _: Evidence =>
         Option
@@ -146,6 +156,39 @@ private[cardinality] object RepeatedArguments {
           .toList
       case other => Shape.children(other).flatMap(unsplit(_, read))
     }
+
+  private val Built = "a sequence parameter of a built function"
+  private val Returned = "a sequence a supplied callable returns"
+  private val Summed = "a sequence inside a supplied sum"
+  private val Unread = Set(Built, Returned, Summed)
+
+  // Estimate's label: a sequence the program would have to read there is read as one value, so only
+  // the terms that do not read it are counted, a subset of its terms.
+  private val Ignored = "a lower bound, the terms that read a sequence left out"
+
+  // `shape` with each opaque sequence of those places (as `unsplit` finds them) read as one value.
+  private def ignoring(shape: Shape, read: Boolean): Shape = shape match {
+    case Function(parameters, result) =>
+      Function(
+        parameters.map(p => ignoring(if (read) p else blank(p), !read)),
+        ignoring(if (read) blank(result) else result, read)
+      )
+    case Sum(alternatives) =>
+      Sum(alternatives.map(a => ignoring(if (read) blank(a) else a, read)))
+    case other => below(other)(ignoring(_, read))
+  }
+
+  private def blank(shape: Shape): Shape = shape match {
+    case sequence: Repeated if opaque(sequence) => Product(Nil)
+    case _: Sum | _: Function                   => shape
+    case other                                  => below(other)(blank)
+  }
+
+  // `f` on the children of a shape that is no existential or proof, whose sequences stay refused.
+  private def below(shape: Shape)(f: Shape => Shape): Shape = shape match {
+    case _: Existential | _: Evidence => shape
+    case other                        => Shape.rebuild(other, Shape.children(other))(f)
+  }
 
   // The place, when the program reads parts holding an opaque sequence below no other boundary.
   private def crossing(read: Boolean, parts: List[Shape], place: String): List[String] =

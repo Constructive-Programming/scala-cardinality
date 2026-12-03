@@ -842,6 +842,8 @@ private[compiled] object Receivers {
       case method: MethodType
           if method.isImplicitOrContextual && method.paramNames.exists(
             _.toString.contains("$")
+          ) && Estimates.refuses(
+            s"an anonymous contextual parameter read as an ordinary input: of $name"
           ) =>
         Left(Unread.Uncovered(s"an anonymous contextual parameter of: $name"))
       case method: MethodType => clauses(method.resultType, read ++ method.paramTypes, own, name)

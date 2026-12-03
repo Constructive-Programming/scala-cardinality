@@ -61,28 +61,34 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a capability record with a parameter that is no public field | the public fields and members alone | lower bound |
 | a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |
 | a record's type constructor member beside held values | one rigid constructor every value shares | guess |
-| an anonymous contextual parameter | an ordinary input | guess |
+| an anonymous contextual parameter, of the measured method or of an inherited capability | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
 | a sealed family with local or anonymous subclasses | its named cases | lower bound |
 | a `transparent inline` result | the declared result type | upper bound |
-| solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, existential repackaging, …) | the rules without a reason | lower bound |
+| solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, …) | the rules without a reason | lower bound |
+| a result package (`∃X. B(X)`: a record with an abstract `type X`, a wildcard) | its body summed over the witnesses the inputs and the result name (`Packages`) | guess |
+| a standard-library class the standard model does not hold (`scala.math.Ordering`) | one opaque value of its name over its arguments | guess |
+| a capability whose result or parameter instantiates its own binder (`traverse[G[_]]`) | the member left out of its record | guess |
+| an opaque sequence a built function takes, a capability returns or a supplied sum holds | read as one value, unread | lower bound |
 | polymorphic applications free theorems may merge (PB2) | each counted apart | upper bound |
 | polymorphic instantiations at compound types not searched for | the goal-fixed instantiations | lower bound |
 
 Still `?`: restricted constructors of classes (not sealed cases), case binders, match types,
-classes the algebra does not model, repeated-argument sequence elimination, the solver's depth
-budget, inline methods with compile-time operations, and every row whose fallbacks still meet one
-of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
+a sequence under an existential or a proof, the solver's depth budget, inline methods with
+compile-time operations, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
 parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
 
 ## Measured (eo 1.1.1, method rows)
 
 | Corpus | `?` before | `?` after | `~` rows |
 | --- | --- | --- | --- |
-| core (668) | 399 | 284 | 114 |
-| jsoniter (132) | 63 | 23 | 40 |
+| core (668) | 399 | 261 | 137 |
+| jsoniter (132) | 63 | 22 | 41 |
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
-on its path has a fallback. About a hundred core rows reach an estimate of 0 (an optic's result
+on its path has a fallback. The second round (packages, dependency classes, polymorphic
+capabilities, sequences) moved 23 core rows and 1 jsoniter row from `?` to `~` and changed no
+exact count; 41 core rows now stop at the solver's depth budget (a larger budget frees 6 at five
+times the time). About a hundred core rows reach an estimate of 0 (an optic's result
 built through a type member read as one opaque value, which nothing produces) and keep `?`.

@@ -1,7 +1,8 @@
 package cardinality.compiled
 
 import cardinality.analysis.Estimates
-import cardinality.analysis.inhabitation.Inhabitation.Shape
+import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
+import cardinality.types.Traversals
 
 /** The fallback readings the shape model gives in place of a refusal, each logged with the reason a
   * row's estimate prints (docs/plans/estimates.md). Each answers whether the refusal stands, or the
@@ -24,5 +25,19 @@ private[compiled] object Fallbacks {
   /** A record read through its public fields and members alone: a lower bound. */
   def noField(name: String): Boolean =
     Estimates.refuses(s"a lower bound, the parameters that are no public field left out: $name")
+
+  /** A standard-library class the standard model does not hold, as one opaque value of its name
+    * over its arguments' keys (none where one is not read): no constructor and no eliminator, so
+    * only a member returning it supplies one. A guess.
+    */
+  def dependency(name: String, keys: List[Either[Unread, Shape]]): Option[Shape] =
+    Traversals
+      .sequence(keys)
+      .toOption
+      .flatMap(read =>
+        Estimates.fallback(s"a class of a dependency read as one opaque value: $name")(
+          Shape.Applied(Head.Nominal(name), read)
+        )
+      )
 
 }
