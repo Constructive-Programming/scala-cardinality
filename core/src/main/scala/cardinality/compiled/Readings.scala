@@ -429,6 +429,10 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
 
 private[compiled] object Readings {
 
+  /** The reason a `~1` from an estimate of no implementation carries. */
+  val Accepted =
+    "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+
   /** A parameter's package opened at its own path: each type member witness is the atom `p.X` names
     * (`PathTypes.member`), so a signature's `p.X` is what `p`'s members hold.
     */
@@ -449,14 +453,15 @@ private[compiled] object Readings {
 
   /** A row's count, an estimate where a fallback reading was logged; a refusal stays one. */
   /** A row's reading with estimates on, marked where one applied. An estimate of no implementation
-    * is the most misleading guess: from upper bounds alone it is the count; otherwise the row keeps
-    * its exact reading, `?` included.
+    * from upper bounds alone is the count. Otherwise a 0 would say no implementation exists, which
+    * what the reading left out may supply: the row is `~1`, one implementation accepted, as a
+    * developer reasoning about code that is provided elsewhere and unknown here does.
     */
   def estimated[A](read: => Either[String, (Count, A)]): Either[String, (Count, A)] =
     Estimates.collecting(read) match {
       case (Right((count, a)), reasons) if reasons.nonEmpty && count.isZero =>
         if (reasons.forall(_.startsWith(Estimates.Upper))) Right((count, a))
-        else Estimates.exactly(read)
+        else Right((Count.Estimate(Count.Finite(1), reasons :+ Accepted), a))
       case (result, reasons) => result.map((count, a) => (marked(count, reasons), a))
     }
 

@@ -839,13 +839,8 @@ private[compiled] object Receivers {
         clauses(poly.instantiate(own.map(_.localRef)), read, own, name)
       case _: PolyType =>
         Left(Unread.Uncovered(s"a capability with several clauses of type parameters: $name"))
-      case method: MethodType
-          if method.isImplicitOrContextual && method.paramNames.exists(
-            _.toString.contains("$")
-          ) && Estimates.refuses(
-            s"an anonymous contextual parameter read as an ordinary input: of $name"
-          ) =>
-        Left(Unread.Uncovered(s"an anonymous contextual parameter of: $name"))
+      // A contextual parameter, named or not, is an input the caller supplies (it may pass one
+      // explicitly with `using`): anonymity hides it from the declaring body alone.
       case method: MethodType => clauses(method.resultType, read ++ method.paramTypes, own, name)
       // A result that names a parameter has no shape: `shapes.of` leaves it uncovered.
       case result: Type => Right((read, result))

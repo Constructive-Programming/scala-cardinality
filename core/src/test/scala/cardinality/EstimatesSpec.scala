@@ -24,11 +24,11 @@ class EstimatesSpec extends Specification {
     a construction the solver does not vouch for is left out      $unvouched
     a result package's witness is one its inputs name             $resultPackage
     a dependency class the model does not hold is one opaque value $dependencyClass
-    an inherited anonymous contextual parameter is an input       $inheritedAnonymous
     a polymorphic capability whose caller picks it is left out    $polymorphicLeftOut
     a built function over a sequence ignores it                   $builtOverSequence
     a sequence a capability returns is left unread                $returnedSequence
-    an estimate of no implementation keeps the exact reading      $zero
+    a goal nesting a type past every supplied one is not built    $growing
+    an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
 
@@ -158,18 +158,6 @@ class EstimatesSpec extends Specification {
       "a class of a dependency read as one opaque value: scala.math.Ordering"
     )
 
-  // `Rc` inherits `m(using Boolean)`, read as `Boolean => Boolean`: 4 values of `r`, and a Boolean
-  // of it Boolean^4 = 16, as `Base` itself counts it.
-  def inheritedAnonymous =
-    counts("""package e
-      |trait Base { def m(using Boolean): Boolean }
-      |trait Rc extends Base
-      |object U { def anon(r: Rc): Boolean = r.m(using true) }
-      |""".stripMargin)("e.U.anon") must_== estimate(
-      Count.Finite(16),
-      "an anonymous contextual parameter read as an ordinary input: of m"
-    )
-
   // Without `t`, `r` is its `b`, 2 values, and a Boolean of it 4. Exactly, `r.t[Option](None)`
   // observes more of it: a guess.
   def polymorphicLeftOut =
@@ -203,21 +191,38 @@ class EstimatesSpec extends Specification {
       "a lower bound, the terms that read a sequence left out: a sequence a supplied callable returns"
     )
 
+  // `flatten` builds `F[A]` from `F[F[A]]`, that from `F[F[F[A]]]`, without end: the exact solver
+  // spends its depth. Cut where `F` nests deeper than in any supplied type (2) plus one, `F[F[A]]`
+  // is `ffa` alone and `F[A]` is `flatten(ffa)`: 1, which is exact here (no deeper goal is ever
+  // built), labelled a lower bound.
+  def growing =
+    counts("""package e
+      |trait M[F[_]] { def flatten[A](ffa: F[F[A]]): F[A] }
+      |object U { def f[F[_], A](m: M[F], ffa: F[F[A]]): F[A] = m.flatten(ffa) }
+      |""".stripMargin)("e.U.f") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
+    )
+
   // `Arb`'s only case is anonymous: no named case, so an `Arb` result has none, a lower bound of
-  // 0, which says nothing: the row keeps its refusal. As an input, a function from no case is 1.
+  // 0. The anonymous case is provided elsewhere and unknown here: one implementation is accepted,
+  // ~1. As an input, a function from no case is 1.
   def zero = {
     val rows = counts("""package e
       |sealed trait Arb
       |object Mk { val any: Arb = new Arb {} }
       |object U { def f(x: Arb): Boolean = ???; def g(b: Boolean): Arb = ??? }
       |""".stripMargin)
-    (rows("e.U.g") must beLike { case Count.Unresolved(_) => ok })
-      .and(
-        rows("e.U.f") must_== estimate(
-          Count.Finite(1),
-          "a lower bound, the named cases of a sealed family: Arb"
-        )
+    (rows("e.U.g") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the named cases of a sealed family: Arb",
+      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+    )).and(
+      rows("e.U.f") must_== estimate(
+        Count.Finite(1),
+        "a lower bound, the named cases of a sealed family: Arb"
       )
+    )
   }
 
   def off =

@@ -18,6 +18,7 @@ class ContextualSpec extends Specification {
     an anonymous parameter no other candidate competes with       $anonymous
     an anonymous parameter around a definition or told apart      $captured
     what implicit search would choose is not read yet             $later
+    a capability's anonymous parameter is its caller's input      $capabilityAnonymous
   """
 
   private val text =
@@ -100,6 +101,9 @@ class ContextualSpec extends Specification {
       |final class Rv(val b: Boolean)
       |final class Qv(val b: Boolean)
       |final class Sec(using Pv, Rv) { def this()(using Qv, Qv) = this(using Pv(true), Rv(true)) }
+      |trait CapBase { def m(using Boolean): Boolean }
+      |trait CapSub extends CapBase
+      |object UseCap { def decl(r: CapBase): Boolean = true; def inh(r: CapSub): Boolean = true }
       |""".stripMargin
 
   private lazy val rows = TastyFrontEndSpec.rows("Contextual.scala" -> text)
@@ -278,5 +282,12 @@ class ContextualSpec extends Specification {
       }
     } must_== expected.map(_._2)
   }
+
+  // A capability's anonymous `using` parameter is supplied by its caller, who may pass it with
+  // `using`: `m` is a `Boolean => Boolean`, 4 values of `r`, and a Boolean of `r` 2^4 = 16, whether
+  // the record declares `m` or inherits it.
+  private def capabilityAnonymous =
+    (count("UseCap.decl") must_== Count.Finite(16))
+      .and(count("UseCap.inh") must_== Count.Finite(16))
 
 }
