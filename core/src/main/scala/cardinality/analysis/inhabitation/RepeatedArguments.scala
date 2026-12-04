@@ -122,6 +122,15 @@ private[cardinality] object RepeatedArguments {
     shape match {
       case sequence: Repeated if opaque(sequence) =>
         Extracted(Product(Nil), List(Sequence(id, sequence)), Nil)
+      // An existential value the environment holds is its body at fresh rigid witnesses, as the
+      // solver opens it (`GoalSolver.flatten`): `∃X. B(X)` supplied is `B(x)` for an `x` of its own.
+      case Existential(bound, body) if Shape.exists(body)(opaque) =>
+        extract(
+          id,
+          ExistentialInputs.mapAtoms(body)(atom =>
+            if (bound.contains(atom.id)) Atom(s"$id∃${atom.id}") else atom
+          )
+        )
       case Singleton(reference, Some(underlying)) =>
         val inner = extract(reference, underlying)
         inner.copy(kept = Singleton(reference, Some(inner.kept)))
@@ -150,7 +159,10 @@ private[cardinality] object RepeatedArguments {
         crossing(!read, parameters, Built) ++
           crossing(read, List(result), Returned) ++
           parameters.flatMap(unsplit(_, !read)) ++ unsplit(result, read)
-      case _: Existential | _: Evidence =>
+      // A package the program builds holds sequences it builds too: the solver reads the package
+      // (`ExistentialInputs.resultBoundary`), and its body's sequences are introduced as any are.
+      case Existential(_, body) if !read => unsplit(body, read)
+      case _: Existential | _: Evidence  =>
         Option
           .when(Shape.exists(shape)(opaque))("a sequence under an existential or a proof")
           .toList

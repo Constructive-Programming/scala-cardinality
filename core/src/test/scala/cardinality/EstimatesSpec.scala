@@ -23,6 +23,7 @@ class EstimatesSpec extends Specification {
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
     a result package's witness is one its inputs name             $resultPackage
+    a result package holding a sequence it builds                 $packageSequence
     a dependency class the model does not hold is one opaque value $dependencyClass
     a polymorphic capability whose caller picks it is left out    $polymorphicLeftOut
     a built function over a sequence ignores it                   $builtOverSequence
@@ -145,6 +146,17 @@ class EstimatesSpec extends Specification {
       |object U { def pack[S, A, F[_, _]](o: Plain[S, A, F]): Plain[S, A, F] = o }
       |""".stripMargin)("e.U.pack") must_== estimate(
       Count.Finite(1),
+      "a guess, a result package's witness chosen among the types its inputs name"
+    )
+
+  // The witness `A`, the one type the inputs name: `xs` is a `List[A]` built from `a`, one per
+  // length, ω.
+  def packageSequence =
+    counts("""package e
+      |trait Bag { type X; def xs: List[X] }
+      |object U { def make[A](a: A): Bag = ??? }
+      |""".stripMargin)("e.U.make") must_== estimate(
+      Count.Countable,
       "a guess, a result package's witness chosen among the types its inputs name"
     )
 

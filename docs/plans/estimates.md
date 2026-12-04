@@ -78,7 +78,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 
 Still `?`: restricted constructors of classes (not sealed cases), case binders, match types,
-a sequence under an existential or a proof, inline methods with
+a sequence under a proof, inline methods with
 compile-time operations, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
 parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
 
@@ -97,6 +97,11 @@ After the third round, the remaining buckets are taken one by one (exact reading
   does not mention (`Fused[S, T, A, B, M0] extends Optional[S, T, A, B]`) is the witness each value
   hides, `∃M0. fields`, where the estimate read every parameter as an unrelated atom. Core `?`:
   113 to 102 (14 rows to `~`, 3 `~` rows over the state budget now that the cases are read).
+- A sequence under an existential (eo's `Traversal`, 12 rows): an existential input holding a
+  sequence is opened at fresh rigid witnesses, as the solver opens any input, and its sequences
+  eliminated; a package the method builds holds sequences it builds, so what refuses is the
+  package's witness choice (`resultBoundary`, the `Packages` guess with estimates), not the
+  sequence. A sequence under a proof stays refused. Core `?`: 102 to 90.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
