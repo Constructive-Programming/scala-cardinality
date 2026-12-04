@@ -51,6 +51,7 @@ object Inhabitation {
     // the goals its result meets, a goal is built for fresh rigid binders. Binder atoms are unique to
     // their member, so they are never captured (`PolymorphicMembers`).
     case Poly(binders: List[Binder], body: Shape)
+
   }
 
   /** A supplied member's own type parameter, named by its member's identity and its own name: the
@@ -92,11 +93,21 @@ object Inhabitation {
     def rebuild[A](node: Shape, kids: Iterable[A])(f: A => Shape): Shape =
       platedShape.rebuild(node, PSVec.from(kids.iterator.map(f)))
 
-    def children(shape: Shape): List[Shape] =
-      platedShape.childrenVec(shape).toList
+    def children(shape: Shape): List[Shape] = shape match {
+      case Singleton(_, Some(u))      => List(u)
+      case Product(fields)            => fields
+      case Sum(alternatives)          => alternatives
+      case Function(parameters, rest) => parameters :+ rest
+      case Repeated(element)          => List(element)
+      case Evidence(left, right, _)   => List(left, right)
+      case Existential(_, body)       => List(body)
+      case Poly(_, body)              => List(body)
+      case Applied(_, args)           => args
+      case _                          => Nil
+    }
 
     def exists(shape: Shape)(predicate: Shape => Boolean): Boolean =
-      cardinality.types.Universe.exists(shape)(predicate)
+      predicate(shape) || children(shape).exists(exists(_)(predicate))
 
     val atomPrism = prism[Shape, Atom]
     val functionPrism = prism[Shape, Function]
@@ -293,7 +304,7 @@ object Inhabitation {
   def count(
       bindings: List[Binding],
       result: Shape,
-      maxStates: Int = 256,
+      maxStates: Int = 1024,
       inspect: String => Unit = _ => (),
       maxDepth: Int = Int.MaxValue
   ): Count =

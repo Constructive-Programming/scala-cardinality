@@ -10,12 +10,6 @@ import tastyquery.Symbols.*
 import tastyquery.Trees.*
 import tastyquery.Types.*
 
-/** Why a type gives no shape: no slice reads it yet, or the counting model refuses it. */
-private[compiled] enum Unread {
-  case Uncovered(what: String)
-  case Refused(reason: String)
-}
-
 /** Types as the method side reads them (slice S1; docs/plans/compiled-own-types.md, "Front end:
   * design and status"). A class the standard model holds is read by it, under its fully qualified
   * name (the compiler bound it, decision D3). A class of the module, and one of a dependency with
@@ -269,10 +263,10 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       arguments.zipWithIndex.map((a, i) =>
         argument(a, higher.lift(i).contains(true), inside.copy(preceding = false))
       )
-    val writing = env.copy(written = env.written ++ c.typeParams.zip(arguments.map(_ -> env)))
+    val writing = written(c, arguments, env)
     Traversals.sequence(shapes) match {
       case Right(read) =>
-        library.flatMap(standard(_, read)).getOrElse(byDeclaration(c, read, writing, env))
+        library.flatMap(standard(_, read)).getOrElse(byDeclaration(c, read, arguments, env))
       // A record or plain class of the module whose argument does not read is read with the
       // one-valued `Shape.Product(Nil)` in that argument's place and its reason in `Env.unread`,
       // which `binding` prefers wherever the class's value reads the parameter: a class whose
@@ -286,13 +280,21 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     }
   }
 
+  // The environment a class's declaration is read in: its parameters bound to the arguments written.
+  private def written(c: ClassSymbol, arguments: List[Type], env: Env) =
+    env.copy(written = env.written ++ c.typeParams.zip(arguments.map(_ -> env)))
+
   private def ownRecord(c: ClassSymbol): Boolean =
     world.ofModule(c) && !c.isEnum && !Shapes.isFamily(c)
 
-  // A class the standard model does not hold: read by its declaration, or from its symbols.
-  private def byDeclaration(c: ClassSymbol, read: List[Shape], writing: Env, env: Env) =
-    if (world.readByDeclaration(c)) declared(c, read, writing)
-    else if (World.standard(c)) Left(Uncovered(s"a class of a dependency: ${c.displayFullName}"))
+  // A class the standard model does not hold: read by its declaration, or from its symbols; one of
+  // the standard library, estimated (`Fallbacks.dependency`).
+  private def byDeclaration(c: ClassSymbol, read: List[Shape], arguments: List[Type], env: Env) =
+    if (world.readByDeclaration(c)) declared(c, read, written(c, arguments, env))
+    else if (World.standard(c))
+      Fallbacks
+        .dependency(c.displayFullName, arguments.map(key(_, env)))
+        .toRight(Uncovered(s"a class of a dependency: ${c.displayFullName}"))
     else withoutTasty(c, env)
 
   // The type constructors written as type arguments (`Functor[[X] =>> Either[E, X]]`,
@@ -754,52 +756,7 @@ private[compiled] object Shapes {
     invariant && parameter.declaredBounds.high.isInstanceOf[TypeLambda]
   }
 
-  // Bounds any type constructor of proper, unbounded parameters meets: `[X] =>> Any`
-  // above, nothing below (written as a lambda too, on a method's own parameter).
-  def rigidBounds(bounds: TypeBounds)(using Context): Boolean = {
-    val bottom = bounds.low match {
-      case lambda: TypeLambda => lambda.resultType.isSameType(defn.NothingType)
-      case low                => low.isSameType(defn.NothingType)
-    }
-    bottom && (bounds.high match {
-      case lambda: TypeLambda =>
-        lambda.paramTypeBounds.forall(unbounded) && lambda.resultType.isSameType(defn.AnyType)
-      case _ => false
-    })
-  }
-
-  /** Whether a type parameter declares a variance on a parameter of its own (`F[+_]`). */
-  def variant(parameter: Symbol): Boolean = parameter match {
-    case declared: TypeParamSymbol => tastyquery.Variances.variant(declared)
-    case _                         => false
-  }
-
-  // The bounds of a proper type parameter: no type lambda above or below.
-  def proper(bounds: TypeBounds): Boolean =
-    !bounds.high.isInstanceOf[TypeLambda] && !bounds.low.isInstanceOf[TypeLambda]
-
-  /** The bounds of an abstract type member; none for any other. */
-  def bounds(member: TypeMemberSymbol): Option[TypeBounds] = member.typeDef match {
-    case TypeMemberDefinition.AbstractType(bounds) => Some(bounds)
-    case _                                         => None
-  }
-
-  /** Whether an abstract type member is bounded (its bound is a proof, `Bounds`). */
-  def bounded(member: TypeMemberSymbol)(using Context): Boolean =
-    bounds(member).exists(!unbounded(_))
-
-  /** Whether an abstract type member says nothing of what it stands for: unbounded, or an invariant
-    * `F[_]` of unbounded parameters.
-    */
-  def free(member: TypeMemberSymbol)(using Context): Boolean = bounds(member).exists { b =>
-    // Without a tree a declared variance is not seen: such a member is not free.
-    unbounded(b) || rigidBounds(b) && tastyquery.Variances.invariant(b.high) &&
-    member.tree.nonEmpty && !tastyquery.Variances.variant(member)
-  }
-
-  /** Bounds any type meets. */
-  def unbounded(bounds: TypeBounds)(using Context): Boolean =
-    bounds.low.isSameType(defn.NothingType) && bounds.high.isSameType(defn.AnyType)
+  export TypeBoundsFacts.*
 
   /** A constructor's or method's own type parameters: a constructor's are copies of its class's.
     */

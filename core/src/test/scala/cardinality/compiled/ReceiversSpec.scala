@@ -146,6 +146,12 @@ class ReceiversSpec extends Specification {
       |enum Thorn { case Node(kids: List[Thorn]); def name: String = "t" }
       |enum Gadt[A] { case I extends Gadt[Int]; case R(e: Gadt[A]); def name(g: A => Nothing): String = "g" }
       |sealed trait Bush { def name: String = "b" }
+      |sealed abstract class Opt { type M; def keep: M; def put(m: M): Boolean; def get: Boolean = put(keep); def back(m: M): Boolean = put(m) }
+      |final case class ByBool(b: Boolean) extends Opt { type M = Boolean; def keep: Boolean = b; def put(m: Boolean): Boolean = m }
+      |final case class ByUnit(c: Boolean) extends Opt { type M = Unit; def keep: Unit = (); def put(m: Unit): Boolean = c }
+      |sealed abstract class Pack[A] { type M; def get(a: A): A = a }
+      |final case class Plain[A](b: Boolean) extends Pack[A] { type M = A }
+      |final case class Hid[A, M0](k: M0, p: M0 => A) extends Pack[A] { type M = M0 }
       |final case class Twig(kids: List[Bush]) extends Bush
       |object ExA { type T = Boolean }
       |class Exp { export ExA.T; def g(t: T): Boolean = t; final case class P(t: T) }
@@ -295,6 +301,13 @@ class ReceiversSpec extends Specification {
   // does not show `Node(Nil)` built from nothing), a generic enum, whose case may be of one
   // instantiation alone (`Gadt`: no `Gadt[A]` but at `A = Int`, where `g` is absurd, so the count
   // is 1, not ω) and a sealed trait (`Bush`).
+  // A sum's abstract type member is what each case sets it to, which the case's fields already
+  // hold: `Opt` is `ByBool(b) + ByUnit(c)`, two Booleans either way, so `get`, whose signature
+  // does not name `M`, is one of the 2^(2 + 2) = 16 functions of them. A signature that names it
+  // (`back(m: M)`) is not read: `M` is `Boolean` in one case and `Unit` in the other. A case's
+  // type parameter its parent clause does not mention is the witness each value hides: `Hid` is
+  // `∃M0. (M0, M0 => A)`, so `Pack.get(a: A): A` returns `a` on a `Plain` (1) and `a` or `p(k)`
+  // on a `Hid` (2), 1 × 2 = 2.
   // An export's alias is the type it exports, no abstract type member: `Exp.T` is `Boolean`, so
   // `g` is one of the 2^2 functions and `P` holds one of 2 Booleans.
   private def inherited =
@@ -318,6 +331,8 @@ class ReceiversSpec extends Specification {
           )
         )
       )
+      .and(count("recv.Opt.get") must_== Count.Finite(16))
+      .and(count("recv.Pack.get") must_== Count.Finite(2))
       .and(count("recv.Exp.g") must_== Count.Finite(4))
       .and(count("recv.Exp.P.<init>") must_== Count.Finite(2))
 
@@ -468,7 +483,8 @@ class ReceiversSpec extends Specification {
       "Rose.flag" -> "an enclosing sum not read",
       "Thorn.name" -> "an enclosing sum not read",
       "Gadt.name" -> "a sealed subtype that does not pass its own parameters to its parent",
-      "Bush.name" -> "an enclosing sum not read"
+      "Bush.name" -> "an enclosing sum not read",
+      "Opt.back" -> "a type"
     )
     val prefix = s"${TastyFrontEnd.Uncovered}: "
     expected.map { (name, _) =>

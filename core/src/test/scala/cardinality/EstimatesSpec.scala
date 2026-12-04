@@ -22,7 +22,14 @@ class EstimatesSpec extends Specification {
     a family with an anonymous subclass is its named cases        $namedCases
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
-    an estimate of no implementation keeps the exact reading      $zero
+    a result package's witness is one its inputs name             $resultPackage
+    a result package holding a sequence it builds                 $packageSequence
+    a dependency class the model does not hold is one opaque value $dependencyClass
+    a polymorphic capability whose caller picks it is left out    $polymorphicLeftOut
+    a built function over a sequence ignores it                   $builtOverSequence
+    a sequence a capability returns is left unread                $returnedSequence
+    a goal nesting a type past every supplied one is not built    $growing
+    an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
 
@@ -131,21 +138,103 @@ class EstimatesSpec extends Specification {
       "a lower bound, the constructions the solver does not vouch for left out: sum elimination over an unbounded argument space: test"
     )
 
+  // `o` repackaged: its own witness `X` and `to`, one package (exact 1, `= o`). Another witness the
+  // inputs name (`S`, `A`) has no `F[S, A]` to build: none.
+  def resultPackage =
+    counts("""package e
+      |trait Plain[S, A, F[_, _]] { type X; def to(s: S): F[X, A] }
+      |object U { def pack[S, A, F[_, _]](o: Plain[S, A, F]): Plain[S, A, F] = o }
+      |""".stripMargin)("e.U.pack") must_== estimate(
+      Count.Finite(1),
+      "a guess, a result package's witness chosen among the types its inputs name"
+    )
+
+  // The witness `A`, the one type the inputs name: `xs` is a `List[A]` built from `a`, one per
+  // length, ω.
+  def packageSequence =
+    counts("""package e
+      |trait Bag { type X; def xs: List[X] }
+      |object U { def make[A](a: A): Bag = ??? }
+      |""".stripMargin)("e.U.make") must_== estimate(
+      Count.Countable,
+      "a guess, a result package's witness chosen among the types its inputs name"
+    )
+
+  // `Ordering[A]` read as one opaque value: nothing observes it, so a Boolean of it is one of the
+  // two constants. Exactly, `o.isReverseOf(o)` observes it: a guess.
+  def dependencyClass =
+    counts("package e\nobject U { def dep[A](o: Ordering[A]): Boolean = true }")(
+      "e.U.dep"
+    ) must_== estimate(
+      Count.Finite(2),
+      "a class of a dependency read as one opaque value: scala.math.Ordering"
+    )
+
+  // Without `t`, `r` is its `b`, 2 values, and a Boolean of it 4. Exactly, `r.t[Option](None)`
+  // observes more of it: a guess.
+  def polymorphicLeftOut =
+    counts("""package e
+      |trait Rg { def t[G[_]](g: G[Int]): G[Boolean]; def b: Boolean }
+      |object U { def poly(r: Rg): Boolean = r.b }
+      |""".stripMargin)("e.U.poly") must_== estimate(
+      Count.Finite(4),
+      "a polymorphic capability left out: t, polymorphic capability binder: G (the result instantiates the binder)"
+    )
+
+  // `run` is applied to the two constant functions only: `r` is 2·2 = 4 values, a Boolean of it
+  // 16. A function that reads the list (`_.isEmpty`) is another argument: a lower bound.
+  def builtOverSequence =
+    counts("""package e
+      |trait Rk[A] { def run(k: List[A] => Boolean): Boolean }
+      |object U { def built[A](r: Rk[A]): Boolean = r.run(_ => true) }
+      |""".stripMargin)("e.U.built") must_== estimate(
+      Count.Finite(16),
+      "a lower bound, the terms that read a sequence left out: a sequence parameter of a built function"
+    )
+
+  // `all` unread: `r` is its `b`, 2 values, a Boolean of it 4. `r.all.isEmpty` observes more: a
+  // lower bound.
+  def returnedSequence =
+    counts("""package e
+      |trait Rl[A] { def all: List[A]; def b: Boolean }
+      |object U { def returned[A](r: Rl[A]): Boolean = r.b }
+      |""".stripMargin)("e.U.returned") must_== estimate(
+      Count.Finite(4),
+      "a lower bound, the terms that read a sequence left out: a sequence a supplied callable returns"
+    )
+
+  // `flatten` builds `F[A]` from `F[F[A]]`, that from `F[F[F[A]]]`, without end: the exact solver
+  // spends its depth. Cut where `F` nests deeper than in any supplied type (2) plus one, `F[F[A]]`
+  // is `ffa` alone and `F[A]` is `flatten(ffa)`: 1, which is exact here (no deeper goal is ever
+  // built), labelled a lower bound.
+  def growing =
+    counts("""package e
+      |trait M[F[_]] { def flatten[A](ffa: F[F[A]]): F[A] }
+      |object U { def f[F[_], A](m: M[F], ffa: F[F[A]]): F[A] = m.flatten(ffa) }
+      |""".stripMargin)("e.U.f") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
+    )
+
   // `Arb`'s only case is anonymous: no named case, so an `Arb` result has none, a lower bound of
-  // 0, which says nothing: the row keeps its refusal. As an input, a function from no case is 1.
+  // 0. The anonymous case is provided elsewhere and unknown here: one implementation is accepted,
+  // ~1. As an input, a function from no case is 1.
   def zero = {
     val rows = counts("""package e
       |sealed trait Arb
       |object Mk { val any: Arb = new Arb {} }
       |object U { def f(x: Arb): Boolean = ???; def g(b: Boolean): Arb = ??? }
       |""".stripMargin)
-    (rows("e.U.g") must beLike { case Count.Unresolved(_) => ok })
-      .and(
-        rows("e.U.f") must_== estimate(
-          Count.Finite(1),
-          "a lower bound, the named cases of a sealed family: Arb"
-        )
+    (rows("e.U.g") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the named cases of a sealed family: Arb",
+      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+    )).and(
+      rows("e.U.f") must_== estimate(
+        Count.Finite(1),
+        "a lower bound, the named cases of a sealed family: Arb"
       )
+    )
   }
 
   def off =

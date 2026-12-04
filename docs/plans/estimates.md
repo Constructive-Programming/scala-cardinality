@@ -38,8 +38,10 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 - A reason begins with what kind of estimate it is: `a lower bound, …`, `an upper bound, …`, or a
   guess worded as what was read in place of what (`… read as one value`).
 - An estimate of 0 says "no implementation", the most misleading guess there is. Where every
-  reason is an upper bound, 0 is the count, printed unmarked; otherwise the row keeps its exact
-  reading (`?` included).
+  reason is an upper bound, 0 is the count, printed unmarked. Otherwise what the reading left out
+  is provided elsewhere and unknown, and may supply an implementation: the row is `~1`, one
+  implementation accepted (ruling 2026-12-03), as a developer reasoning about such code does, with
+  the reason `a guess, one implementation accepted: …` after the others.
 - `Estimates.exact` suspends fallbacks where a caller has its own reading of a refusal (a
   constructor's recursive position takes the stored estimate).
 - The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`
@@ -61,28 +63,57 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a capability record with a parameter that is no public field | the public fields and members alone | lower bound |
 | a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |
 | a record's type constructor member beside held values | one rigid constructor every value shares | guess |
-| an anonymous contextual parameter | an ordinary input | guess |
+| an anonymous contextual parameter of the measured method | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
 | a sealed family with local or anonymous subclasses | its named cases | lower bound |
 | a `transparent inline` result | the declared result type | upper bound |
-| solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, existential repackaging, …) | the rules without a reason | lower bound |
+| solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, …) | the rules without a reason | lower bound |
+| a result package (`∃X. B(X)`: a record with an abstract `type X`, a wildcard) | its body summed over the witnesses the inputs and the result name (`Packages`) | guess |
+| a standard-library class the standard model does not hold (`scala.math.Ordering`) | one opaque value of its name over its arguments | guess |
+| a capability whose result or parameter instantiates its own binder (`traverse[G[_]]`) | the member left out of its record | guess |
+| an opaque sequence a built function takes, a capability returns or a supplied sum holds | read as one value, unread | lower bound |
 | polymorphic applications free theorems may merge (PB2) | each counted apart | upper bound |
 | polymorphic instantiations at compound types not searched for | the goal-fixed instantiations | lower bound |
+| a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 
 Still `?`: restricted constructors of classes (not sealed cases), case binders, match types,
-classes the algebra does not model, repeated-argument sequence elimination, the solver's depth
-budget, inline methods with compile-time operations, and every row whose fallbacks still meet one
-of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
+a sequence under a proof, inline methods with
+compile-time operations, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
 parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
 
 ## Measured (eo 1.1.1, method rows)
 
-| Corpus | `?` before | `?` after | `~` rows |
+| Corpus | `?` before | round 2 | round 3 |
 | --- | --- | --- | --- |
-| core (668) | 399 | 284 | 114 |
-| jsoniter (132) | 63 | 23 | 40 |
+| core (668) | 399 | 261 | 113 |
+| jsoniter (132) | 63 | 22 | 13 |
+
+After the third round, the remaining buckets are taken one by one (exact readings first):
+
+- A sum receiver's abstract type member (eo's `Optional`, `type M`, 14 rows): each case sets it, and
+  its fields already hold what it stands for, so the sum is read as before; only a signature that
+  names the member stays refused (`M` differs per case). A case's type parameter its parent clause
+  does not mention (`Fused[S, T, A, B, M0] extends Optional[S, T, A, B]`) is the witness each value
+  hides, `∃M0. fields`, where the estimate read every parameter as an unrelated atom. Core `?`:
+  113 to 102 (14 rows to `~`, 3 `~` rows over the state budget now that the cases are read).
+- A sequence under an existential (eo's `Traversal`, 12 rows): an existential input holding a
+  sequence is opened at fresh rigid witnesses, as the solver opens any input, and its sequences
+  eliminated; a package the method builds holds sequences it builds, so what refuses is the
+  package's witness choice (`resultBoundary`, the `Packages` guess with estimates), not the
+  sequence. A sequence under a proof stays refused. Core `?`: 102 to 90.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
-on its path has a fallback. About a hundred core rows reach an estimate of 0 (an optic's result
-built through a type member read as one opaque value, which nothing produces) and keep `?`.
+on its path has a fallback. The second round (packages, dependency classes, polymorphic
+capabilities, sequences) moved 23 core rows and 1 jsoniter row from `?` to `~` and changed no
+exact count.
+
+The third round changed no exact count either:
+
+- An inherited capability's anonymous contextual parameter is read exactly, as a declared one
+  already was (an input the caller supplies).
+- An estimate of 0 is `~1` (above): about a hundred core rows.
+- The solver cuts goals that nest a type constructor deeper than any supplied type plus one
+  (cats' `flatten` and `Composer` capabilities ask for `F[F[…]]` without end); its state budget
+  is 1024 (was 256); each environment is prepared once per run, not per goal. Core runs in 26 s,
+  where the second round's took 37 s with fewer rows solved.

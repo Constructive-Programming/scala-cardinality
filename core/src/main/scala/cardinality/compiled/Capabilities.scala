@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.{Binder, Shape}
 import cardinality.analysis.inhabitation.PolymorphicMembers
 import cardinality.types.Traversals
@@ -27,9 +28,16 @@ private[compiled] object Capabilities {
     read <- if (output == Shape.Product(Nil)) Right(Nil) else inputs(inside)
     closed <- PolymorphicMembers
       .close(method.displayFullName, typed.map(_._3), Shape.Function(read, output))
+      .map(Some(_))
+      // Estimate: the member left out of its record, a guess (an input record observes less, a
+      // result record's member may have been the one that could not be built).
       .left
-      .map(Uncovered(_))
-  } yield Option.when(output != Shape.Product(Nil))(closed)
+      .flatMap(why =>
+        Estimates
+          .fallback(s"a polymorphic capability left out: ${method.name}, $why")(None)
+          .toRight(Uncovered(why))
+      )
+  } yield closed.filter(_ => output != Shape.Product(Nil))
 
   // A capability's own type parameters, each under the identity `PolymorphicMembers.close` looks
   // for: the member's own atom, or a rigid constructor for an `F[_]`, with the bounds it declares.
