@@ -68,6 +68,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
 | a sealed family with local or anonymous subclasses | its named cases | lower bound |
 | a `transparent inline` result | the declared result type | upper bound |
+| a constructor position's sum mixing type parameters with stored values | the product of its alternatives, each optional, split field by field | upper bound |
 | solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, …) | the rules without a reason | lower bound |
 | a result package (`∃X. B(X)`: a record with an abstract `type X`, a wildcard) | its body summed over the witnesses the inputs and the result name (`Packages`) | guess |
 | a standard-library class the standard model does not hold (`scala.math.Ordering`) | one opaque value of its name over its arguments | guess |
@@ -111,6 +112,14 @@ After the third round, the remaining buckets are taken one by one (exact reading
   overridden members may call the constructor, 26 rows): core `?` 79 to 68. Of those rows, 11
   go to `~`; 13 now meet a constructor position that mixes type parameters with ground values,
   and 2 an inline method's quote.
+- A constructor position mixing type parameters with stored values (ruling 2026-12-08) is read
+  field by field: a tuple's fields each on their own, a closed field as its value space, a
+  function, an application or a polymorphic member over a type parameter as the choice the
+  supplied values build, a sequence of such elements as a list of any length of them (ω). A sum
+  mixing them is an estimate: the product of its alternatives, each optional, an upper bound.
+  This counts `C[A](p: (A, Boolean), y: A)` as 8, as `(a: A, b: Boolean, y: A)` is (it was 64,
+  the Boolean read as a function of the input). Core `?`: 68 to 55 (eo's given instances over
+  cats records); no exact eo count changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

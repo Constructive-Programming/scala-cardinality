@@ -19,6 +19,7 @@ class EstimatesSpec extends Specification {
     a record member that may be the measured one is left out      $selfView
     a member that may call the measured one is a capability       $reentry
     a constructor position takes the same fallback                $constructorReentry
+    a constructor's mixed sum is the product of its alternatives  $mixedSum
     a parameter without `val` of a case is read as public         $hiddenParameter
     a family with an anonymous subclass is its named cases        $namedCases
     a transparent inline result is its declared type              $transparent
@@ -105,6 +106,12 @@ class EstimatesSpec extends Specification {
       Count.Finite(4),
       "an upper bound, with the members that may call it as free capabilities: unit"
     )
+
+  // `e: Either[A, Boolean]` read as `(Option[A], Option[Boolean])`: the first a choice of `None`
+  // or the one `A` in it, 2, the second 3 values, 6, an upper bound (exactly, 1 + 2 = 3).
+  def mixedSum =
+    counts("package e\nfinal case class E[A](e: Either[A, Boolean])")("e.E.<init>") must_==
+      estimate(Count.Finite(6), "an upper bound, a sum read as the product of its alternatives: e")
 
   // `H(b)` keeps `b` from the site: read as a field, `S` is `H`'s 2 values or `K`, 3, and a
   // Boolean of it Boolean^3 = 8, an upper bound (values differing only in `b` may be one).

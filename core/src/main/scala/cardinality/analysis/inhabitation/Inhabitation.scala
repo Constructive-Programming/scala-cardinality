@@ -253,7 +253,17 @@ object Inhabitation {
       implementations match {
         case Unresolved(reasons)  => Unresolved(reasons)
         case Estimate(c, reasons) => Estimate(product(exact, estimated, c), reasons)
-        case solved               =>
+        // A bound the shape model gave (an estimate's size): the factors multiply it as they
+        // multiply an estimated position, where each exact one has a size.
+        case Bounded(bound) =>
+          Traversals
+            .sequence(exact.map(card => card.literalSize.toRight(card)))
+            .fold(
+              card =>
+                Unresolved(List(s"constructor space has no estimate form: ${of(card).render}")),
+              sizes => bounded((sizes ++ estimated).foldLeft(bound)(_ * _))
+            )
+        case solved =>
           Natural
             .attempt {
               val card = exact.foldLeft(cardOf(solved))(_ * _)

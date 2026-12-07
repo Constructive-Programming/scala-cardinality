@@ -43,7 +43,7 @@ class GroundTypesSpec extends Specification {
       a colliding closed position is a value space, not functions  $collision
       a finite function position stays finite                      $finiteFunctionPosition
       an infinite closed position keeps the estimate's tier         $infinitePosition
-      a mixed position names its own reason                        $mixed
+      a mixed position is read field by field                       $mixed
     Boundary
       a ground-result callable on an atom is split by its literals $groundCallable
       a closed Int callable is never ω                             $closedCallable
@@ -247,11 +247,34 @@ class GroundTypesSpec extends Specification {
     (count("case class Reducer(run: String => String)", "Reducer.<init>").render === "ε₀")
       .and(count("case class Name(n: String, k: Int)", "Name.<init>").render === "≤2^32·ω")
 
+  // Split field by field (ruling 2026-12-08). `M`: `p._1` is the one `A` supplied, `p._2` 2^32
+  // Ints, 2^32. `C`: `p._1` and `y` each one of the two `A`s, `p._2` 2 Booleans, 2 × 2 × 2 = 8, as
+  // `(a: A, b: Boolean, y: A)` would be. `D`: `f`, `!f` and the two constants, 4. A sum mixing them
+  // has no exact reading (`E`; `EstimatesSpec.mixedSum`). A sequence's element is split as a
+  // tuple: a list of any length of them, its own elements supplying the `A`s, ω (`L`, of Booleans;
+  // `I`, of Ints), as `Rest[A](xs: Ph[A]*)` is; one whose element has an empty field holds only
+  // the empty list, 1 (`N`). A polymorphic member is a function too: `S`'s record holds
+  // `size[A]: F[A] => Long`, and the one built from the supplied `s` is a Long of `s.size(fa)`,
+  // (2^64)^(2^64) = 2^(2^70).
   def mixed =
-    unresolvedOn(
-      count("case class M[A](p: (A, Int))", "M.<init>"),
-      "constructor position mixes type parameters with transparent ground values: p"
-    )
+    (count("case class M[A](p: (A, Int))", "M.<init>") === Count.Finite(BigInt(2).pow(32)))
+      .and(count("case class C[A](p: (A, Boolean), y: A)", "C.<init>") === Count.Finite(8))
+      .and(count("case class D[A](f: A => Boolean)", "D.<init>") === Count.Finite(4))
+      .and(
+        unresolvedOn(
+          count("case class E[A](e: Either[A, Boolean])", "E.<init>"),
+          "constructor position mixes type parameters with transparent ground values: e"
+        )
+      )
+      .and(count("case class I[A](l: List[(A, Int)])", "I.<init>").render === "ω")
+      .and(count("case class L[A](l: List[(A, Boolean)])", "L.<init>").render === "ω")
+      .and(count("case class N[A](l: List[(A, Nothing)])", "N.<init>") === Count.Finite(1))
+      .and(
+        count(
+          "trait Sz[F[_]] { def size[A](fa: F[A]): Long }\ncase class S[F[_]](s: Sz[F])",
+          "S.<init>"
+        ) === Count.Symbolic(pow(2, pow(2, N(70))))
+      )
 
   // `g(a)` is eliminated once by its literals (capabilities C10): an Int-valued function of one Int,
   // (2^32)^(2^32) = 2^(2^37). With `h: Int => A` the arguments of `g` include `h(n)` for every

@@ -2,7 +2,7 @@ package cardinality.compiled
 
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
-import cardinality.analysis.inhabitation.{Card, ClosedSpaces as Spaces}
+import cardinality.analysis.inhabitation.{Card, ClosedSpaces as Spaces, Natural}
 import cardinality.analysis.resolution.{StuckProjections, TopTypes}
 import cardinality.capacity.Definition.Unbound
 import cardinality.capacity.{NothingSize, Size}
@@ -249,6 +249,8 @@ private[compiled] object Constructors {
     case Exact(space: Card)
     case Estimated(size: Size)
     case Unresolved(reasons: List[String])
+    // A mixed position read field by field (`split`).
+    case Parts(parts: List[Position])
   }
 
   import Position.*
@@ -265,12 +267,7 @@ private[compiled] object Constructors {
     val size = estimate.size.filter(_ => estimate.unbound.isEmpty)
     if (ground && declined.nonEmpty) Right(Unresolved(declined))
     else if (Spaces.closed(shape)) Right(closed(name, shape, size))
-    else if (Spaces.mixed(shape))
-      Right(
-        Unresolved(
-          List(s"constructor position mixes type parameters with transparent ground values: $name")
-        )
-      )
+    else if (mixes(shape)) split(name, shape, optional = false)
     // A singleton or evidence beside values and no type parameter: a value space, which the
     // shape model would count the functions of. Beside a top, the method side reads it, a stable
     // path's singleton as its one value; else the stored estimate's size stands, unless the
@@ -280,6 +277,92 @@ private[compiled] object Constructors {
     // the two algebras differ on a function from an empty type.
     else if (Spaces.valued(shape)) valued(name, shape, size)
     else Right(Shaped(name, shape))
+  }
+
+  // A position mixing type parameters with ground values, read field by field (ruling 2026-12-08):
+  // a product is its fields, each read on its own (`p: (A, Boolean)` beside `y: A` is a choice of
+  // two `A`s for `p._1`, 2 Booleans for `p._2`); a closed field is its value space; an open one,
+  // a function or an application over a type parameter included, is left to the shape model, a
+  // choice of what the supplied values build (`f: A => Boolean`: `f`, `!f`, the two constants).
+  // Estimate: a sum is the product of its alternatives, each optional, an upper bound
+  // (`|A + B| ≤ (1 + |A|)(1 + |B|)`). Any other form stays refused.
+  private def split(name: String, shape: Shape, optional: Boolean): Either[Unread, Position] = {
+    def leaf(read: Shape) = if (optional) Shape.Sum(List(read, Shape.Product(Nil))) else read
+    def mixing = Unresolved(
+      List(s"constructor position mixes type parameters with transparent ground values: $name")
+    )
+    shape match {
+      case Shape.Product(fields) =>
+        Traversals
+          .sequence(
+            fields.zipWithIndex.map((field, i) => split(s"$name._${i + 1}", field, optional))
+          )
+          .map(Parts(_))
+      case _ if Spaces.closed(shape) => Right(closed(name, leaf(shape), None))
+      case _ if !mixes(shape)        => Right(Shaped(name, leaf(shape)))
+      case _: (Shape.Function | Shape.Applied | Shape.Poly) => Right(Shaped(name, leaf(shape)))
+      case Shape.Repeated(element)                          =>
+        Right(
+          sequence(element).fold(mixing)(space => Exact(if (optional) space + Card.one else space))
+        )
+      case Shape.Sum(alternatives) =>
+        Estimates
+          .fallback(s"an upper bound, a sum read as the product of its alternatives: $name")(())
+          .fold(Right(mixing))(_ =>
+            Traversals
+              .sequence(
+                alternatives.zipWithIndex
+                  .map((alternative, i) => split(s"$name|${i + 1}", alternative, optional = true))
+              )
+              .map(Parts(_))
+          )
+      case _ => Right(mixing)
+    }
+  }
+
+  // A sequence of mixed elements, each read field by field as a tuple is (ruling 2026-12-08): a
+  // list of any length of them, ω, its own elements supplying each type parameter's values; only
+  // the empty list where a closed field is empty. A closed field past ω (a list of functions of
+  // Strings) is not read.
+  private def sequence(element: Shape): Option[Card] = {
+    def fields(shape: Shape): List[Shape] = shape match {
+      case Shape.Product(parts) => parts.flatMap(fields)
+      case other                => List(other)
+    }
+    val spaces = fields(element).filter(Spaces.closed).map(Spaces.counted)
+    if (spaces.exists(_.exists(_.isZero))) Some(Card.one)
+    else
+      Option.when(
+        spaces.forall(
+          _.exists(space => space.power == Natural.Zero && space.epsilon == Natural.Zero)
+        )
+      )(
+        Card.Omega
+      )
+  }
+
+  // Whether a position holds both what the caller supplies (an atom) and a value space: ground
+  // values anywhere (`Spaces.mixed`), or a closed part of more than one value a field or an
+  // alternative stores directly, outside a function (`(A, Boolean)`, `Either[A, Boolean]`), where
+  // the shape model would count the functions of that part, not its values.
+  private def mixes(shape: Shape): Boolean = Spaces.mixed(shape) || stored(shape)
+
+  private def stored(shape: Shape): Boolean = shape match {
+    case Shape.Product(parts) => beside(parts)
+    case Shape.Sum(parts)     => beside(parts)
+    case Shape.Repeated(part) => stored(part)
+    case _                    => false
+  }
+
+  private def beside(parts: List[Shape]): Boolean =
+    parts.exists(stored) || parts.exists(supplied) && parts.exists(part =>
+      Spaces.closed(part) && part != Shape.Product(Nil)
+    )
+
+  // A part holding what the caller supplies: a type parameter, or a constructor applied.
+  private def supplied(part: Shape): Boolean = Shape.exists(part) {
+    case _: (Shape.Atom | Shape.Applied | Shape.Constructor) => true
+    case _                                                   => false
   }
 
   // A closed position's value space, against the estimate's `size` where it gave one.
@@ -373,10 +456,15 @@ private[compiled] object Constructors {
   // (`StuckProjections`, under the bounds' proofs), leave the row `?`.
   private def product(
       self: String,
-      positions: List[Position],
+      placed: List[Position],
       held: List[Binding],
       proofs: List[Binding]
   ): Count = {
+    def flat(position: Position): List[Position] = position match {
+      case Parts(parts) => parts.flatMap(flat)
+      case other        => List(other)
+    }
+    val positions = placed.flatMap(flat)
     val shaped = positions.collect { case Shaped(name, shape) => name -> shape }
     val stuck = StuckProjections.refusal(held.map(_.shape) ++ shaped.map(_._2), proofs.map(_.shape))
     positions.collect { case Unresolved(reasons) => reasons }.flatten ++ stuck match {

@@ -772,8 +772,8 @@ class TastyFrontEndSpec extends Specification {
   // type parameter's slot is the shape model's: `Pair` builds (x, x), (x, y), (y, x) or (y, y).
   // The estimate gives an open trait a reason, so `Holds` has no number; the two algebras read a
   // function from `Nothing` as 1 and as 0, and `Anything` as 1 where the estimate stores an `Any`
-  // as ω (`Holder`): refused. A position mixing a type parameter with an `Int` has no agreed
-  // reading. A reason of the estimate declines a ground position only: `Rest` names its type
+  // as ω (`Holder`): refused. A position mixing a type parameter with an `Int` is read field by
+  // field (ruling 2026-12-08): `Mixed`'s `x._1` is the one `A` supplied, `x._2` 2^32 Ints. A reason of the estimate declines a ground position only: `Rest` names its type
   // parameter, under a repeated type, and keeps the method side's ω. A recursive position takes
   // the estimate's size, as the old reading does: `Option[Rec]` is 1 + ω, `ω + 1`. A `using` parameter with a name is a position like any
   // other: `Using` holds an `Open`, as `Holds` does.
@@ -795,7 +795,7 @@ class TastyFrontEndSpec extends Specification {
       "Holds" -> "open to implementations",
       "Absurd" -> "constructor position readings disagree",
       "Holder" -> "constructor position readings disagree",
-      "Mixed" -> "constructor position mixes type parameters with transparent ground values",
+      "Mixed" -> "2^32",
       "Rec" -> "ω + 1",
       "Using" -> "open to implementations"
     )
