@@ -166,7 +166,7 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
     def read: Either[Unread, Position] =
       // A position is an input: a top type in it is one value.
       // A recursive position takes the stored estimate below, not the method side's fallback.
-      Estimates.exact(shapes.of(tpe, env)).map(TopTypes.polarized(_, false)) match {
+      Estimates.exact(position) match {
         case Left(Unread.Refused(reason)) if recursive(reason) =>
           estimated.map(Constructors.fromEstimate(reason, _, ground))
         // A recursive position the method side refuses for a parameter a class does not show:
@@ -177,10 +177,18 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
         // under a wrapper too (`B(x: Nothing, a: => A)`: `b: => B` is 0, `b: => Option[B]` 1).
         case Left(Constructors.Hidden(reason)) if hidden =>
           observed.map(Constructors.fromEstimate(reason, _, ground))
-        case Left(Unread.Refused(reason)) =>
-          Left(Uncovered(s"a constructor position the method side refuses: $reason"))
+        // Any other refusal takes the method side's fallbacks, which the exact read suspended
+        // for the recursive position alone (docs/plans/estimates.md).
+        case Left(_) =>
+          position match {
+            case Left(Unread.Refused(reason)) =>
+              Left(Uncovered(s"a constructor position the method side refuses: $reason"))
+            case shaped => shaped.flatMap(valued)
+          }
         case shaped => shaped.flatMap(valued)
       }
+
+    private def position = shapes.of(tpe, env).map(TopTypes.polarized(_, false))
 
     private def recursive(reason: String) =
       reason.startsWith(Shapes.Recursive) && Constructors.estimable(tpe)

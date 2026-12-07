@@ -106,6 +106,11 @@ After the third round, the remaining buckets are taken one by one (exact reading
   the record's abstract type member is its own package's witness (`∃X`), which the solver opens
   per value apart from the receiver's `X`; only a constructor witness, which no package binds,
   stays refused. Core `?`: 90 to 79.
+- A constructor position takes the method side's fallbacks for every refusal but a recursive
+  one, which keeps the stored estimate (eo's given instances over cats capabilities whose
+  overridden members may call the constructor, 26 rows): core `?` 79 to 68. Of those rows, 11
+  go to `~`; 13 now meet a constructor position that mixes type parameters with ground values,
+  and 2 an inline method's quote.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

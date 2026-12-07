@@ -18,6 +18,7 @@ class EstimatesSpec extends Specification {
     a recursive occurrence is one value                           $recursive
     a record member that may be the measured one is left out      $selfView
     a member that may call the measured one is a capability       $reentry
+    a constructor position takes the same fallback                $constructorReentry
     a parameter without `val` of a case is read as public         $hiddenParameter
     a family with an anonymous subclass is its named cases        $namedCases
     a transparent inline result is its declared type              $transparent
@@ -90,6 +91,19 @@ class EstimatesSpec extends Specification {
       |""".stripMargin)("e.Loop.get") must_== estimate(
       Count.Finite(16),
       "an upper bound, with the members that may call it as free capabilities: among the members of an enclosing class: more"
+    )
+
+  // `Impl.unit` builds a `Holder`, so `Fx.unit` may call the constructor: kept as a capability
+  // beside `get`, `f` observes two `A`s, and the constructor keeps each of them as either one,
+  // 2 × 2 = 4, an upper bound (exactly, `unit` computes from `get`: one `A`, 1).
+  def constructorReentry =
+    counts("""package e
+      |trait Fx[A] { def get: A; def unit: A = get }
+      |object Impl extends Fx[Boolean] { def get = true; override def unit: Boolean = { Holder(this); false } }
+      |final case class Holder[A](f: Fx[A])
+      |""".stripMargin)("e.Holder.<init>") must_== estimate(
+      Count.Finite(4),
+      "an upper bound, with the members that may call it as free capabilities: unit"
     )
 
   // `H(b)` keeps `b` from the site: read as a field, `S` is `H`'s 2 values or `K`, 3, and a
