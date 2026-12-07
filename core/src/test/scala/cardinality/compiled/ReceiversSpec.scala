@@ -149,6 +149,7 @@ class ReceiversSpec extends Specification {
       |sealed abstract class Opt { type M; def keep: M; def put(m: M): Boolean; def get: Boolean = put(keep); def back(m: M): Boolean = put(m) }
       |final case class ByBool(b: Boolean) extends Opt { type M = Boolean; def keep: Boolean = b; def put(m: Boolean): Boolean = m }
       |final case class ByUnit(c: Boolean) extends Opt { type M = Unit; def keep: Unit = (); def put(m: Unit): Boolean = c }
+      |trait Boxed { type X; def get: X; def put(x: X): Boolean; def same(o: Boxed): Boolean = put(get) }
       |sealed abstract class Pack[A] { type M; def get(a: A): A = a }
       |final case class Plain[A](b: Boolean) extends Pack[A] { type M = A }
       |final case class Hid[A, M0](k: M0, p: M0 => A) extends Pack[A] { type M = M0 }
@@ -307,7 +308,10 @@ class ReceiversSpec extends Specification {
   // (`back(m: M)`) is not read: `M` is `Boolean` in one case and `Unit` in the other. A case's
   // type parameter its parent clause does not mention is the witness each value hides: `Hid` is
   // `∃M0. (M0, M0 => A)`, so `Pack.get(a: A): A` returns `a` on a `Plain` (1) and `a` or `p(k)`
-  // on a `Hid` (2), 1 × 2 = 2.
+  // on a `Hid` (2), 1 × 2 = 2. A record of the receiver's own template holds its own type member,
+  // apart from the receiver's: in `Boxed.same(o: Boxed)` the Booleans are `put(get)` and
+  // `o.put(o.get)` (`put(o.get)` does not typecheck), so `same` is one of the 2^(2 × 2) = 16
+  // functions of them.
   // An export's alias is the type it exports, no abstract type member: `Exp.T` is `Boolean`, so
   // `g` is one of the 2^2 functions and `P` holds one of 2 Booleans.
   private def inherited =
@@ -333,6 +337,7 @@ class ReceiversSpec extends Specification {
       )
       .and(count("recv.Opt.get") must_== Count.Finite(16))
       .and(count("recv.Pack.get") must_== Count.Finite(2))
+      .and(count("recv.Boxed.same") must_== Count.Finite(16))
       .and(count("recv.Exp.g") must_== Count.Finite(4))
       .and(count("recv.Exp.P.<init>") must_== Count.Finite(2))
 

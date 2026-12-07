@@ -102,6 +102,10 @@ After the third round, the remaining buckets are taken one by one (exact reading
   eliminated; a package the method builds holds sequences it builds, so what refuses is the
   package's witness choice (`resultBoundary`, the `Packages` guess with estimates), not the
   sequence. A sequence under a proof stays refused. Core `?`: 102 to 90.
+- A capability record of the receiver's own template (eo's `Optic.andThen(o: Optic…)`, 11 rows):
+  the record's abstract type member is its own package's witness (`∃X`), which the solver opens
+  per value apart from the receiver's `X`; only a constructor witness, which no package binds,
+  stays refused. Core `?`: 90 to 79.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

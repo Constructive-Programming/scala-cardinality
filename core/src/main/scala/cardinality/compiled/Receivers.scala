@@ -332,8 +332,13 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           )
         )
       witnesses <- typeMembers(template, inheriting)
+      // An atom witness is bound by the record's own package (`∃X`, below), which the solver opens
+      // per value apart from the receiver's: only a constructor witness, which no package binds,
+      // would be the receiver's own.
       _ <- witnesses
-        .collectFirst { case (member, _) if env.binders.contains(member) => member }
+        .collectFirst {
+          case (member, _: Shape.Constructor) if env.binders.contains(member) => member
+        }
         .map(member =>
           Uncovered(s"$where with an abstract type member a receiver holds: ${member.name}")
         )
