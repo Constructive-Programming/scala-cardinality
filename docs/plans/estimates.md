@@ -73,6 +73,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a capability record with a member hidden at the use site | the member read as observable | guess |
 | a capability record with a parameter that is no public field | the public fields and members alone | lower bound |
 | a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |
+| a record its factories build whose observed fields name a type parameter (no closed space) | the record read as its fields, as a public constructor builds them (rule B's ceiling) | upper bound |
+| a constructor's estimated positions beside an exact infinite space | their sizes multiplied into it in the size algebra, where its coefficients are literals | as its positions |
 | a record's type constructor member beside held values | one rigid constructor every value shares | guess |
 | an anonymous contextual parameter of the measured method | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
@@ -255,6 +257,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
   guess: its reasons are bounds both ways); jsoniter's `JsoniterPrism`, `JsoniterTraversal` and
   `JsoniterInPlaceTraversal` constructors are `~ε₀` (a guess). Core `?`: 11 to 10; jsoniter 7 to
   4; no counted row changed.
+- A record its factories build (a restricted constructor), whose observed fields name a type
+  parameter, has no closed space to bound its builders with: it was refused ("a capability record
+  whose observed fields' space is not read"). It is now read as its fields, as a public
+  constructor builds them, an upper bound: each builder builds at most the fields' values (rule
+  B; `EstimatesSpec.factoryRecord`: `re(o: Un[B, D], f: B => T): Un[T, D]` is `~1`, the one
+  `D => T`, exactly 1). eo's `Optic.andThen(o: Unfold[B, D, G])` and `Review.andThen` are `~1`
+  (were `?`). Core `?`: 10 to 8; jsoniter unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

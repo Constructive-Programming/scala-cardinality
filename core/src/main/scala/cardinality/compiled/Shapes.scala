@@ -575,7 +575,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // call to build one, over the fields it observes (rule B).
       shape <-
         if (fixed(c) && !public)
-          factories.space(template, site, read, this).map(Shape.Ground(name, _))
+          factories.record(template, site, read, this)(receivers.record(template, site, read))
         else receivers.record(template, site, read)
     } yield shape
   }

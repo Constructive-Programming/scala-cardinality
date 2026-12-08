@@ -22,6 +22,7 @@ class EstimatesSpec extends Specification {
     a constructor position takes the same fallback                $constructorReentry
     a constructor's mixed sum is the product of its alternatives  $mixedSum
     a parameter without `val` of a case is read as public         $hiddenParameter
+    a record its factories build over a type parameter is its fields $factoryRecord
     a family with an anonymous subclass is its named cases        $namedCases
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
@@ -129,6 +130,21 @@ class EstimatesSpec extends Specification {
         )
       )
   }
+
+  // `Un`'s constructor is private: its values are what `Un.apply` and `into` build, over the
+  // field `embed: B => T`, which names type parameters, so no closed space bounds them. Read as its
+  // field, as a public constructor would build it: the goal `Un[T, D]` is a `D => T`, and
+  // `d => f(o.embed(d))` is the one such function, 1, an upper bound (exactly 1: `Un(…)` and
+  // `o.into(f)` build that value).
+  def factoryRecord =
+    counts("""package e
+      |final class Un[T, B] private (val embed: B => T) { def into[U](g: T => U): Un[U, B] = new Un(b => g(embed(b))) }
+      |object Un { def apply[T, B](f: B => T): Un[T, B] = new Un(f) }
+      |object U { def re[T, B, D](o: Un[B, D], f: B => T): Un[T, D] = ??? }
+      |""".stripMargin)("e.U.re") must_== estimate(
+      Count.Finite(1),
+      "an upper bound, a record its factories build read as its fields: e.Un"
+    )
 
   // `H(b)` keeps `b` from the site: read as a field, `S` is `H`'s 2 values or `K`, 3, and a
   // Boolean of it Boolean^3 = 8, an upper bound (values differing only in `b` may be one).
