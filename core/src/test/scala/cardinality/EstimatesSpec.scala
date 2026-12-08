@@ -35,6 +35,7 @@ class EstimatesSpec extends Specification {
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
     sequences decided at length 0 alone count as there            $sequenceFloor
+    a map over an open key is its lookup, a bounded constructor free $guessed
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
@@ -316,6 +317,28 @@ class EstimatesSpec extends Specification {
     val floor = "a lower bound, the count at length 0, every longer length's answers left undecided"
     (rows("e.U.f") must_== estimate(Count.Finite(1), floor))
       .and(rows("e.U.g") must_== estimate(Count.Finite(2), floor))
+  }
+
+  // `Map[K, V]` over an open `K` reads as its lookup `K => 1 + V`: `look` is `None` or `m(k)`, 2
+  // (a guess: a map compares keys by an equality no parametric program has, and its support and
+  // iteration are not read). `CC[X] <: Iterable[X]` reads as an unbounded constructor: `s` or `t`,
+  // 2 (a guess: the bound's capabilities are unused, and the bound may rule out instantiations).
+  def guessed = {
+    val rows = counts("""package e
+      |object G {
+      |  def look[K, V](m: Map[K, V], k: K): Option[V] = m.get(k)
+      |  def pick[CC[X] <: Iterable[X], A](s: CC[A], t: CC[A]): CC[A] = s
+      |}
+      |""".stripMargin)
+    (rows("e.G.look") must_== estimate(
+      Count.Finite(2),
+      "a guess, a map or set over an open key read as its lookup: scala.collection.immutable.Map"
+    )).and(
+      rows("e.G.pick") must_== estimate(
+        Count.Finite(2),
+        "a guess, a bounded higher-kinded parameter read without its bound: CC"
+      )
+    )
   }
 
   // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation

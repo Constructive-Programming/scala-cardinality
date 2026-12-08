@@ -1,8 +1,8 @@
 package cardinality.compiled
 
-import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
+import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.OpenLevel
@@ -703,6 +703,8 @@ private[compiled] object Shapes {
   type Env = ShapeEnv
   val Env: ShapeEnv.type = ShapeEnv
 
+  private val Unbounded = "a guess, a bounded higher-kinded parameter read without its bound"
+
   // The types whose arguments are compared as types.
   private val Evidence = Set("scala.<:<", "scala.=:=")
 
@@ -721,8 +723,12 @@ private[compiled] object Shapes {
     val id = s"${owner.displayFullName}[${parameter.name}]"
     def refused(why: String) = Left(Unread.Refused(s"$why: ${parameter.name}"))
     if (proper(bounds)) Right(Shape.Atom(id))
+    // Estimate: a bounded constructor read as an unbounded one, a guess (its bound's capabilities
+    // are left unused, and its bound may leave out instantiations that tell two bodies apart).
     else if (!plain(bounds))
-      refused("bounded higher-kinded parameter requires its bound's capabilities")
+      Estimates
+        .fallback(s"$Unbounded: ${parameter.name}")(Right(Shape.Constructor(id)))
+        .getOrElse(refused("bounded higher-kinded parameter requires its bound's capabilities"))
     // A class's parameter keeps its variance on the constructor's copy of it.
     else if ((parameter :: copies).exists(Shapes.variant))
       refused("variant higher-kinded parameter requires subtyping between applications")

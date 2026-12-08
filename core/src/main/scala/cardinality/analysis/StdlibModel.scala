@@ -333,12 +333,19 @@ private[cardinality] object StdlibModel {
       )
     case _ if args.size != entry.parameters.size =>
       Left(s"type argument arity: ${entry.fqn} takes ${entry.parameters.size}, given ${args.size}")
-    case Structural(shape)                                 => Right(shape(args))
-    case Tabulated(_) if !args.forall(ClosedSpaces.closed) =>
-      Left(
-        s"${entry.fqn} over an open type is not read (its keys are tested for an equality no " +
-          "parametric program has)"
-      )
+    case Structural(shape) => Right(shape(args))
+    // Estimate: over an open key, the container is still read as the function it tabulates, a
+    // guess (its lookups use an equality no parametric program has, and its finite support and
+    // iteration are not read; docs/plans/estimates.md).
+    case Tabulated(shape) if !args.forall(ClosedSpaces.closed) =>
+      Estimates
+        .fallback(s"a guess, a map or set over an open key read as its lookup: ${entry.fqn}")(
+          shape(args.map(TopTypes.keyed))
+        )
+        .toRight(
+          s"${entry.fqn} over an open type is not read (its keys are tested for an equality no " +
+            "parametric program has)"
+        )
     // Keys and values are content, as a sequence's elements are: the function the container
     // tabulates is no arrow of the program, so their tops take the container's place.
     case Tabulated(shape) => Right(shape(args.map(TopTypes.keyed)))

@@ -95,6 +95,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
 | the solver's state budget spent where a cut goal is one an absurdity proof reaches | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | sequences whose longer lengths are not decided by lengths 0 to 2 | the count at length 0 (each length has an answer, the lengths choose apart) | lower bound |
+| a `Map` or `Set` over an open key (its lookups use an equality no parametric program has) | the function it tabulates, `K => 1 + V` or `K => 2` (finite support and iteration not read) | guess |
+| a higher-kinded parameter with a bound (`CC[X] <: SeqOps[X, CC, CC[X]]`) | an unbounded constructor (the bound's capabilities unused, its instantiations not narrowed) | guess |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 | a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
 | a case clause around a definition that matches a value other than a parameter, or binds names where its pattern is not read | every value of the environment, its binders read beside them | upper bound |
@@ -288,6 +290,15 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `?`): scalac infers `GetReplaceLens[S & B, T, A, S]`, whose `read` is `get(y)` (1) and whose
   `enplace(y, s)` is `replace(y)(y)` or `replace(y)(s)` (2). Core `?`: 5 to 4; jsoniter unchanged;
   no other counted row changed.
+- Ruled a guess (group C): a `Map` or `Set` over an open key reads as the function it tabulates,
+  and a bounded higher-kinded parameter as an unbounded constructor. Neither is a bound: the
+  first reads lookups by an equality no parametric program has and leaves out support and
+  iteration, the second drops the bound's capabilities (fewer bodies) but also its narrowing of
+  the instantiations (which may merge bodies). Exactly, both still refuse
+  (`EstimatesSpec.guessed`: `look(m: Map[K, V], k: K): Option[V]` is `~2`, `None` or `m(k)`;
+  `pick[CC[X] <: Iterable[X], A](s, t: CC[A]): CC[A]` is `~2`). eo's `At.apply` is `~1728`,
+  `Index.apply(k)` `~3920ωⁿ + 2940ω + 1988` and `Index.apply(i)` `~1` (were `?`). Core `?`: 4
+  to 1; jsoniter unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
