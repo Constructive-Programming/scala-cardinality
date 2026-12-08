@@ -174,6 +174,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
     method's type parameter is.
   Core `?`: 19 to 15 (`CanModifyAP` / `CanModifyFP` given constructors to `~1`, `PSVec.equals`'s
   `loop` exact, `Plated`'s `pushDown` to `~ε₀`); no counted row changed.
+- A field the extractor leaves unbound (`PPair(a, _)`) is still read, at the type the compiler
+  gave its pattern: the body reaches it through the parameter, so the parameter is all its fields
+  as before (`part` is `pair`'s 2^4; `gen`, `PGen[Unit]`'s `_`, a Unit and a Boolean, 2^2). Two
+  pins move with it: `PatNo` (`Some(_)` on `y: Option[Boolean]`), where `y` is a `Some`, its one
+  Boolean field, 2^2 = 4 (was 2^3 over every `Option[Boolean]`); and `PatGen` (`Some(_)` on
+  `Option[A]`, at its own type argument, so no type equation), `a` or `y`'s field, 2 (was refused).
+  A field pattern that may refine a type stays refused (`PatRef`: `Some(_: Int)`). No eo row moved.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

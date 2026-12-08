@@ -60,7 +60,8 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
   // below the parameter's, which adds no type equation (the parameter's type and the pattern's meet
   // at the pattern's): its binder is the parameter's value, of which it shows all the parameter
   // does (`case lens: GetReplaceLens[S, T, A, B] =>` on `o`), and so are the binders of all the
-  // fields of a case class it is (`case h :: t =>` on `stack`), together. The parameter is read as
+  // fields of a case class it is (`case h :: t =>` on `stack`), together; a field left unbound (`_`) is
+  // still read through the parameter. The parameter is read as
   // those values: at the pattern's type, or as the product of the fields' types.
   private def narrowing(
       clause: CaseDef,
@@ -83,8 +84,8 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
       if at.isSubType(declared)
     } yield parameter -> values
 
-  // A case class's own extractor binding each of its fields to a name: the class's type at the
-  // extractor's type arguments, and the binders' types.
+  // A case class's own extractor binding each of its fields to a name or leaving it unbound: the
+  // class's type at the extractor's type arguments, and the fields' types.
   private def destructured(fun: TermTree, fields: List[PatternTree]): Option[(Type, List[Type])] = {
     val (extractor, arguments) = fun match {
       case TypeApply(inner, types) => (inner, types.map(_.toType))
@@ -104,7 +105,9 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
         .sequence(fields.map {
           case Bind(_, _: WildcardPattern, binder) =>
             Some(binder.declaredType).collect { case tpe: Type => tpe }.toRight(())
-          case _ => Left(())
+          // A field left unbound is still the parameter's: the body reads it through the parameter.
+          case WildcardPattern(tpe) => Right(tpe)
+          case _                    => Left(())
         })
         .toOption
     } yield c.staticRef.appliedTo(arguments) -> values

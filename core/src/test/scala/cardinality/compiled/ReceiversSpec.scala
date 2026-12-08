@@ -82,15 +82,18 @@ class ReceiversSpec extends Specification {
       |}
       |final case class PPair(a: Boolean, b: Boolean)
       |final class PBox[A](val a: A, val n: Boolean)
+      |final case class PGen[A](a: A, b: Boolean)
       |object PatFields {
       |  def cons(xs: List[Boolean]): Boolean = xs match { case h :: t => def g(y: Boolean): Boolean = h; g(true); case Nil => true }
       |  def consDirect(h: Boolean, t: List[Boolean], y: Boolean): Boolean = h
       |  def pair(x: PPair): Boolean = x match { case PPair(a, b) => def g: Boolean = a; g }
       |  def part(x: PPair): Boolean = x match { case PPair(a, _) => def g: Boolean = a; g }
+      |  def gen(x: PGen[Unit]): Boolean = x match { case PGen(_, b) => def g: Boolean = b; g }
       |  def any(that: Any, x: Boolean): Boolean = that match { case o: PBox[?] => def g(y: Boolean): Boolean = o.n; g(x); case _ => true }
       |  def anyDirect[A](o: PBox[A], x: Boolean, y: Boolean): Boolean = o.n
       |}
       |object PatGen { def outer[A](y: Option[A], a: A): A = y match { case Some(_) => def inner: A = a; inner; case None => a } }
+      |object PatRef { def outer[A](y: Option[A], a: A): A = y match { case Some(_: Int) => def inner: A = a; inner; case _ => a } }
       |object HideHeld { def outer(x: Boolean): Boolean = { val h: Boolean = !x; def inner(x: Boolean): Boolean = h; inner(x) } }
       |class Ctor(val p: Boolean) { locally { def hc(): Boolean = p; hc() }; def this(u: Unit) = { this(true); def hs(v: Unit): Boolean = p } }
       |class CtorP(val q: Boolean)
@@ -391,8 +394,9 @@ class ReceiversSpec extends Specification {
   // returns `other`, the one A left, 1. Neither a function literal the definition is in, which it
   // cannot name, nor an expression statement holds anything for it (`InLit`, `Stat`: 2^2 each).
   // A function literal's parameter is a parameter (`Lit`: `v` and `y`, 2^(2 × 2)); a case clause
-  // is read where its pattern binds nothing (`PatNo`: over `y`, 2^3) and, with a type parameter in
-  // scope, adds no type equation (`PatGen` is left). A generator's
+  // is read where its pattern binds nothing (`PatNo`: `y`, a `Some` there, is its field, 2^2) and, with a type parameter in
+  // scope, where it adds no type equation (`PatGen`: `Some(_)` at `Option[A]`'s own argument, so
+  // `inner` returns `a` or `y`'s field, 2); a field pattern that may refine one is left (`PatRef`). A generator's
   // binder is left (`For`, `ForC`; `ForX` through an extension `foreach` with a `using` clause). A
   // definition in a class-body statement reads the instance as a member does (`Ctor`: `hc`
   // returns `p` or not, 2^2); one in a parent's argument, outside the instance (`Ctor2`), or a
@@ -406,7 +410,8 @@ class ReceiversSpec extends Specification {
   // class's own extractor binding every field is the parameter as those fields together: `Pat`'s
   // `Some(v)` on `y` is `v`, a Boolean of one Boolean, 2^2; `h :: t` on `xs` is `(h, t)`, as
   // `consDirect` reads them beside `y`; `PPair(a, b)`, a Boolean of two Booleans, 2^4. A field left
-  // unbound keeps the clause unread (`part`). A type a pattern binds (`PBox[?]`'s `_$1`) is a type
+  // unbound is still read, through the parameter: `part` is `pair`'s 2^4, and `gen`'s `PGen[Unit]`
+  // is a Unit and a Boolean, 2^2. A type a pattern binds (`PBox[?]`'s `_$1`) is a type
   // of its own, as a method's type parameter is (`anyDirect`).
   private def locals = {
     val prefix = s"${TastyFrontEnd.Uncovered}: "
@@ -414,6 +419,7 @@ class ReceiversSpec extends Specification {
       case Count.Unresolved(List(reason)) => reason.stripPrefix(prefix).takeWhile(_ != ':')
       case other                          => other.toString
     }
+    val refines = "a pattern of an enclosing case clause that may refine a type"
     (count("recv.Loc.outer.inner") must_== Count.Finite(16))
       .and(count("recv.LocC.outer.inner") must_== Count.Finite(4))
       .and(entry("recv.Loc.outer.inner").captures must_== List("y"))
@@ -441,16 +447,14 @@ class ReceiversSpec extends Specification {
       .and(count("recv.InLit.outer.<block#1>.<lambda#1>.<block#1>.inner") must_== Count.Finite(4))
       .and(count("recv.Stat.outer.<new#1>.run") must_== Count.Finite(4))
       .and(count("recv.Lit.outer.<block#1>.<lambda#1>.inner") must_== Count.Finite(16))
-      .and(count("recv.PatNo.outer.<case#1>.inner") must_== Count.Finite(8))
-      .and(
-        left(
-          "recv.PatGen.outer.<case#1>.inner"
-        ) must_== "a pattern of an enclosing case clause that may refine a type"
-      )
+      .and(count("recv.PatNo.outer.<case#1>.inner") must_== Count.Finite(4))
+      .and(left("recv.PatRef.outer.<case#1>.inner") must_== refines)
+      .and(count("recv.PatGen.outer.<case#1>.inner") must_== Count.Finite(2))
       .and(count("recv.Pat.outer.<case#1>.inner") must_== Count.Finite(4))
       .and(count("recv.PatFields.cons.<case#1>.g") must_== count("recv.PatFields.consDirect"))
       .and(count("recv.PatFields.pair.<case#1>.g") must_== Count.Finite(16))
-      .and(left("recv.PatFields.part.<case#1>.g") must_== "a binder of an enclosing case clause")
+      .and(count("recv.PatFields.part.<case#1>.g") must_== Count.Finite(16))
+      .and(count("recv.PatFields.gen.<case#1>.g") must_== Count.Finite(4))
       .and(count("recv.PatFields.any.<case#1>.g") must_== count("recv.PatFields.anyDirect"))
       .and(
         List(
