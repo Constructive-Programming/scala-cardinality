@@ -2,6 +2,7 @@ package cardinality.compiled
 
 import scala.util.control.NonFatal
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.capacity.Definition
 import cardinality.reporting.Report
@@ -159,7 +160,8 @@ private[cardinality] object TastyFrontEnd {
         Report.Source(
           source.path,
           definitions.map { defined =>
-            val row = reading(stored.row(defined.kind, defined.tree))
+            val (row, estimated) =
+              Estimates.collecting(reading(stored.row(defined.kind, defined.tree)))
             Definition(
               defined.name,
               defined.kind,
@@ -168,7 +170,8 @@ private[cardinality] object TastyFrontEnd {
               row
                 .fold(why => List(Definition.Unbound.Refusal(s"$Uncovered: $why")), _.unbound)
                 .map(spelled),
-              defined.tree.pos.startLine + 1
+              defined.tree.pos.startLine + 1,
+              row.toOption.filter(_.unbound.isEmpty).fold(Nil)(_ => estimated)
             )
           },
           methods.map { method =>

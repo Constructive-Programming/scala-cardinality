@@ -39,6 +39,7 @@ class EstimatesSpec extends Specification {
     a record's constructor member is the receiver's                $sharedOut
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
     a family with an anonymous instance is its named cases, stored $anonymousFamily
+    a stored builder with no known bound builds its fields          $unboundBuilder
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
@@ -386,6 +387,30 @@ class EstimatesSpec extends Specification {
       "a lower bound, the named cases of a sealed family: Foc",
       "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
     )
+
+  // `Buf`'s constructor is private; `make` builds it from an Int and `next` from a `Buf` it is
+  // called on, a builder with no known bound. Every builder builds at most the fields' space,
+  // `(Int, Boolean)`, 2^32 × 2 = 2^33, an upper bound (exactly, `make` reaches every `n` and
+  // `next` flips `b`: 2^33 too). Exactly, the stored row refuses.
+  def unboundBuilder = {
+    val rows = Estimates.estimating(
+      Compiled.report(
+        "E.scala" ->
+          """package e
+            |final class Buf private (val n: Int, val b: Boolean) {
+            |  def next: Buf = new Buf(n, !b)
+            |}
+            |object Buf { def make(n: Int): Buf = new Buf(n, false) }
+            |""".stripMargin
+      )
+    )
+    val buf = rows.definitionRows.find(_.definition.name == "e.Buf").get
+    (buf.size must_== "~≤2^33").and(
+      buf.definition.estimated must_== List(
+        "an upper bound, a builder with no known bound read as building its fields: e.Buf"
+      )
+    )
+  }
 
   // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation
   // `s.show(a)`, 2^2 = 4 (a body may summon other givens too: a lower bound). `both` calls `pick`,

@@ -277,6 +277,18 @@ final private[compiled] class Factories(world: World)(using Context) {
 
 private[compiled] object Factories {
 
+  /** Estimate: a builder with no known bound builds at most the observed fields' space, an upper
+    * bound (docs/plans/estimates.md); refused where a row reads exactly.
+    */
+  def unbounded[A](name: String, fields: A): Either[String, A] =
+    Estimates
+      .fallback(
+        s"an upper bound, a builder with no known bound read as building its fields: $name"
+      )(
+        fields
+      )
+      .toRight(s"a restricted constructor with a builder whose space is not known: $name")
+
   /** Why a record built by its factories is not read where its observed fields are no closed space
     * (they name a type parameter): the record's name follows.
     */

@@ -96,6 +96,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
 | the solver's state budget spent where a cut goal is one an absurdity proof reaches | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | sequences whose longer lengths are not decided by lengths 0 to 2 | the count at length 0 (each length has an answer, the lengths choose apart) | lower bound |
+| a restricted constructor's builder with no known bound (a method on the class's own values) | the observed fields' space, which every builder builds at most (stored side) | upper bound |
 | a `Map` or `Set` over an open key (its lookups use an equality no parametric program has) | the function it tabulates, `K => 1 + V` or `K => 2` (finite support and iteration not read) | guess |
 | a higher-kinded parameter with a bound (`CC[X] <: SeqOps[X, CC, CC[X]]`) | an unbounded constructor (the bound's capabilities unused, its instantiations not narrowed) | guess |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
@@ -317,6 +318,16 @@ After the third round, the remaining buckets are taken one by one (exact reading
   (`EstimatesSpec.anonymousFamily`). jsoniter: `selectDynamicCommon`, `elementWise` and
   `eachImpl` `~ε₀`, `JsoniterInPlacePrism.<init>` `~1` (were `?`). jsoniter `?`: 4 to 0; core
   unchanged; no counted row changed.
+
+- Stored-value rows now carry estimates as method rows do: the row reads under the same log, and
+  a size resting on a fallback prints `~` and its `estimated:` reasons (`Definition.estimated`),
+  merged into the summary like an exact row (ruling 2026-12-03). The first stored fallback is a
+  restricted constructor's builder with no known bound: every builder builds at most the
+  observed fields' space, an upper bound (`EstimatesSpec.unboundBuilder`: `Buf(n: Int, b:
+  Boolean)` built by `make(n)` and by `next` on a `Buf`, `~≤2^33`). eo's `TraverseBuf` is
+  `~≤2^32·ε₀` (was `?`). Fallbacks the stored side already met now apply too: jsoniter's
+  `InPlaceFocus` and `JsoniterInPlacePrism` are `~0`, the named cases of a family whose
+  instances are all anonymous, a lower bound (were `?`). No exact row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

@@ -11,6 +11,8 @@ final case class Definition(
     size: Option[Size],
     unbound: List[Definition.Unbound],
     line: Int,
+    // The estimates the size rests on (docs/plans/estimates.md): none, an exact size.
+    estimated: List[String] = Nil,
 )
 
 object Definition {

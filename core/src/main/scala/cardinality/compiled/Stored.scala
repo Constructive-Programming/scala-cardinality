@@ -136,8 +136,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       })
       largest <-
         if (bounds.exists(_.exists(_.size == fields.size))) Right(fields)
-        else if (bounds.contains(None))
-          Left(s"a restricted constructor with a builder whose space is not known: $name")
+        else if (bounds.contains(None)) Factories.unbounded(name, fields)
         else Right(bounds.flatten.maxBy(_.size)(using Size.order.toOrdering))
     } yield largest.joined(fields :: bounds.flatten)
   }
