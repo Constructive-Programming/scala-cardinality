@@ -47,7 +47,14 @@ final private[inhabitation] class GoalSolver(
     labels ++= bindings.flatMap(binding => binding.label.map(binding.id -> _))
     val env = bindings.distinct.map(binding => Value(List("input", binding.id), binding.shape))
     val root = goal(env, result)
-    if (hidesAbsurdity) throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates))
+    // Estimate: a cut goal an absurdity proof reaches may hide that the context is absurd, where
+    // the count is 1; else it is at least the cut count. The lesser of the two, a lower bound.
+    val hidden = hidesAbsurdity && estimated(HiddenCut)
+    val count = solved(root)
+    if (hidden) GoalSolver.atMostOne(count) else count
+  }
+
+  private def solved(root: Int): Count = {
     val productive = leastProductive(allowUnresolved = true)
     // A root with no productive rule has no implementation at all, not an unknown one.
     if (!productive(root)) covered(Count.Finite(0), vacuous = false)
@@ -550,9 +557,13 @@ final private[inhabitation] class GoalSolver(
   // constructions, a lower bound (`StateCut`); exactly, the search is refused.
   private def tick(): Boolean = {
     work += 1
-    work > maxStates && (Estimates.fallback(StateCut)(()).nonEmpty ||
-      (throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates))))
+    work > maxStates && estimated(StateCut)
   }
+
+  // Whether a reading past the state budget is estimated as `reason` says; refused where it is not.
+  private def estimated(reason: String): Boolean =
+    Estimates.fallback(reason)(()).nonEmpty ||
+      (throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates)))
 
   private def flatten(values: List[Value]): List[Value] =
     values.flatMap {
@@ -635,6 +646,16 @@ private[inhabitation] object GoalSolver {
 
   val StateCut =
     "a lower bound, the constructions through goals past the state budget left out"
+
+  val HiddenCut =
+    "a lower bound, at most one implementation where a goal past the state budget may hide an absurd context"
+
+  // A count capped at one implementation: an unresolved one stays so.
+  private def atMostOne(count: Count): Count = count match {
+    case _: Count.Unresolved               => count
+    case Count.Finite(n) if n <= BigInt(1) => count
+    case _                                 => Count.Finite(1)
+  }
 
   val DepthCut =
     "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"

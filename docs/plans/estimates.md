@@ -93,12 +93,13 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an inline method whose body is one splice (a macro) | a body of its signature, read as a `def` | lower bound |
 | `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
+| the solver's state budget spent where a cut goal is one an absurdity proof reaches | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 | a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
 | a case clause around a definition that matches a value other than a parameter, or binds names where its pattern is not read | every value of the environment, its binders read beside them | upper bound |
 | a type bound a case clause's pattern adds (`CBool` on a covariant `CTag[A]`: `A >: Boolean`) | up: a parameter bounded below by `T` read as its own values and `T`'s, one bounded above by `T` read as `T`; down: the bound left out | range (upper shown) |
 
-Still `?`: restricted constructors of classes (not sealed cases), match types,
+Still `?`: match types a reading does not reduce,
 a sequence under a proof, inline methods with
 compile-time operations other than `summonInline` and a whole-body splice, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
 parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
@@ -264,6 +265,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
   B; `EstimatesSpec.factoryRecord`: `re(o: Un[B, D], f: B => T): Un[T, D]` is `~1`, the one
   `D => T`, exactly 1). eo's `Optic.andThen(o: Unfold[B, D, G])` and `Review.andThen` are `~1`
   (were `?`). Core `?`: 10 to 8; jsoniter unchanged; no counted row changed.
+- Past the solver's state budget, a cut goal an absurdity proof reaches may hide that the context
+  is absurd, where the count is exactly 1; otherwise the count is at least the reading without the
+  cut goals' constructions. The lesser of the two, that reading capped at 1, is a lower bound either
+  way (`EstimatesSpec.stateCut`: `(A, A)` over `x, y` at a budget of 1 is `~0`, below 4; with
+  `n: A => Nothing` beside them, exactly 1, it is `~0` at 2 and exact at 3). It was refused. eo's
+  `forgetPartial.<init>` and `forgetPartial.compose` are `~1` (guesses: their other reasons are
+  upper bounds). Core `?`: 8 to 6; jsoniter unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

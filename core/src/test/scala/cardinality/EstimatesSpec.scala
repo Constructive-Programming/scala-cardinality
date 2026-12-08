@@ -273,20 +273,33 @@ class EstimatesSpec extends Specification {
   // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. Its goal, then its absurdity
   // goal, spend a budget of 2 states, so the goal `A` is built by nothing: no pair, 0, a lower
   // bound of 4. With a budget of 1 the cut goal is the absurdity goal: a context proved absurd counts
-  // one implementation, so a hidden proof could lower the count, and the row stays refused.
+  // one implementation, so a hidden proof could lower the count to 1; the count is at most 1 then
+  // (0 here), the lesser of the two readings, a lower bound. With `n: A => Nothing` beside them the
+  // context is absurd, exactly 1: past a budget of 2 the reading is 0, below it; at 3, exact. With
+  // estimates off, a hidden proof is refused.
   def stateCut = {
     import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
     val a = Shape.Atom("A")
-    def read(states: Int) = Estimates.estimating(
-      Estimates.collecting(
-        count(List(Binding("x", a), Binding("y", a)), Shape.Product(List(a, a)), maxStates = states)
-      )
+    val pair = Shape.Product(List(a, a))
+    val (cut, hidden) = (
+      "a lower bound, the constructions through goals past the state budget left out",
+      "a lower bound, at most one implementation where a goal past the state budget may hide an absurd context"
     )
-    (read(2) must_== (Count.Finite(0) -> List(
-      "a lower bound, the constructions through goals past the state budget left out"
-    )))
+    def solve(bindings: List[Binding], states: Int) =
+      Estimates.estimating(Estimates.collecting(count(bindings, pair, maxStates = states)))
+    def read(states: Int) = solve(List(Binding("x", a), Binding("y", a)), states)
+    def absurd(states: Int) = solve(
+      List(Binding("x", a), Binding("y", a), Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))),
+      states
+    )
+    (read(2) must_== (Count.Finite(0) -> List(cut)))
       .and(read(3) must_== (Count.Finite(4) -> Nil))
-      .and(read(1)._1 must beLike { case Count.Unresolved(_) => ok })
+      .and(read(1) must_== (Count.Finite(0) -> List(cut, hidden)))
+      .and(absurd(2) must_== (Count.Finite(0) -> List(cut, hidden)))
+      .and(absurd(3) must_== (Count.Finite(1) -> Nil))
+      .and(count(List(Binding("x", a), Binding("y", a)), pair, maxStates = 1) must beLike {
+        case Count.Unresolved(_) => ok
+      })
   }
 
   // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation
