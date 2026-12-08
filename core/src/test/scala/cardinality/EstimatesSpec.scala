@@ -3,6 +3,7 @@ package cardinality
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.analysis.inhabitation.NaturalSyntax.pow
+import cardinality.capacity.{FinitePart, Size}
 import org.specs2.Specification
 
 /** The estimates that replace a refusal (docs/plans/estimates.md): one fixture per fallback, read
@@ -112,10 +113,22 @@ class EstimatesSpec extends Specification {
     )
 
   // `e: Either[A, Boolean]` read as `(Option[A], Option[Boolean])`: the first a choice of `None`
-  // or the one `A` in it, 2, the second 3 values, 6, an upper bound (exactly, 1 + 2 = 3).
-  def mixedSum =
-    counts("package e\nfinal case class E[A](e: Either[A, Boolean])")("e.E.<init>") must_==
-      estimate(Count.Finite(6), "an upper bound, a sum read as the product of its alternatives: e")
+  // or the one `A` in it, 2, the second 3 values, 6, an upper bound (exactly, 1 + 2 = 3). Beside
+  // an exact infinite position, `s: String`'s ω, the estimate multiplies it in the size algebra:
+  // 6ω, an upper bound (exactly, 3ω).
+  def mixedSum = {
+    val rows = counts(
+      "package e\nfinal case class E[A](e: Either[A, Boolean])\nfinal case class S[A](e: Either[A, Boolean], s: String)"
+    )
+    (rows("e.E.<init>") must_==
+      estimate(Count.Finite(6), "an upper bound, a sum read as the product of its alternatives: e"))
+      .and(
+        rows("e.S.<init>") must_== estimate(
+          Count.Bounded(Size.of(Vector(0, 6, 0, 0).map(FinitePart.exact(_)))),
+          "an upper bound, a sum read as the product of its alternatives: e"
+        )
+      )
+  }
 
   // `H(b)` keeps `b` from the site: read as a field, `S` is `H`'s 2 values or `K`, 3, and a
   // Boolean of it Boolean^3 = 8, an upper bound (values differing only in `b` may be one).

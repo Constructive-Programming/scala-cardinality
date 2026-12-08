@@ -247,6 +247,14 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `Asc.to` is 2, derived per case of its two `Af` inputs). eo's `Affine.assoc.composeTo` /
   `composeFrom` are `~1`, guesses (their `Optic` refinements read as the parent; were `?`). Core
   `?`: 13 to 11; jsoniter unchanged; no counted row changed.
+- A constructor whose estimated positions sit beside an exact infinite one multiplies them in the
+  size algebra, as it did an exact finite one, where every coefficient of the exact space is a
+  literal (`Card.literalTiers`; `EstimatesSpec.mixedSum`: `S[A](e: Either[A, Boolean], s: String)`
+  is `~6ω`, 6 over `e` times `s`'s ω, an upper bound above the exact 3ω). It was refused ("constructor
+  space has no estimate form"). eo's `Plated.transformMachine.Frame.<init>` is `~≤2^98·ε₀` (a
+  guess: its reasons are bounds both ways); jsoniter's `JsoniterPrism`, `JsoniterTraversal` and
+  `JsoniterInPlaceTraversal` constructors are `~ε₀` (a guess). Core `?`: 11 to 10; jsoniter 7 to
+  4; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

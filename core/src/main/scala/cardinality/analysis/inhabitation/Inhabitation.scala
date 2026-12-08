@@ -275,7 +275,7 @@ object Inhabitation {
         // multiply an estimated position, where each exact one has a size.
         case Bounded(bound) =>
           Traversals
-            .sequence(exact.map(card => card.literalSize.toRight(card)))
+            .sequence(exact.map(card => card.literalTiers.toRight(card)))
             .fold(
               card =>
                 Unresolved(List(s"constructor space has no estimate form: ${of(card).render}")),
@@ -287,7 +287,7 @@ object Inhabitation {
               val card = exact.foldLeft(cardOf(solved))(_ * _)
               if (estimated.isEmpty) of(card)
               else
-                card.literalSize.fold(
+                card.literalTiers.fold(
                   Unresolved(List(s"constructor space has no estimate form: ${of(card).render}"))
                 )(space => bounded(estimated.foldLeft(space)(_ * _)))
             }
