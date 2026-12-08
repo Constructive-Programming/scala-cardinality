@@ -1,5 +1,7 @@
 package cardinality.analysis.inhabitation
 
+import cardinality.analysis.Estimates
+
 import Inhabitation.{Binding, Count, Shape}
 
 /** Counting with supplied sequences of opaque elements, one environment per length.
@@ -21,7 +23,8 @@ import Inhabitation.{Binding, Count, Shape}
   *     an infinite base over an infinite exponent: `ε₀` (docs/plans/omega-polynomials.md);
   *   - a variant `?` leaves the tier open between those two: `?`;
   *   - otherwise `?`. Two answers at length 0 alone decide nothing: an element type with no
-  *     instance (`A => Nothing` beside an `a: A`) makes every longer environment absurd.
+  *     instance (`A => Nothing` beside an `a: A`) makes every longer environment absurd. Each
+  *     length has an answer and the lengths choose apart, so `c(0̄)` is a lower bound (`Floor`).
   *
   * Lengths 0 to 2 of at most three sequences are counted (27 environments), each by the whole
   * solver, so an element that is itself a sequence is eliminated the same way.
@@ -29,6 +32,9 @@ import Inhabitation.{Binding, Count, Shape}
 private[cardinality] object SequenceElimination {
 
   private val MaxSequences = 3
+
+  val Floor =
+    "a lower bound, the count at length 0, every longer length's answers left undecided"
 
   private val Lengths = 0 to 2
 
@@ -58,7 +64,13 @@ private[cardinality] object SequenceElimination {
             .collectFirst { case unresolved: Count.Unresolved => unresolved }
             .orElse(longer.collectFirst { case _: Count.Infinite => Count.Epsilon })
             .orElse(Option.when(longer.exists(_.atLeast(2)))(Count.Countable))
-            .getOrElse(Count.Unresolved(List(undecided(empty.atLeast(2)))))
+            // Estimate: every longer length has an answer (the empty one, weakened) and lengths
+            // choose apart, so the count is at least the empty sequences' (`Floor`).
+            .getOrElse(
+              Estimates
+                .fallback(Floor)(empty)
+                .getOrElse(Count.Unresolved(List(undecided(empty.atLeast(2)))))
+            )
       }
     }
 

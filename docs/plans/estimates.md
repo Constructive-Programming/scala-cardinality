@@ -94,6 +94,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
 | the solver's state budget spent where a cut goal is one an absurdity proof reaches | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
+| sequences whose longer lengths are not decided by lengths 0 to 2 | the count at length 0 (each length has an answer, the lengths choose apart) | lower bound |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 | a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
 | a case clause around a definition that matches a value other than a parameter, or binds names where its pattern is not read | every value of the environment, its binders read beside them | upper bound |
@@ -272,6 +273,12 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `n: A => Nothing` beside them, exactly 1, it is `~0` at 2 and exact at 3). It was refused. eo's
   `forgetPartial.<init>` and `forgetPartial.compose` are `~1` (guesses: their other reasons are
   upper bounds). Core `?`: 8 to 6; jsoniter unchanged; no counted row changed.
+- Sequence elimination counts lengths 0 to 2. Where they do not decide the tier (one answer at
+  every length, or two at length 0 alone), it refused. Each longer length has an answer (the
+  length-0 one, weakened) and the lengths choose apart, so the count at length 0 is a lower bound
+  (`EstimatesSpec.sequenceFloor`: `f(xs: List[A], b: B): B` is `~1`, exactly 1; `g(a, b: A,
+  xs: List[A => Nothing]): A` is `~2`, exactly 2). eo's `TraversalArityMacro.tabulate`'s `from` is
+  `~1` (was `?`). Core `?`: 6 to 5; jsoniter unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

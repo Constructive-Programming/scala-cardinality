@@ -34,6 +34,7 @@ class EstimatesSpec extends Specification {
     a sequence a capability returns is left unread                $returnedSequence
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
+    sequences decided at length 0 alone count as there            $sequenceFloor
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
@@ -300,6 +301,21 @@ class EstimatesSpec extends Specification {
       .and(count(List(Binding("x", a), Binding("y", a)), pair, maxStates = 1) must beLike {
         case Count.Unresolved(_) => ok
       })
+  }
+
+  // Up to length 2, `f(xs: List[A], b: B): B` has one answer, `b`, at every length, but a longer
+  // one is not decided: the count at length 0, 1, a lower bound (exactly 1). `g`'s elements make
+  // every nonempty length absurd: a or b at length 0, 2, a lower bound (exactly 2).
+  def sequenceFloor = {
+    val rows = counts("""package e
+      |object U {
+      |  def f[A, B](xs: List[A], b: B): B = b
+      |  def g[A](a: A, b: A, xs: List[A => Nothing]): A = a
+      |}
+      |""".stripMargin)
+    val floor = "a lower bound, the count at length 0, every longer length's answers left undecided"
+    (rows("e.U.f") must_== estimate(Count.Finite(1), floor))
+      .and(rows("e.U.g") must_== estimate(Count.Finite(2), floor))
   }
 
   // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation
