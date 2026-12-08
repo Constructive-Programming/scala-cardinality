@@ -61,7 +61,12 @@ private[compiled] object Held {
       List(reason),
       // A proper parameter is a variable of the row's formula, which keeps it only where the row
       // is written under it (`scoped`).
-      formula = Option.when(reason.isInstanceOf[Unbound.Parameter])(Formula.Var(name, symbol))
+      formula = Some(reason match {
+        case _: Unbound.Parameter => Formula.Var(name, symbol)
+        // A constructor has no size of its own: a marker a row never keeps, which an application
+        // of it reads its parameter from (`applied`).
+        case _ => Formula.Var(name, Kinded(symbol))
+      })
     )
   }
 
@@ -71,8 +76,10 @@ private[compiled] object Held {
     val enclosing = World.owners(definition.owner).collect { case c: ClassSymbol => c.typeParams }
     val allowed: Set[Any] = (own ++ enclosing.flatten).toSet
     def named(key: Any): Boolean = key match {
-      case Unreduced(_, arguments) => arguments.forall(allowed)
-      case parameter               => allowed(parameter)
+      case Unreduced(_, arguments)        => arguments.forall(named)
+      case Constructed(binder, _, inside) => allowed(binder) && inside.forall(named)
+      case _: Kinded                      => false
+      case parameter                      => allowed(parameter)
     }
     row.copy(formula = row.formula.filter { f =>
       val variables = f.variables.toList
@@ -123,4 +130,36 @@ private[compiled] object Held {
     s"${alias.name}[${names.mkString(", ")}]"
 
   final case class Unreduced(alias: Symbol, arguments: List[Any])
+
+  // A higher-kinded parameter applied to types (`F[A]`): its size is a function of the constructor
+  // and of the arguments as types, not their sizes alone, so the variable `|F[A]|` is keyed by the
+  // parameter, the arguments as written, and the parameters they name; a row keeps it where it
+  // keeps those (`scoped`). An argument with no formula leaves none.
+  def applied(constructor: Held, types: List[Type], arguments: List[Held]): Held = {
+    val inside = arguments.map(_.formulaOf)
+    val kinded = constructor.formula.collect { case Formula.Var(_, Kinded(binder)) => binder }
+    kinded.filter(_ => inside.forall(_.nonEmpty)).fold(constructor) { binder =>
+      constructor.copy(
+        // Every argument has a formula: its reasons are parameters, which the row names too.
+        reasons = constructor.reasons ++ arguments.flatMap(_.reasons),
+        formula = Some(
+          Formula.Var(
+            s"${binder.name}[${types.map(spelled).mkString(", ")}]",
+            Constructed(
+              binder,
+              types.map(_.showBasic),
+              inside.flatten.flatMap(_.variables).map(_.key).toSet
+            )
+          )
+        )
+      )
+    }
+  }
+
+  final case class Kinded(binder: Symbol)
+
+  final case class Constructed(binder: Symbol, arguments: List[String], inside: Set[Any])
+
+  // A type as a formula names it: its simple names, without their qualifiers.
+  private def spelled(tpe: Type): String = tpe.showBasic.replaceAll("""\b(?:[\w$]+\.)+""", "")
 }

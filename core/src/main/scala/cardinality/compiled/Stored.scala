@@ -471,10 +471,11 @@ final private[compiled] class Stored(world: World)(using Context) {
   ): Either[String, Held] =
     ref.optSymbol match {
       // A type parameter, bare or applied (`F[A]`): what it is bound to, whatever its arguments.
-      case Some(binder) if env.binders.contains(binder) => Right(env.binders(binder))
+      case Some(binder) if env.binders.contains(binder) =>
+        constructorApplied(env.binders(binder), arguments, env)
       // A type parameter nothing bound, wherever it is declared.
       case Some(free: (ClassTypeParamSymbol | LocalTypeParamSymbol)) =>
-        Right(Held.parameter(free))
+        constructorApplied(Held.parameter(free), arguments, env)
       // A generic class named without its arguments is a type constructor.
       case Some(c: ClassSymbol) if c.typeParams.sizeIs != arguments.size =>
         Right(Held(EffectiveOmega, List(Unbound.Syntax(s"type constructor: ${c.name}"))))
@@ -554,6 +555,23 @@ final private[compiled] class Stored(world: World)(using Context) {
     else if (world.ofModule(member) && OpaqueScopes.apart(member, env.site, body))
       Left(s"an alias of a class beside an opaque type's scope: ${member.displayFullName}")
     else applied(body, arguments, env)
+
+  // A higher-kinded parameter applied (`F[A]`): its arguments' reasons too, and the variable
+  // `|F[A]|` (`Held.applied`).
+  private def constructorApplied(
+      held: Held,
+      arguments: List[TypeOrWildcard],
+      env: Env
+  ): Either[String, Held] =
+    if (arguments.isEmpty || !held.reasons.exists(_.isInstanceOf[Unbound.HigherKinded]))
+      Right(held)
+    else
+      Right(
+        World
+          .proper(arguments)
+          .flatMap(types => each(types, env).map(Held.applied(held, types, _)))
+          .getOrElse(held)
+      )
 
   // An alias of the module, opaque or not, read where it is written (its body at the alias, rule
   // F decided there), with its parameters bound to the arguments as they read where they are

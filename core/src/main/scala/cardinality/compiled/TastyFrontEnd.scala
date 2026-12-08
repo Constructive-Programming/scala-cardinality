@@ -198,7 +198,10 @@ private[cardinality] object TastyFrontEnd {
   private def formula(row: Stored.Row): Option[String] =
     row.formula
       .filter(_ =>
-        !row.undecided && row.unbound.forall(_.isInstanceOf[Definition.Unbound.Parameter])
+        !row.undecided && row.unbound.forall {
+          case _: (Definition.Unbound.Parameter | Definition.Unbound.HigherKinded) => true
+          case _                                                                   => false
+        }
       )
       .map(_.render)
 

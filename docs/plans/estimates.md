@@ -340,7 +340,7 @@ After the third round, the remaining buckets are taken one by one (exact reading
   through a sequence, a recursion, a restricted constructor's builders, a higher-kinded parameter
   or a match type stuck on a parameter (`Fst[A]` is a function of `|A|`, not `|A|`): such a row
   stays `?`. The row stays in the "instantiation-dependent" bucket of the summary, and a legend
-  line explains `|A|` where a report prints one (`TastyFrontEndSpec` `formulas`: `FHold[A](x:
+  line explains `|A|` where a report prints one (`StoredFormulasSpec`: `FHold[A](x:
   Int, a: A)` is `≤2^32·|A|`, `FGet[S, A](get: S => A)` `|A|^|S|`, `FMap[K, V]` `(|V| + 1)^|K|`,
   `FStuck[A](f: FFst[A])` stays `?`). eo core: 15 of the 47 stored `?` rows print a formula, each
   checked against its source: the optic classes (`Getter[S, A]` `|A|^|S|`, `Review[T, B]`
@@ -355,7 +355,7 @@ After the third round, the remaining buckets are taken one by one (exact reading
   so are an enclosing class's in a member alias or a nested class. A variable is keyed by its
   parameter's symbol, and a row keeps its formula only where every variable is a parameter it is
   written under and no two share a name (`Stored.scoped`); a parameter met anywhere else leaves it
-  `?` (`TastyFrontEndSpec` `formulas`: `type FAl[S, A] = FGet[S, A]` is `|A|^|S|`, `FMem[S]`'s
+  `?` (`StoredFormulasSpec`: `type FAl[S, A] = FGet[S, A]` is `|A|^|S|`, `FMem[S]`'s
   `type X = (S, Int)` `≤2^32·|S|`, `FOut[A]`'s `class In[B](a: A, b: B)` `|A|·|B|`). eo core: 10
   more rows, each checked against its source: `Iso[S, A] = BijectionIso[S, S, A, A]`
   `|A|^|S|·|S|^|A|`, `Direct[X, A]` (opaque, `= A`) `|A|`, `Modify#X = (S, A)` `|A|·|S|`,
@@ -369,14 +369,29 @@ After the third round, the remaining buckets are taken one by one (exact reading
   symbols: its size is some function of `|A|`, not `|A|`. The alias's own row (`Fst[T]`) is that
   variable alone, which says nothing: it stays `?`, its reasons `T` and "unreduced match type
   Fst[T]" (`Definition.Unbound.Unreduced`, an instantiation gap). A match type stuck elsewhere
-  (written in place, applied to anything but parameters) keeps no formula (`TastyFrontEndSpec`
-  `formulas`: `FStuck[A](f: FFst[A])` `|FFst[A]|`, `FStuckFn[A, B](f: FFst[A] => B)`
+  (written in place, applied to anything but parameters) keeps no formula (`StoredFormulasSpec`:
+  `FStuck[A](f: FFst[A])` `|FFst[A]|`, `FStuckFn[A, B](f: FFst[A] => B)`
   `|B|^|FFst[A]|`; `ReportSpec` `matchType`). eo core, each checked against its source:
   `Affine.Miss[A](fst: Fst[A])` `|Fst[A]|`, `Affine.Hit[A, B](snd: Snd[A], b: B)` `|B|·|Snd[A]|`,
   `Affine[A, B]` their sum, `ModifyF[A, B](modifier: (Fst[A], Snd[A] => B))`
   `|B|^|Snd[A]|·|Fst[A]|`; `Fst` and `Snd` name their match type. Stored `?` 22 to 18: 11 open, 4
   higher-kinded, `Optional#X` over an abstract member, and `Fst`, `Snd`. jsoniter, method rows
   and sized rows unchanged.
+- Slice 8's examples moved to `StoredFormulasSpec` (`TastyFrontEndSpec` was at its line limit).
+- Slice 8, fourth step: a higher-kinded parameter applied (`F[A]`) is a variable of its own,
+  `|F[A]|`: its size is a function of the constructor and of the arguments as types, not of their
+  sizes alone. The variable is keyed by the parameter, the arguments as written and the parameters
+  they name, and a row keeps it where it keeps those; a bare constructor is a marker no row keeps.
+  The application's reasons now include its arguments' (`Hk[F[_], A](x: F[A])` lists `A` beside
+  `F[_]`; it listed `F[_]` alone). `StoredFormulasSpec`: `FHk[F[_], A](f: F[A], a: A)`
+  `|A|·|F[A]|`, `FUnit[F[_]](g: () => F[Unit], h: F[Unit])` `|F[Unit]|^2`, `FWrapped[F[_]](w:
+  FWrap[F])` (`FWrap[G[_]](g: G[Int])`) `|F[Int]|`, `FNest[F[_]](x: F[F[Int]])` `|F[F[Int]]|`.
+  eo core, each checked against its source: `ForgetK[F, X, A]` (opaque, `= F[A]`) `|F[A]|`,
+  `MultiFocusK[F, X, A]` (opaque, `= (X, F[A])`) `|F[A]|·|X|`, `TraverseTraversal#X = T[A]`
+  `|T[A]|`, `Unfold[T, B, F](embed: F[B] => T, vestigialTo: () => F[Unit])` `|F[Unit]|·|T|^|F[B]|`;
+  `ForgetFold[S, F, A](read: S => F[A])`, open on `Foldable`, now lists `A` among its reasons.
+  Stored `?` 18 to 14: 11 open, `Optional#X`, `Fst`, `Snd`. jsoniter, method rows and sized rows
+  unchanged.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
