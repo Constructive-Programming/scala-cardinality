@@ -171,7 +171,10 @@ private[cardinality] object TastyFrontEnd {
                 .fold(why => List(Definition.Unbound.Refusal(s"$Uncovered: $why")), _.unbound)
                 .map(spelled),
               defined.tree.pos.startLine + 1,
-              row.toOption.filter(_.unbound.isEmpty).fold(Nil)(_ => estimated)
+              row.toOption
+                .filter(r => r.unbound.isEmpty || formula(r, defined.params).nonEmpty)
+                .fold(Nil)(_ => estimated),
+              row.toOption.flatMap(formula(_, defined.params))
             )
           },
           methods.map { method =>
@@ -189,6 +192,18 @@ private[cardinality] object TastyFrontEnd {
         )
       )
   }
+
+  // A decided row whose only reasons are its own type parameters, as the formula the algebra built
+  // in their sizes (docs/plans/estimates.md, slice 8).
+  private def formula(row: Stored.Row, params: List[String]): Option[String] =
+    row.formula
+      .filter(_ =>
+        !row.undecided && row.unbound.forall {
+          case Definition.Unbound.Parameter(name) => params.contains(name)
+          case _                                  => false
+        }
+      )
+      .map(_.render)
 
   // A reason names what it quotes as the source would (`Source.spelled`).
   private def spelled(count: Count): Count = count match {

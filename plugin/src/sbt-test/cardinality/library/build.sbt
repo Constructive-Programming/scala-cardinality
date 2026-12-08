@@ -55,7 +55,7 @@ checkTasty := {
   // Runs of spaces as one: the table's padding depends on the row not checked.
   val text = IO.read(cardinalityReportFile.value).replaceAll(" +", " ")
   assert(text.contains("4 optics.Composed.<init> Composed[A](left: A, right: A) optics/Optic.scala:5"))
-  assert(text.contains("? optics.Composed[A] class optics/Optic.scala:5 depends on its instantiation (A)"))
+  assert(text.contains("|A|^2 optics.Composed[A] class optics/Optic.scala:5 depends on its instantiation (A)"))
   assert(text.contains("1 optics.Id object optics/Optic.scala:4"))
 }
 

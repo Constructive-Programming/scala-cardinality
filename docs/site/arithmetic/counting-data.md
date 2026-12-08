@@ -561,6 +561,13 @@ The current API and representation have important limits:
   identities ($p \cdot 0 = 0$, $p \cdot 1 = p$, $p^{0} = 1$, $p^{1} = p$), an infinite operand is projected to
   its dominant tier. So $2 \cdot \omega = \omega$ and $\omega \cdot \omega = \omega$ even though `Either[String, String]` is $2\omega$:
   coefficients count additive contributions, not repeated products.
+- A definition over its own type parameters has no single size. Where the algebra builds its
+  size from sums, products and powers of their sizes (fields, tuples, functions, `Option`,
+  `Either`, `Set`, `Map`, sealed families), the row prints that formula, $\lvert A\rvert$ standing for the
+  size of the type the row is instantiated at: `Holder[A](value: A, count: Int)` is
+  `≤2^32·|A|`, `Getter[S, A](read: S => A)` is `|A|^|S|`. A sequence, a recursion, a
+  higher-kinded parameter, a match type stuck on a parameter or a restricted constructor's
+  builders leave the row `?`.
 - `EffectiveOmega` conflates unresolved and unsupported types, countable infinity, and some very
   large finite results; `EffectiveEpsilon0` ($\varepsilon_0$) is the tier marker above it and is coarse in the
   same way. A result that equals either marker is not by itself a mathematical result, and the

@@ -331,7 +331,7 @@ class ReportSpec extends Specification {
       .dropWhile(_ != "Stored-value estimates (constructor inputs; `?` = unresolved)")
       .drop(2)
     // What the calculator could not bound leads the table — `Partial`, whose size is the `A` it
-    // leaves open — then the bounded sizes from the largest down: `Huge` (`String => String` is
+    // leaves open, the formula 2·|A| — then the bounded sizes from the largest down: `Huge` (`String => String` is
     // ε₀ now that `String` is a modelled space), the countable `Many`, the lossy `Lossy`, the
     // capacity `Big`, and the empty `Zero` last. A size whose tier is known is not a question.
     (table(0) must contain("Partial"))
@@ -340,7 +340,7 @@ class ReportSpec extends Specification {
       .and(table(3) must contain("Lossy"))
       .and(table(4) must contain("Big"))
       .and(table(5) must contain("Zero"))
-      .and(table(0) must contain("?"))
+      .and(table(0) must contain("2·|A|"))
       .and(table(1) must contain("ε₀"))
       .and(table(2) must contain("ω"))
       .and(rendered must contain("1 with no values"))
@@ -373,10 +373,12 @@ class ReportSpec extends Specification {
       .and(rendered must contain("scala-cardinality — 1 source, 5 definitions"))
       .and(rendered must contain("stored-value estimates: constructor inputs only"))
       .and(rendered must contain("1  p.Box.<init>  Box[A](a: A)  Types.scala:4  [constructor]"))
-      .and(rendered must contain("?  p.Shape"))
+      .and(rendered must contain("?    p.Shape"))
+      // `Box[A]` stores its A: the formula |A| in place of `?` (docs/plans/estimates.md, slice 8).
+      .and(rendered must contain("|A|  p.Box[A]  class"))
       .and(rendered must contain("  abstract  Types.scala:2"))
       .and(rendered must contain("depends on its instantiation (A)"))
-      .and(estimate.last must contain("1  p.Shape   object"))
+      .and(estimate.last must contain("1    p.Shape   object"))
   }
 
   // (2^32)^(2^32) is above the literal budget, so the row is a symbolic exact count: it prints in

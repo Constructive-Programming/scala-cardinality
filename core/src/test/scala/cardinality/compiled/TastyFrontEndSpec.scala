@@ -26,6 +26,7 @@ class TastyFrontEndSpec extends Specification {
     a type no slice reads yet is uncovered, or counted where noted $later
     a definition row is what it stores, its reasons, or a dash    $stored
     a definition the stored side does not read yet is uncovered   $unstored
+    a row over its type parameters is a formula in their sizes    $formulas
     a class's row is the product of its constructor's positions   $constructors
     an inline method counts unless a call site decides it         $inlines
   """
@@ -387,6 +388,19 @@ class TastyFrontEndSpec extends Specification {
       |type Wild = List[?]
       |type Path = java.nio.file.Path
       |val made: Pt = Pt(true, true)
+      |final class FHold[A](x: Int, a: A)
+      |final class FGet[S, A](get: S => A)
+      |final class FOpt[A](o: Option[A])
+      |final class FPair[A](x: A, y: A)
+      |final class FEi[A, B](e: Either[A, B], b: Boolean)
+      |final class FSet[A](s: Set[A])
+      |final class FMap[K, V](m: Map[K, V])
+      |final class FHk[F[_], A](f: F[A], a: A)
+      |final class FOpen[A](a: A, o: Open)
+      |type FFst[T] = T match { case (f, s) => f }
+      |final class FStuck[A](f: FFst[A])
+      |final class FReduced[A](f: FFst[(A, Boolean)], b: Boolean)
+      |final class FInts[A](f: A => Int, g: Option[Int] => A)
       |""".stripMargin
 
   // The constructor rows slice S3 reads, and those it leaves.
@@ -615,6 +629,50 @@ class TastyFrontEndSpec extends Specification {
       "same" -> "a type of the module in an evidence type"
     )
     reasons(true, expected.map(_._1)) must_== expected.map(_._2)
+  }
+
+  // A row whose only reasons are its own type parameters is the formula the algebra builds over
+  // their sizes (docs/plans/estimates.md, slice 8), `|A|` the size of A's instantiation:
+  //   - `FHold` stores an Int and an A: 2^32 × |A| (the Int printed as the stored side prints it,
+  //     `≤2^32`). `FGet` a function S => A: |A|^|S|. `FOpt` an
+  //     optional A: |A| + 1. `FPair` two A's: |A| × |A| = |A|^2. `FEi` an Either and a Boolean:
+  //     2 × (|A| + |B|). `FSet` a subset of A: 2^|A|. `FMap` a finite partial function K to V:
+  //     (|V| + 1)^|K|.
+  //   - `Gen` is its A; `Box` is a `Full(t)` or `Empty`, |T| + 1; `Ior[A, B]` is A + B + A × B, its terms in
+  //     printed order.
+  //   - A higher-kinded parameter (`FHk`) has no size to name, and an open field (`FOpen`) no
+  //     instantiation fixes: both stay `?`, with no formula.
+  //   - A match type stuck on a parameter (`FStuck`'s `FFst[A]`) is a function of |A|, not |A|:
+  //     no formula. One the compiler reduces (`FFst[(A, Boolean)]` is A) is what it reduces to:
+  //     `FReduced` is |A| × 2.
+  //   - A literal size inside a power is bracketed: `FInts` stores an A => Int, (2^32)^|A|, and an
+  //     Option[Int] => A, |A|^(2^32 + 1); its sizes print as the stored side's bit bounds, `≤2^32`
+  //     and `≤2^33`.
+  private def formulas = {
+    def formula(name: String): Option[String] =
+      rows.sources
+        .flatMap(_.toOption.toList.flatMap(_.definitions))
+        .filter(_.name == s"sizes.$name")
+        .head
+        .formula
+    val expected = List(
+      "FHold" -> Some("≤2^32·|A|"),
+      "FGet" -> Some("|A|^|S|"),
+      "FOpt" -> Some("|A| + 1"),
+      "FPair" -> Some("|A|^2"),
+      "FEi" -> Some("2·(|A| + |B|)"),
+      "FSet" -> Some("2^|A|"),
+      "FMap" -> Some("(|V| + 1)^|K|"),
+      "Gen" -> Some("|A|"),
+      "Box" -> Some("|T| + 1"),
+      "Ior" -> Some("|A| + |A|·|B| + |B|"),
+      "FHk" -> None,
+      "FOpen" -> None,
+      "FStuck" -> None,
+      "FReduced" -> Some("2·|A|"),
+      "FInts" -> Some("(≤2^32)^|A|·|A|^(≤2^33)")
+    )
+    expected.map((name, _) => name -> formula(name)) must_== expected
   }
 
   // A definition row of `sizes`: its size, and the reasons it is no number, each with its kind.

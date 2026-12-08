@@ -1,0 +1,46 @@
+package cardinality.compiled
+
+import cardinality.capacity.Definition.Unbound
+import cardinality.capacity.{Formula, Size}
+
+// What a type stores: a size, the reasons it is no number, whether the size does not say that a
+// value exists (an empty domain, an intersection, a refinement, a singleton), and inside a system
+// the classes it reads, and those of them it reads in a function's domain.
+final private[compiled] case class Held(
+    size: Size,
+    reasons: List[Unbound] = Nil,
+    undecided: Boolean = false,
+    refs: Set[Equations.Instance] = Set.empty,
+    domains: Set[Equations.Instance] = Set.empty,
+    // The size as a formula in the type parameters' sizes, where the algebra built it (slice 8).
+    formula: Option[Formula] = None
+) {
+  def map(f: Size => Size): Held = copy(size = f(size), formula = None)
+
+  // The formula: the one built, else, with no reason, the literal size.
+  def formulaOf: Option[Formula] =
+    formula.orElse(Option.when(reasons.isEmpty)(Formula.Lit(size)))
+
+  // `zip`, keeping the formula where both sides have one.
+  def combine(other: Held)(f: (Size, Size) => Size, g: (Formula, Formula) => Formula): Held =
+    zip(other)(f).copy(formula = formulaOf.zip(other.formulaOf).map(g.tupled))
+
+  def zip(other: Held)(f: (Size, Size) => Size): Held =
+    Held(
+      f(size, other.size),
+      reasons ++ other.reasons,
+      undecided || other.undecided,
+      refs ++ other.refs,
+      domains ++ other.domains
+    )
+
+  // The same, read in a function's domain.
+  def domain: Held = copy(domains = refs)
+
+  // Its size, with the reasons and flags of `others` too.
+  def joined(others: List[Held]): Held = others.foldLeft(this)(_.zip(_)((kept, _) => kept))
+
+  def row: Stored.Row =
+    Stored.Row(Some(size), reasons.distinct, undecided, formula.filter(_.symbolic))
+
+}

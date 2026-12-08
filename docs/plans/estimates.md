@@ -1,7 +1,7 @@
 # Estimates instead of `?`
 
-Status: slices 1–7 landed on `kryptt/estimates`; slice 8 (a formula in the type parameters) is
-open.
+Status: slices 1–7 landed on `kryptt/estimates`; slice 8 (a formula in the type parameters)
+landed on `kryptt/unknown-buckets` for the rows the size algebra builds.
 
 ## Why
 
@@ -106,8 +106,9 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 
 Still `?`: match types a reading does not reduce,
 a sequence under a proof, inline methods with
-compile-time operations other than `summonInline` and a whole-body splice, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
-parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
+compile-time operations other than `summonInline` and a whole-body splice, and every row whose fallbacks still meet one of these. Slice 8 (below) prints a stored-value row
+that depends on its instantiation as a formula in its type parameters where the size algebra
+builds one; the rest of those rows stay `?`.
 
 ## Measured (eo 1.1.1, method rows)
 
@@ -328,6 +329,30 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `~≤2^32·ε₀` (was `?`). Fallbacks the stored side already met now apply too: jsoniter's
   `InPlaceFocus` and `JsoniterInPlacePrism` are `~0`, the named cases of a family whose
   instances are all anonymous, a lower bound (were `?`). No exact row changed.
+- Slice 8: a stored-value row whose only reasons are its own type parameters prints the formula
+  the size algebra builds over their sizes in place of `?` (`Formula`, carried by `Stored.Held`
+  beside the size). `|A|` is the size of the type the row is instantiated at; sums, products and
+  powers are built by the algebra's own rules (fields and tuples multiply, a sealed family and
+  `Either` add, `Option` adds one, a function is codomain^domain, `Set[A]` is `2^|A|`, `Map[K, V]`
+  `(|V| + 1)^|K|`), normalized as they are built (literals folded, a repeated factor raised). A
+  literal prints as the stored side prints sizes (`≤2^32`), bracketed inside a power. It is not an
+  estimate: substituting an instantiation's sizes gives the row's size there. No formula is built
+  through a sequence, a recursion, a restricted constructor's builders, a higher-kinded parameter
+  or a match type stuck on a parameter (`Fst[A]` is a function of `|A|`, not `|A|`): such a row
+  stays `?`. The row stays in the "instantiation-dependent" bucket of the summary, and a legend
+  line explains `|A|` where a report prints one (`TastyFrontEndSpec` `formulas`: `FHold[A](x:
+  Int, a: A)` is `≤2^32·|A|`, `FGet[S, A](get: S => A)` `|A|^|S|`, `FMap[K, V]` `(|V| + 1)^|K|`,
+  `FStuck[A](f: FFst[A])` stays `?`). eo core: 15 of the 47 stored `?` rows print a formula, each
+  checked against its source: the optic classes (`Getter[S, A]` `|A|^|S|`, `Review[T, B]`
+  `|T|^|B|`, `BijectionIso` `|A|^|S|·|T|^|B|`, `GetReplaceLens(read: S => A, enplace: (S, B) =>
+  T)` `|A|^|S|·|T|^(|B|·|S|)`, `MendTearPrism` `(|A| + |T|)^|S|·|T|^|B|`, `Modify` `(|T|^|S|)^(|B|^|A|)`,
+  `Optional.Fused` over `Affine[(T, M0), A]` reduced to `|T| + |A|·|M0|`, and the other lenses,
+  prisms and folds), `PSVec[B]` `|B| + ≤2^64·ε₀ + 1` (`Empty`, `Single`, and `Slice`, which holds
+  no `B`) and `MultiFocusK.AssocSndZ[Xo, Xi]` `2ε₀·|Xo|`. `Affine`, `Miss`, `Hit` and `ModifyF`
+  hold `Fst[A]` / `Snd[A]` and stay `?`. Not built yet: a variable for a type alias's or an
+  opaque type's own parameters, or for an enclosing class's parameters in a member alias (eo's
+  `Iso[S, A]`, `Direct[X, A]`, `GetReplaceLens#X`: 11 rows). jsoniter unchanged (its 3 stored `?` rows are open). No
+  method row and no sized row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

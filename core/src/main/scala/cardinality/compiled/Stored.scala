@@ -54,7 +54,7 @@ import tastyquery.Types.*
   */
 final private[compiled] class Stored(world: World)(using Context) {
   import Equations.{given, *}
-  import Stored.{Env, Held, Row}
+  import Stored.{Env, Row}
 
   /** The row of a definition. */
   def row(kind: Kind, tree: Tree): Either[String, Row] = (kind, tree) match {
@@ -426,15 +426,16 @@ final private[compiled] class Stored(world: World)(using Context) {
                 MatchType(matched.bound, argument, matched.cases),
                 env.copy(binders = outer.binders ++ env.binders, written = outer.written)
               )
+          // Its size is a function of the parameter's, not the parameter's: no formula.
           case Some(binder) if env.binders.contains(binder) =>
             val held = env.binders(binder)
             Either.cond(
               held.reasons.nonEmpty && held.reasons.forall(_.isInstanceOf[Unbound.Parameter]),
-              held,
+              held.copy(formula = None),
               s"a type: ${matched.showBasic}"
             )
           case Some(free: (ClassTypeParamSymbol | LocalTypeParamSymbol)) =>
-            Right(Stored.parameter(free))
+            Right(Stored.parameter(free).copy(formula = None))
           case _ => Left(s"a type: ${matched.showBasic}")
         }
       case _ => Left(s"a type: ${matched.showBasic}")
@@ -853,37 +854,12 @@ final private[compiled] class Stored(world: World)(using Context) {
 private[compiled] object Stored {
 
   /** A definition's row: its size, if it has one, and the reasons it is not a number. */
-  final case class Row(size: Option[Size], unbound: List[Unbound], undecided: Boolean = false)
-
-  // What a type stores: a size, the reasons it is no number, whether the size does not say that a
-  // value exists (an empty domain, an intersection, a refinement, a singleton), and inside a system
-  // the classes it reads, and those of them it reads in a function's domain.
-  final private[compiled] case class Held(
-      size: Size,
-      reasons: List[Unbound] = Nil,
+  final case class Row(
+      size: Option[Size],
+      unbound: List[Unbound],
       undecided: Boolean = false,
-      refs: Set[Equations.Instance] = Set.empty,
-      domains: Set[Equations.Instance] = Set.empty
-  ) {
-    def map(f: Size => Size): Held = copy(size = f(size))
-
-    def zip(other: Held)(f: (Size, Size) => Size): Held =
-      Held(
-        f(size, other.size),
-        reasons ++ other.reasons,
-        undecided || other.undecided,
-        refs ++ other.refs,
-        domains ++ other.domains
-      )
-
-    // The same, read in a function's domain.
-    def domain: Held = copy(domains = refs)
-
-    // Its size, with the reasons and flags of `others` too.
-    def joined(others: List[Held]): Held = others.foldLeft(this)(_.zip(_)((kept, _) => kept))
-
-    def row: Row = Row(Some(size), reasons.distinct, undecided)
-  }
+      formula: Option[Formula] = None
+  )
 
   // What a type is read in: what the type parameters in scope store, where the type is written
   // (rule F), the classes being read (one reached again makes the reading a system), whether a
@@ -923,7 +899,16 @@ private[compiled] object Stored {
       case lambda: TypeLambda => Unbound.HigherKinded(name, lambda.paramNames.size)
       case _                  => Unbound.Parameter(name)
     }
-    Held(EffectiveOmega, List(reason))
+    Held(
+      EffectiveOmega,
+      List(reason),
+      // A class's own proper parameter is a variable of the row's formula.
+      formula = Option.when(
+        reason.isInstanceOf[Unbound.Parameter] && symbol.isInstanceOf[ClassTypeParamSymbol]
+      )(
+        Formula.Var(name)
+      )
+    )
   }
 
   private val EmptyTuple = """scala\.Tuple\$package\$?\.EmptyTuple""".r
