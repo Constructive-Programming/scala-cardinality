@@ -49,6 +49,7 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
     val taken = methods.flatMap(Readings.taken).map(_.symbol).toSet[Symbol] -- hidden
     val rigid = rigidParameters(tree, methods)
     val clauses = found.around.map(c => clause(c, found.scrutinee(c), taken, rigid))
+    val refinements = clauses.map(_.equations).foldLeft(Refinements.None)(_ ++ _)
     Local(
       hidden,
       blocked(methods, found, held),
@@ -56,9 +57,8 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
         .flatMap(_.narrowed)
         .groupMapReduce(_._1)(_._2)((a, b) => spaces.intersect(a, b).getOrElse(a)),
       clauses.flatMap(_.binders),
-      clauses.map(_.equations).foldLeft(Refinements.None)(_ ++ _).equal,
-      clauses.flatMap(_.bounds).distinct ++
-        Option.when(clauses.exists(_.equations.unread))(Scopes.Refined)
+      refinements,
+      clauses.flatMap(_.bounds).distinct ++ Option.when(refinements.unread)(Scopes.Refined)
     )
   }
 
@@ -250,8 +250,8 @@ private[compiled] object Scopes {
       narrowed: Map[Symbol, Space] = Map.empty,
       // The binders of case clauses around, read as values beside those they are taken from.
       binders: List[TermSymbol] = Nil,
-      // The type parameters the clauses around equate with a type.
-      equal: Map[Symbol, Type] = Map.empty,
+      // What the clauses around say of the type parameters: equal to a type, or bounded by one.
+      refinements: Refinements = Refinements.None,
       // Why the reading of the clauses around bounds the count rather than gives it.
       bounds: List[Bound] = Nil
   )
@@ -259,9 +259,7 @@ private[compiled] object Scopes {
   /** A reading that bounds the count: the reason it is refused where estimates are off, and the
     * estimate's, which says which bound it is.
     */
-  final case class Bound(refusal: String, estimate: String) {
-    def upper: Boolean = estimate.startsWith("an upper bound")
-  }
+  final case class Bound(refusal: String, estimate: String)
 
   val Binders: Bound = Bound(
     "a binder of an enclosing case clause",
@@ -273,26 +271,27 @@ private[compiled] object Scopes {
     "an upper bound, a case clause around read as reached by every value its pattern matches"
   )
 
+  /** The reading of a type bound a pattern adds each way: up, a parameter bounded below by `T` is
+    * its own values and `T`'s and one bounded above by `T` is `T` (each lets a body build or use
+    * more than the bound does: a case analysis, or a `T` built as the parameter); down, the bound
+    * is left out (`Refined`'s estimate).
+    */
+  val Bounded: String =
+    "an upper bound, the type bounds a case clause around adds read as the bounding types' values"
+
   val Refined: Bound = Bound(
     "a pattern of an enclosing case clause that may refine a type",
     "a lower bound, the type bounds a case clause around adds left out"
   )
 
-  /** Why the clauses around a definition refuse its count, if they do; where estimates are on,
-    * their bounds are logged, and a lower bound beside an upper one is no bound.
+  /** Why the scopes around a definition refuse its count, if they do; where estimates are on, the
+    * clauses' bounds are logged, upper and lower beside each other a range (`Readings.estimated`).
     */
   def left(local: Local): Option[String] = local.blocked.orElse(bounded(local))
 
-  private def bounded(local: Local): Option[String] = {
-    val refused = local.bounds.filter(b => Estimates.refuses(b.estimate))
-    refused.headOption
-      .map(_.refusal)
-      .orElse(
-        Option.when(local.bounds.exists(_.upper) && local.bounds.exists(!_.upper))(
-          "case clauses around read both above and below their count"
-        )
-      )
-  }
+  // A bound's refusal where estimates are off; where they are on, each bound is logged.
+  private def bounded(local: Local): Option[String] =
+    local.bounds.filter(b => Estimates.refuses(b.estimate)).headOption.map(_.refusal)
 
   // What one case clause around a definition says of its environment (`Scopes.clause`).
   final private case class Clause(

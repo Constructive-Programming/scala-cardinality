@@ -133,16 +133,27 @@ final private[compiled] class Spaces(world: World)(using Context) {
                 .zip(arguments.zip(own))
                 .map {
                   case (_, (e: Type, p: Type)) if e.isSameType(p) => Refinements.None
-                  case (parameter, (e: Type, p: Type))            =>
-                    Readings.rigid(e).filter(rigid) match {
-                      case Some(binder) if parameter.variance == Variance.Invariant =>
-                        Refinements(Map(binder -> p), unread = false)
-                      case _ => Refinements(Map.empty, unread = true)
-                    }
-                  case _ => Refinements(Map.empty, unread = true)
+                  // A type the pattern binds (`List[?]`'s) is one it does not name: no relation.
+                  case (_, (_, p: Type)) if Readings.rigid(p).exists(!rigid(_)) => Refinements.None
+                  case (parameter, (e: Type, p: Type))                          =>
+                    Readings
+                      .rigid(e)
+                      .filter(rigid)
+                      .fold(Refinements.Unread)(binder =>
+                        // The pattern's type is below `expected`: an invariant argument is equal, a
+                        // covariant one below the parameter, a contravariant one above it.
+                        parameter.variance match {
+                          case Variance.Invariant => Refinements.None.copy(equal = Map(binder -> p))
+                          case Variance.Covariant =>
+                            Refinements.None.copy(lowered = Map(binder -> p))
+                          case _ => Refinements.None.copy(raised = Map(binder -> p))
+                        }
+                      )
+                  // A wildcard argument is some type the pattern does not name: no relation.
+                  case _ => Refinements.None
                 }
                 .foldLeft(Refinements.None)(_ ++ _)
-            case _ => Refinements(Map.empty, unread = true)
+            case _ => Refinements.Unread
           }
         // A test on a value of an abstract type adds no equation (its value is of both types), nor
         // one at a class without arguments.
@@ -463,19 +474,33 @@ private[compiled] object Spaces {
 /** What patterns say of the type parameters a body holds rigid: each one a pattern equates with a
   * type, and whether one adds an equation or a bound that is not read (`Spaces.equations`).
   */
-final private[compiled] case class Refinements(equal: Map[Symbol, Type], unread: Boolean) {
+final private[compiled] case class Refinements(
+    equal: Map[Symbol, Type],
+    unread: Boolean,
+    // The parameters a pattern bounds below (`A >: Boolean`) and above, by a type each.
+    lowered: Map[Symbol, Type] = Map.empty,
+    raised: Map[Symbol, Type] = Map.empty
+) {
 
-  /** Whether the pattern adds equations and they are all read. */
-  def exact: Boolean = equal.nonEmpty && !unread
+  /** Whether the pattern adds equations and they are all read, with no bound beside them. */
+  def exact: Boolean = equal.nonEmpty && !unread && lowered.isEmpty && raised.isEmpty
 
   def ++(other: Refinements)(using Context): Refinements = {
-    // A parameter equated with two types that differ is not read.
-    val clash = equal.exists((s, t) => other.equal.get(s).exists(!_.isSameType(t)))
-    Refinements(equal ++ other.equal, unread || other.unread || clash)
+    // A parameter given two types that differ, by one relation, is not read.
+    def clash(mine: Map[Symbol, Type], theirs: Map[Symbol, Type]) =
+      mine.exists((s, t) => theirs.get(s).exists(!_.isSameType(t)))
+    Refinements(
+      equal ++ other.equal,
+      unread || other.unread || clash(equal, other.equal) || clash(lowered, other.lowered) ||
+        clash(raised, other.raised),
+      lowered ++ other.lowered,
+      raised ++ other.raised
+    )
   }
 
 }
 
 private[compiled] object Refinements {
   val None: Refinements = Refinements(Map.empty, unread = false)
+  val Unread: Refinements = Refinements(Map.empty, unread = true)
 }

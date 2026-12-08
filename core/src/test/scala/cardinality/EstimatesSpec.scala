@@ -306,8 +306,11 @@ class EstimatesSpec extends Specification {
   // `guard`'s clause is reached by the `Some`s whose field passes `if v`, read as every `Some`:
   // `inner` over one Boolean, 2^2 = 4, above the exact 2^1. `computed` matches `Option(x)`, no
   // parameter: `x` and the binder `v` are read side by side, 2^(2 × 2) = 16, above the exact 2^2
-  // (`v` is `x`). `cov`'s `CBool` on a covariant `CTag[A]` bounds `A` below by `Boolean`, left out:
-  // `inner` returns `a`, 1, below the exact 3 (`a`, `true` or `false`).
+  // (`v` is `x`). `cov`'s `CBool` on a covariant `CTag[A]` bounds `A` below by `Boolean`: read up,
+  // `A` is its own values and `Boolean`'s, so `inner` picks one of 3 where `a` is its own, of 2
+  // where it is a Boolean, 3 × 2 × 2 = 12, above the exact 3 (`a`, `true` or `false`); read down,
+  // the bound left out, 1, below it: the row shows its upper bound. `both` adds a guard on `b`,
+  // read as passing every value: up, (3 × 2 × 2)^2 = 144 over `b`'s two values, above the exact 3.
   def clauses = {
     val rows = counts("""package e
       |sealed trait CTag[+A]
@@ -316,18 +319,25 @@ class EstimatesSpec extends Specification {
       |  def guard(y: Option[Boolean]): Boolean = y match { case Some(v) if v => def inner: Boolean = v; inner; case _ => true }
       |  def computed(x: Boolean): Boolean = Option(x) match { case Some(v) => def inner: Boolean = v; inner; case None => x }
       |  def cov[A](t: CTag[A], a: A): A = t match { case CBool => def inner: A = a; inner; case _ => a }
+      |  def both[A](t: CTag[A], a: A, b: Boolean): A = t match { case CBool if b => def inner: A = a; inner; case _ => a }
       |}
       |""".stripMargin)
-    List("guard", "computed", "cov").map(n => rows(s"e.U.$n.<case#1>.inner")) must_== List(
-      estimate(
-        Count.Finite(4),
-        "an upper bound, a case clause around read as reached by every value its pattern matches"
-      ),
+    val selected =
+      "an upper bound, a case clause around read as reached by every value its pattern matches"
+    val bounded =
+      "an upper bound, the type bounds a case clause around adds read as the bounding types' values"
+    (List("guard", "computed", "cov").map(n => rows(s"e.U.$n.<case#1>.inner")) must_== List(
+      estimate(Count.Finite(4), selected),
       estimate(
         Count.Finite(16),
         "an upper bound, the binders of a case clause around read beside the values they are taken from"
       ),
-      estimate(Count.Finite(1), "a lower bound, the type bounds a case clause around adds left out")
+      estimate(Count.Finite(12), bounded)
+    )).and(
+      rows("e.U.both.<case#1>.inner") must_== Count.Estimate(
+        Count.Finite(144),
+        List(bounded, selected)
+      )
     )
   }
 

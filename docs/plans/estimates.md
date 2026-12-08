@@ -42,6 +42,17 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   is provided elsewhere and unknown, and may supply an implementation: the row is `~1`, one
   implementation accepted (ruling 2026-12-03), as a developer reasoning about such code does, with
   the reason `a guess, one implementation accepted: …` after the others.
+- A site with a reading each way asks `Estimates.ranged(upper, up, lower, down)`: an upper bound
+  and a lower bound of the same refusal. A row is read up first, every such site taking its upper
+  reading. Where the reasons logged are all upper bounds, that reading is the row's upper bound;
+  where a two-way site applied and it is no lower bound, the row is read again `downward`, every
+  such site taking its lower reading, and where those reasons are all lower bounds that is the
+  row's lower bound. The row shows its upper bound, else its lower bound, else the first reading
+  (a guess); the range stays internal. A lower bound certainly above the upper one (`Count.above`:
+  literals, an infinite count above a finite one, infinite counts tier by tier at one `ωⁿ` degree)
+  is a contradiction, a bug in one of the readings: the row is `?`, `estimates contradict: a lower
+  bound … above an upper bound …` (`EstimateRangeSpec`). Upper and lower fallbacks in one row are
+  so a range, not a refusal.
 - `Estimates.exact` suspends fallbacks where a caller has its own reading of a refusal (a
   constructor's recursive position takes the stored estimate).
 - The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`
@@ -83,7 +94,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 | a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
 | a case clause around a definition that matches a value other than a parameter, or binds names where its pattern is not read | every value of the environment, its binders read beside them | upper bound |
-| a type bound a case clause's pattern adds (`CBool` on a covariant `CTag[A]`: `A >: Boolean`) | the bound left out | lower bound |
+| a type bound a case clause's pattern adds (`CBool` on a covariant `CTag[A]`: `A >: Boolean`) | up: a parameter bounded below by `T` read as its own values and `T`'s, one bounded above by `T` read as `T`; down: the bound left out | range (upper shown) |
 
 Still `?`: restricted constructors of classes (not sealed cases), match types,
 a sequence under a proof, inline methods with
@@ -203,6 +214,14 @@ After the third round, the remaining buckets are taken one by one (exact reading
   pattern adds is left out (`cov`, `~1` below 3). Where estimates are off each keeps a refusal:
   "a binder of an enclosing case clause", "a case clause around that only some values reach",
   "a pattern of an enclosing case clause that may refine a type" (`PatCov`). No eo row moved.
+- An estimate is a range where a site has a reading each way (`Estimates.ranged`): the row shows
+  its upper bound and checks its lower bound against it, a contradiction being `?`. The type bound
+  a clause adds is the first such site: up, `A >: Boolean` reads `A` as its own values and
+  `Boolean`'s (`cov`: 3 × 2 × 2 = 12 over `a`, shown `~12`, above the exact 3), down it is left
+  out (1, below it). A guard beside a type bound is so an upper bound, no longer refused (`both`:
+  `~144`, (3 × 2 × 2)^2 over the guarded `b`). A wildcard or a type the pattern binds
+  (`case list: List[?]`) adds no bound, and a bound is read only where the result has more than
+  one value. No eo row moved.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

@@ -215,14 +215,19 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       // Estimate: the declared result, which holds every expansion's, an upper bound
       // (docs/plans/estimates.md).
       _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
-      env <- environment(tree, around, written)
-      result <- shapes.of(declared.toType, env)
+      plain <- environment(tree, around, written, ranged = false)
+      one <- shapes
+        .of(declared.toType, plain)
+        .map(r => TopTypes.terminalGoal(TopTypes.polarized(r, true)))
+      // A type bound a clause around adds is read, each way, only where the result is not one value.
       count <-
-        if (TopTypes.terminalGoal(TopTypes.polarized(result, true))) Right(Count.Finite(1))
+        if (one) Right(Count.Finite(1))
         else
           // A sum receiver not read is refused: its cases multiply a goal's choices
           // (omega-polynomials.md), so no bound on the rest stands for the whole.
-          solved(env, result, around)
+          environment(tree, around, written).flatMap(env =>
+            shapes.of(declared.toType, env).flatMap(solved(env, _, around))
+          )
     } yield count
   }
 
@@ -329,22 +334,39 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
 
   // The type parameters of the measured method and of the methods around it (`Shapes.binder`),
   // beside its receivers', and the method as the site rule F reads an opaque type from.
-  // A type parameter a case clause around equates with a type is that type (`Scopes.Local`).
+  // A type parameter a case clause around equates with a type is that type; one it bounds is read
+  // each way (`Scopes.Bounded`) where estimates are on, else refused (`Scopes.Local`).
   private def environment(
       tree: ValOrDefDef,
       around: List[ClassDef],
-      written: Readings.Written
+      written: Readings.Written,
+      ranged: Boolean = true
   ): Either[Unread, Shapes.Env] = {
-    receivers
-      .atoms(around)
-      .map { receiving =>
-        val env = Shapes.Env.of(receiving ++ typeBinders(written.methods :+ tree), tree.symbol)
-        val equal = written.scope.equal.map((binder, tpe) => binder -> shapes.of(tpe, env))
-        env.copy(
-          binders = env.binders ++ equal.collect { case (b, Right(shape)) => b -> shape },
-          unread = env.unread ++ equal.collect { case (b, Left(why)) => b -> why }
-        )
-      }
+    val scope = written.scope.refinements
+    for {
+      receiving <- receivers.atoms(around)
+      env = Shapes.Env.of(receiving ++ typeBinders(written.methods :+ tree), tree.symbol)
+      up <-
+        if (!ranged || scope.lowered.isEmpty && scope.raised.isEmpty) Right(false)
+        else
+          Estimates
+            .ranged(Scopes.Bounded, true, Scopes.Refined.estimate, false)
+            .toRight(Uncovered(Scopes.Refined.refusal))
+    } yield {
+      val read = (tpe: Type) => shapes.of(tpe, env)
+      val bounded =
+        if (!up) Map.empty
+        else
+          scope.lowered.map((b, tpe) =>
+            b -> read(tpe).flatMap(t => env.binding(b).map(own => Shape.Sum(List(own, t))))
+          ) ++
+            scope.raised.map((b, tpe) => b -> read(tpe))
+      val fixed = scope.equal.map((b, tpe) => b -> read(tpe)) ++ bounded
+      env.copy(
+        binders = env.binders ++ fixed.collect { case (b, Right(shape)) => b -> shape },
+        unread = env.unread ++ fixed.collect { case (b, Left(why)) => b -> why }
+      )
+    }
   }
 
   // The type parameters of definitions (`Shapes.binder`).
@@ -494,12 +516,37 @@ private[compiled] object Readings {
     * what the reading left out may supply: the row is `~1`, one implementation accepted, as a
     * developer reasoning about code that is provided elsewhere and unknown here does.
     */
-  def estimated[A](read: => Either[String, (Count, A)]): Either[String, (Count, A)] =
-    Estimates.collecting(read) match {
-      case (Right((count, a)), reasons) if reasons.nonEmpty && count.isZero =>
-        if (reasons.forall(_.startsWith(Estimates.Upper))) Right((count, a))
-        else Right((Count.Estimate(Count.Finite(1), reasons :+ Accepted), a))
-      case (result, reasons) => result.map((count, a) => (marked(count, reasons), a))
+  def estimated[A](read: => Either[String, (Count, A)]): Either[String, (Count, A)] = {
+    val (first, reasons, ranged) = Estimates.collected(read)
+    def all(prefix: String)(logged: List[String]) = logged.forall(_.startsWith(prefix))
+    // The reading up, where it is an upper bound; down, where that one is a lower bound: read
+    // again with each two-way site down where one applied and the first is no lower bound.
+    val high = Option.when(all(Estimates.Upper)(reasons))(first -> reasons)
+    val low =
+      if (all(Estimates.Lower)(reasons)) Some(first -> reasons)
+      else if (ranged)
+        Some(Estimates.downward(Estimates.collecting(read))).filter(r => all(Estimates.Lower)(r._2))
+      else None
+    val (shown, logged) = high.orElse(low).getOrElse(first -> reasons)
+    Readings.contradiction(high.flatMap(_._1.toOption), low.flatMap(_._1.toOption)) match {
+      case Some(why) => shown.map((_, a) => (Count.Unresolved(List(why)), a))
+      case None      =>
+        shown match {
+          case Right((count, a)) if logged.nonEmpty && count.isZero =>
+            if (all(Estimates.Upper)(logged)) Right((count, a))
+            else Right((Count.Estimate(Count.Finite(1), logged :+ Accepted), a))
+          case result => result.map((count, a) => (marked(count, logged), a))
+        }
+    }
+  }
+
+  /** A row's lower bound above its upper bound: two fallback readings contradict, which is a bug in
+    * one of them.
+    */
+  def contradiction(high: Option[(Count, ?)], low: Option[(Count, ?)]): Option[String] =
+    high.zip(low).collect {
+      case ((up, _), (down, _)) if Count.above(down, up) =>
+        s"estimates contradict: a lower bound ${down.render} above an upper bound ${up.render}"
     }
 
   def marked(count: Count, estimated: List[String]): Count = count match {

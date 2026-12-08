@@ -9,7 +9,15 @@ import scala.util.DynamicVariable
   */
 private[cardinality] object Estimates {
 
-  private val log = new DynamicVariable[Option[ListBuffer[String]]](None)
+  // Each reason logged, and whether its site had a reading the other way (`ranged`).
+  private val log = new DynamicVariable[Option[ListBuffer[(String, Boolean)]]](None)
+
+  /** Which way a site with both readings reads (`ranged`): up, its upper bound, or down. */
+  enum Direction {
+    case Up, Down
+  }
+
+  private val direction = new DynamicVariable[Direction](Direction.Up)
 
   // Off where the JVM says so (`-Dcardinality.estimates=off`: the exact model's own specs).
   private val off =
@@ -18,13 +26,22 @@ private[cardinality] object Estimates {
   /** Runs `body` with a fresh log; its result and the distinct reasons it logged, in order. Inside
     * `exactly`, no log: every refusal stands.
     */
-  def collecting[A](body: => A): (A, List[String]) =
-    if (off.value) (body, Nil)
+  def collecting[A](body: => A): (A, List[String]) = {
+    val (result, reasons, _) = collected(body)
+    (result, reasons)
+  }
+
+  /** `collecting`, and whether a site with a reading each way applied (`ranged`). */
+  def collected[A](body: => A): (A, List[String], Boolean) =
+    if (off.value) (body, Nil, false)
     else {
-      val reasons = ListBuffer.empty[String]
+      val reasons = ListBuffer.empty[(String, Boolean)]
       val result = log.withValue(Some(reasons))(body)
-      (result, reasons.distinct.toList)
+      (result, reasons.map(_._1).distinct.toList, reasons.exists(_._2))
     }
+
+  /** `body` with every site that has both readings reading its lower bound. */
+  def downward[A](body: => A): A = direction.withValue(Direction.Down)(body)
 
   /** `body` with no estimate in any row it reads: the exact counts and refusals alone. */
   def exactly[A](body: => A): A = off.withValue(true)(body)
@@ -40,13 +57,26 @@ private[cardinality] object Estimates {
   /** How a reason that bounds the count from above begins. */
   val Upper = "an upper bound"
 
+  /** How a reason that bounds the count from below begins. */
+  val Lower = "a lower bound"
+
   /** Whether a refusal stands: not where a row is collecting, which logs `reason` and goes on. */
   def refuses(reason: String): Boolean = fallback(reason)(()).isEmpty
 
   /** `value`, logging `reason`, where a row is collecting; none elsewhere. */
-  def fallback[A](reason: String)(value: => A): Option[A] =
+  def fallback[A](reason: String)(value: => A): Option[A] = logged(reason -> false)(value)
+
+  /** A site with a reading each way, where a row is collecting: `up`, an upper bound logged as
+    * `upper`, or, read `downward`, `down`, a lower bound logged as `lower`. A row reads both ways
+    * where it needs to: what it shows and the range it checks (`Readings.estimated`).
+    */
+  def ranged[A](upper: String, up: => A, lower: String, down: => A): Option[A] =
+    if (direction.value == Direction.Up) logged(upper -> true)(up) else logged(lower -> true)(down)
+
+  // `value`, with `entry` logged, where a row is collecting.
+  private def logged[A](entry: (String, Boolean))(value: => A): Option[A] =
     log.value.filterNot(_ => off.value).map { reasons =>
-      reasons += reason
+      reasons += entry
       value
     }
 

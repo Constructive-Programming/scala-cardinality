@@ -212,6 +212,24 @@ object Inhabitation {
 
   object Count {
 
+    /** Whether `a` is certainly larger than `b`: where it is not known, false. */
+    def above(a: Count, b: Count): Boolean = (a, b) match {
+      case (Count.Finite(x), Count.Finite(y))   => x > y
+      case (Count.Symbolic(_), Count.Finite(_)) => true
+      case (Count.Infinite(_), Count.Finite(_)) => true
+      // Tier by tier from ε₀ down, each coefficient a literal, at one `ωⁿ` degree.
+      case (Count.Infinite(x), Count.Infinite(y)) =>
+        x.powerDegree == y.powerDegree && literals(x)
+          .zip(literals(y))
+          .exists((m, n) => Ordering.Implicits.seqOrdering[Seq, BigInt].gt(m, n))
+      case _ => false
+    }
+
+    private def literals(card: Card): Option[Seq[BigInt]] = {
+      val read = card.coordinates.reverse.collect { case Natural.Lit(v) => v }
+      Option.when(read.sizeIs == card.coordinates.size)(read)
+    }
+
     /** One unit of ω: countably many. */
     val Countable: Count = Infinite(Card.Omega)
 
