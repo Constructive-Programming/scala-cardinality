@@ -34,6 +34,7 @@ class EstimatesSpec extends Specification {
     a goal past the state budget is not built                     $stateCut
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
+    a case clause read past what it does not settle               $clauses
     an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
@@ -299,6 +300,34 @@ class EstimatesSpec extends Specification {
       "a lower bound, a macro's expansion read as a parametric body of its signature"
     )).and(
       List("e.M.twoImpl", "e.M.lit").map(rows) must_== List.fill(2)(estimate(Count.Finite(2), code))
+    )
+  }
+
+  // `guard`'s clause is reached by the `Some`s whose field passes `if v`, read as every `Some`:
+  // `inner` over one Boolean, 2^2 = 4, above the exact 2^1. `computed` matches `Option(x)`, no
+  // parameter: `x` and the binder `v` are read side by side, 2^(2 × 2) = 16, above the exact 2^2
+  // (`v` is `x`). `cov`'s `CBool` on a covariant `CTag[A]` bounds `A` below by `Boolean`, left out:
+  // `inner` returns `a`, 1, below the exact 3 (`a`, `true` or `false`).
+  def clauses = {
+    val rows = counts("""package e
+      |sealed trait CTag[+A]
+      |case object CBool extends CTag[Boolean]
+      |object U {
+      |  def guard(y: Option[Boolean]): Boolean = y match { case Some(v) if v => def inner: Boolean = v; inner; case _ => true }
+      |  def computed(x: Boolean): Boolean = Option(x) match { case Some(v) => def inner: Boolean = v; inner; case None => x }
+      |  def cov[A](t: CTag[A], a: A): A = t match { case CBool => def inner: A = a; inner; case _ => a }
+      |}
+      |""".stripMargin)
+    List("guard", "computed", "cov").map(n => rows(s"e.U.$n.<case#1>.inner")) must_== List(
+      estimate(
+        Count.Finite(4),
+        "an upper bound, a case clause around read as reached by every value its pattern matches"
+      ),
+      estimate(
+        Count.Finite(16),
+        "an upper bound, the binders of a case clause around read beside the values they are taken from"
+      ),
+      estimate(Count.Finite(1), "a lower bound, the type bounds a case clause around adds left out")
     )
   }
 

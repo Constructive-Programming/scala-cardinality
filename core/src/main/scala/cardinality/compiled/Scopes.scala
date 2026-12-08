@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.resolution.TopTypes
 import cardinality.types.Traversals
@@ -8,13 +9,15 @@ import tastyquery.Modifiers.Visibility
 import tastyquery.Symbols.*
 import tastyquery.Traversers
 import tastyquery.Trees.*
-import tastyquery.Types.{AnnotatedType, Type}
+import tastyquery.Types.Type
 
 /** What a local definition reads of the methods it is written in (`Readings`): the parameters the
   * scopes between hide from it, and what of those scopes is not read yet.
   */
 final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context) {
   import Scopes.*
+
+  private val spaces = new Spaces(world)
 
   // What a local definition reads of the methods around it: each of their parameters, by its
   // name, and the parameters a scope between that method and the definition binds again (a
@@ -23,8 +26,8 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
   // (a name it cannot write is no capture), unless other code around the definition
   // holds one for it (`kept`). A contextual one stays within implicit search's reach, which a
   // name does not end: not read. A definition elsewhere in the method that shares the name hides
-  // nothing. A case clause around the definition is read where its pattern binds nothing and adds
-  // no type equation (`patterned`), and a `for` comprehension's generator not at all. The scopes
+  // nothing. A case clause around the definition is read by the values that reach it and the type
+  // equations its pattern adds (`clause`), and a `for` comprehension's generator not at all. The scopes
   // are read from the outermost code the definition is written in: the outermost method, value or
   // class-body statement (whose class is walked).
   def local(tree: ValOrDefDef, methods: List[DefDef]): Either[String, Local] =
@@ -42,81 +45,75 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
   // What the scopes `found` at the definition leave of the methods it is written in (`local`).
   private def leftBy(tree: ValOrDefDef, methods: List[DefDef], found: Found): Local = {
     val held = methods.flatMap(heldIn(tree, found.open, _))
-    val taken = methods.flatMap(Readings.taken).map(_.symbol).toSet[Symbol]
-    val narrowed = found.around.flatMap(c => narrowing(c, found.scrutinee(c), taken).map(c -> _))
+    val hidden = held.collect { case (p, Some(false)) => p.symbol }.toSet[Symbol]
+    val taken = methods.flatMap(Readings.taken).map(_.symbol).toSet[Symbol] -- hidden
+    val rigid = rigidParameters(tree, methods)
+    val clauses = found.around.map(c => clause(c, found.scrutinee(c), taken, rigid))
     Local(
-      held.collect { case (p, Some(false)) => p.symbol }.toSet,
-      blocked(
-        tree,
-        methods,
-        found.copy(around = found.around.filterNot(narrowed.toMap.contains)),
-        held
-      ),
-      narrowed.map(_._2).toMap
+      hidden,
+      blocked(methods, found, held),
+      clauses
+        .flatMap(_.narrowed)
+        .groupMapReduce(_._1)(_._2)((a, b) => spaces.intersect(a, b).getOrElse(a)),
+      clauses.flatMap(_.binders),
+      clauses.map(_.equations).foldLeft(Refinements.None)(_ ++ _).equal,
+      clauses.flatMap(_.bounds).distinct ++
+        Option.when(clauses.exists(_.equations.unread))(Scopes.Refined)
     )
   }
 
-  // A case clause whose pattern is a parameter the definition captures, matched on, at a type
-  // below the parameter's, which adds no type equation (the parameter's type and the pattern's meet
-  // at the pattern's): its binder is the parameter's value, of which it shows all the parameter
-  // does (`case lens: GetReplaceLens[S, T, A, B] =>` on `o`), and so are the binders of all the
-  // fields of a case class it is (`case h :: t =>` on `stack`), together; a field left unbound (`_`) is
-  // still read through the parameter. The parameter is read as
-  // those values: at the pattern's type, or as the product of the fields' types.
-  private def narrowing(
+  // What one case clause around the definition says of its environment (`Clause`). Where the
+  // match is on a parameter of a method around it, the parameter is the values the clause is
+  // reached with: its pattern's, less the earlier clauses' (`Spaces`), and its binders, parts of
+  // it, are no further values. Where the match is on another value, a value of the environment
+  // may be any of the values that reach the clause: every value of it, exactly only where the
+  // clause takes every value and binds nothing; a binder, computed from them, is read beside
+  // them, an upper bound. A guard, a pattern not read and a clause before it not read leave every
+  // value the pattern may match: an upper bound too. The clause's type equations hold in its body.
+  private def clause(
       clause: CaseDef,
-      scrutinee: Option[TermTree],
-      taken: Set[Symbol]
-  ): Option[(Symbol, List[Type])] =
-    for {
-      parameter <- scrutinee.collect { case ident: Ident => World.named(ident) }.flatten
-      if taken(parameter)
-      declared <- Some(parameter.declaredType).collect { case tpe: Type => tpe }
-      (at, values) <- clause.pattern match {
-        case Bind(_, TypeTest(_: WildcardPattern, tpt), _) =>
-          Some(plain(tpt.toType) -> List(plain(tpt.toType)))
-        case Bind(_, _: WildcardPattern, _) => Some(declared -> List(declared))
-        case Unapply(fun, Nil, fields)      => destructured(fun, fields)
-        // A subclass's extractor is matched after a test of its class (`h :: t` on a `List`).
-        case TypeTest(Unapply(fun, Nil, fields), _) => destructured(fun, fields)
-        case _                                      => None
-      }
-      if at.isSubType(declared)
-    } yield parameter -> values
-
-  // A case class's own extractor binding each of its fields to a name or leaving it unbound: the
-  // class's type at the extractor's type arguments, and the fields' types.
-  private def destructured(fun: TermTree, fields: List[PatternTree]): Option[(Type, List[Type])] = {
-    val (extractor, arguments) = fun match {
-      case TypeApply(inner, types) => (inner, types.map(_.toType))
-      case other                   => (other, Nil)
+      matched: Option[Match],
+      taken: Set[Symbol],
+      rigid: Symbol => Boolean
+  ): Clause = {
+    val earlier = matched.toList.flatMap(_.cases.takeWhile(_ ne clause))
+    val guarded = clause.guard.isDefined || earlier.exists(_.guard.isDefined)
+    val parameter = matched.flatMap(m => named(m.selector)).filter(p => taken(p))
+    val expected = parameter
+      .collect { case p: TermSymbol => p.declaredType }
+      .collect { case t: Type => t }
+      .orElse(matched.flatMap(m => Some(m.selector.tpe.widenTermRef).collect { case t: Type => t }))
+    val equations = expected.fold(Refinements.None)(spaces.equations(clause.pattern, _, rigid))
+    val reached = expected.flatMap { tpe =>
+      val before = earlier.filter(_.guard.isEmpty).map(e => spaces.of(e.pattern, tpe, rigid))
+      Option
+        .when(before.forall(_.isDefined))(before.flatten)
+        .zip(spaces.of(clause.pattern, tpe, rigid))
+        .flatMap((taken, own) => spaces.reached(own, taken))
+        .map(tpe -> _)
     }
-    for {
-      unapply <- World.named(extractor).filter(m => m.name.toString == "unapply" && m.isSynthetic)
-      c <- unapply.owner match {
-        case module: ClassSymbol => module.companionClass.filter(_.isCaseClass)
-        case _                   => None
-      }
-      // A `var` field's setter is a parameter accessor too.
-      if c.declarations.count(d =>
-        d.isTerm && d.asTerm.isParamAccessor && !d.name.toString.endsWith("_=")
-      ) == fields.size
-      values <- Traversals
-        .sequence(fields.map {
-          case Bind(_, _: WildcardPattern, binder) =>
-            Some(binder.declaredType).collect { case tpe: Type => tpe }.toRight(())
-          // A field left unbound is still the parameter's: the body reads it through the parameter.
-          case WildcardPattern(tpe) => Right(tpe)
-          case _                    => Left(())
-        })
-        .toOption
-    } yield c.staticRef.appliedTo(arguments) -> values
+    val binders = Scopes.binders(clause.pattern)
+    (parameter, reached) match {
+      case (Some(p), Some((_, space))) =>
+        Clause(Some(p -> space), Nil, equations, Option.when(guarded)(Scopes.Selected).toList)
+      case (_, Some((tpe, space))) if binders.isEmpty && !guarded && spaces.whole(space, tpe) =>
+        Clause(None, Nil, equations, Nil)
+      case _ =>
+        val bounds = if (binders.isEmpty) Scopes.Selected else Scopes.Binders
+        Clause(None, binders, equations, List(bounds))
+    }
   }
 
-  // A type without the annotations a pattern writes on it (`@unchecked`).
-  private def plain(tpe: Type): Type = tpe match {
-    case annotated: AnnotatedType => plain(annotated.typ)
-    case other                    => other
+  // The type parameters a body around the definition holds rigid: its methods' and its classes'.
+  private def rigidParameters(tree: ValOrDefDef, methods: List[DefDef]): Symbol => Boolean = {
+    val classes = World.owners(tree.symbol).collect { case c: ClassSymbol => c.typeParams }
+    (methods.flatMap(Shapes.typeParameters) ++ classes.flatten).toSet
+  }
+
+  // The parameter a match's selector names, if it names one.
+  private def named(selector: TermTree): Option[TermSymbol] = selector match {
+    case ident: Ident => World.named(ident)
+    case _            => None
   }
 
   // The parameters of a method around the definition a nearer scope binds again, each with
@@ -140,7 +137,6 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
 
   // What of the scopes around the definition is not read yet, if any.
   private def blocked(
-      tree: ValOrDefDef,
       methods: List[DefDef],
       found: Found,
       held: List[(ValDef, Option[Boolean])]
@@ -164,7 +160,6 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
       )
       .orElse(offered)
       .orElse(Option.when(unknown)("a capture an import not read may hide"))
-      .orElse(found.around.flatMap(patterned(_, tree.symbol)).headOption)
       .orElse(held.collectFirst {
         case (p, _) if Readings.contextual(p.symbol) =>
           s"a contextual capture a nearer scope binds again: ${p.name}"
@@ -250,9 +245,72 @@ private[compiled] object Scopes {
   final case class Local(
       hidden: Set[Symbol],
       blocked: Option[String],
-      // The parameters a case clause around the definition binds whole, at the pattern's type.
-      narrowed: Map[Symbol, List[Type]] = Map.empty
+      // The parameters a case clause around the definition matches, as the values it is reached
+      // with.
+      narrowed: Map[Symbol, Space] = Map.empty,
+      // The binders of case clauses around, read as values beside those they are taken from.
+      binders: List[TermSymbol] = Nil,
+      // The type parameters the clauses around equate with a type.
+      equal: Map[Symbol, Type] = Map.empty,
+      // Why the reading of the clauses around bounds the count rather than gives it.
+      bounds: List[Bound] = Nil
   )
+
+  /** A reading that bounds the count: the reason it is refused where estimates are off, and the
+    * estimate's, which says which bound it is.
+    */
+  final case class Bound(refusal: String, estimate: String) {
+    def upper: Boolean = estimate.startsWith("an upper bound")
+  }
+
+  val Binders: Bound = Bound(
+    "a binder of an enclosing case clause",
+    "an upper bound, the binders of a case clause around read beside the values they are taken from"
+  )
+
+  val Selected: Bound = Bound(
+    "a case clause around that only some values reach",
+    "an upper bound, a case clause around read as reached by every value its pattern matches"
+  )
+
+  val Refined: Bound = Bound(
+    "a pattern of an enclosing case clause that may refine a type",
+    "a lower bound, the type bounds a case clause around adds left out"
+  )
+
+  /** Why the clauses around a definition refuse its count, if they do; where estimates are on,
+    * their bounds are logged, and a lower bound beside an upper one is no bound.
+    */
+  def left(local: Local): Option[String] = local.blocked.orElse(bounded(local))
+
+  private def bounded(local: Local): Option[String] = {
+    val refused = local.bounds.filter(b => Estimates.refuses(b.estimate))
+    refused.headOption
+      .map(_.refusal)
+      .orElse(
+        Option.when(local.bounds.exists(_.upper) && local.bounds.exists(!_.upper))(
+          "case clauses around read both above and below their count"
+        )
+      )
+  }
+
+  // What one case clause around a definition says of its environment (`Scopes.clause`).
+  final private case class Clause(
+      narrowed: Option[(Symbol, Space)],
+      binders: List[TermSymbol],
+      equations: Refinements,
+      bounds: List[Bound]
+  )
+
+  // The names a pattern binds.
+  private def binders(pattern: PatternTree): List[TermSymbol] = pattern match {
+    case Bind(_, body, symbol)   => symbol :: binders(body)
+    case TypeTest(body, _)       => binders(body)
+    case Unapply(_, _, patterns) => patterns.flatMap(binders)
+    case Alternative(trees)      => trees.flatMap(binders)
+    case NamedPattern(_, body)   => binders(body)
+    case _                       => Nil
+  }
 
   object Local {
     val Plain: Local = Local(Set.empty, None)
@@ -283,7 +341,7 @@ private[compiled] object Scopes {
       around: List[CaseDef],
       generators: Set[Symbol],
       // What each clause's match is on.
-      scrutinee: CaseDef => Option[TermTree] = _ => None
+      scrutinee: CaseDef => Option[Match] = _ => None
   )
 
   // Walks `root` to the definition: the scopes open there, innermost first, the case clauses
@@ -302,14 +360,14 @@ private[compiled] object Scopes {
     private var seen = Option.empty[(List[Scope], List[CaseDef])]
     private var generators = Set.empty[Symbol]
 
-    private var scrutinees = Map.empty[CaseDef, TermTree]
+    private var scrutinees = Map.empty[CaseDef, Match]
 
     def found: Option[Found] =
       seen.map((open, around) => Found(open, around, generators, scrutinees.get))
 
     override def traverse(node: Tree): Unit = node match {
       case matched: Match =>
-        scrutinees ++= matched.cases.map(_ -> matched.selector)
+        scrutinees ++= matched.cases.map(_ -> matched)
         super.traverse(matched)
       case clause: CaseDef =>
         cases = clause :: cases
@@ -546,49 +604,6 @@ private[compiled] object Scopes {
         }
       case _ => None
     }
-
-  // A case clause's pattern changes the context in two ways not read yet: a
-  // binder may be the scrutinee or a part of a value the environment has, and where a type
-  // parameter is in scope a constructor, typed or stable-identifier pattern may add a type
-  // equation.
-  private def patterned(clause: CaseDef, measured: Symbol)(using Context): Option[String] = {
-    def refining(pattern: PatternTree): Boolean = pattern match {
-      case _: WildcardPattern                      => false
-      case ExprPattern(_: Literal)                 => false
-      case Bind(_, body, _)                        => refining(body)
-      case Alternative(trees)                      => trees.exists(refining)
-      case Unapply(fun, _, patterns) if tuple(fun) => patterns.exists(refining)
-      case _                                       => true
-    }
-    def tuple(fun: TermTree): Boolean = fun match {
-      case TypeApply(inner, _) => tuple(inner)
-      case select: Select      => select.symbol.owner.displayFullName.startsWith("scala.Tuple")
-      case _                   => false
-    }
-    var binder = Option.empty[Bind]
-    new Traversers.TreeTraverser {
-      override def traverse(node: Tree): Unit = node match {
-        case bind: Bind => binder = binder.orElse(Some(bind))
-        case other      => super.traverse(other)
-      }
-    }.traverse(clause.pattern)
-    val generic = World.owners(measured.owner).exists {
-      case c: ClassSymbol => c.typeParams.nonEmpty
-      case t: TermSymbol  =>
-        t.tree.exists {
-          case d: DefDef => Shapes.typeParameters(d).nonEmpty
-          case _         => false
-        }
-      case _ => false
-    }
-    binder
-      .map(bind => s"a binder of an enclosing case clause: ${bind.name}")
-      .orElse(
-        Option.when(generic && refining(clause.pattern))(
-          "a pattern of an enclosing case clause that may refine a type"
-        )
-      )
-  }
 
   /** The function literals a call passes that a `for` comprehension's generators made: the
     * parameter is written before the collection, the receiver of the call (of an extension method,

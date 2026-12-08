@@ -42,6 +42,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   private val constructors = new Constructors(shapes, stored, receivers)
   private val evidence = new Evidence(world)
   private val scopes = new Scopes(world, shapes)
+  private val spaces = new Spaces(world)
+  private val Clauses = "a value a case clause around leaves not read"
 
   // ---- method rows --------------------------------------------------------------------------
 
@@ -159,8 +161,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         (),
         Uncovered(s"a secondary constructor of a class written in a body: ${owner.name}")
       )
-      _ <- written.scope.blocked.map(Uncovered(_)).toLeft(())
-      env <- environment(constructor, around, written.methods)
+      _ <- Scopes.left(written.scope).map(Uncovered(_)).toLeft(())
+      env <- environment(constructor, around, written)
       taken <- captured(written, env, parameters, Some(Nil))
       count <- constructors.count(constructor, around, typeBinders(written.methods), taken)
     } yield count
@@ -188,7 +190,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
     def solved(env: Shapes.Env, result: Shape, kept: List[ClassDef]) =
       for {
         // After the one-valued result: such a result needs nothing of the environment.
-        _ <- written.scope.blocked.map(Uncovered(_)).toLeft(())
+        _ <- Scopes.left(written.scope).map(Uncovered(_)).toLeft(())
         _ <- inlines
           .refusal(tree.symbol, !Estimates.refuses(_))
           .filterNot(why => inlines.narrowed(tree.symbol).contains(why) && declaredBound(why))
@@ -213,7 +215,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       // Estimate: the declared result, which holds every expansion's, an upper bound
       // (docs/plans/estimates.md).
       _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
-      env <- environment(tree, around, written.methods)
+      env <- environment(tree, around, written)
       result <- shapes.of(declared.toType, env)
       count <-
         if (TopTypes.terminalGoal(TopTypes.polarized(result, true))) Right(Count.Finite(1))
@@ -277,16 +279,27 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
                 val before = env.copy(preceding = !parameter.symbol.isInline)
                 // A case clause around the definition may bind it at a narrower type, or its fields.
                 written.scope.narrowed.get(parameter.symbol) match {
-                  case Some(List(narrower)) => shapes.of(narrower, before)
-                  case Some(fields)         =>
-                    Traversals.sequence(fields.map(shapes.of(_, before))).map(Shape.Product(_))
-                  case None => shapes.of(parameter.tpt.toType, before)
+                  case Some(space) => spaces.shape(space, shapes.of(_, before), Uncovered(Clauses))
+                  case None        => shapes.of(parameter.tpt.toType, before)
                 }
               })
             )
             .map(taken.lazyZip(_).map(Readings.bound(method)))
       }.toList)
       .map(_.flatten)
+      .flatMap(values => clauseBinders(written, env).map(values ++ _))
+
+  // The binders of the case clauses around a local definition that are read as values beside
+  // those they are taken from (`Scopes.Binders`).
+  private def clauseBinders(written: Readings.Written, env: Shapes.Env) =
+    Traversals.sequence(written.scope.binders.map { binder =>
+      val id = s"${binder.owner.displayFullName}.<case>.${binder.name}"
+      Some(binder.declaredType)
+        .collect { case t: Type => t }
+        .toRight(Uncovered(Clauses))
+        .flatMap(shapes.of(_, env))
+        .map(Binding(id, _, Some(binder.name.toString)))
+    })
 
   // Members of a receiver that may call the measured one leave the row. Taken for free capabilities
   // they bound the count from above (register D31): a count of 0 then is the count, any other is
@@ -316,14 +329,22 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
 
   // The type parameters of the measured method and of the methods around it (`Shapes.binder`),
   // beside its receivers', and the method as the site rule F reads an opaque type from.
+  // A type parameter a case clause around equates with a type is that type (`Scopes.Local`).
   private def environment(
       tree: ValOrDefDef,
       around: List[ClassDef],
-      methods: List[DefDef]
+      written: Readings.Written
   ): Either[Unread, Shapes.Env] = {
     receivers
       .atoms(around)
-      .map(receiving => Shapes.Env.of(receiving ++ typeBinders(methods :+ tree), tree.symbol))
+      .map { receiving =>
+        val env = Shapes.Env.of(receiving ++ typeBinders(written.methods :+ tree), tree.symbol)
+        val equal = written.scope.equal.map((binder, tpe) => binder -> shapes.of(tpe, env))
+        env.copy(
+          binders = env.binders ++ equal.collect { case (b, Right(shape)) => b -> shape },
+          unread = env.unread ++ equal.collect { case (b, Left(why)) => b -> why }
+        )
+      }
   }
 
   // The type parameters of definitions (`Shapes.binder`).

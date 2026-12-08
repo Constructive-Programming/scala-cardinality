@@ -81,8 +81,11 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
+| a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
+| a case clause around a definition that matches a value other than a parameter, or binds names where its pattern is not read | every value of the environment, its binders read beside them | upper bound |
+| a type bound a case clause's pattern adds (`CBool` on a covariant `CTag[A]`: `A >: Boolean`) | the bound left out | lower bound |
 
-Still `?`: restricted constructors of classes (not sealed cases), case binders, match types,
+Still `?`: restricted constructors of classes (not sealed cases), match types,
 a sequence under a proof, inline methods with
 compile-time operations other than `summonInline` and a whole-body splice, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
 parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
@@ -181,6 +184,25 @@ After the third round, the remaining buckets are taken one by one (exact reading
   Boolean field, 2^2 = 4 (was 2^3 over every `Option[Boolean]`); and `PatGen` (`Some(_)` on
   `Option[A]`, at its own type argument, so no type equation), `a` or `y`'s field, 2 (was refused).
   A field pattern that may refine a type stays refused (`PatRef`: `Some(_: Int)`). No eo row moved.
+- Case clauses around a local definition are read by the values that reach them (`Spaces`, as
+  Scala 3's exhaustivity check reads patterns). Where the match is on a captured parameter, the
+  parameter is its clause's pattern less the earlier clauses' patterns, split into literals,
+  objects, case-class fields and sealed cases; binders are parts of it and add nothing. A
+  clause's type equations hold in its body (`PLens[Int, Int]` on invariant `POp[A, A]`: `A` is
+  `Int`). This fixes over-counts the earlier reading gave as exact: `PatSpace.later` (`Some(v)`
+  after `Some(true)`) is 2 (was 4), `rest` (`_` after `None`) 4 (was 8), `lit` (`Some(true)`) 2
+  (was 8); `nilFirst` (`h :: t` after `Nil`) equals `nilDirect(h, t)`. Newly counted:
+  `PatGadt.get` (`GBool` on `GTag[A]`: `A` is `Boolean`, `t` one value) 2, `PatRef`
+  (`Some(_: Int)` on `Option[A]`: a test on an `A` adds no equation) 2, `PatWhole.gadt` equals
+  `gadtDirect(o: PLens[Int, Int], s: Int)`, 2^(2^(2^38 + 37)). An open abstract type less a
+  subtype's values is the whole type still: any tuple of its members is built by an
+  implementation of its own (`PatWhole.wrap`'s second case stays 1).
+- What clauses do not settle is a labelled bound (`EstimatesSpec.clauses`): a guard is read as
+  passing every value (`guard`, `~4` above 2^1), a match on a value other than a parameter reads
+  the environment whole and its binders beside it (`computed`, `~16` above 2^2), a type bound a
+  pattern adds is left out (`cov`, `~1` below 3). Where estimates are off each keeps a refusal:
+  "a binder of an enclosing case clause", "a case clause around that only some values reach",
+  "a pattern of an enclosing case clause that may refine a type" (`PatCov`). No eo row moved.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
