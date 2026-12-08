@@ -579,6 +579,11 @@ final private[inhabitation] class GoalSolver(
       case Value(_, Singleton(id, Some(underlying)), _) =>
         flatten(List(Value(List("input", id), underlying)))
       case Value(_, Singleton(_, None), _) => Nil
+      // A value of an intersection is a value of each part too: its views.
+      case value @ Value(path, Applied(Shape.Meet, parts), reading) =>
+        value :: flatten(
+          parts.zipWithIndex.map((part, index) => Value(path :+ s"meet:$index", part, reading))
+        )
       case Value(path, Product(fields), _) =>
         flatten(fields.zipWithIndex.map {
           case (shape, index) =>

@@ -279,6 +279,15 @@ After the third round, the remaining buckets are taken one by one (exact reading
   (`EstimatesSpec.sequenceFloor`: `f(xs: List[A], b: B): B` is `~1`, exactly 1; `g(a, b: A,
   xs: List[A => Nothing]): A` is `~2`, exactly 2). eo's `TraversalArityMacro.tabulate`'s `from` is
   `~1` (was `?`). Core `?`: 6 to 5; jsoniter unchanged; no counted row changed.
+- An intersection of abstract types alone (`S & B`: type parameters, abstract members, rigid
+  applications) is a type of its own below each part, exactly: a goal of it is built only from a
+  value of it, and a value of it is also each part (`Shape.meet`, read in `GoalSolver.flatten`).
+  It was refused ("an intersection with a part that is no class"). `TypeParametersSpec`
+  (`Meet`): `both(x: S & B, s: S): (S, B)` 2, `back(s: S, b: B): S & B` 0, `twice(x: S & B,
+  y: B & S): S & B` 2, `under(get: (S & B) => A, x: S & B): A` 1. eo's `Lens.pCurried` is 2 (was
+  `?`): scalac infers `GetReplaceLens[S & B, T, A, S]`, whose `read` is `get(y)` (1) and whose
+  `enplace(y, s)` is `replace(y)(y)` or `replace(y)(s)` (2). Core `?`: 5 to 4; jsoniter unchanged;
+  no other counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

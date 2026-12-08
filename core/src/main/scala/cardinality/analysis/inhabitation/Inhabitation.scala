@@ -69,6 +69,15 @@ object Inhabitation {
 
   object Shape {
 
+    /** The head of an intersection of abstract types (`S & B`): a type of its own below each part.
+      * A goal of it is built only from a value of it; a value of it is also each part
+      * (`GoalSolver`).
+      */
+    val Meet: Head = Head.Nominal("<meet>")
+
+    /** The intersection of abstract types `parts`, in one order whatever the written one. */
+    def meet(parts: List[Shape]): Shape = Applied(Meet, parts.distinct.sortBy(_.toString))
+
     given platedShape: Plated[Shape] = cardinality.types.Traversals.plated {
       case Singleton(id, Some(u))       => List(u) -> (kids => Singleton(id, Some(kids.head)))
       case Product(fields)              => fields -> Product.apply

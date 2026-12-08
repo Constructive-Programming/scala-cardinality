@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.analysis.resolution.LiteralTypes
 import cardinality.types.Traversals
@@ -54,7 +55,20 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
   // the sum of the classes whose instances are of every part, none where two parts share no
   // instance. Any other meet is refused. Each part kept is read first, so that what a part needs is
   // the row's reason.
-  def intersection(written: List[Type], env: Env): Either[Unread, Shape] = {
+  def intersection(written: List[Type], env: Env): Either[Unread, Shape] =
+    rigidMeet(written, env).getOrElse(classMeet(written, env))
+
+  // An intersection of abstract types alone (`S & B`: type parameters, abstract members, rigid
+  // applications) is a type of its own below each part (`Shape.meet`).
+  private def rigidMeet(written: List[Type], env: Env): Option[Either[Unread, Shape]] =
+    Traversals
+      .sequence(written.map(of(_, env)))
+      .toOption
+      .map(_.distinct)
+      .filter(parts => parts.sizeIs > 1 && parts.forall(Relations.rigid))
+      .map(parts => Right(Shape.meet(parts)))
+
+  private def classMeet(written: List[Type], env: Env): Either[Unread, Shape] = {
     val (marked, parts) = written.partition(World.classNamed(_).contains(defn.SingletonClass))
     val narrowest = Relations.narrowest(parts)
     val values = narrowest.flatMap(_.dealias match {
@@ -113,6 +127,13 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
 }
 
 private[compiled] object Relations {
+
+  // An abstract type: an atom or a rigid constructor applied.
+  private def rigid(shape: Shape): Boolean = shape match {
+    case _: Shape.Atom                                => true
+    case Shape.Applied(Inhabitation.Head.Rigid(_), _) => true
+    case _                                            => false
+  }
 
   /** How a part of a union or an intersection is read: `Shapes.of`. */
   type Read = (Type, Shapes.Env) => Either[Unread, Shape]
