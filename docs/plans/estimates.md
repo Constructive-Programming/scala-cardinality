@@ -79,7 +79,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an anonymous contextual parameter of the measured method | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
-| a sealed family with local or anonymous subclasses | its named cases | lower bound |
+| a sealed family with local or anonymous subclasses (method side, and a constructor or type storing one) | its named cases | lower bound |
+| a wildcard of kind `F[_]` (`Path[A, ?]` over `P[_]`), its parameter invariant and unbounded | one rigid constructor every value shares | guess |
 | a `transparent inline` result | the declared result type | upper bound |
 | a constructor position's sum mixing type parameters with stored values | the product of its alternatives, each optional, split field by field | upper bound |
 | solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, …) | the rules without a reason | lower bound |
@@ -305,6 +306,17 @@ After the third round, the remaining buckets are taken one by one (exact reading
   share (`EstimatesSpec.sharedOut`: `Rc.run[A](b: Box[A]): Out[A]` beside `Box.via(using rc:
   Rc): rc.Out[A]` is `~1`, `b.via(using this)`). eo's `ReadCompose.compose` is `~1` (was `?`).
   Core `?`: 1 to 0; jsoniter unchanged; no counted row changed.
+- jsoniter's four `?` rows. A polymorphic function type (`[b] => (X, F[b]) => R`, unbounded
+  parameters, a value method) is now read exactly as its `apply`, a polymorphic capability closed
+  as a record's is (`PathTypesSpec.polyFunctions`: `w[A](id: [a] => (a, a) => a, x: A): A` 1,
+  was refused; `sel[A](f: [a] => (a, a) => a, x, y: A): A` 4, `x`, `y`, `f(x, y)`, `f(y, x)`;
+  `opt[A](f: [b] => b => Option[b], a: A): Option[A]` 4, a function of `f`'s two values into
+  `Option[A]` over `a`). A wildcard of kind `F[_]` is one rigid constructor every value shares, a
+  guess (`EstimatesSpec.kindWildcard`). A constructor storing a sealed family with an anonymous
+  instance reads the family as its named cases, a lower bound, as the method side already did
+  (`EstimatesSpec.anonymousFamily`). jsoniter: `selectDynamicCommon`, `elementWise` and
+  `eachImpl` `~ε₀`, `JsoniterInPlacePrism.<init>` `~1` (were `?`). jsoniter `?`: 4 to 0; core
+  unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

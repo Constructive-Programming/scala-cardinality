@@ -37,6 +37,8 @@ class EstimatesSpec extends Specification {
     sequences decided at length 0 alone count as there            $sequenceFloor
     a map over an open key is its lookup, a bounded constructor free $guessed
     a record's constructor member is the receiver's                $sharedOut
+    a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
+    a family with an anonymous instance is its named cases, stored $anonymousFamily
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
@@ -356,6 +358,32 @@ class EstimatesSpec extends Specification {
       "a type member read as one opaque value: rc.Out",
       "a lower bound, the record member that may be the measured one left out: e.Rc.run",
       "a type constructor member read as one rigid constructor: Out",
+      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+    )
+
+  // `Path[A, ?]` over `P[_]` refused (a wildcard type argument). Its wildcard read as one rigid
+  // constructor every value shares, `p` holds `a: A` and `held: P[A]`: `get` is `p.a` or `x`, 2
+  // (a guess: each value may pick its own `P`).
+  def kindWildcard =
+    counts("""package e
+      |trait Path[A, P[_]] { def a: A; def held: P[A] }
+      |def get[A](p: Path[A, ?], x: A): A = x
+      |""".stripMargin)("e.get") must_== estimate(
+      Count.Finite(2),
+      "a type constructor member read as one rigid constructor: P"
+    )
+
+  // `Foc`'s instances are anonymous, so a constructor storing one refused (`Stored.family`).
+  // Read as its named cases, as the method side reads it, a lower bound: none, so `P.<init>`
+  // finds no body and an estimate of none accepts one (exactly 1, storing its arguments).
+  def anonymousFamily =
+    counts("""package e
+      |sealed abstract class Foc[A] { def read(i: Int): A }
+      |object Foc { def typed[A](f: Int => A): Foc[A] = new Foc[A] { def read(i: Int): A = f(i) } }
+      |final class P[A](val n: Int, focus: Foc[A]) { def get(i: Int): A = focus.read(i) }
+      |""".stripMargin)("e.P.<init>") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the named cases of a sealed family: Foc",
       "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
     )
 

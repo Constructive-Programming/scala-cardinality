@@ -235,14 +235,18 @@ final private[compiled] class Stored(world: World)(using Context) {
   private def family(tree: ClassDef, env: Env): Either[String, Held] = {
     val parent = tree.symbol
     val name = parent.displayFullName
-    val children = Sums.ownCases(parent)
+    val children = Sums.ownCases(parent).filterNot(_ == parent)
     // A family a class declares is one per instance of that class. An anonymous instance lists
     // the family itself; none listed for a family something extends means the classpath lacks the
     // annotation that lists them.
+    // Estimate: the named cases alone, a lower bound, as the method side reads it (`Sums`).
+    val anonymous = parent.sealedChildren.contains(parent)
+    val unread = anonymous && cardinality.analysis.Estimates
+      .refuses(s"a lower bound, the named cases of a sealed family: ${parent.name}")
+    val unlisted = !anonymous && children.isEmpty && world.extended(parent)
     if (!World.inObjects(parent)) Left(s"a family nested in a class or a body: $name")
-    else if (parent.sealedChildren.contains(parent))
-      Left(s"a family with an anonymous instance: $name")
-    else if (children.isEmpty && world.extended(parent))
+    else if (unread) Left(s"a family with an anonymous instance: $name")
+    else if (unlisted)
       Left(s"a family whose subtypes are not listed: $name")
     else if (world.unbuilt(parent)) Right(Held(NothingSize))
     else Traversals.sequence(children.map(subtype(parent, env))).map(Algebra.sum)

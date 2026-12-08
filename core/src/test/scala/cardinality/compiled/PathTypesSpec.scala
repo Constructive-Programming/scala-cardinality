@@ -20,6 +20,7 @@ class PathTypesSpec extends Specification {
     a refinement not shown satisfiable, or of a record        $unsatisfied
     a path of another method's parameter is not read          $otherPaths
     the polymorphic identity function type is one value       $identity
+    any other polymorphic function type is its apply          $polyFunctions
   """
 
   private val text =
@@ -54,6 +55,8 @@ class PathTypesSpec extends Specification {
       |  def u[A](id: [a] => a => a): A = ???
       |  def v[A](id: [a] => a => a, x: A, y: A): A = id(x)
       |  def w[A](id: [a] => (a, a) => a, x: A): A = x
+      |  def sel[A](f: [a] => (a, a) => a, x: A, y: A): A = f(x, y)
+      |  def opt[A](f: [b] => b => Option[b], a: A): Option[A] = f(a)
       |  def two(a: Dep, b: Dep): Dep = a
       |  def onClass(p: Concrete { type X = Int }, b: Boolean): Boolean = b
       |  def both(p: R { type X >: Int <: AnyVal }, b: Boolean): Boolean = b
@@ -132,10 +135,17 @@ class PathTypesSpec extends Specification {
   // into `b`, so the field is not read as one atom shared by every `Dep`.
   private def otherPaths = count("M.two").toString must contain("a type:")
 
-  // `[a] => a => a` has one implementation, the identity: `u` has no A, 0; `v` has x or y, 2. A
-  // polymorphic function of another form is not read.
+  // `[a] => a => a` has one implementation, the identity: `u` has no A, 0; `v` has x or y, 2.
   private def identity =
-    (List("M.u", "M.v").map(count) must_== List(Count.Finite(0), Count.Finite(2)))
-      .and(count("M.w").toString must contain("a type:"))
+    List("M.u", "M.v").map(count) must_== List(Count.Finite(0), Count.Finite(2))
+
+  // Any other polymorphic function type is its `apply`, a polymorphic capability.
+  // `[a] => (a, a) => a` has two values (first or second): `w` has only x (`id(x, x)` is x), 1
+  // (refused before); `sel` is a function of that choice into {x, y}, 2^2 = 4 (x, y, f(x, y),
+  // f(y, x)). `[b] => b => Option[b]` has two values (None or Some): `opt` is a function of that
+  // choice into Option[A] over a, 2^2 = 4.
+  private def polyFunctions =
+    List("M.w", "M.sel", "M.opt").map(count) must_==
+      List(Count.Finite(1), Count.Finite(4), Count.Finite(4))
 
 }

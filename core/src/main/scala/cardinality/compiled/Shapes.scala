@@ -74,9 +74,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case refined: TypeRefinement => paths.refinement(refined, parts)
       // A refinement naming its own value (`T { type X = this.Y }`) is read as the refinement
       // is: what it fixes is read where a path selects it, as that path sees it.
-      case recursive: RecType                                         => of(recursive.parent, parts)
-      case refined: TermRefinement if PathTypes.polyIdentity(refined) => Right(Shape.Product(Nil))
-      case other                                                      => uncovered(other)
+      case recursive: RecType      => of(recursive.parent, parts)
+      case refined: TermRefinement =>
+        paths.polyFunction(refined, parts).getOrElse(uncovered(refined))
+      case app: AppliedType => paths.appliedWitness(app, parts, key)
+      case other            => uncovered(other)
     }
   }
 
