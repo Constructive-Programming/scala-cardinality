@@ -75,7 +75,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |
 | a record its factories build whose observed fields name a type parameter (no closed space) | the record read as its fields, as a public constructor builds them (rule B's ceiling) | upper bound |
 | a constructor's estimated positions beside an exact infinite space | their sizes multiplied into it in the size algebra, where its coefficients are literals | as its positions |
-| a record's type constructor member beside held values | one rigid constructor every value shares | guess |
+| a record's type constructor member beside held values, or one the receiver holds too | one rigid constructor every value (and the receiver) shares | guess |
 | an anonymous contextual parameter of the measured method | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
@@ -299,6 +299,12 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `pick[CC[X] <: Iterable[X], A](s, t: CC[A]): CC[A]` is `~2`). eo's `At.apply` is `~1728`,
   `Index.apply(k)` `~3920ωⁿ + 2940ω + 1988` and `Index.apply(i)` `~1` (were `?`). Core `?`: 4
   to 1; jsoniter unchanged; no counted row changed.
+- A record whose type constructor member the receiver holds too (`ReadCompose.compose` meets a
+  `ReadCompose` through `Optic.andThen(using rc): rc.Out[S, C]`) refused. It now takes the guess
+  a record with held values already takes: one rigid constructor its values and the receiver
+  share (`EstimatesSpec.sharedOut`: `Rc.run[A](b: Box[A]): Out[A]` beside `Box.via(using rc:
+  Rc): rc.Out[A]` is `~1`, `b.via(using this)`). eo's `ReadCompose.compose` is `~1` (was `?`).
+  Core `?`: 1 to 0; jsoniter unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

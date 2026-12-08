@@ -335,14 +335,10 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       // An atom witness is bound by the record's own package (`∃X`, below), which the solver opens
       // per value apart from the receiver's: only a constructor witness, which no package binds,
       // would be the receiver's own.
-      _ <- witnesses
-        .collectFirst {
-          case (member, _: Shape.Constructor) if env.binders.contains(member) => member
-        }
-        .map(member =>
-          Uncovered(s"$where with an abstract type member a receiver holds: ${member.name}")
-        )
-        .toLeft(())
+      // Estimate: the receiver's constructor, which every value shares (below).
+      _ <- Receivers.shared(witnesses, "an abstract type member a receiver holds")(
+        env.binders.contains
+      )
       // A witness's bound is a proof about each record value's own type member: not read yet.
       ids <- Traversals.sequence(witnesses.map {
         case (member, _: Shape.Atom) if Shapes.bounded(member) =>
@@ -375,15 +371,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       )
       // Estimate: the constructor taken as one rigid constructor every value shares, where each
       // value may pick its own (docs/plans/estimates.md).
-      _ <- witnesses
-        .collectFirst { case (member, _: Shape.Constructor) if held.nonEmpty => member }
-        .filter(m =>
-          Estimates.refuses(s"a type constructor member read as one rigid constructor: ${m.name}")
-        )
-        .map(member =>
-          Uncovered(s"$where with an abstract type member of another kind: ${member.name}")
-        )
-        .toLeft(())
+      _ <- Receivers.shared(witnesses, "an abstract type member of another kind")(_ =>
+        held.nonEmpty
+      )
     } yield {
       val product = Shape.Product(held.map(_.shape))
       if (ids.isEmpty || ids.contains(None)) product else Shape.Existential(ids.flatten, product)
@@ -789,6 +779,21 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
 }
 
 private[compiled] object Receivers {
+
+  /** A record's type constructor member read as one rigid constructor its values and the receiver
+    * share, a guess (docs/plans/estimates.md).
+    */
+  val Shared = "a type constructor member read as one rigid constructor"
+
+  // A constructor witness `at` picks, read as `Shared` where a row estimates; refused otherwise.
+  def shared(witnesses: List[(TypeMemberSymbol, Shape)], why: String)(
+      at: TypeMemberSymbol => Boolean
+  ): Either[Unread, Unit] =
+    witnesses
+      .collectFirst { case (member, _: Shape.Constructor) if at(member) => member }
+      .filter(m => Estimates.refuses(s"$Shared: ${m.name}"))
+      .map(member => Unread.Uncovered(s"${Receivers.Record} with $why: ${member.name}"))
+      .toLeft(())
 
   /** What an abstract type member of a receiver stands for on its instance, as a type parameter
     * would (`Shapes.binder`): one atom, bounded or not (`Bounds` reads a bound's proofs), or a

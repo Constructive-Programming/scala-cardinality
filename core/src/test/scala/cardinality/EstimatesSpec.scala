@@ -36,6 +36,7 @@ class EstimatesSpec extends Specification {
     a goal past the state budget is not built                     $stateCut
     sequences decided at length 0 alone count as there            $sequenceFloor
     a map over an open key is its lookup, a bounded constructor free $guessed
+    a record's constructor member is the receiver's                $sharedOut
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
@@ -340,6 +341,23 @@ class EstimatesSpec extends Specification {
       )
     )
   }
+
+  // `Box.via` takes a `Rc` record, whose `Out` is the receiver's own in `Rc.run`: it refused.
+  // Read as one rigid constructor the values and the receiver share, `b.via(using this)` builds
+  // `this.Out[A]`: 1 (a guess, each record value has its own `Out`). The reading reaches it as a
+  // guess too: `rc.Out[A]` is one opaque value, so it finds no body, and an estimate of none
+  // accepts one.
+  def sharedOut =
+    counts("""package e
+      |trait Rc { type Out[_]; def run[A](b: Box[A]): Out[A] }
+      |trait Box[A] { def via(using rc: Rc): rc.Out[A] }
+      |""".stripMargin)("e.Rc.run") must_== estimate(
+      Count.Finite(1),
+      "a type member read as one opaque value: rc.Out",
+      "a lower bound, the record member that may be the measured one left out: e.Rc.run",
+      "a type constructor member read as one rigid constructor: Out",
+      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+    )
 
   // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation
   // `s.show(a)`, 2^2 = 4 (a body may summon other givens too: a lower bound). `both` calls `pick`,
