@@ -200,6 +200,7 @@ private[cardinality] object TastyFrontEnd {
       .filter(_ =>
         !row.undecided && row.unbound.forall {
           case _: (Definition.Unbound.Parameter | Definition.Unbound.HigherKinded) => true
+          case Definition.Unbound.Member(_, through)                               => !through
           case _                                                                   => false
         }
       )

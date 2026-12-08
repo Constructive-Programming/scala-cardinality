@@ -392,6 +392,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `ForgetFold[S, F, A](read: S => F[A])`, open on `Foldable`, now lists `A` among its reasons.
   Stored `?` 18 to 14: 11 open, `Optional#X`, `Fst`, `Snd`. jsoniter, method rows and sized rows
   unchanged.
+- Slice 8, fifth step: an abstract type member of the row's class or of a class around it, named
+  through `this` (`M` inside `Optional`), is what each instance chooses, a variable as a type
+  parameter is, `|M|`; one named through a path stays open, with no formula (`StoredFormulasSpec`
+  `scopes`: `FHasM#In(m: M, b: Boolean)` `2·|M|`, `FOpt2[S]`'s `type X = (S, M)` `|M|·|S|`,
+  `FPath.h.M` none). eo core: `Optional#X = (T, M)` is `|M|·|T|` (the sealed `Optional`'s `type
+  M`, which `FromFunctions` sets to `S` and `Fused` to `M0`). Stored `?` 14 to 13: 11 open, `Fst`,
+  `Snd`. jsoniter, method rows and sized rows unchanged.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

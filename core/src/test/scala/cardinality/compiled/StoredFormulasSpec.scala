@@ -54,6 +54,10 @@ class StoredFormulasSpec extends Specification {
       |opaque type FOp[X] = Option[X]
       |class FMem[S] { type X = (S, Int) }
       |class FOut[A] { final class In[B](a: A, b: B) }
+      |trait FHasM { type M; final case class In(m: M, b: Boolean) }
+      |sealed abstract class FOpt2[S] { type M; type X = (S, M) }
+      |object FPath { val h: FHasM = ??? }
+      |final class FViaPath(x: FPath.h.M)
       |""".stripMargin
 
   private lazy val rows = Compiled.report("Formulas.scala" -> text).definitions
@@ -117,14 +121,21 @@ class StoredFormulasSpec extends Specification {
   // An alias's or an opaque type's own parameters are variables too: `Fn[X]` is X => Boolean,
   // 2^|X|; `FAl[S, A]` is `FGet[S, A]`, |A|^|S|; `FTup[X]` 2 × |X|; `FOp[X]`, read in its own
   // scope, |X| + 1. So are an enclosing class's: `FMem#X` is (S, Int), 2^32 × |S|, and `FOut#In`
-  // stores its own B and the outer A, |A| × |B|.
+  // stores its own B and the outer A, |A| × |B|. An abstract member of the row's class or one
+  // around it (`this.M`) is what each instance chooses, a variable as a parameter is:
+  // `FHasM#In` stores an M and a Boolean, 2 × |M|; `FOpt2#X` is (S, M), |M| × |S|. One named
+  // through a path (`FPath.h.M` in `FViaPath`) no instantiation of the row fixes: open, no
+  // formula.
   private def scopes = formulas(
     "Fn" -> Some("2^|X|"),
     "FAl" -> Some("|A|^|S|"),
     "FTup" -> Some("2·|X|"),
     "FOp" -> Some("|X| + 1"),
     "FMem#X" -> Some("≤2^32·|S|"),
-    "FOut#In" -> Some("|A|·|B|")
+    "FOut#In" -> Some("|A|·|B|"),
+    "FHasM#In" -> Some("2·|M|"),
+    "FOpt2#X" -> Some("|M|·|S|"),
+    "FViaPath" -> None
   )
 
 }

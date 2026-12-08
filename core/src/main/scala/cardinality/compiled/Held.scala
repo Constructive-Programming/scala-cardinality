@@ -73,13 +73,19 @@ private[compiled] object Held {
   // A row's formula where every variable is a parameter the row is written under, its own
   // (`own`) or an enclosing class's, and no two of them share a name; otherwise none.
   def scoped(row: Stored.Row, definition: Symbol, own: List[Symbol]): Stored.Row = {
+    val classes = World.owners(definition).collect { case c: ClassSymbol => c }
     val enclosing = World.owners(definition.owner).collect { case c: ClassSymbol => c.typeParams }
+    // An abstract member of the row's class or of one around it, which each instance chooses.
+    def member(symbol: Any): Boolean = symbol match {
+      case m: TypeMemberSymbol => classes.contains(m.owner)
+      case _                   => false
+    }
     val allowed: Set[Any] = (own ++ enclosing.flatten).toSet
     def named(key: Any): Boolean = key match {
       case Unreduced(_, arguments)        => arguments.forall(named)
       case Constructed(binder, _, inside) => allowed(binder) && inside.forall(named)
       case _: Kinded                      => false
-      case parameter                      => allowed(parameter)
+      case parameter                      => allowed(parameter) || member(parameter)
     }
     row.copy(formula = row.formula.filter { f =>
       val variables = f.variables.toList
