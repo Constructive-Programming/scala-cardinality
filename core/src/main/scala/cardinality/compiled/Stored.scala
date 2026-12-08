@@ -529,19 +529,10 @@ final private[compiled] class Stored(world: World)(using Context) {
       // An abstract member nothing fixed is what each instance chooses: the instance of a
       // class around the site (`this.M`), else one a path names, which is open.
       case _ =>
-        ref.prefix match {
-          // A variable of the row's formula, as a type parameter is, where named alone.
-          case self: ThisType if !self.cls.isModuleClass =>
-            val name = member.name.toString
-            Right(
-              Held(
-                EffectiveOmega,
-                List(Unbound.Member(name)),
-                formula = Option.when(arguments.isEmpty)(Formula.Var(name, member))
-              )
-            )
-          case _ => Right(Held(EffectiveOmega, List(Unbound.Member(ref.showBasic, through = true))))
-        }
+        Right(ref.prefix match {
+          case self: ThisType if !self.cls.isModuleClass => Held.member(member, arguments.isEmpty)
+          case _ => Held(EffectiveOmega, List(Unbound.Member(ref.showBasic, through = true)))
+        })
     }
 
   private def aliasNamed(

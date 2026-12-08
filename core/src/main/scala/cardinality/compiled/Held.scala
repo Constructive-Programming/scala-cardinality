@@ -162,6 +162,17 @@ private[compiled] object Held {
     }
   }
 
+  // An abstract member of a class around the site (`this.M`): what each instance chooses, a
+  // variable of the row's formula as a type parameter is, where named alone (`scoped`).
+  def member(symbol: TypeMemberSymbol, alone: Boolean): Held = {
+    val name = symbol.name.toString
+    Held(
+      EffectiveOmega,
+      List(Unbound.Member(name)),
+      formula = Option.when(alone)(Formula.Var(name, symbol))
+    )
+  }
+
   final case class Kinded(binder: Symbol)
 
   final case class Constructed(binder: Symbol, arguments: List[String], inside: Set[Any])
