@@ -156,6 +156,11 @@ After the third round, the remaining buckets are taken one by one (exact reading
   the parameter's (`PLens[Int, Int]` on `POp[A, A]`) stays refused. Core `?`: 26 to 22, the four
   rows exact (`singletonTo` 1, `singletonFrom` 1, `from` 0: `pair._2.head` is partial, so no total
   `B`; `to` the second case's count); no other count changed.
+- The solver's reading walk (the reasons a count carries) read a goal again on every path to it,
+  exponential on a shared rule graph; it now reads each goal once, as its cycle walks do. A reason
+  is kept in the order first met, so every row reads the same reasons; three eo rows that spent the
+  step budget there (`either2multifocus.to`, `affine2multifocus.to`, `ForgetFold.andThen`) are now
+  read (`~1`). Core `?`: 22 to 19; core runs in 48 s (was 53 s); no other row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
