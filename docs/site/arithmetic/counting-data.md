@@ -204,7 +204,8 @@ Lists preserve order and repetition and permit every finite length:
 Finite lists over a nonempty finite or countably infinite alphabet are countably
 infinite ($\aleph_0$). The tiers of this page tell them apart: over a finite alphabet
 $\omega$, over an infinite one $\varepsilon_0$, since each element multiplies by $\omega$ and the length
-has no bound (§8). A `Set[A]` is $2^{a}$ and a `Map[K, V]` is $(1 + v)^{k}$, read by §3. This is a least-fixed-point/finite-value interpretation, not a
+has no bound (§8). A `java.nio.ByteBuffer` or `java.io.InputStream` is the bytes it yields, a
+finite byte sequence: $\omega$. A `Set[A]` is $2^{a}$ and a `Map[K, V]` is $(1 + v)^{k}$, read by §3. This is a least-fixed-point/finite-value interpretation, not a
 statement about potentially infinite lazy streams; those are greatest fixed points
 (§8).
 

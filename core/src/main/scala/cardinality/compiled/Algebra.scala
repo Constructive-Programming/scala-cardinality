@@ -4,6 +4,7 @@ import cardinality.capacity.Definition.Unbound
 import cardinality.capacity.{
   BaseTypes,
   BooleanSize,
+  ByteSize,
   EffectiveEpsilon0,
   EffectiveOmega,
   NothingSize,
@@ -30,6 +31,8 @@ private[compiled] object Algebra {
       case (_, Nil) if input && Tops(name) => Some(Held(UnitSize))
       case ("scala.Null", Nil) if input    => Some(Held(NothingSize))
       case (Based(size), Nil)              => Some(Held(size))
+      // A single-pass byte source is the bytes it yields, as the method side reads it (v1.md §2).
+      case (_, Nil) if Bytes(name) => Some(Held(linear(ByteSize)))
       // A throwable of the root imports is an open class: any subclass's values are its own.
       case (Throwables(simple), Nil) => Some(Held(EffectiveOmega, List(Unbound.Open(simple))))
       case ("scala.AnyVal", Nil)     => Some(Held(EffectiveOmega, List(Unbound.Unknown("AnyVal"))))
@@ -104,6 +107,8 @@ private[compiled] object Algebra {
     Set("List", "Vector", "Seq", "IndexedSeq").map(
       "scala.collection.immutable." + _
     ) + "scala.Array"
+
+  private val Bytes: Set[String] = Set("java.nio.ByteBuffer", "java.io.InputStream")
 
   private val Lazy: Set[String] = Set("LazyList", "Stream").map("scala.collection.immutable." + _)
 

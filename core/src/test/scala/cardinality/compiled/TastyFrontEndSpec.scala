@@ -324,6 +324,7 @@ class TastyFrontEndSpec extends Specification {
       |type Curried[F[_]] = [X] =>> (F[X], Boolean)
       |trait Takes[G[_]] { def g: G[Int] }
       |final class Cur(t: Takes[Curried[Option]], b: Boolean)
+      |final class Bytes(b: java.nio.ByteBuffer, i: java.io.InputStream)
       |sealed trait Hd[A]
       |final case class HdC[A, M](a: A, m: M) extends Hd[A]
       |object UseAl { def al(a: Scope.Al): Boolean = true }
@@ -657,6 +658,9 @@ class TastyFrontEndSpec extends Specification {
   //   - A case hiding a parameter of its own (`HdC[A, M] extends Hd[A]`) holds `∃M`, each value's
   //     own choice, which no instantiation of `Hd` gives: open, beside `A` (A × M, ω × ω = ωⁿ;
   //     refused before).
+  //   - A `ByteBuffer` or an `InputStream` is the bytes it yields, as the method side reads it:
+  //     a finite byte sequence, Σₙ 256ⁿ = ω; `Bytes` holds one of each, ω × ω = ω², the ωⁿ tier
+  //     (refused before: a class the algebra does not model).
   //   - `Prj[Unit]#Me` is `Prj`'s A as its prefix fixes it: Unit, 1.
   //   - A sealed family is the sum of its cases: `Fam` is its one object, and `HasFam` 1 × 2.
   //     `Ior[A, B]` is A + B + A × B, no one size, the reasons its parameters; at Boolean and
@@ -715,6 +719,7 @@ class TastyFrontEndSpec extends Specification {
       "SeesPr" -> sized("4"),
       "Cur" -> unbound("open:Takes", "2ω"),
       "Hd" -> (Some("ωⁿ"), List("param:A", "open:HdC.M")),
+      "Bytes" -> sized("ωⁿ"),
       "Scope.Inner.Deep" -> sized("1"),
       "SeesT" -> sized("1"),
       "Seen" -> sized("1"),
