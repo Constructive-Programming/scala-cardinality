@@ -345,7 +345,7 @@ final private[compiled] class Stored(world: World)(using Context) {
   private def alias(tree: TypeMember): Either[String, Row] =
     body(tree.rhs).flatMap((binders, aliased) =>
       solved(Env(Map.empty, tree.symbol))(of(aliased, _))
-        .map(held => Held.scoped(held.row, tree.symbol, binders))
+        .map(held => Held.scoped(Held.named(held, tree.symbol, binders).row, tree.symbol, binders))
     )
 
   // The type an alias's definition names, and the parameters it is written under.
@@ -427,16 +427,17 @@ final private[compiled] class Stored(world: World)(using Context) {
                 MatchType(matched.bound, argument, matched.cases),
                 env.copy(binders = outer.binders ++ env.binders, written = outer.written)
               )
-          // Its size is a function of the parameter's, not the parameter's: no formula.
+          // Its size is a function of the parameter's, not the parameter's: a variable of its own,
+          // which the alias naming it spells (`Held.unreduced`).
           case Some(binder) if env.binders.contains(binder) =>
             val held = env.binders(binder)
             Either.cond(
               held.reasons.nonEmpty && held.reasons.forall(_.isInstanceOf[Unbound.Parameter]),
-              held.copy(formula = None),
+              Held.stuck(held, matched),
               s"a type: ${matched.showBasic}"
             )
           case Some(free: (ClassTypeParamSymbol | LocalTypeParamSymbol)) =>
-            Right(Held.parameter(free).copy(formula = None))
+            Right(Held.stuck(Held.parameter(free), matched))
           case _ => Left(s"a type: ${matched.showBasic}")
         }
       case _ => Left(s"a type: ${matched.showBasic}")
@@ -541,7 +542,10 @@ final private[compiled] class Stored(world: World)(using Context) {
       env: Env
   ): Either[String, Held] =
     // A match type alias is applied to its arguments, where the compiler reduces it.
-    if (Stored.matches(body)) applied(body, arguments, env)
+    if (Stored.matches(body))
+      applied(body, arguments, env).flatMap(held =>
+        World.proper(arguments).flatMap(each(_, env)).map(Held.unreduced(member, held, _))
+      )
     // An alias of the module in an object or a package is read where it is written, its
     // arguments where they are.
     else if (world.ofModule(member) && World.inObjects(member)) written(member, arguments, env)

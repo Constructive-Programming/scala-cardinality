@@ -568,11 +568,12 @@ class ReportSpec extends Specification {
     // the case pattern is that tuple and its body is the first binder. A concrete pattern matches
     // by spelling and falls through to the wildcard case, whose body is the scrutinee, when it does
     // not. The definitions' own rows
-    // are stuck only on their parameter `T`: each instantiation decides them.
+    // are stuck only on their parameter `T`: each instantiation decides them, and the reason names
+    // the unreduced match type beside `T` (slice 8, docs/plans/estimates.md).
     found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
-      ("Fst", Some(EffectiveOmega), List("T")),
-      ("Snd", Some(EffectiveOmega), List("T")),
-      ("Pick", Some(EffectiveOmega), List("T")),
+      ("Fst", Some(EffectiveOmega), List("T", "unreduced match type Fst[T]")),
+      ("Snd", Some(EffectiveOmega), List("T", "unreduced match type Snd[T]")),
+      ("Pick", Some(EffectiveOmega), List("T", "unreduced match type Pick[T]")),
       ("Two", Some(BooleanSize), Nil),
       ("Second", Some(BooleanSize), Nil),
       ("ANumber", Some(BooleanSize), Nil),

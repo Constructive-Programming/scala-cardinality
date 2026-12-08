@@ -399,6 +399,7 @@ class TastyFrontEndSpec extends Specification {
       |final class FOpen[A](a: A, o: Open)
       |type FFst[T] = T match { case (f, s) => f }
       |final class FStuck[A](f: FFst[A])
+      |final class FStuckFn[A, B](f: FFst[A] => B)
       |final class FReduced[A](f: FFst[(A, Boolean)], b: Boolean)
       |final class FInts[A](f: A => Int, g: Option[Int] => A)
       |type FAl[S, A] = FGet[S, A]
@@ -648,7 +649,9 @@ class TastyFrontEndSpec extends Specification {
   //   - A higher-kinded parameter (`FHk`) has no size to name, and an open field (`FOpen`) no
   //     instantiation fixes: both stay `?`, with no formula.
   //   - A match type stuck on a parameter (`FStuck`'s `FFst[A]`) is a function of |A|, not |A|:
-  //     no formula. One the compiler reduces (`FFst[(A, Boolean)]` is A) is what it reduces to:
+  //     a variable of its own, |FFst[A]| (`FStuckFn` stores an FFst[A] => B, |B|^|FFst[A]|). The
+  //     alias's own row (`FFst`) is that variable alone: no formula, its reason the unreduced
+  //     match type. One the compiler reduces (`FFst[(A, Boolean)]` is A) is what it reduces to:
   //     `FReduced` is |A| × 2.
   //   - A literal size inside a power is bracketed: `FInts` stores an A => Int, (2^32)^|A|, and an
   //     Option[Int] => A, |A|^(2^32 + 1); its sizes print as the stored side's bit bounds, `≤2^32`
@@ -677,7 +680,9 @@ class TastyFrontEndSpec extends Specification {
       "Ior" -> Some("|A| + |A|·|B| + |B|"),
       "FHk" -> None,
       "FOpen" -> None,
-      "FStuck" -> None,
+      "FStuck" -> Some("|FFst[A]|"),
+      "FStuckFn" -> Some("|B|^|FFst[A]|"),
+      "FFst" -> None,
       "FReduced" -> Some("2·|A|"),
       "FInts" -> Some("(≤2^32)^|A|·|A|^(≤2^33)"),
       "Fn" -> Some("2^|X|"),
@@ -767,6 +772,8 @@ class TastyFrontEndSpec extends Specification {
       "Lvl" -> sized("2"),
       "Two" -> sized("6"),
       "Fn" -> unbound("param:X"),
+      // A match type alias stuck on its parameter: the reason names it (`formulas`).
+      "FFst" -> (Some("ω"), List("param:T", "unreduced:unreduced match type FFst[T]")),
       "Ctor" -> (None, Nil),
       "Un" -> sized("3"),
       "Same" -> sized("2"),
@@ -950,6 +957,7 @@ object TastyFrontEndSpec {
     /** The kind of a definition row's reason (`unknown`, `param`, `refusal`, …). */
     def tag: String = reason match {
       case _: (Definition.Unbound.Parameter | Definition.Unbound.HigherKinded) => "param"
+      case _: Definition.Unbound.Unreduced                                     => "unreduced"
       case Definition.Unbound.Member(_, true)                                  => "open"
       case _: Definition.Unbound.Member                                        => "member"
       case _: Definition.Unbound.Open                                          => "open"

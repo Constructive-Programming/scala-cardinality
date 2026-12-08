@@ -70,11 +70,57 @@ private[compiled] object Held {
   def scoped(row: Stored.Row, definition: Symbol, own: List[Symbol]): Stored.Row = {
     val enclosing = World.owners(definition.owner).collect { case c: ClassSymbol => c.typeParams }
     val allowed: Set[Any] = (own ++ enclosing.flatten).toSet
+    def named(key: Any): Boolean = key match {
+      case Unreduced(_, arguments) => arguments.forall(allowed)
+      case parameter               => allowed(parameter)
+    }
     row.copy(formula = row.formula.filter { f =>
       val variables = f.variables.toList
       variables
-        .forall(v => allowed(v.key)) && variables.map(_.name).distinct.sizeIs == variables.size
+        .forall(v => named(v.key)) && variables.map(_.name).distinct.sizeIs == variables.size
     })
   }
 
+  // A match type stuck on a parameter: its size is a function of the parameter's, a variable of its
+  // own (keyed by the match type) until the alias naming it spells it (`unreduced`).
+  def stuck(parameter: Held, matched: MatchType): Held =
+    parameter.copy(formula = Some(Formula.Var(matched.showBasic, matched)))
+
+  // A match type alias applied to parameters (`Fst[A]`) that stays stuck: the variable `|Fst[A]|`,
+  // keyed by the alias and the parameters, which a row keeps where it keeps theirs (`scoped`).
+  // Applied to anything else, no formula.
+  def unreduced(alias: Symbol, held: Held, arguments: List[Held]): Held =
+    if (!isStuck(held)) held
+    else {
+      val parameters = arguments.map(_.formula).collect { case Some(v: Formula.Var) => v }
+      val spelled = parameters.sizeIs == arguments.size &&
+        !parameters.exists(_.key.isInstanceOf[Unreduced])
+      held.copy(formula =
+        Option.when(spelled)(
+          Formula.Var(
+            applied(alias, parameters.map(_.name)),
+            Unreduced(alias, parameters.map(_.key))
+          )
+        )
+      )
+    }
+
+  // A match type alias's own row, stuck on its parameters (`Fst[T]`): no formula, the reason
+  // naming the match type.
+  def named(held: Held, alias: Symbol, parameters: List[Symbol]): Held =
+    if (!isStuck(held)) held
+    else
+      held.copy(
+        reasons =
+          held.reasons :+ Unbound.Unreduced(applied(alias, parameters.map(_.name.toString))),
+        formula = None
+      )
+
+  private def isStuck(held: Held): Boolean =
+    held.formula.exists { case Formula.Var(_, _: MatchType) => true; case _ => false }
+
+  private def applied(alias: Symbol, names: List[String]): String =
+    s"${alias.name}[${names.mkString(", ")}]"
+
+  final case class Unreduced(alias: Symbol, arguments: List[Any])
 }

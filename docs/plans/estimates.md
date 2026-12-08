@@ -364,6 +364,19 @@ After the third round, the remaining buckets are taken one by one (exact reading
   22: 11 open, 6 stuck match types (`Affine`, `Miss`, `Hit`, `ModifyF`, `Fst`, `Snd`), 4
   higher-kinded (`ForgetK`, `MultiFocusK`, `Unfold`, `TraverseTraversal#X`) and `Optional#X =
   (T, M)`, over an abstract member. jsoniter, method rows and sized rows unchanged.
+- Slice 8, third step: a match type alias applied to parameters a row is written under that stays
+  stuck (`Fst[A]`) is a variable of its own, `|Fst[A]|`, keyed by the alias and the parameters'
+  symbols: its size is some function of `|A|`, not `|A|`. The alias's own row (`Fst[T]`) is that
+  variable alone, which says nothing: it stays `?`, its reasons `T` and "unreduced match type
+  Fst[T]" (`Definition.Unbound.Unreduced`, an instantiation gap). A match type stuck elsewhere
+  (written in place, applied to anything but parameters) keeps no formula (`TastyFrontEndSpec`
+  `formulas`: `FStuck[A](f: FFst[A])` `|FFst[A]|`, `FStuckFn[A, B](f: FFst[A] => B)`
+  `|B|^|FFst[A]|`; `ReportSpec` `matchType`). eo core, each checked against its source:
+  `Affine.Miss[A](fst: Fst[A])` `|Fst[A]|`, `Affine.Hit[A, B](snd: Snd[A], b: B)` `|B|·|Snd[A]|`,
+  `Affine[A, B]` their sum, `ModifyF[A, B](modifier: (Fst[A], Snd[A] => B))`
+  `|B|^|Snd[A]|·|Fst[A]|`; `Fst` and `Snd` name their match type. Stored `?` 22 to 18: 11 open, 4
+  higher-kinded, `Optional#X` over an abstract member, and `Fst`, `Snd`. jsoniter, method rows
+  and sized rows unchanged.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

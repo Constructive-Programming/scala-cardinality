@@ -29,6 +29,11 @@ object Definition {
     /** As above, for a parameter that takes parameters of its own (`F[_]`). */
     case HigherKinded(name: String, arity: Int)
 
+    /** A match type stuck on the parameters a row is written under (`Fst[T]`): its size is a
+      * function of theirs that the calculator does not spell.
+      */
+    case Unreduced(name: String)
+
     /** An abstract type member of an enclosing class or trait: inside the template it is `this.M`,
       * which each instance chooses, so the size is a function of that choice as of a parameter.
       * Reached through a path (`through`: an object's own member, or a value's, `x.Z`), it is open:
@@ -52,6 +57,7 @@ object Definition {
     /** How the kind reads in a row: a name, or what kind of syntax it is. */
     def render: String = this match {
       case Parameter(name)           => name
+      case Unreduced(name)           => s"unreduced match type $name"
       case HigherKinded(name, arity) => s"$name[${List.fill(arity)("_").mkString(", ")}]"
       case Member(name, through)     => if (through) name else s"member $name"
       case Open(name)                => name
@@ -62,9 +68,9 @@ object Definition {
 
     /** Which class of gap the reason is. */
     def group: Gap = this match {
-      case Member(_, true) | _: Open              => Gap.Open
-      case _: (Parameter | HigherKinded | Member) => Gap.Instantiation
-      case _: (Unknown | Syntax | Refusal)        => Gap.Unresolved
+      case Member(_, true) | _: Open                          => Gap.Open
+      case _: (Parameter | HigherKinded | Member | Unreduced) => Gap.Instantiation
+      case _: (Unknown | Syntax | Refusal)                    => Gap.Unresolved
     }
 
   }
