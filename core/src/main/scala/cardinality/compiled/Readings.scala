@@ -275,9 +275,13 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             .flatMap(_ =>
               Traversals.sequence(taken.map { parameter =>
                 val before = env.copy(preceding = !parameter.symbol.isInline)
-                // A case clause around the definition may bind it whole at a narrower type.
-                val tpe = written.scope.narrowed.getOrElse(parameter.symbol, parameter.tpt.toType)
-                shapes.of(tpe, before)
+                // A case clause around the definition may bind it at a narrower type, or its fields.
+                written.scope.narrowed.get(parameter.symbol) match {
+                  case Some(List(narrower)) => shapes.of(narrower, before)
+                  case Some(fields)         =>
+                    Traversals.sequence(fields.map(shapes.of(_, before))).map(Shape.Product(_))
+                  case None => shapes.of(parameter.tpt.toType, before)
+                }
               })
             )
             .map(taken.lazyZip(_).map(Readings.bound(method)))

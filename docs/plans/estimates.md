@@ -161,6 +161,19 @@ After the third round, the remaining buckets are taken one by one (exact reading
   is kept in the order first met, so every row reads the same reasons; three eo rows that spent the
   step budget there (`either2multifocus.to`, `affine2multifocus.to`, `ForgetFold.andThen`) are now
   read (`~1`). Core `?`: 22 to 19; core runs in 48 s (was 53 s); no other row changed.
+- Three exact readings from the "not read yet" rows (`ConstructionSpec.eta`, `ReceiversSpec`
+  `PatFields`):
+  - An eta-expanded constructor (`[F[_]] =>> Applicative[F]`, which the compiler writes for a bare
+    `Applicative` argument) is the constructor on the stored side too. This also settles the
+    pending `NamespaceScopingSpec` example `type Bare = Pair3`: a type constructor, as `Qual` is.
+  - A case class's own extractor binding every field of a captured parameter (`h :: t` on `xs`,
+    `Some(v)` on `y`) reads the parameter as those fields together; a field left unbound keeps
+    the clause unread. `ReceiversSpec`'s `Pat` (`Some(v) => def inner = v`) is now 2^2 = 4, was
+    refused.
+  - A type a pattern binds (`case o: PBox[?]`'s `_$1`), unbounded, is a type of its own, as a
+    method's type parameter is.
+  Core `?`: 19 to 15 (`CanModifyAP` / `CanModifyFP` given constructors to `~1`, `PSVec.equals`'s
+  `loop` exact, `Plated`'s `pushDown` to `~ε₀`); no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

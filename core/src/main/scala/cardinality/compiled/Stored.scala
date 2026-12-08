@@ -390,7 +390,9 @@ final private[compiled] class Stored(world: World)(using Context) {
     // A type lambda applied is its body at the arguments, as the compiler reduces it.
     case applied: AppliedType if applied.tycon.isInstanceOf[TypeLambda] => of(applied.dealias, env)
     case matched: MatchType                                             => matchType(matched, env)
-    case other => Left(s"a type: ${other.showBasic}")
+    // An eta-expanded constructor (`[F[_]] =>> Applicative[F]`) is the constructor it expands.
+    case PathTypes.Eta(constructor) => of(constructor, env)
+    case other                      => Left(s"a type: ${other.showBasic}")
   }
 
   // A match type is what the compiler reduces it to, where the method side trusts the reduction

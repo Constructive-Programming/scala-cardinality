@@ -17,6 +17,7 @@ class ConstructionSpec extends Specification {
     a secondary one chooses the primary constructor's arguments    $secondary
     a singleton beside values is one value of a position          $singletons
     an open position over a type parameter is the shape model's   $open
+    an eta-expanded constructor argument is the constructor       $eta
   A class whose constructor is restricted stores what its public builders build
     each at most min(its parameters, the fields others may read)  $restricted
   """
@@ -76,6 +77,10 @@ class ConstructionSpec extends Specification {
       |object UseInh2 { def f(c: Inh2): Boolean = c.show }
       |final class Wrap[A](val io: IterableOnce[A])
       |final class Ev[A, B](val ev: A <:< B)
+      |trait HAp[G[_]] { def pure[A](a: A): G[A] }
+      |final class HFT[C[_[_]]](val ok: Boolean)
+      |final class HPlain(val ft: HFT[HAp], val b: Boolean)
+      |final class HEta(val ft: HFT[[G[_]] =>> HAp[G]], val b: Boolean)
       |enum Rose { case Leaf; case Node(kid: Rose); def name: String = "r" }
       |object Rose { val boom: Int = ??? }
       |""".stripMargin
@@ -184,5 +189,11 @@ class ConstructionSpec extends Specification {
     (count("ctor.Wrap.<init>") must_== Count.Epsilon)
       .and(count("ctor.Rose.name").toString must contain("an enclosing sum not read"))
       .and(count("ctor.Ev.<init>") must_== Count.Finite(1))
+
+  // A class's constructor argument written as its eta-expansion (`[G[_]] =>> HAp[G]`, which the
+  // compiler also writes for a bare `HAp`) is the constructor: `HFT`'s stored `ok` is 2 whatever
+  // `C` is, and `b` 2, so each row is 2 · 2 = 4 (both were refused on the lambda).
+  private def eta =
+    List("ctor.HPlain.<init>", "ctor.HEta.<init>").map(count) must_== List.fill(2)(Count.Finite(4))
 
 }

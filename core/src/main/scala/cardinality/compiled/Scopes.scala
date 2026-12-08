@@ -56,26 +56,59 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
     )
   }
 
-  // A case clause whose whole pattern binds a parameter the definition captures, matched on, at a
-  // type below the parameter's (`case lens: GetReplaceLens[S, T, A, B] =>` on `o`): the binder is
-  // the parameter's value, of which it shows all the parameter does and adds no type equation (the
-  // parameter's type and the pattern's meet at the pattern's). The parameter is read at that type.
+  // A case clause whose pattern is a parameter the definition captures, matched on, at a type
+  // below the parameter's, which adds no type equation (the parameter's type and the pattern's meet
+  // at the pattern's): its binder is the parameter's value, of which it shows all the parameter
+  // does (`case lens: GetReplaceLens[S, T, A, B] =>` on `o`), and so are the binders of all the
+  // fields of a case class it is (`case h :: t =>` on `stack`), together. The parameter is read as
+  // those values: at the pattern's type, or as the product of the fields' types.
   private def narrowing(
       clause: CaseDef,
       scrutinee: Option[TermTree],
       taken: Set[Symbol]
-  ): Option[(Symbol, Type)] =
+  ): Option[(Symbol, List[Type])] =
     for {
       parameter <- scrutinee.collect { case ident: Ident => World.named(ident) }.flatten
       if taken(parameter)
       declared <- Some(parameter.declaredType).collect { case tpe: Type => tpe }
-      at <- clause.pattern match {
-        case Bind(_, TypeTest(_: WildcardPattern, tpt), _) => Some(plain(tpt.toType))
-        case Bind(_, _: WildcardPattern, _)                => Some(declared)
-        case _                                             => None
+      (at, values) <- clause.pattern match {
+        case Bind(_, TypeTest(_: WildcardPattern, tpt), _) =>
+          Some(plain(tpt.toType) -> List(plain(tpt.toType)))
+        case Bind(_, _: WildcardPattern, _) => Some(declared -> List(declared))
+        case Unapply(fun, Nil, fields)      => destructured(fun, fields)
+        // A subclass's extractor is matched after a test of its class (`h :: t` on a `List`).
+        case TypeTest(Unapply(fun, Nil, fields), _) => destructured(fun, fields)
+        case _                                      => None
       }
       if at.isSubType(declared)
-    } yield parameter -> at
+    } yield parameter -> values
+
+  // A case class's own extractor binding each of its fields to a name: the class's type at the
+  // extractor's type arguments, and the binders' types.
+  private def destructured(fun: TermTree, fields: List[PatternTree]): Option[(Type, List[Type])] = {
+    val (extractor, arguments) = fun match {
+      case TypeApply(inner, types) => (inner, types.map(_.toType))
+      case other                   => (other, Nil)
+    }
+    for {
+      unapply <- World.named(extractor).filter(m => m.name.toString == "unapply" && m.isSynthetic)
+      c <- unapply.owner match {
+        case module: ClassSymbol => module.companionClass.filter(_.isCaseClass)
+        case _                   => None
+      }
+      // A `var` field's setter is a parameter accessor too.
+      if c.declarations.count(d =>
+        d.isTerm && d.asTerm.isParamAccessor && !d.name.toString.endsWith("_=")
+      ) == fields.size
+      values <- Traversals
+        .sequence(fields.map {
+          case Bind(_, _: WildcardPattern, binder) =>
+            Some(binder.declaredType).collect { case tpe: Type => tpe }.toRight(())
+          case _ => Left(())
+        })
+        .toOption
+    } yield c.staticRef.appliedTo(arguments) -> values
+  }
 
   // A type without the annotations a pattern writes on it (`@unchecked`).
   private def plain(tpe: Type): Type = tpe match {
@@ -215,7 +248,7 @@ private[compiled] object Scopes {
       hidden: Set[Symbol],
       blocked: Option[String],
       // The parameters a case clause around the definition binds whole, at the pattern's type.
-      narrowed: Map[Symbol, Type] = Map.empty
+      narrowed: Map[Symbol, List[Type]] = Map.empty
   )
 
   object Local {

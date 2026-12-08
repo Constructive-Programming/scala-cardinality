@@ -246,13 +246,23 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // shape are two types: their shapes are not read there.
       case _ if env.nominal && world.shaped(symbol) =>
         Left(Uncovered(s"a type of the module in an evidence type: ${symbol.displayFullName}"))
-      case c: ClassSymbol          => ofClass(c, arguments, env)
+      case c: ClassSymbol => ofClass(c, arguments, env)
+      // A type a pattern binds (`case p: C[?]`'s `_$1`), unbounded: a parameter of no method's
+      // signature, abstract in its clause, a type of its own as a package's witness is.
+      case local: LocalTypeParamSymbol if arguments.isEmpty && patternBound(local) =>
+        Right(Shape.Atom(s"pattern:${local.owner.displayFullName}#${local.name}"))
       case alias: TypeMemberSymbol =>
         alias.typeDef match {
           case TypeMemberDefinition.OpaqueTypeAlias(_, body) => opaque(alias, body, arguments, env)
           case _ => paths.member(ref, env).flatMap(bound(ref, _, arguments, env, of))
         }
       case _ => uncovered(ref)
+    }
+
+  private def patternBound(local: LocalTypeParamSymbol): Boolean =
+    Shapes.unbounded(local.declaredBounds) && local.owner.tree.forall {
+      case d: DefDef => !Shapes.typeParameters(d).contains(local)
+      case _         => true
     }
 
   private def ofClass(c: ClassSymbol, arguments: List[Type], env: Env): Either[Unread, Shape] = {
