@@ -190,7 +190,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         // After the one-valued result: such a result needs nothing of the environment.
         _ <- written.scope.blocked.map(Uncovered(_)).toLeft(())
         _ <- inlines
-          .refusal(tree.symbol)
+          .refusal(tree.symbol, !Estimates.refuses(_))
           .filterNot(why => inlines.narrowed(tree.symbol).contains(why) && declaredBound(why))
           .map(Unread.Refused(_))
           .toLeft(())
@@ -202,7 +202,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         inputs <- shapes.inputs(parameters, env)
         // Under the proofs of the bounds of the parameters the result or a value mentions.
         count <- bounds.count(
-          held ++ taken ++ parameters.lazyZip(inputs).map(Readings.bound(tree)),
+          held ++ taken ++ summons(tree, env) ++ parameters
+            .lazyZip(inputs)
+            .map(Readings.bound(tree)),
           result,
           env
         )
@@ -221,6 +223,14 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
           solved(env, result, around)
     } yield count
   }
+
+  // The givens an inline body summons, as its contextual inputs where their types read (the
+  // estimate `Inlines.Summoned`; one that does not read is left out, as the other summons are).
+  private def summons(tree: ValOrDefDef, env: Shapes.Env): List[Binding] =
+    inlines.summoned(tree.symbol).zipWithIndex.flatMap { (tpe, index) =>
+      val id = s"${tree.symbol.displayFullName}.<summon#$index>"
+      shapes.of(tpe, env).toOption.map(Binding(id, _, Some(s"<summon#$index>")))
+    }
 
   // For a receiver's evidence, code between a local definition and its class (a method, a
   // value's initializer, a class-body statement) may declare givens or import, and a

@@ -297,6 +297,21 @@ private[cardinality] object StdlibModel {
   /** The entry of a fully qualified name. */
   def entry(name: String): Option[Entry] = byName.get(name)
 
+  /** Estimate: code as the value it computes, `Expr[T]` as `T`, and a `Type[T]` or `Quotes` as
+    * carrying nothing, a lower bound (a quote may build any code of its type, and a macro may read
+    * its arguments' syntax and types; docs/plans/estimates.md).
+    */
+  private def staged(fqn: String, args: List[Shape]): Option[Shape] =
+    (fqn, args) match {
+      case ("scala.quoted.Expr", List(value)) => Estimates.fallback(Staged)(value)
+      case ("scala.quoted.Type", List(_)) | ("scala.quoted.Quotes", Nil) =>
+        Estimates.fallback(Staged)(Shape.Product(Nil))
+      case _ => None
+    }
+
+  val Staged =
+    "a lower bound, code read as the value it computes and its types and quotes as carrying nothing"
+
   private def outside(entry: Entry, why: String): String =
     s"outside the counting model: ${entry.fqn} ($why)"
 
@@ -305,7 +320,11 @@ private[cardinality] object StdlibModel {
 
   /** What a model spelling applied to these arguments denotes, or why it is not counted. */
   def read(entry: Entry, args: List[Shape]): Either[String, Shape] = entry.reading match {
-    case Excluded(reason)                               => Left(outside(entry, reason.why))
+    case Excluded(reason) =>
+      Option
+        .when(reason == Reflection)(staged(entry.fqn, args))
+        .flatten
+        .toRight(outside(entry, reason.why))
     case Unmodelled                                     => Left(unmodelled(entry))
     case _ if args.isEmpty && entry.parameters.nonEmpty =>
       Left(

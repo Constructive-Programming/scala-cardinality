@@ -32,6 +32,8 @@ class EstimatesSpec extends Specification {
     a sequence a capability returns is left unread                $returnedSequence
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
+    a summoned given is a contextual input                        $summoned
+    a macro is a parametric body; code is its value               $staged
     an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
@@ -255,6 +257,49 @@ class EstimatesSpec extends Specification {
     )))
       .and(read(3) must_== (Count.Finite(4) -> Nil))
       .and(read(1)._1 must beLike { case Count.Unresolved(_) => ok })
+  }
+
+  // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation
+  // `s.show(a)`, 2^2 = 4 (a body may summon other givens too: a lower bound). `both` calls `pick`,
+  // whose summon is not its own input: `true` or `false`, 2. `local` captures the summoned value in
+  // a closure: 4, as `pick`.
+  def summoned = {
+    val rows = counts("""package e
+      |import scala.compiletime.summonInline
+      |trait Show[A] { def show(a: A): Boolean }
+      |object U {
+      |  inline def pick[A](a: A): Boolean = summonInline[Show[A]].show(a)
+      |  inline def both[A](a: A, b: A): Boolean = pick(a)
+      |  inline def local[A](a: A): () => Boolean = { val s = summonInline[Show[A]]; () => s.show(a) }
+      |}
+      |""".stripMargin)
+    val reason =
+      "a lower bound, each summonInline read as a contextual input of its type, other summons left out"
+    List("e.U.pick", "e.U.both", "e.U.local").map(rows) must_==
+      List(4, 2, 4).map(n => estimate(Count.Finite(n), reason))
+  }
+
+  // `two`'s body is one splice: read as a body of its signature, `a` or `b`, 2 (a macro may also
+  // read its arguments' syntax and types: a lower bound). `twoImpl` reads `Expr[A]` as `A` and its
+  // `Type[A]` and `Quotes` as nothing: `a` or `b`, 2; `lit`'s `Expr[Boolean]` is a Boolean, 2 (a
+  // quote may build any code of its type: a lower bound).
+  def staged = {
+    val rows = counts("""package e
+      |import scala.quoted.*
+      |object M {
+      |  inline def two[A](inline a: A, inline b: A): A = ${ twoImpl('a, 'b) }
+      |  def twoImpl[A: Type](a: Expr[A], b: Expr[A])(using Quotes): Expr[A] = a
+      |  def lit(using Quotes): Expr[Boolean] = Expr(true)
+      |}
+      |""".stripMargin)
+    val code =
+      "a lower bound, code read as the value it computes and its types and quotes as carrying nothing"
+    (rows("e.M.two") must_== estimate(
+      Count.Finite(2),
+      "a lower bound, a macro's expansion read as a parametric body of its signature"
+    )).and(
+      List("e.M.twoImpl", "e.M.lit").map(rows) must_== List.fill(2)(estimate(Count.Finite(2), code))
+    )
   }
 
   // `Arb`'s only case is anonymous: no named case, so an `Arb` result has none, a lower bound of

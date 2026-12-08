@@ -76,12 +76,15 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an opaque sequence a built function takes, a capability returns or a supplied sum holds | read as one value, unread | lower bound |
 | polymorphic applications free theorems may merge (PB2) | each counted apart | upper bound |
 | polymorphic instantiations at compound types not searched for | the goal-fixed instantiations | lower bound |
+| an inline method's `summonInline[T]` | an input of type `T` (the given the call site resolves) where `T` reads, other summons left out | lower bound |
+| an inline method whose body is one splice (a macro) | a body of its signature, read as a `def` | lower bound |
+| `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 
 Still `?`: restricted constructors of classes (not sealed cases), case binders, match types,
 a sequence under a proof, inline methods with
-compile-time operations, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
+compile-time operations other than `summonInline` and a whole-body splice, and every row whose fallbacks still meet one of these. Slice 8, a stored-value row that depends on its instantiation as a formula in its type
 parameters (`Holder[A]`: `2^32·|A|`), needs a symbolic size and is not started.
 
 ## Measured (eo 1.1.1, method rows)
@@ -134,6 +137,18 @@ After the third round, the remaining buckets are taken one by one (exact reading
   stays refused, and each goal's absurdity goal is now read before its rules, while the budget
   lasts. Core `?`: 44 to 39 (5 rows to `~`; eo's two `forgetPartial` rows stay refused); no exact
   eo count changed.
+- Compile-time operations (ruling 2026-12-08), each a lower bound (`EstimatesSpec.summoned`,
+  `EstimatesSpec.staged`):
+  - `summonInline[T]` is the given each call site resolves, an input of type `T` of the method
+    whose body summons it (a definition inside reads it as a capture). A body may summon other
+    givens too, and a caller's expansion of it adds no input.
+  - An inline method whose body is one splice counts as a `def` of its signature: a macro's
+    expansion may also read its arguments' syntax and types.
+  - `Expr[T]` is `T`, and `Type[T]` and `Quotes` carry nothing (a context bound of `Type` is not
+    told apart, and need not be): a quote may build any code of its type.
+  Core `?`: 39 to 26 (eo's `Optic.andThen` / `cross` and their nested definitions, `Traversal.two`
+  / `three` / `four` and their macro implementations); jsoniter 13 to 7 (its prism macro). No
+  exact count changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

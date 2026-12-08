@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.{Estimates, StdlibModel}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.{ClassSymbol, Symbol, TermSymbol}
@@ -75,7 +76,7 @@ final private[compiled] class Evidence(world: World)(using Context) {
   ): Either[Unread, Unit] = {
     val contextual = parameters.filter(p => Readings.contextual(p.symbol))
     val verdicts = for {
-      p <- evidence
+      p <- evidence.filterNot(staged)
       mine = Evidence.seen(p)
       (theirs, site) <-
         contextual.filter(_ ne p).map(q => Evidence.seen(q) -> (q.symbol.owner == p.symbol.owner))
@@ -86,6 +87,14 @@ final private[compiled] class Evidence(world: World)(using Context) {
       .orElse(verdicts.find(_.isLeft))
       .getOrElse(Right(()))
   }
+
+  // Estimate: a `Type[T]` or `Quotes` carries nothing (`StdlibModel.Staged`), so which one search
+  // finds is not observed.
+  private def staged(p: ValDef): Boolean =
+    Evidence
+      .seen(p)
+      .flatMap(World.classNamed)
+      .exists(c => Evidence.Staged(c.displayFullName)) && !Estimates.refuses(StdlibModel.Staged)
 
   private def verdict(
       p: ValDef,
@@ -158,6 +167,9 @@ final private[compiled] class Evidence(world: World)(using Context) {
 }
 
 private object Evidence {
+
+  // The staged types that carry nothing under the estimate `StdlibModel.Staged`.
+  val Staged: Set[String] = Set("scala.quoted.Type", "scala.quoted.Quotes")
 
   // The classes every unbounded type parameter may relate to: the tops, and `Null` and `Nothing`
   // below them.
