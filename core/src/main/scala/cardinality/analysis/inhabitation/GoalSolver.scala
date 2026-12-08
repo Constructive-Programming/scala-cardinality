@@ -22,6 +22,8 @@ final private[inhabitation] class GoalSolver(
   private val memo = mutable.Map.empty[(List[Value], Shape), Int]
   private val prepared = mutable.Map.empty[List[Value], (List[Value], EvidenceAnalysis.Context)]
   private val absurd = mutable.Map.empty[Int, Int]
+  // The goals recorded past the state budget and left without constructions (`StateCut`).
+  private val cuts = mutable.Set.empty[Int]
   private val witnesses = mutable.Map.empty[(List[String], Int), Atom]
   private val reservedAtoms = mutable.Set.empty[String]
   // A neutral's place in a path: its structure, numbered once per solver run.
@@ -45,6 +47,7 @@ final private[inhabitation] class GoalSolver(
     labels ++= bindings.flatMap(binding => binding.label.map(binding.id -> _))
     val env = bindings.distinct.map(binding => Value(List("input", binding.id), binding.shape))
     val root = goal(env, result)
+    if (hidesAbsurdity) throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates))
     val productive = leastProductive(allowUnresolved = true)
     // A root with no productive rule has no implementation at all, not an unknown one.
     if (!productive(root)) covered(Count.Finite(0), vacuous = false)
@@ -247,13 +250,29 @@ final private[inhabitation] class GoalSolver(
 
   private def record(recorded: Recorded): Int = {
     inspect("solver state")
-    tick()
+    val cut = tick()
     val id = recorded.id
     nodes += Nil
     memo((recorded.env, recorded.target)) = id
-    val ordinary = rules(recorded)
-    nodes(id) = ordinary ++ absurdRule(recorded.env, recorded.target, id)
+    if (cut) cuts += id
+    else {
+      // The absurdity goal first, while the budget lasts: a cut below it is refused (above).
+      val impossible = absurdRule(recorded.env, recorded.target, id)
+      nodes(id) = rules(recorded) ++ impossible
+    }
     id
+  }
+
+  // A cut goal an absurdity proof reaches may hide that proof, and a context proved absurd counts
+  // one implementation where its unproved reading counts more: the cut is then no lower bound.
+  private def hidesAbsurdity: Boolean = cuts.nonEmpty && {
+    val seen = mutable.Set.empty[Int]
+    val stack = mutable.Stack.from(absurd.values)
+    while (stack.nonEmpty) {
+      val id = stack.pop()
+      if (seen.add(id)) stack.pushAll(nodes(id).flatMap(_.children))
+    }
+    seen.exists(cuts)
   }
 
   private def absurdRule(env: List[Value], shape: Shape, id: Int): List[Rule] =
@@ -280,7 +299,7 @@ final private[inhabitation] class GoalSolver(
     val fresh = plan.neutrals.filterNot((neutral, _) => spent(spentPath(neutral)))
     if (fresh.nonEmpty) {
       val added = fresh.flatMap { (neutral, output) =>
-        tick()
+        val _ = tick()
         List(Value(neutralPath(neutral), output), Value(spentPath(neutral), output, Reading.Spent))
       }
       List(Rule(List(goal(recorded.env ++ added, recorded.target))))
@@ -527,10 +546,12 @@ final private[inhabitation] class GoalSolver(
   private def supply(env: List[Shape]): PolymorphicMembers.Supply =
     supplies.getOrElseUpdate(env, PolymorphicMembers.Supply(env))
 
-  private def tick(): Unit = {
+  // Whether this state is past the budget. Estimate: past it, a new goal is built by none of its
+  // constructions, a lower bound (`StateCut`); exactly, the search is refused.
+  private def tick(): Boolean = {
     work += 1
-    if (work > maxStates)
-      throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates))
+    work > maxStates && (Estimates.fallback(StateCut)(()).nonEmpty ||
+      (throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates))))
   }
 
   private def flatten(values: List[Value]): List[Value] =
@@ -611,6 +632,9 @@ final private[inhabitation] class GoalSolver(
 }
 
 private[inhabitation] object GoalSolver {
+
+  val StateCut =
+    "a lower bound, the constructions through goals past the state budget left out"
 
   val DepthCut =
     "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"

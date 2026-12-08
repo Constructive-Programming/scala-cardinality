@@ -31,6 +31,7 @@ class EstimatesSpec extends Specification {
     a built function over a sequence ignores it                   $builtOverSequence
     a sequence a capability returns is left unread                $returnedSequence
     a goal nesting a type past every supplied one is not built    $growing
+    a goal past the state budget is not built                     $stateCut
     an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
@@ -236,6 +237,25 @@ class EstimatesSpec extends Specification {
       Count.Finite(1),
       "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
     )
+
+  // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. Its goal, then its absurdity
+  // goal, spend a budget of 2 states, so the goal `A` is built by nothing: no pair, 0, a lower
+  // bound of 4. With a budget of 1 the cut goal is the absurdity goal: a context proved absurd counts
+  // one implementation, so a hidden proof could lower the count, and the row stays refused.
+  def stateCut = {
+    import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
+    val a = Shape.Atom("A")
+    def read(states: Int) = Estimates.estimating(
+      Estimates.collecting(
+        count(List(Binding("x", a), Binding("y", a)), Shape.Product(List(a, a)), maxStates = states)
+      )
+    )
+    (read(2) must_== (Count.Finite(0) -> List(
+      "a lower bound, the constructions through goals past the state budget left out"
+    )))
+      .and(read(3) must_== (Count.Finite(4) -> Nil))
+      .and(read(1)._1 must beLike { case Count.Unresolved(_) => ok })
+  }
 
   // `Arb`'s only case is anonymous: no named case, so an `Arb` result has none, a lower bound of
   // 0. The anonymous case is provided elsewhere and unknown here: one implementation is accepted,

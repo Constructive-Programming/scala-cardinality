@@ -76,6 +76,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an opaque sequence a built function takes, a capability returns or a supplied sum holds | read as one value, unread | lower bound |
 | polymorphic applications free theorems may merge (PB2) | each counted apart | upper bound |
 | polymorphic instantiations at compound types not searched for | the goal-fixed instantiations | lower bound |
+| the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`), or past the depth budget | no construction through it | lower bound |
 
 Still `?`: restricted constructors of classes (not sealed cases), case binders, match types,
@@ -126,6 +127,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
   holds does not matter (`TypeMemberSpec.underConstructor`). Core `?`: 55 to 44 (11 rows to `~`,
   their other estimates still standing; one meets an inline method's refusal); no exact eo count
   changed.
+- The state budget (eo's `Optional.andThen`, `MultiFocusK` givens, 7 rows): past it, a goal
+  recorded is built by nothing, as a goal past the depth cut is, a lower bound
+  (`EstimatesSpec.stateCut`). A context proved absurd counts one implementation however many its
+  unproved reading has, so a cut an absurdity proof reaches could raise the count: such a row
+  stays refused, and each goal's absurdity goal is now read before its rules, while the budget
+  lasts. Core `?`: 44 to 39 (5 rows to `~`; eo's two `forgetPartial` rows stay refused); no exact
+  eo count changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
