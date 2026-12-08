@@ -69,6 +69,17 @@ class ReceiversSpec extends Specification {
       |object Lit { def outer(y: Boolean): Boolean = List(y).map { v => def inner: Boolean = v; inner }.head }
       |object Pat { def outer(y: Option[Boolean]): Boolean = y match { case Some(v) => def inner: Boolean = v; inner; case None => true } }
       |object PatNo { def outer(y: Option[Boolean]): Boolean = y match { case Some(_) => def inner: Boolean = true; inner; case None => true } }
+      |trait POp[S, A] { def to(s: S): A }
+      |class PLens[S, A](val get: S => A, val other: S => A) extends POp[S, A] { def to(s: S): A = get(s) }
+      |trait POut[S, A] { def run(s: S): A }
+      |object PatWhole {
+      |  def wrap[S, A](o: POp[S, A]): POut[S, A] = o match {
+      |    case lens: PLens[S, A] @unchecked => new POut[S, A] { def run(s: S): A = lens.get(s) }
+      |    case _ => new POut[S, A] { def run(s: S): A = o.to(s) }
+      |  }
+      |  def same[S, A](o: POp[S, A]): POut[S, A] = o match { case p => new POut[S, A] { def run(s: S): A = p.to(s) } }
+      |  def gadt[A](o: POp[A, A]): POut[A, A] = o match { case l: PLens[Int, Int] @unchecked => new POut[A, A] { def run(s: A): A = s } }
+      |}
       |object PatGen { def outer[A](y: Option[A], a: A): A = y match { case Some(_) => def inner: A = a; inner; case None => a } }
       |object HideHeld { def outer(x: Boolean): Boolean = { val h: Boolean = !x; def inner(x: Boolean): Boolean = h; inner(x) } }
       |class Ctor(val p: Boolean) { locally { def hc(): Boolean = p; hc() }; def this(u: Unit) = { this(true); def hs(v: Unit): Boolean = p } }
@@ -377,7 +388,11 @@ class ReceiversSpec extends Specification {
   // returns `p` or not, 2^2); one in a parent's argument, outside the instance (`Ctor2`), or a
   // secondary constructor's body, whose call fixes the fields, is left. A member of a local class
   // nothing extends reads the captures as an anonymous class's does (`LocalK`: a Boolean computed
-  // from `y`, 2^2).
+  // from `y`, 2^2). A binder of a clause's whole pattern on a parameter it captures, at a type
+  // below the parameter's, is that parameter at the pattern's type, adding no type equation
+  // (`PatWhole.wrap`'s first case: `lens.get(s)` or `lens.other(s)`, `lens.to` being `get` in the
+  // closed world, 2; its second, `o.to(s)`, 1; `same`: `p.to(s)`, 1). A pattern type that is not
+  // below the parameter's may add one (`gadt`: `PLens[Int, Int]` on `POp[A, A]`): left.
   private def locals = {
     val prefix = s"${TastyFrontEnd.Uncovered}: "
     def left(name: String) = count(name) match {
@@ -418,6 +433,18 @@ class ReceiversSpec extends Specification {
         ) must_== "a pattern of an enclosing case clause that may refine a type"
       )
       .and(left("recv.Pat.outer.<case#1>.inner") must_== "a binder of an enclosing case clause")
+      .and(
+        List(
+          "recv.PatWhole.wrap.<case#1>.<new#1>.run",
+          "recv.PatWhole.wrap.<case#2>.<new#1>.run",
+          "recv.PatWhole.same.<case#1>.<new#1>.run"
+        ).map(count) must_== List(2, 1, 1).map(Count.Finite(_))
+      )
+      .and(
+        left(
+          "recv.PatWhole.gadt.<case#1>.<new#1>.run"
+        ) must_== "a binder of an enclosing case clause"
+      )
       .and(count("recv.Mk.mk.<new#1>.run") must_== Count.Finite(16))
       .and(entry("recv.Mk.mk.<new#1>.run").captures must_== List("y"))
       .and(count("recv.LocalK.f.K.get") must_== Count.Finite(4))

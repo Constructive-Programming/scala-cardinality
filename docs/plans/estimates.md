@@ -149,6 +149,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
   Core `?`: 39 to 26 (eo's `Optic.andThen` / `cross` and their nested definitions, `Traversal.two`
   / `three` / `four` and their macro implementations); jsoniter 13 to 7 (its prism macro). No
   exact count changed.
+- A case clause whose whole pattern binds a parameter the definition captures, at a type below the
+  parameter's (eo's `case lens: GetReplaceLens[S, T, A, B] @unchecked` on `o`, 4 rows), is read
+  exactly: the binder is the parameter's value at the pattern's type, which adds no type equation,
+  and the parameter is read at that type (`ReceiversSpec`, `PatWhole`). A pattern type not below
+  the parameter's (`PLens[Int, Int]` on `POp[A, A]`) stays refused. Core `?`: 26 to 22, the four
+  rows exact (`singletonTo` 1, `singletonFrom` 1, `from` 0: `pair._2.head` is partial, so no total
+  `B`; `to` the second case's count); no other count changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

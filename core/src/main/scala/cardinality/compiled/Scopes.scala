@@ -8,7 +8,7 @@ import tastyquery.Modifiers.Visibility
 import tastyquery.Symbols.*
 import tastyquery.Traversers
 import tastyquery.Trees.*
-import tastyquery.Types.Type
+import tastyquery.Types.{AnnotatedType, Type}
 
 /** What a local definition reads of the methods it is written in (`Readings`): the parameters the
   * scopes between hide from it, and what of those scopes is not read yet.
@@ -42,10 +42,45 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
   // What the scopes `found` at the definition leave of the methods it is written in (`local`).
   private def leftBy(tree: ValOrDefDef, methods: List[DefDef], found: Found): Local = {
     val held = methods.flatMap(heldIn(tree, found.open, _))
+    val taken = methods.flatMap(Readings.taken).map(_.symbol).toSet[Symbol]
+    val narrowed = found.around.flatMap(c => narrowing(c, found.scrutinee(c), taken).map(c -> _))
     Local(
       held.collect { case (p, Some(false)) => p.symbol }.toSet,
-      blocked(tree, methods, found, held)
+      blocked(
+        tree,
+        methods,
+        found.copy(around = found.around.filterNot(narrowed.toMap.contains)),
+        held
+      ),
+      narrowed.map(_._2).toMap
     )
+  }
+
+  // A case clause whose whole pattern binds a parameter the definition captures, matched on, at a
+  // type below the parameter's (`case lens: GetReplaceLens[S, T, A, B] =>` on `o`): the binder is
+  // the parameter's value, of which it shows all the parameter does and adds no type equation (the
+  // parameter's type and the pattern's meet at the pattern's). The parameter is read at that type.
+  private def narrowing(
+      clause: CaseDef,
+      scrutinee: Option[TermTree],
+      taken: Set[Symbol]
+  ): Option[(Symbol, Type)] =
+    for {
+      parameter <- scrutinee.collect { case ident: Ident => World.named(ident) }.flatten
+      if taken(parameter)
+      declared <- Some(parameter.declaredType).collect { case tpe: Type => tpe }
+      at <- clause.pattern match {
+        case Bind(_, TypeTest(_: WildcardPattern, tpt), _) => Some(plain(tpt.toType))
+        case Bind(_, _: WildcardPattern, _)                => Some(declared)
+        case _                                             => None
+      }
+      if at.isSubType(declared)
+    } yield parameter -> at
+
+  // A type without the annotations a pattern writes on it (`@unchecked`).
+  private def plain(tpe: Type): Type = tpe match {
+    case annotated: AnnotatedType => plain(annotated.typ)
+    case other                    => other
   }
 
   // The parameters of a method around the definition a nearer scope binds again, each with
@@ -176,7 +211,12 @@ private[compiled] object Scopes {
     * reach, and what of the scopes is not read yet. That refuses the row only where its result has
     * more than one value, which needs nothing of the environment.
     */
-  final case class Local(hidden: Set[Symbol], blocked: Option[String])
+  final case class Local(
+      hidden: Set[Symbol],
+      blocked: Option[String],
+      // The parameters a case clause around the definition binds whole, at the pattern's type.
+      narrowed: Map[Symbol, Type] = Map.empty
+  )
 
   object Local {
     val Plain: Local = Local(Set.empty, None)
@@ -205,7 +245,9 @@ private[compiled] object Scopes {
   final private case class Found(
       open: List[Scope],
       around: List[CaseDef],
-      generators: Set[Symbol]
+      generators: Set[Symbol],
+      // What each clause's match is on.
+      scrutinee: CaseDef => Option[TermTree] = _ => None
   )
 
   // Walks `root` to the definition: the scopes open there, innermost first, the case clauses
@@ -224,9 +266,15 @@ private[compiled] object Scopes {
     private var seen = Option.empty[(List[Scope], List[CaseDef])]
     private var generators = Set.empty[Symbol]
 
-    def found: Option[Found] = seen.map((open, around) => Found(open, around, generators))
+    private var scrutinees = Map.empty[CaseDef, TermTree]
+
+    def found: Option[Found] =
+      seen.map((open, around) => Found(open, around, generators, scrutinees.get))
 
     override def traverse(node: Tree): Unit = node match {
+      case matched: Match =>
+        scrutinees ++= matched.cases.map(_ -> matched.selector)
+        super.traverse(matched)
       case clause: CaseDef =>
         cases = clause :: cases
         super.traverse(clause)

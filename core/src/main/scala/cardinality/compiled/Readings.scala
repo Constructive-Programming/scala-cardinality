@@ -275,7 +275,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             .flatMap(_ =>
               Traversals.sequence(taken.map { parameter =>
                 val before = env.copy(preceding = !parameter.symbol.isInline)
-                shapes.of(parameter.tpt.toType, before)
+                // A case clause around the definition may bind it whole at a narrower type.
+                val tpe = written.scope.narrowed.getOrElse(parameter.symbol, parameter.tpt.toType)
+                shapes.of(tpe, before)
               })
             )
             .map(taken.lazyZip(_).map(Readings.bound(method)))
