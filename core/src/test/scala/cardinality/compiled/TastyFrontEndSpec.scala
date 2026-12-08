@@ -315,6 +315,17 @@ class TastyFrontEndSpec extends Specification {
       |  object Inner { opaque type Low = Boolean; final class Deep(x: Up) }
       |}
       |class Holder { type Me = Scope.T }
+      |object Plain {
+      |  opaque type Q = Boolean
+      |  class Box { type Pr = (Boolean, Boolean) }
+      |  final class Pp(p: Box#Pr)
+      |}
+      |final class SeesPr(p: Plain.Box#Pr)
+      |type Curried[F[_]] = [X] =>> (F[X], Boolean)
+      |trait Takes[G[_]] { def g: G[Int] }
+      |final class Cur(t: Takes[Curried[Option]], b: Boolean)
+      |sealed trait Hd[A]
+      |final case class HdC[A, M](a: A, m: M) extends Hd[A]
       |object UseAl { def al(a: Scope.Al): Boolean = true }
       |final class SeesWrap(w: Scope.Wrap, a: Scope.Al)
       |final class SeesT(t: Scope.T, i: Scope.Id[Scope.T])
@@ -637,6 +648,15 @@ class TastyFrontEndSpec extends Specification {
   //     a Boolean named inside as the argument of an alias written outside (`Scope.Via`, 2).
   //     `Scope.Up` is an `Inner.Low` written outside `Inner`: one value, also where `Inner.Deep`
   //     names it.
+  //     `Plain.Box#Pr` is a class's alias in an opaque type's scope that names no opaque type:
+  //     read alike at both sites, `(Boolean, Boolean)`, 4, inside (`Plain.Pp`) and outside
+  //     (`SeesPr`); both were refused. `Scope.Held`'s alias names `Scope.T`, and stays refused.
+  //   - A curried alias given its first parameters (`Curried[Option]`) is a type constructor, as
+  //     a generic class named alone is: `Cur` stores an open `Takes` and a Boolean, ω + ω = 2ω,
+  //     the reason `Takes` (refused before).
+  //   - A case hiding a parameter of its own (`HdC[A, M] extends Hd[A]`) holds `∃M`, each value's
+  //     own choice, which no instantiation of `Hd` gives: open, beside `A` (A × M, ω × ω = ωⁿ;
+  //     refused before).
   //   - `Prj[Unit]#Me` is `Prj`'s A as its prefix fixes it: Unit, 1.
   //   - A sealed family is the sum of its cases: `Fam` is its one object, and `HasFam` 1 × 2.
   //     `Ior[A, B]` is A + B + A × B, no one size, the reasons its parameters; at Boolean and
@@ -691,6 +711,10 @@ class TastyFrontEndSpec extends Specification {
       "Sees" -> sized("1"),
       "SeesWrap" -> sized("4"),
       "Scope.Via" -> sized("2"),
+      "Plain.Pp" -> sized("4"),
+      "SeesPr" -> sized("4"),
+      "Cur" -> unbound("open:Takes", "2ω"),
+      "Hd" -> (Some("ωⁿ"), List("param:A", "open:HdC.M")),
       "Scope.Inner.Deep" -> sized("1"),
       "SeesT" -> sized("1"),
       "Seen" -> sized("1"),

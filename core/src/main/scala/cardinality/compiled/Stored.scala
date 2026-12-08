@@ -47,9 +47,10 @@ import tastyquery.Types.*
   * type arguments or through a type argument, a restricted constructor (rule B), an enum case whose
   * clause does not pass its own parameters on, a class the algebra does not model or of a
   * dependency without TASTy, an opaque type of the standard library or of a class named inside it,
-  * an alias of a class beside an opaque type's scope, a wildcard argument, a refinement of no
-  * written type, a function type refined by its `apply`, any other form of type, and a value of a
-  * class of a dependency or of an enum with parameters and a value case.
+  * an alias of a class beside an opaque type's scope that names an opaque type, a wildcard
+  * argument, a refinement of no written type, a function type refined by its `apply`, any other
+  * form of type, and a value of a class of a dependency or of an enum with parameters and a value
+  * case.
   */
 final private[compiled] class Stored(world: World)(using Context) {
   import Equations.{given, *}
@@ -224,7 +225,14 @@ final private[compiled] class Stored(world: World)(using Context) {
       child: ClassSymbol | TermSymbol
   ): Either[String, List[Held]] =
     Sums
-      .carried(child, parent, parent.typeParams.map(env.binders))
+      // A parameter the clause hides (`C[A, M] extends P[A]`) is the value's own choice, which no
+      // instantiation of the row gives: open, as a path's member is.
+      .carried(
+        child,
+        parent,
+        parent.typeParams.map(env.binders),
+        Some(p => Held(EffectiveOmega, List(Unbound.Member(s"${child.name}.${p.name}", true))))
+      )
       .toRight(s"$what that does not pass its own parameters on: ${child.displayFullName}")
 
   // A sealed family is the sum of its subtypes: an object is one value, a concrete class what it
@@ -537,18 +545,14 @@ final private[compiled] class Stored(world: World)(using Context) {
     // arguments where they are.
     else if (world.ofModule(member) && World.inObjects(member)) written(member, arguments, env)
     // An alias a class declares is read as its prefix sees it, at the use site, which mixes what
-    // the alias names with what the prefix does: not where either side is inside an opaque
-    // type's scope, where the two sites may differ.
-    else if (world.ofModule(member) && opaqueScoped(member, env))
+    // the alias names with what the prefix does (`OpaqueScopes.apart`).
+    else if (world.ofModule(member) && OpaqueScopes.apart(member, env.site, body))
       Left(s"an alias of a class beside an opaque type's scope: ${member.displayFullName}")
     else applied(body, arguments, env)
 
-  private def opaqueScoped(member: TypeMemberSymbol, env: Env): Boolean =
-    scoped(member) || scoped(env.site)
-
   // An alias of the module, opaque or not, read where it is written (its body at the alias, rule
   // F decided there), with its parameters bound to the arguments as they read where they are
-  // written. A curried alias applied to its first parameters only is not read.
+  // written.
   private def written(
       member: TypeMemberSymbol,
       arguments: List[TypeOrWildcard],
@@ -559,20 +563,18 @@ final private[compiled] class Stored(world: World)(using Context) {
       read <- body(definition.rhs)
       (parameters, aliased) = read
       _ <- Either.cond(
-        parameters.sizeIs == arguments.size,
+        parameters.sizeIs >= arguments.size,
         (),
         s"an alias applied to another number of arguments: ${member.displayFullName}"
       )
       sizes <- World.proper(arguments).flatMap(each(_, env))
-      held <- of(aliased, env.copy(binders = parameters.zip(sizes).toMap, site = member))
+      // A curried alias given its first parameters only is a type constructor, as a generic
+      // class named without its arguments is.
+      held <-
+        if (parameters.sizeIs > arguments.size)
+          Right(Held(EffectiveOmega, List(Unbound.Syntax(s"type constructor: ${member.name}"))))
+        else of(aliased, env.copy(binders = parameters.zip(sizes).toMap, site = member))
     } yield held
-
-  // Whether a symbol is inside the scope of some opaque type: a template around it declares one.
-  private def scoped(symbol: Symbol): Boolean =
-    World.owners(symbol).collect { case c: ClassSymbol => c.declarations }.flatten.exists {
-      case alias: TypeMemberSymbol => alias.isOpaqueTypeAlias
-      case _                       => false
-    }
 
   // Rule F: an opaque alias of the module is one value where its representation is hidden, and its
   // representation (`inside`) where the type naming it is written inside its scope. One a class
