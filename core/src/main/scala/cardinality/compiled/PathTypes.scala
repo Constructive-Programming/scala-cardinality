@@ -74,6 +74,18 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
       .toRight(Uncovered(s"a type: ${ref.showBasic}"))
   }
 
+  /** The same member as an argument of an uninterpreted application, where only its identity is
+    * read: the path's own atom whatever else the parameter holds, since no value of it is read
+    * there; otherwise as `member` reads it.
+    */
+  def key(ref: TypeRef, env: Env): Either[Unread, Shape] =
+    path(ref.prefix, env.site)
+      .filter(_ => ref.optAliasedType.isEmpty)
+      .fold(member(ref, env)) { (where, _) =>
+        val id = s"path:$where#${ref.name}"
+        Right(if (PathTypes.rigid(ref)) Shape.Constructor(id) else Shape.Atom(id))
+      }
+
   // The parameter a path names (`p`, or `q` for a `q: p.type`) of the measured definition or of a
   // method around `site`, with its declared type.
   private def path(prefix: Prefix, site: Symbol): Option[(String, Type)] = prefix match {

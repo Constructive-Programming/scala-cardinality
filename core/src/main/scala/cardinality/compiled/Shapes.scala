@@ -197,7 +197,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
         Traversals
           .sequence(proper.map(key(_, env)))
           .map(Shape.Applied(Head.Nominal(named.displayFullName), _))
-      case _ => uncovered(tpe)
+      // An abstract type member on a parameter's path is that path's own type (`p.X`).
+      case Some(_: TypeMemberSymbol) if proper.isEmpty => paths.key(ref, env)
+      case _                                           => uncovered(tpe)
     }
 
   private def binderKey(ref: TypeRef, binder: Symbol, proper: List[Type], env: Env) =

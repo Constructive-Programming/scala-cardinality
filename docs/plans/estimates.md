@@ -120,6 +120,12 @@ After the third round, the remaining buckets are taken one by one (exact reading
   This counts `C[A](p: (A, Boolean), y: A)` as 8, as `(a: A, b: Boolean, y: A)` is (it was 64,
   the Boolean read as a function of the input). Core `?`: 68 to 55 (eo's given instances over
   cats records); no exact eo count changed.
+- An abstract type member on a parameter's path as the argument of an uninterpreted constructor
+  (eo's `F[o.X, B]` and an anonymous optic's `F[X, A]` with `type X = o.X`, 12 rows) is read
+  exactly as the path's own type: only its identity is read there, so what else the parameter
+  holds does not matter (`TypeMemberSpec.underConstructor`). Core `?`: 55 to 44 (11 rows to `~`,
+  their other estimates still standing; one meets an inline method's refusal); no exact eo count
+  changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
