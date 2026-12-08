@@ -24,7 +24,10 @@ final private[compiled] case class ShapeEnv(
     preceding: Boolean = false,
     written: Map[Symbol, (Type, ShapeEnv)] = Map.empty,
     applied: List[(TypeParamRef, (Type, ShapeEnv))] = Nil,
-    held: Set[Shape] = Set.empty
+    held: Set[Shape] = Set.empty,
+    // The array elements whose runtime class the definition holds: an array of one is a value of
+    // its environment.
+    tagged: Set[Shape] = Set.empty
 ) {
 
   /** The argument a written type lambda's parameter is applied to, with where it was applied. */

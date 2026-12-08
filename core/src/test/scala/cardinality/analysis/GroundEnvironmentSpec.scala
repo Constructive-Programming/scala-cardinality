@@ -769,9 +769,11 @@ class GroundEnvironmentSpec extends Specification {
       .and(rows("r19.k") === Count.Symbolic(pow(2, pow(2, 64))))
   }
 
+  // `ev: A =:= Int` fixes `A` (`Reflexive`): `a` is an `Int`, every `Int => Int`, 2^(32 × 2^32).
+  // A proof between two ground types fixes nothing: refused.
   def evidence = {
     val reason = "=:= requires free-atom or rigid-application endpoints"
-    unresolvedOn(count("def f[A](ev: A =:= Int, a: A): Int = 0", "f"), reason)
+    (count("def f[A](ev: A =:= Int, a: A): Int = 0", "f") === Count.Symbolic(pow(2, pow(2, 37))))
       .and(unresolvedOn(count("def g(ev: Int =:= Int): Int = 0", "g"), reason))
   }
 

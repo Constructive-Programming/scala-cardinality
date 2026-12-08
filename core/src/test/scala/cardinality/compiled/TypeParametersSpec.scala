@@ -16,7 +16,7 @@ class TypeParametersSpec extends Specification {
     a closure is read with the binders of both sites           $closures
     a constructor row reads a rigid constructor's positions    $constructors
     a capability's own type parameters are read as before      $polymorphic
-    a class's parameter bound to a value is not a type          $rebound
+    a class's parameter bound to a value is its written type    $rebound
     a lambda over a symbol bound again is read where written   $lambdas
     a bounded or variant constructor is refused where it is used $kinds
     a class whose value ignores an unread argument is counted    $unused
@@ -155,10 +155,11 @@ class TypeParametersSpec extends Specification {
       .and(uncovered("Apply.get") must contain("the result instantiates the binder"))
 
   // In `held`, the field `v: F[A]` is `G` applied to `A`, an uninterpreted application whose
-  // argument is read as a type, but `A` is bound to the values of `Int`: a class's parameter bound
-  // to a value is not read as a type. It is uncovered.
+  // argument is read as a type. `A` is bound to the values of `Int`, and as a type it is the type
+  // `Wrap[G, Int]` wrote for it, `Int`: `v` is a `G[Int]`, the goal's rigid application, and the
+  // one `G[Int]` the body reaches is `w.v`. One implementation.
   private def rebound =
-    uncovered("Hk.held") must startWith("a class's parameter bound to a value")
+    count("Hk.held") must_== Count.Finite(1)
 
   // A class's parameter passed back to the class: in `Fk.or` the written `Either[F[X], H[X]]` means
   // the `F` of the enclosing `Fk`, which reading the result `Fk[..., G]` binds to the lambda. The

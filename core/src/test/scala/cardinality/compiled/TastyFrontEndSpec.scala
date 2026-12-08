@@ -46,7 +46,7 @@ class TastyFrontEndSpec extends Specification {
       |final class W(x: Int, y: Boolean)
       |enum Suit { case Hearts, Spades, Clubs }
       |class C(x: Int) { def m(b: Boolean): Boolean = b }
-      |object Refused { def arr[A](xs: Array[A]): Int = 0 }
+      |object Refused { def arr[A](x: A): Array[A] = ??? }
       |object In {
       |  import scala.compiletime.erasedValue
       |  inline def pick[A](x: A, y: A): A = x
@@ -802,8 +802,9 @@ class TastyFrontEndSpec extends Specification {
     expected.map((name, _) => name -> constructed(name)) must_== expected
   }
 
-  // An array of a type parameter is refused by the standard model for good (building one needs a
-  // `ClassTag`): a `?` of the front end's own, which the gate compares, not a row to come.
+  // An array of a type parameter the definition holds none of is refused by the standard model for
+  // good (building one needs a `ClassTag`): a `?` of the front end's own, which the gate compares,
+  // not a row to come.
   private def refused = count("demo.Refused.arr") must beLike {
     case Count.Unresolved(List(reason)) =>
       (reason must contain("Array")).and(reason must not(startWith(TastyFrontEnd.Uncovered)))

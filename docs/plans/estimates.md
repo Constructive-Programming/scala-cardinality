@@ -222,6 +222,24 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `~144`, (3 × 2 × 2)^2 over the guarded `b`). A wildcard or a type the pattern binds
   (`case list: List[?]`) adds no bound, and a bound is read only where the result has more than
   one value. No eo row moved.
+- Two exact readings from the eo core refusals:
+  - An array is the sequence of its elements where the definition holds the element's runtime
+    class: an `Array[B]` among its parameters or captures (`StdlibModelSpec.abstractArray`:
+    `read` counts as `readList`, `copy` as `copyList`). Building one with no array of that element
+    at hand (`wrap`) still needs a `ClassTag`: refused. `PSVec.from(arr: Array[B]): PSVec[B]` is
+    `ε₀`, a sequence to a sequence of one parametric element (was `?`).
+  - An equality proof on a definition's own type parameter, `ev: S =:= List[A]` with `List[A]` not
+    naming `S`, is passed only where `S` is `List[A]`: `S` is read as `List[A]`, as values and as
+    a type, and the proof, now `List[A] =:= List[A]`, as one value (`Reflexive`;
+    `EvidenceTransportCardinalitySpec.fixing`: `use`, `flip` and `boxed` count as their direct
+    forms; `self`, `S =:= List[S]`, stays refused). Where the other side is a parameter or one
+    applied, the solver reads the proof by identity as before. `GroundEnvironmentSpec.evidence`'s
+    `f[A](ev: A =:= Int, a: A): Int` is now `f(a: Int): Int`, 2^(32 × 2^32) = 2^(2^37) (was
+    refused). A class's parameter bound to a value is, as a type, the type written for it:
+    `TypeParametersSpec.rebound`'s `held[G[_]](w: Wrap[G, Int]): G[Int]` reads `w.v` as a
+    `G[Int]`, its one implementation, 1 (was refused). `collectList` (`S =:= List[A]`,
+    `T =:= List[B]`) is `~ω`, a lower bound (was `?`).
+  Core `?`: 15 to 13; jsoniter unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

@@ -218,6 +218,10 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
               _
             ) =>
           bound(ref, shape, proper, env, key)
+        // One bound to the type written for it (a class's argument, a proof's side) is that type.
+        case _ if proper.isEmpty && env.written.contains(binder) =>
+          val (written, at) = env.written(binder)
+          key(written, at.copy(written = at.written - binder))
         case _ =>
           Left(Uncovered(s"a class's parameter bound to a value, as a type: ${ref.showBasic}"))
       })
@@ -227,8 +231,17 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   // What the standard model says of a name it holds: a refusal of its own is for good, not left to
   // a later slice.
-  private def standard(name: String, arguments: List[Shape]): Option[Either[Unread, Shape]] =
-    BuiltinTypes.known(name, arguments).map(_.left.map(Refused(_)))
+  // An array whose element's runtime class the definition holds (`Env.tagged`) is the sequence of
+  // its elements, whatever the element: an array of it is built as any other (`Array.copyOf`).
+  private def standard(
+      name: String,
+      arguments: List[Shape],
+      tagged: Set[Shape] = Set.empty
+  ): Option[Either[Unread, Shape]] =
+    (name, arguments) match {
+      case ("scala.Array", List(element)) if tagged(element) => Some(Right(Shape.Repeated(element)))
+      case _ => BuiltinTypes.known(name, arguments).map(_.left.map(Refused(_)))
+    }
 
   private def named(ref: TypeRef, arguments: List[Type], env: Env): Either[Unread, Shape] =
     ref.optSymbol match {
@@ -278,7 +291,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     val writing = written(c, arguments, env)
     Traversals.sequence(shapes) match {
       case Right(read) =>
-        library.flatMap(standard(_, read)).getOrElse(byDeclaration(c, read, arguments, env))
+        library
+          .flatMap(standard(_, read, env.tagged))
+          .getOrElse(byDeclaration(c, read, arguments, env))
       // A record or plain class of the module whose argument does not read is read with the
       // one-valued `Shape.Product(Nil)` in that argument's place and its reason in `Env.unread`,
       // which `binding` prefers wherever the class's value reads the parameter: a class whose

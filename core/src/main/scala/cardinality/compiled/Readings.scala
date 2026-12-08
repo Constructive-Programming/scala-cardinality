@@ -8,7 +8,7 @@ import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
 import tastyquery.Trees.*
-import tastyquery.Types.{Type, TypeRef}
+import tastyquery.Types.{AppliedType, Type, TypeRef}
 
 /** What the compiled front end measures so far, read from symbols and types
   * (docs/plans/compiled-own-types.md, "Front end: design and status", lists the slices): a `Left`
@@ -201,7 +201,11 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         found <- receiverEvidence(tree, around, parameters)
         held <- receivers.bindings(kept, tree.symbol, env, found)
         taken <- captured(written, env, parameters, wrapping)
-        inputs <- shapes.inputs(parameters, env)
+        inputs <- Traversals.sequence(parameters.map { p =>
+          // A proof that fixes a type parameter is the identity's, one value (`Reflexive`).
+          if (proofs(tree, written).proofs(p.symbol)) Right(Shape.Product(Nil))
+          else shapes.of(p.tpt.toType, env)
+        })
         // Under the proofs of the bounds of the parameters the result or a value mentions.
         count <- bounds.count(
           held ++ taken ++ summons(tree, env) ++ parameters
@@ -353,7 +357,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             .ranged(Scopes.Bounded, true, Scopes.Refined.estimate, false)
             .toRight(Uncovered(Scopes.Refined.refusal))
     } yield {
-      val read = (tpe: Type) => shapes.of(tpe, env)
+      val read = (tpe: Type) => shapes.of(tpe, env.copy(tagged = tagged(tree, written, env)))
       val bounded =
         if (!up) Map.empty
         else
@@ -361,12 +365,40 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             b -> read(tpe).flatMap(t => env.binding(b).map(own => Shape.Sum(List(own, t))))
           ) ++
             scope.raised.map((b, tpe) => b -> read(tpe))
-      val fixed = scope.equal.map((b, tpe) => b -> read(tpe)) ++ bounded
+      val proven = proofs(tree, written).equal
+      val fixed = (scope.equal ++ proven).map((b, tpe) => b -> read(tpe)) ++ bounded
       env.copy(
+        tagged = tagged(tree, written, env),
+        // A proof's parameter, as a type, is the type the proof gives it.
+        written = env.written ++ proven.map((b, tpe) => b -> (tpe, env)),
         binders = env.binders ++ fixed.collect { case (b, Right(shape)) => b -> shape },
         unread = env.unread ++ fixed.collect { case (b, Left(why)) => b -> why }
       )
     }
+  }
+
+  // The equality proofs on type parameters a definition takes (`Reflexive`).
+  private def proofs(tree: ValOrDefDef, written: Readings.Written): Reflexive.Proofs = {
+    val rigid = typeBinders(written.methods :+ tree).map(_._1).toSet[Symbol]
+    Reflexive.of(signature(tree)._2, rigid)
+  }
+
+  // The elements whose runtime class the definition holds: an array of one among its parameters or
+  // its captures (`Shapes.standard`).
+  private def tagged(tree: ValOrDefDef, written: Readings.Written, env: Shapes.Env): Set[Shape] = {
+    val held = signature(tree)._2 ++ written.methods.flatMap(Readings.taken)
+    // A type the classpath does not hold is no array: what reads it refuses on its own.
+    held
+      .flatMap(p => scala.util.Try(p.tpt.toType.dealias).toOption)
+      .filter(t => scala.util.Try(World.classNamed(t)).isSuccess)
+      .collect {
+        case array: AppliedType
+            if World.classNamed(array).exists(_.displayFullName == "scala.Array") =>
+          array.args
+      }
+      .collect { case List(element: Type) => shapes.of(element, env) }
+      .collect { case Right(shape) => shape }
+      .toSet
   }
 
   // The type parameters of definitions (`Shapes.binder`).

@@ -309,23 +309,24 @@ class StdlibModelSpec extends Specification {
       .and(count(code, "A.read") === Count.Countable)
   }
 
-  // `Array(a)` and `new Array[A](0)` both need a `ClassTag[A]` the signature does not supply; the
-  // reading has no polarity, so an input — which needs no ClassTag — is refused too, and the
-  // reason says so.
+  // `Array(a)` and `new Array[A](0)` both need a `ClassTag[A]` the signature does not supply, so
+  // `wrap` is refused. An array of `A` the definition holds carries `A`'s runtime class: every
+  // array of `A` is then built from it (`Array.copyOf`, then filled), so an array of `A` is the
+  // sequence of its elements, as a `List[A]` is: `read` counts as `readList`, `copy` as `copyList`.
   def abstractArray = {
     val code = """object A {
       |  def wrap[A](a: A): Array[A] = ???
       |  def read[A](xs: Array[A]): Boolean = ???
+      |  def readList[A](xs: List[A]): Boolean = ???
+      |  def copy[A](xs: Array[A]): Array[A] = ???
+      |  def copyList[A](xs: List[A]): List[A] = ???
       |}""".stripMargin
-    List("A.wrap", "A.read")
-      .map(name =>
-        refused(
-          count(code, name),
-          "Array of an abstract element type is not read: Array (building one needs " +
-            "ClassTag evidence, and the reading has no polarity)"
-        )
-      )
-      .reduce(_.and(_))
+    refused(
+      count(code, "A.wrap"),
+      "Array of an abstract element type is not read: Array (building one needs " +
+        "ClassTag evidence, and the reading has no polarity)"
+    ).and(count(code, "A.read") === count(code, "A.readList"))
+      .and(count(code, "A.copy") === count(code, "A.copyList"))
   }
 
   private val rigidArray = "Array of an abstract element type is not read"
