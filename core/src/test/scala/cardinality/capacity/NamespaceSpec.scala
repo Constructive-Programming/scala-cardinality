@@ -29,7 +29,7 @@ class NamespaceSpec extends Specification {
       an object's import and its own types shadow the enclosing body's  ${Pending.knownLoss(
       objectShadowing
     )}
-      an open trait of an object is open                          $objectOpenTrait
+      an open trait of an object is read through it               $objectOpenTrait
       a generic member instantiates                               $objectGeneric
       a member is read with the reasons its value rests on        ${Pending.knownLoss(
       objectReasons
@@ -119,13 +119,13 @@ class NamespaceSpec extends Specification {
   // `zz.Widget`, which no source set supplies: the method side is compiled against it.
   private val zzWidget = cardinality.Compiled.withheldFile("package zz\nclass Widget")
 
-  // `object Foo`'s value has type `Foo.type`; the type `Foo` is the open trait, which any class
-  // anywhere may extend: no bound. Before, the module's `1` stood in for the trait and its users.
+  // `object Foo`'s value has type `Foo.type`; the type `Foo` is the open trait, any tuple of its
+  // member `b`: 2. Before, the module's `1` stood in for the trait and its users.
   def openTraitCompanion = {
-    val found = rows("trait Foo\nobject Foo\nfinal case class UsesFoo(f: Foo)")
+    val found = rows("trait Foo { def b: Boolean }\nobject Foo\nfinal case class UsesFoo(f: Foo)")
     (found(("Foo", Abstract)) === "—")
       .and(found(("Foo", Object)) === "1")
-      .and(found(("UsesFoo", Class)) === "open[Foo]")
+      .and(found(("UsesFoo", Class)) === "2")
   }
 
   // `Light`'s cases live in its companion, where Scala 3 code keeps them: the parent sums them,
@@ -188,20 +188,22 @@ class NamespaceSpec extends Specification {
       "I.scala" -> "package t\nobject Imp { import zz.Widget; final case class Use(w: Widget) }\ntype ImpY = Imp.Use",
       zzWidget,
     )
-    // A class body's own trait `Foo` shadows the file's class `Foo` (2) and the package's: open.
+    // A class body's own trait `Foo` shadows the file's class `Foo` (2) and the package's: its
+    // members' tuple, 2 × 2 = 4.
     val innerTrait =
-      "final case class Foo(b: Boolean)\nfinal class C { trait Foo; final case class U(f: Foo) }"
+      "final case class Foo(b: Boolean)\nfinal class C { trait Foo { def x: Boolean; def y: Boolean }; final case class U(f: Foo) }"
     (shadowed(("ShY", Alias)) === "1")
       .and(imported(("t.Imp.Use", Class)) === widget)
       .and(imported(("t.ImpY", Alias)) === widget)
-      .and(rows(innerTrait)(("C#U", Class)) === "open[Foo]")
-      .and(rowsOf("S.scala" -> innerTrait)(("C#U", Class)) === "open[Foo]")
+      .and(rows(innerTrait)(("C#U", Class)) === "4")
+      .and(rowsOf("S.scala" -> innerTrait)(("C#U", Class)) === "4")
   }
 
-  // The reason names the trait by its own name, as `innerTrait`'s `open[Foo]` does.
+  // An object's trait is read through the object: `Op.Open` is its member `b`, 2.
   def objectOpenTrait =
-    rows("object Op { trait Open }\nfinal case class UsesOp(o: Op.Open)")(("UsesOp", Class)) ===
-      "open[Open]"
+    rows("object Op { trait Open { def b: Boolean } }\nfinal case class UsesOp(o: Op.Open)")(
+      ("UsesOp", Class)
+    ) === "2"
 
   // `Gen.Pair[Boolean]` is Pair's equation with A = 2: 2 · 2 = 4.
   def objectGeneric =

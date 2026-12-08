@@ -53,7 +53,7 @@ class ReportSpec extends Specification {
       a lazy hole counts ω, and is no question    $lazyRow
       the ε₀ tier arrives through modelled types  $tierRow
       a function space over an unmodelled type names it  ${Pending.knownLoss(blockedRow)}
-      an open abstraction has no bound            $openAbstraction
+      an open trait is its members' tuple        $openAbstraction
       a type constructor is a shape, not a gap    $constructorRow
       a named member resolves                     $memberByName
       an instance-qualified member resolves       $memberByValue
@@ -596,24 +596,21 @@ class ReportSpec extends Specification {
 
   def openAbstraction = {
     val found = definitions(
-      """|trait Open
+      """|trait Open { def b: Boolean }
          |sealed trait Closed
          |case object Only extends Closed
          |case class Uses(o: Open, c: Closed)
          |""".stripMargin,
     )
-    // An unsealed trait is a capability someone else implements: a reference to it has no bound,
-    // so the row carries the reason rather than an unknown name. A sealed parent is the other
-    // case — its children are the sum, so `Closed` is worth 1 through `Only`.
-    (found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
+    // An unsealed trait is a capability someone else implements: a value of it is any tuple of
+    // its members (closed world, v1.md §2), so `Open` is its `b`, 2. A sealed parent is the sum
+    // of its children, so `Closed` is worth 1 through `Only`: `Uses` is 2 × 1.
+    found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
       ("Open", None, Nil),
       ("Closed", Some(UnitSize), Nil),
       ("Only", Some(UnitSize), Nil),
-      ("Uses", Some(EffectiveOmega), List("Open")),
-    ))
-      .and(
-        found.find(_.name == "Uses").exists(d => Definition.gap(d).contains(Definition.Gap.Open))
-      )
+      ("Uses", Some(BooleanSize), Nil),
+    )
   }
 
   def constructorRow = {
@@ -651,11 +648,11 @@ class ReportSpec extends Specification {
          |""".stripMargin,
     )
     // An instance-qualified member reads the value's declared type, which is what makes `x.B` a
-    // member of `Foo[Boolean]`.
+    // member of `Foo[Boolean]`. `Foo` has no term member: `D` stores one value.
     found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
       ("Foo", None, Nil),
       ("Foo#B", Some(EffectiveOmega), List("A")),
-      ("D", Some(EffectiveOmega), List("Foo")),
+      ("D", Some(UnitSize), Nil),
       ("D#Y", Some(BooleanSize), Nil),
     )
   }
@@ -668,10 +665,11 @@ class ReportSpec extends Specification {
     )
     // A member a body declares abstract is supplied by whoever implements it: reached through the
     // value x, no instantiation of C gives it, so the row is open, named as written (`x.Z`), rather
-    // than an unknown name.
+    // than an unknown name. `O`'s values each pick their own `Z` (`∃Z`), which the open-class
+    // reading does not take yet: `C`'s reason.
     (found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
       ("O", None, Nil),
-      ("C", Some(EffectiveOmega), List("O")),
+      ("C", Some(EffectiveOmega), List("open class with an abstract type member: O.Z")),
       ("C#Y", Some(EffectiveOmega), List("x.Z")),
     ))
       .and(found.find(_.name == "C#Y").flatMap(Definition.gap) === Some(Definition.Gap.Open))
@@ -695,22 +693,22 @@ class ReportSpec extends Specification {
          |""".stripMargin,
     )
     // A refinement's base type is what a reference means: `Value { type X = Boolean }` is worth 2,
-    // and refining an open trait is still open — a fact about the sources, not a missing rule.
-    // `Use` holds the open trait's placeholder ω beside the 2: 2ω.
-    (found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
+    // and `Open { type X = Boolean }` is `Open`, the tuple of its members, none: one value. `Use`
+    // is 1 × 2.
+    found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
       ("Open", None, Nil),
       ("Value", Some(BooleanSize), Nil),
-      ("Use", Some(EffectiveOmega + EffectiveOmega), List("Open")),
-    ))
-      .and(found.find(_.name == "Use").exists(d => Definition.gap(d).contains(Definition.Gap.Open)))
+      ("Use", Some(BooleanSize), Nil),
+    )
   }
 
   def openRow = {
     val report = cardinality.Compiled.report(
-      "Types.scala" -> "package p\ntrait Open\ncase class Uses(o: Open)"
+      "Types.scala" -> "package p\ncase class Uses(e: Exception)"
     )
+    // An `Exception` is an open class of the JDK: any subclass's values are its own.
     val rendered = report.render
-    (rendered must contain("open to implementations (Open)"))
+    (rendered must contain("open to implementations (Exception)"))
       .and(rendered must contain("1 unbounded by an open abstraction"))
   }
 

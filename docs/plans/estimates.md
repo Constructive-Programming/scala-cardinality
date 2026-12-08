@@ -399,6 +399,20 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `FPath.h.M` none). eo core: `Optional#X = (T, M)` is `|M|·|T|` (the sealed `Optional`'s `type
   M`, which `FromFunctions` sets to `S` and `Fused` to `M0`). Stored `?` 14 to 13: 11 open, `Fst`,
   `Snd`. jsoniter, method rows and sized rows unchanged.
+- An open class or trait, exact (owner's ruling, 2026-12-09): the stored side reads it as the
+  method side reads a capability record, any tuple of the members a subclass supplies (an
+  abstract member, or a concrete one a supplied template overrides), each its result raised to its
+  parameters (`OpenRecords`, `OpenRecordsSpec`). What the reading does not take is the row's
+  reason, no longer "open to implementations": a polymorphic or inline member, an abstract type
+  member, a hidden member, constructor parameters, a self type, a parent not read, unsettled
+  overriders. A memberless trait's field is now one value, so pins over `trait Open` moved (each
+  derived in its spec); JDK throwables stay open. eo core: `CanModify[S, A]` is `(|S|^|S|)^(|A|^|A|)·
+  (|S|^|S|)^|A|` (`modify`, and `replace`, which `Modify` overrides) and `CanPut[T, A]`
+  `(|T|^|A|)^(|A|^|A|)`; `CanModifyA`/`CanModifyF`, `ForgetFold` and `TraverseTraversal` name a
+  polymorphic member, `ComposedTraversal` and `Indexed.Aux`/`PGrate`/`Grate` the abstract `X`;
+  `Optional` keeps its open `Fused.M0`. Stored `?` 13 to 11. jsoniter's three `JsonValueCodec`
+  rows stay `?`, now on the restricted `JsonReader` a member takes. Method rows and sized rows
+  unchanged.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

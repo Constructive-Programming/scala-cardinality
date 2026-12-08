@@ -76,7 +76,8 @@ class StoredFormulasSpec extends Specification {
   // - A literal size inside a power is bracketed: `FInts` stores an A => Int, (2^32)^|A|, and an
   //   Option[Int] => A, |A|^(2^32 + 1); its sizes print as the stored side's bit bounds, `≤2^32`
   //   and `≤2^33`.
-  // - An open field (`FOpen`) no instantiation fixes: no formula.
+  // - An open trait's field is its members' tuple (`OpenRecords`); `Open` has none, one value:
+  //   `FOpen` is |A| × 1 = |A|.
   private def algebra = formulas(
     "FHold" -> Some("≤2^32·|A|"),
     "FGet" -> Some("|A|^|S|"),
@@ -89,7 +90,7 @@ class StoredFormulasSpec extends Specification {
     "Box" -> Some("|T| + 1"),
     "Ior" -> Some("|A| + |A|·|B| + |B|"),
     "FInts" -> Some("(≤2^32)^|A|·|A|^(≤2^33)"),
-    "FOpen" -> None
+    "FOpen" -> Some("|A|")
   )
 
   // A higher-kinded parameter applied (`F[A]`) is a variable of its own, `|F[A]|`: its size is a

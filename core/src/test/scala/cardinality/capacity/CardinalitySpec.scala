@@ -162,9 +162,9 @@ class CardinalitySpec extends Specification {
     abstract class recursion stays unknown   ${src(
       "abstract class Abs(n: Abs); case class Uses(a: Abs)"
     ) === EffectiveOmega}
-    unsealed trait is not a sum              ${src(
+    unsealed trait is its members' tuple     ${src(
       "trait C2; case object R2 extends C2; case class P2(c: C2)"
-    ) === EffectiveOmega + UnitSize}
+    ) === TinySize(2)}
     unsealed abstract parent is not a sum    ${src(
       "abstract class B6(y: Boolean); case class S6(z: Boolean) extends B6(z); case class R6(b: B6)"
     ) === EffectiveOmega + BooleanSize}

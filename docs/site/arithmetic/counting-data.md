@@ -568,6 +568,16 @@ The current API and representation have important limits:
   `≤2^32·|A|`, `Getter[S, A](read: S => A)` is `|A|^|S|`. A sequence, a recursion, a
   higher-kinded parameter, a match type stuck on a parameter or a restricted constructor's
   builders leave the row `?`.
+- A reference to an open class or trait (neither sealed nor an enum) holds any tuple of the
+  members a subclass supplies, as the method side reads a capability record (v1.md §2, closed
+  world): each abstract member, and each concrete one a supplied template overrides, is worth its
+  result raised to the product of its parameters; a concrete member nothing overrides is final
+  code computed from the others and adds nothing. `trait Flag { def on: Boolean }` holds 2, a
+  trait with no member one value, and `CanModifyP[S, S, A, A]` with an abstract `modify` and an
+  overridden `replace` prints `(|S|^|S|)^(|A|^|A|)·(|S|^|S|)^|A|`. A parent the reading does not
+  take, a self type, constructor parameters, an abstract type member (each value picks its own),
+  a member hidden at a use site, an inline or polymorphic member and overriders it cannot settle
+  are each the row's reason. An open class of the JDK (`Exception`) stays open to implementations.
 - `EffectiveOmega` conflates unresolved and unsupported types, countable infinity, and some very
   large finite results; `EffectiveEpsilon0` ($\varepsilon_0$) is the tier marker above it and is coarse in the
   same way. A result that equals either marker is not by itself a mathematical result, and the

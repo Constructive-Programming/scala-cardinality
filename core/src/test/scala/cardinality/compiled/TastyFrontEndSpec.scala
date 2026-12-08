@@ -630,9 +630,10 @@ class TastyFrontEndSpec extends Specification {
   //     to what its constructor stores. `Gen` stores an A: no one size, the reason its parameter;
   //     `Phantom` stores none, 2; `Hk` stores an `F[A]`, the reasons its higher-kinded parameter and the A
   //     it is applied to (slice 8: the A was left out).
-  //   - An open trait and an abstract class have no value of their own: a dash. A field of one may
-  //     hold any subtype's value: the reason is the open type, as for an `Exception`. A field of
-  //     an abstract type member is what each instance chooses.
+  //   - An open trait and an abstract class have no value of their own: a dash. A field of one
+  //     holds any tuple of the members a subclass supplies (`OpenRecords`): `Holds`'s `Open` has
+  //     none, one value. An `Exception` is an open class of the JDK: its name is the reason. A
+  //     field of an abstract type member is what each instance chooses.
   //   - `Uses` is `Gen` at Boolean, 2, times `Pt`, 4. `Tri` is 1 + 1 + 2. `Box` stores a T in one
   //     case, and `Box[Boolean]` is 2 + 1. `Lvl` is its two cases, its constructor's argument
   //     shared state and a case's other parent no matter.
@@ -654,8 +655,9 @@ class TastyFrontEndSpec extends Specification {
   //     read alike at both sites, `(Boolean, Boolean)`, 4, inside (`Plain.Pp`) and outside
   //     (`SeesPr`); both were refused. `Scope.Held`'s alias names `Scope.T`, and stays refused.
   //   - A curried alias given its first parameters (`Curried[Option]`) is a type constructor, as
-  //     a generic class named alone is: `Cur` stores an open `Takes` and a Boolean, ω + ω = 2ω,
-  //     the reason `Takes` (refused before).
+  //     a generic class named alone is: `Cur` stores a `Takes`, its member `g: G[Int]` that
+  //     constructor applied, and a Boolean, ω × 2 = 2ω, the reason the type constructor (refused
+  //     before; then the open `Takes`).
   //   - A case hiding a parameter of its own (`HdC[A, M] extends Hd[A]`) holds `∃M`, each value's
   //     own choice, which no instantiation of `Hd` gives: open, beside `A` (A × M, ω × ω = ωⁿ;
   //     refused before).
@@ -685,7 +687,7 @@ class TastyFrontEndSpec extends Specification {
       "Hk" -> (Some("ω"), List("param:F[_]", "param:A")),
       "Open" -> (None, Nil),
       "Base" -> (None, Nil),
-      "Holds" -> unbound("open:Open"),
+      "Holds" -> sized("1"),
       "Fails" -> unbound("open:Exception"),
       "HasM#In" -> unbound("member:M"),
       "Uses" -> sized("8"),
@@ -718,7 +720,7 @@ class TastyFrontEndSpec extends Specification {
       "Scope.Via" -> sized("2"),
       "Plain.Pp" -> sized("4"),
       "SeesPr" -> sized("4"),
-      "Cur" -> unbound("open:Takes", "2ω"),
+      "Cur" -> unbound("syntax:type constructor: Curried", "2ω"),
       "Hd" -> (Some("ωⁿ"), List("param:A", "open:HdC.M")),
       "Bytes" -> sized("ωⁿ"),
       "Scope.Inner.Deep" -> sized("1"),
@@ -800,13 +802,13 @@ class TastyFrontEndSpec extends Specification {
   // output is ω (`Out`); the type `Null` is empty on the method side (`Nul`). `Via` names a Byte
   // through a value's path: 2^8, where the old reading reports the estimate's bound, `≤2^8`. A
   // type parameter's slot is the shape model's: `Pair` builds (x, x), (x, y), (y, x) or (y, y).
-  // The estimate gives an open trait a reason, so `Holds` has no number; the two algebras read a
+  // `Holds`'s `Open` has no member: one value on both sides (`OpenRecords`). The two algebras read a
   // function from `Nothing` as 1 and as 0, and `Anything` as 1 where the estimate stores an `Any`
   // as ω (`Holder`): refused. A position mixing a type parameter with an `Int` is read field by
   // field (ruling 2026-12-08): `Mixed`'s `x._1` is the one `A` supplied, `x._2` 2^32 Ints. A reason of the estimate declines a ground position only: `Rest` names its type
   // parameter, under a repeated type, and keeps the method side's ω. A recursive position takes
   // the estimate's size, as the old reading does: `Option[Rec]` is 1 + ω, `ω + 1`. A `using` parameter with a name is a position like any
-  // other: `Using` holds an `Open`, as `Holds` does.
+  // other: `Using` holds an Int and an `Open`, 2^32 × 1.
   private def constructors = {
     val expected = List(
       "Pt" -> "4",
@@ -822,12 +824,12 @@ class TastyFrontEndSpec extends Specification {
       "Out" -> "ω",
       "Nul" -> "0",
       "Via" -> "2^8",
-      "Holds" -> "open to implementations",
+      "Holds" -> "1",
       "Absurd" -> "constructor position readings disagree",
       "Holder" -> "constructor position readings disagree",
       "Mixed" -> "2^32",
       "Rec" -> "ω + 1",
-      "Using" -> "open to implementations"
+      "Using" -> "2^32"
     )
     expected.map((name, _) => name -> constructed(name)) must_== expected
   }

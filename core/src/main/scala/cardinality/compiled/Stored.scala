@@ -36,8 +36,9 @@ import tastyquery.Types.*
   *     first and decides at the use site: `Shapes`.)
   *   - A reference to a concrete class, an enum or a sealed family of the module, or of a
   *     dependency with TASTy outside the standard library and the JDK, is what it stores with its
-  *     arguments bound; one to an open class, an unbound type parameter, an abstract type member, a
-  *     class named without its arguments, an enum case's class or `AnyVal` is a reason.
+  *     arguments bound; one to an open class or trait any tuple of the members a subclass supplies
+  *     (`OpenRecords`); one to an unbound type parameter, an abstract type member, a class named
+  *     without its arguments, an enum case's class or `AnyVal` is a reason.
   *   - A definition that reaches itself is a system of equations, one per class of the module it
   *     names, solved as a least fixed point (`solved`, `Fixpoint`).
   *
@@ -613,28 +614,18 @@ final private[compiled] class Stored(world: World)(using Context) {
         case _ => Left(s"an opaque type of a class: ${alias.displayFullName}")
       }
 
-  // A class of the module: a concrete one or an enum is what it stores with its type parameters
-  // bound to `arguments`; an open one is a reason.
+  // A class of the module: what it stores with its type parameters bound to `arguments`.
   private def declared(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
     if (env.system.isEmpty && env.visiting(c)) Left(Stored.Reaches(c))
     else if (env.isValue && !world.ofModule(c))
       Left(s"a value of a class of a dependency: ${c.displayFullName}")
     else unread(c).fold(concrete(c, arguments, env))(Right(_))
 
-  // A class of the module whose values are not read: an enum case's class, and an open one, to
-  // which any subtype anywhere may add values.
+  // A class of the module whose values are not read: an enum case's class.
   private def unread(c: ClassSymbol): Option[Held] =
-    if (c.isEnum && c.isCaseClass)
-      Some(
-        Held(
-          EffectiveOmega,
-          List(Unbound.Refusal(s"enum case type not read: ${c.displayFullName}"))
-        )
-      )
-    else
-      Option.when(c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c))(
-        Held(EffectiveOmega, List(Unbound.Open(c.name.toString)))
-      )
+    Option.when(c.isEnum && c.isCaseClass)(
+      Held(EffectiveOmega, List(Unbound.Refusal(s"enum case type not read: ${c.displayFullName}")))
+    )
 
   private def concrete(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
     for {
@@ -675,6 +666,9 @@ final private[compiled] class Stored(world: World)(using Context) {
       )
       if (c.isEnum) enumeration(tree, inside)
       else if (Shapes.isFamily(c)) familyOnce(tree, inside)
+      // Each member read where it is written (`OpenRecords`).
+      else if (c.isAbstractClass)
+        OpenRecords.held(world, c)((tpe, owner) => of(tpe, inside.copy(site = owner)))
       else constructed(tree, inside)
     }
 
