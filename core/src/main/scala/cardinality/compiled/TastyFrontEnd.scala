@@ -172,9 +172,9 @@ private[cardinality] object TastyFrontEnd {
                 .map(spelled),
               defined.tree.pos.startLine + 1,
               row.toOption
-                .filter(r => r.unbound.isEmpty || formula(r, defined.params).nonEmpty)
+                .filter(r => r.unbound.isEmpty || formula(r).nonEmpty)
                 .fold(Nil)(_ => estimated),
-              row.toOption.flatMap(formula(_, defined.params))
+              row.toOption.flatMap(formula)
             )
           },
           methods.map { method =>
@@ -193,15 +193,12 @@ private[cardinality] object TastyFrontEnd {
       )
   }
 
-  // A decided row whose only reasons are its own type parameters, as the formula the algebra built
-  // in their sizes (docs/plans/estimates.md, slice 8).
-  private def formula(row: Stored.Row, params: List[String]): Option[String] =
+  // A decided row whose only reasons are type parameters it is written under, as the formula the
+  // algebra built in their sizes (docs/plans/estimates.md, slice 8).
+  private def formula(row: Stored.Row): Option[String] =
     row.formula
       .filter(_ =>
-        !row.undecided && row.unbound.forall {
-          case Definition.Unbound.Parameter(name) => params.contains(name)
-          case _                                  => false
-        }
+        !row.undecided && row.unbound.forall(_.isInstanceOf[Definition.Unbound.Parameter])
       )
       .map(_.render)
 

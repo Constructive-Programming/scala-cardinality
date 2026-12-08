@@ -1,7 +1,9 @@
 package cardinality.compiled
 
 import cardinality.capacity.Definition.Unbound
-import cardinality.capacity.{Formula, Size}
+import cardinality.capacity.{EffectiveOmega, Formula, Size}
+import tastyquery.Symbols.*
+import tastyquery.Types.*
 
 // What a type stores: a size, the reasons it is no number, whether the size does not say that a
 // value exists (an empty domain, an intersection, a refinement, a singleton), and inside a system
@@ -42,5 +44,37 @@ final private[compiled] case class Held(
 
   def row: Stored.Row =
     Stored.Row(Some(size), reasons.distinct, undecided, formula.filter(_.symbolic))
+
+}
+
+private[compiled] object Held {
+
+  // A type parameter no instantiation bound: the size is a function of it.
+  def parameter(symbol: ClassTypeParamSymbol | LocalTypeParamSymbol): Held = {
+    val name = symbol.name.toString
+    val reason = symbol.declaredBounds.high match {
+      case lambda: TypeLambda => Unbound.HigherKinded(name, lambda.paramNames.size)
+      case _                  => Unbound.Parameter(name)
+    }
+    Held(
+      EffectiveOmega,
+      List(reason),
+      // A proper parameter is a variable of the row's formula, which keeps it only where the row
+      // is written under it (`scoped`).
+      formula = Option.when(reason.isInstanceOf[Unbound.Parameter])(Formula.Var(name, symbol))
+    )
+  }
+
+  // A row's formula where every variable is a parameter the row is written under, its own
+  // (`own`) or an enclosing class's, and no two of them share a name; otherwise none.
+  def scoped(row: Stored.Row, definition: Symbol, own: List[Symbol]): Stored.Row = {
+    val enclosing = World.owners(definition.owner).collect { case c: ClassSymbol => c.typeParams }
+    val allowed: Set[Any] = (own ++ enclosing.flatten).toSet
+    row.copy(formula = row.formula.filter { f =>
+      val variables = f.variables.toList
+      variables
+        .forall(v => allowed(v.key)) && variables.map(_.name).distinct.sizeIs == variables.size
+    })
+  }
 
 }

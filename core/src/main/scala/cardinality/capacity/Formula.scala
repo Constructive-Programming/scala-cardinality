@@ -8,23 +8,27 @@ package cardinality.capacity
   */
 enum Formula {
   case Lit(size: Size)
-  case Var(name: String)
+  // `key` tells apart two parameters of one name (a class's and its member alias's `A`).
+  case Var(name: String, key: Any = None)
   case Sum(terms: List[Formula])
   case Prod(factors: List[Formula])
   case Pow(base: Formula, exponent: Formula)
 
   /** Whether the formula names a parameter. */
-  def symbolic: Boolean = this match {
-    case Lit(_)         => false
-    case Var(_)         => true
-    case Sum(terms)     => terms.exists(_.symbolic)
-    case Prod(factors)  => factors.exists(_.symbolic)
-    case Pow(base, exp) => base.symbolic || exp.symbolic
+  def symbolic: Boolean = variables.nonEmpty
+
+  /** The parameters the formula names. */
+  def variables: Set[Var] = this match {
+    case Lit(_)         => Set.empty
+    case v: Var         => Set(v)
+    case Sum(terms)     => terms.flatMap(_.variables).toSet
+    case Prod(factors)  => factors.flatMap(_.variables).toSet
+    case Pow(base, exp) => base.variables ++ exp.variables
   }
 
   def render: String = this match {
     case Lit(size)      => size.render
-    case Var(name)      => s"|$name|"
+    case Var(name, _)   => s"|$name|"
     case Sum(terms)     => terms.map(_.render).mkString(" + ")
     case Prod(factors)  => factors.map(Formula.inner(_, sums = true)).mkString("·")
     case Pow(base, exp) =>

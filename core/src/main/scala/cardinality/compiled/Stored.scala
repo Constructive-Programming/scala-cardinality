@@ -76,13 +76,13 @@ final private[compiled] class Stored(world: World)(using Context) {
   // size, and a reference to itself is solved as a system (`solved`), whose value it is.
   private def rowEnv(tree: ClassDef): Env = {
     val c = tree.symbol
-    Env(c.typeParams.map(p => (p: Symbol) -> Stored.parameter(p)).toMap, c, Set(c))
+    Env(c.typeParams.map(p => (p: Symbol) -> Held.parameter(p)).toMap, c, Set(c))
   }
 
   private def own(tree: ClassDef)(reading: Env => Either[String, Held]): Either[String, Row] = {
     val env = rowEnv(tree)
     solved(env, Some(Instance(tree.symbol, tree.symbol.typeParams.map(env.binders))))(reading)
-      .map(_.row)
+      .map(held => Held.scoped(held.row, tree.symbol, tree.symbol.typeParams))
   }
 
   // What a class's constructor stores: the product of its parameters, the evidence of a context
@@ -343,9 +343,10 @@ final private[compiled] class Stored(world: World)(using Context) {
   // An alias row is what its right-hand side stores, read where the alias is written: an opaque
   // one shows its representation. The parameters of `type F[X] = …` are the row's reasons.
   private def alias(tree: TypeMember): Either[String, Row] =
-    body(tree.rhs)
-      .flatMap((_, aliased) => solved(Env(Map.empty, tree.symbol))(of(aliased, _)))
-      .map(_.row)
+    body(tree.rhs).flatMap((binders, aliased) =>
+      solved(Env(Map.empty, tree.symbol))(of(aliased, _))
+        .map(held => Held.scoped(held.row, tree.symbol, binders))
+    )
 
   // The type an alias's definition names, and the parameters it is written under.
   private def body(definition: TypeDefinitionTree): Either[String, (List[Symbol], Type)] =
@@ -435,7 +436,7 @@ final private[compiled] class Stored(world: World)(using Context) {
               s"a type: ${matched.showBasic}"
             )
           case Some(free: (ClassTypeParamSymbol | LocalTypeParamSymbol)) =>
-            Right(Stored.parameter(free).copy(formula = None))
+            Right(Held.parameter(free).copy(formula = None))
           case _ => Left(s"a type: ${matched.showBasic}")
         }
       case _ => Left(s"a type: ${matched.showBasic}")
@@ -472,7 +473,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       case Some(binder) if env.binders.contains(binder) => Right(env.binders(binder))
       // A type parameter nothing bound, wherever it is declared.
       case Some(free: (ClassTypeParamSymbol | LocalTypeParamSymbol)) =>
-        Right(Stored.parameter(free))
+        Right(Held.parameter(free))
       // A generic class named without its arguments is a type constructor.
       case Some(c: ClassSymbol) if c.typeParams.sizeIs != arguments.size =>
         Right(Held(EffectiveOmega, List(Unbound.Syntax(s"type constructor: ${c.name}"))))
@@ -890,25 +891,6 @@ private[compiled] object Stored {
     case lambda: TypeLambda => matches(lambda.resultType)
     case _: MatchType       => true
     case _                  => false
-  }
-
-  // A type parameter no instantiation bound: the size is a function of it.
-  private def parameter(symbol: ClassTypeParamSymbol | LocalTypeParamSymbol): Held = {
-    val name = symbol.name.toString
-    val reason = symbol.declaredBounds.high match {
-      case lambda: TypeLambda => Unbound.HigherKinded(name, lambda.paramNames.size)
-      case _                  => Unbound.Parameter(name)
-    }
-    Held(
-      EffectiveOmega,
-      List(reason),
-      // A class's own proper parameter is a variable of the row's formula.
-      formula = Option.when(
-        reason.isInstanceOf[Unbound.Parameter] && symbol.isInstanceOf[ClassTypeParamSymbol]
-      )(
-        Formula.Var(name)
-      )
-    )
   }
 
   private val EmptyTuple = """scala\.Tuple\$package\$?\.EmptyTuple""".r

@@ -349,10 +349,21 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `Optional.Fused` over `Affine[(T, M0), A]` reduced to `|T| + |A|·|M0|`, and the other lenses,
   prisms and folds), `PSVec[B]` `|B| + ≤2^64·ε₀ + 1` (`Empty`, `Single`, and `Slice`, which holds
   no `B`) and `MultiFocusK.AssocSndZ[Xo, Xi]` `2ε₀·|Xo|`. `Affine`, `Miss`, `Hit` and `ModifyF`
-  hold `Fst[A]` / `Snd[A]` and stay `?`. Not built yet: a variable for a type alias's or an
-  opaque type's own parameters, or for an enclosing class's parameters in a member alias (eo's
-  `Iso[S, A]`, `Direct[X, A]`, `GetReplaceLens#X`: 11 rows). jsoniter unchanged (its 3 stored `?` rows are open). No
+  hold `Fst[A]` / `Snd[A]` and stay `?`. jsoniter unchanged (its 3 stored `?` rows are open). No
   method row and no sized row changed.
+- Slice 8, second step: a type alias's and an opaque type's own parameters are variables too, and
+  so are an enclosing class's in a member alias or a nested class. A variable is keyed by its
+  parameter's symbol, and a row keeps its formula only where every variable is a parameter it is
+  written under and no two share a name (`Stored.scoped`); a parameter met anywhere else leaves it
+  `?` (`TastyFrontEndSpec` `formulas`: `type FAl[S, A] = FGet[S, A]` is `|A|^|S|`, `FMem[S]`'s
+  `type X = (S, Int)` `≤2^32·|S|`, `FOut[A]`'s `class In[B](a: A, b: B)` `|A|·|B|`). eo core: 10
+  more rows, each checked against its source: `Iso[S, A] = BijectionIso[S, S, A, A]`
+  `|A|^|S|·|S|^|A|`, `Direct[X, A]` (opaque, `= A`) `|A|`, `Modify#X = (S, A)` `|A|·|S|`,
+  `ComposedTraversal#X = af.Z`, `AssocSndZ[Xo, Xi]`, `2ε₀·|Xo|`, and six member aliases naming one
+  parameter (`GetReplaceLens#X = S` `|S|`, `Fused#M = M0` `|M0|`, …). Stored `?` in eo core: 32 to
+  22: 11 open, 6 stuck match types (`Affine`, `Miss`, `Hit`, `ModifyF`, `Fst`, `Snd`), 4
+  higher-kinded (`ForgetK`, `MultiFocusK`, `Unfold`, `TraverseTraversal#X`) and `Optional#X =
+  (T, M)`, over an abstract member. jsoniter, method rows and sized rows unchanged.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

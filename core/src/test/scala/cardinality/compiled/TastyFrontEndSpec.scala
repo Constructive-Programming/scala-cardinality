@@ -401,6 +401,11 @@ class TastyFrontEndSpec extends Specification {
       |final class FStuck[A](f: FFst[A])
       |final class FReduced[A](f: FFst[(A, Boolean)], b: Boolean)
       |final class FInts[A](f: A => Int, g: Option[Int] => A)
+      |type FAl[S, A] = FGet[S, A]
+      |type FTup[X] = (X, Boolean)
+      |opaque type FOp[X] = Option[X]
+      |class FMem[S] { type X = (S, Int) }
+      |class FOut[A] { final class In[B](a: A, b: B) }
       |""".stripMargin
 
   // The constructor rows slice S3 reads, and those it leaves.
@@ -648,6 +653,10 @@ class TastyFrontEndSpec extends Specification {
   //   - A literal size inside a power is bracketed: `FInts` stores an A => Int, (2^32)^|A|, and an
   //     Option[Int] => A, |A|^(2^32 + 1); its sizes print as the stored side's bit bounds, `≤2^32`
   //     and `≤2^33`.
+  //   - An alias's or an opaque type's own parameters are variables too: `Fn[X]` is X => Boolean,
+  //     2^|X|; `FAl[S, A]` is `FGet[S, A]`, |A|^|S|; `FTup[X]` 2 × |X|; `FOp[X]`, read in its own
+  //     scope, |X| + 1. So are an enclosing class's: `FMem#X` is (S, Int), 2^32 × |S|, and
+  //     `FOut#In` stores its own B and the outer A, |A| × |B|.
   private def formulas = {
     def formula(name: String): Option[String] =
       rows.sources
@@ -670,7 +679,13 @@ class TastyFrontEndSpec extends Specification {
       "FOpen" -> None,
       "FStuck" -> None,
       "FReduced" -> Some("2·|A|"),
-      "FInts" -> Some("(≤2^32)^|A|·|A|^(≤2^33)")
+      "FInts" -> Some("(≤2^32)^|A|·|A|^(≤2^33)"),
+      "Fn" -> Some("2^|X|"),
+      "FAl" -> Some("|A|^|S|"),
+      "FTup" -> Some("2·|X|"),
+      "FOp" -> Some("|X| + 1"),
+      "FMem#X" -> Some("≤2^32·|S|"),
+      "FOut#In" -> Some("|A|·|B|")
     )
     expected.map((name, _) => name -> formula(name)) must_== expected
   }
