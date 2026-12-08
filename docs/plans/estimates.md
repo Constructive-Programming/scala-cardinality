@@ -240,6 +240,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
     `G[Int]`, its one implementation, 1 (was refused). `collectList` (`S =:= List[A]`,
     `T =:= List[B]`) is `~ω`, a lower bound (was `?`).
   Core `?`: 15 to 13; jsoniter unchanged; no counted row changed.
+- A match type over a class's parameter is read where the class was named, though the two sites
+  bind that parameter apart (a class named again in its own argument: `Af.Miss[Xo]` inside
+  `Af[Z, C]`'s `Fst[Z]`), where the match's cases name neither binding: the argument's site's
+  binding then holds (`ShapeEnv.apart`; `MatchTypesSpec.nested`, eo's `Affine.assoc` shape:
+  `Asc.to` is 2, derived per case of its two `Af` inputs). eo's `Affine.assoc.composeTo` /
+  `composeFrom` are `~1`, guesses (their `Optic` refinements read as the parent; were `?`). Core
+  `?`: 13 to 11; jsoniter unchanged; no counted row changed.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic

@@ -17,6 +17,7 @@ class MatchTypesSpec extends Specification {
     a stuck projection of a type parameter is an atom         $stuck
     projections no single instantiation reduces are refused   $refused
     a class's parameter is the argument the class is named    $argument
+    the class named again in its own argument                 $nested
     in a constructor's position, at the alias's arguments     $positions
     a stored value of the class, at the arguments it is named $storedValues
     a tuple a single case projects reduces whatever it holds  $projected
@@ -52,6 +53,10 @@ class MatchTypesSpec extends Specification {
       |object Af {
       |  final case class Miss[A](fst: Fst[A]) extends Af[A, Nothing]
       |  final case class Hit[A, +B](snd: Snd[A], b: B) extends Af[A, B]
+      |}
+      |final class Asc[Xo, Xi] {
+      |  type Z = (Af.Miss[Xo] | (Snd[Xo], Fst[Xi]), (Snd[Xo], Snd[Xi]))
+      |  def to[C](o: Af[Xo, C], i: Af[Xi, C]): Af[Z, C] = ???
       |}
       |final case class UsesAf(a: Af[(Boolean, Boolean), Nothing])
       |final case class Pin[X](a: Af[(X, Boolean), Unit])
@@ -142,6 +147,14 @@ class MatchTypesSpec extends Specification {
       Count.Finite(1),
       Count.Finite(1)
     )
+
+  // `Af[Z, C]`'s `Miss` holds a `Fst[Z]`, `Af.Miss[Xo] | (Snd[Xo], Fst[Xi])`; its inner `Miss`
+  // holds a `Fst[Xo]`, read where `Af.Miss[Xo]` was written, though `Miss`'s parameter is `Z`
+  // outside and `Xo` inside (the match's cases name neither). Per case of `o` and `i`: a `Miss`
+  // `o` gives `Miss(Miss(o.fst))` only (1, twice); a `Hit` `o` and a `Miss` `i`,
+  // `Miss((o.snd, i.fst))` (1); two `Hit`s, `Hit((o.snd, i.snd), b)` with `b` from either (2).
+  // `to` is 1 × 1 × 1 × 2 = 2.
+  private def nested = count("Asc.to") must_== Count.Finite(2)
 
   // A constructor's position over a match type is read at the alias's arguments by the stored
   // estimate too, which agrees: `IsInt[Int]` is `Boolean`, 2; `IsInt[String]` is `Unit`, 1.

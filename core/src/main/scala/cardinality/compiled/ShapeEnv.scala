@@ -1,6 +1,7 @@
 package cardinality.compiled
 
 import cardinality.analysis.inhabitation.Inhabitation.Shape
+import tastyquery.Contexts.Context
 import tastyquery.Symbols.*
 import tastyquery.Types.*
 
@@ -54,6 +55,27 @@ final private[compiled] case class ShapeEnv(
         held = outer.held ++ held
       )
     )
+
+  /** The environment with the binders of `outer`, the site that wrote a match type's scrutinee,
+    * taking the place of its own where the two bind a symbol apart that the match's cases do not
+    * name (a class named again in its own argument, at another one).
+    */
+  def apart(outer: ShapeEnv, matched: MatchType)(using Context): Option[ShapeEnv] = {
+    val clash = outer.binders.collect {
+      case (symbol, meaning) if binders.get(symbol).exists(_ != meaning) => symbol
+    }.toSet
+    val named = matched.cases.exists { c =>
+      (c.pattern :: c.result :: Nil).exists(World.mentioned(_, clash).isDefined)
+    }
+    Option.unless(named)(
+      copy(
+        binders = binders ++ outer.binders,
+        unread = unread ++ outer.unread,
+        applied = outer.applied ++ applied,
+        held = held ++ outer.held
+      )
+    )
+  }
 
   /** The environment of `outer`, a site that wrote a type lambda, where each of the lambda's
     * parameters is the argument `applied` here: a reading of its body at the site that wrote it.

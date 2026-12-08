@@ -94,7 +94,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case Some((argument, outer)) =>
         // Read with the binders of both sites, as a written constructor is (`bound`); the
         // argument's own parameters are the arguments of the site that wrote it, an earlier one.
-        env.under(outer) match {
+        // A symbol the two sites bind apart (a class named again in its own argument, at another
+        // one) is the argument's where the cases do not name it.
+        env.under(outer).orElse(env.apart(outer, matched)) match {
           case None =>
             Left(Uncovered(s"a match type over a parameter bound again: ${matched.showBasic}"))
           case Some(both) =>
