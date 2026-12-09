@@ -2,7 +2,7 @@
 // only cross-cutting values live here. Anything module-specific (name,
 // dependencies, gates) sits on its project below.
 // A release build gets its version from the tag (`.github/workflows/release.yml`).
-version := sys.env.getOrElse("RELEASE_VERSION", "0.1.0-SNAPSHOT")
+version := sys.env.getOrElse("RELEASE_VERSION", "0.2.0-SNAPSHOT")
 organization := "dev.constructive"
 organizationName := "Constructive"
 homepage := Some(uri("https://github.com/Constructive-Programming/scala-cardinality"))

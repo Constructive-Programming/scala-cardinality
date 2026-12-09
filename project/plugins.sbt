@@ -44,7 +44,7 @@ addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.3.2")
 
 // Self-measurement: this build runs its own plugin on itself, on request only, so a clean
 // checkout (CI) never needs a plugin it has not published. Run `sbt publishLocal`, then
-// `sbt -Dcardinality.self=0.1.0-SNAPSHOT cardinalityReport` (any published version works).
+// `sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport` (any published version works).
 sys.props
   .get("cardinality.self")
   .toSeq
