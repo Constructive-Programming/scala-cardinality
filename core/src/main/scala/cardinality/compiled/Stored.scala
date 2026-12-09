@@ -302,23 +302,11 @@ final private[compiled] class Stored(world: World)(using Context) {
           }
     } yield held
 
-  // Why a subtype that is built is not read: one reached again outside a system, or an enum; a
-  // sealed level below is read as its own sum.
+  // Why a subtype that is built is not read: one reached again outside a system, or what
+  // `Sums.unreadSubtype` says.
   private def subtypeRefusal(cls: ClassSymbol, env: Env): Option[String] =
     if (env.system.isEmpty && env.visiting(cls)) Some(Stored.Reaches(cls))
-    else if (cls.isEnum) Some(s"an enum under a sealed family: ${cls.displayFullName}")
-    else if (Shapes.isFamily(cls)) None
-    else if (cls.isAbstractClass)
-      Some(s"a family with an open abstract subtype: ${cls.displayFullName}")
-    else if (world.extended(cls))
-      Some(s"a family with a subtype something extends: ${cls.displayFullName}")
-    // A subtype nothing extends is final in the closed world, written so or not. One not written
-    // final whose parent is outside the module is left undecided, though its `final` twin counts
-    // (a known gap); what such a parent declares is the index's to say.
-    else
-      Option.when(!Shapes.isFinal(cls) && World.ancestors(cls).exists(!world.ofModule(_)))(
-        s"a family with a subtype not written final whose parent is outside the module: ${cls.displayFullName}"
-      )
+    else Sums.unreadSubtype(world, cls)
 
   // The row of a family that an enum's value case extends directly has no size and its
   // refusal, whatever the other cases hold. (A reference to such a family, and a family
@@ -447,13 +435,26 @@ final private[compiled] class Stored(world: World)(using Context) {
   // A refinement is no more than the type it refines. One written without a type refines `Object`
   // in the tree, as one written `Object { … }` does: the two are not told apart, and the first has
   // no size. A function type refined by its `apply` is a dependent or polymorphic one, whose
-  // result the parent does not hold.
+  // result the parent does not hold. An open class's abstract type members the refinement sets
+  // to a type (`Optic[…] { type X = Xo }`) are that type in its members (`OpenRecords.refined`), whose every
+  // tuple a subclass implements.
   private def refinement(refined: RefinedType, env: Env): Either[String, Held] = refined match {
     case _ if refined.parent.isSameType(defn.ObjectType) =>
       Left("a refinement of no written type")
     case method: TermRefinement if method.refinedName.toString == "apply" =>
       Left(s"a function type refined by its apply: ${refined.showBasic}")
-    case _ => of(refined.parent, env).map(_.copy(undecided = true))
+    // Read once, outside a system, with those members bound.
+    case _ =>
+      OpenRecords
+        .refined(world, refined, env.isValue)
+        .filter((c, _, _) => env.system.isEmpty && !env.visiting(c))
+        .fold(of(refined.parent, env).map(_.copy(undecided = true))) { (c, arguments, fixed) =>
+          for {
+            bound <- Traversals.sequence(fixed.toList.map((n, t) => of(t, env).map(n -> _)))
+            sizes <- World.proper(arguments).flatMap(each(_, env))
+            held <- expand(c, sizes, env, bound.toMap)
+          } yield held
+        }
   }
 
   private def both(left: Type, right: Type, env: Env)(f: (Size, Size) => Size) =
@@ -657,7 +658,12 @@ final private[compiled] class Stored(world: World)(using Context) {
 
   // What a class of the module stores with its type parameters bound to `arguments`, as it is
   // declared, whatever position named it.
-  private def expand(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
+  private def expand(
+      c: ClassSymbol,
+      arguments: List[Held],
+      env: Env,
+      fixed: Map[String, Held] = Map.empty
+  ): Either[String, Held] =
     World.tree(c).flatMap { tree =>
       val inside = env.copy(
         binders = c.typeParams.zip(arguments).toMap,
@@ -666,9 +672,11 @@ final private[compiled] class Stored(world: World)(using Context) {
       )
       if (c.isEnum) enumeration(tree, inside)
       else if (Shapes.isFamily(c)) familyOnce(tree, inside)
-      // Each member read where it is written (`OpenRecords`).
+      // Each member read where it is written, with the type members a refinement fixes bound.
       else if (c.isAbstractClass)
-        OpenRecords.held(world, c)((tpe, owner) => of(tpe, inside.copy(site = owner)))
+        OpenRecords.held(world, c, fixed)((tpe, owner, members) =>
+          of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
+        )
       else constructed(tree, inside)
     }
 

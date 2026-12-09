@@ -575,7 +575,8 @@ The current API and representation have important limits:
   code computed from the others and adds nothing. `trait Flag { def on: Boolean }` holds 2, a
   trait with no member one value, and `CanModifyP[S, S, A, A]` with an abstract `modify` and an
   overridden `replace` prints `(|S|^|S|)^(|A|^|A|)·(|S|^|S|)^|A|`. A parent the reading does not
-  take, a self type, constructor parameters, an abstract type member (each value picks its own),
+  take, a self type, constructor parameters, an abstract type member no refinement sets to a type
+  (each value picks its own; `Carrier { type X = Boolean }` reads its members at `Boolean`),
   a member hidden at a use site, an inline or polymorphic member and overriders it cannot settle
   are each the row's reason. An open class of the JDK (`Exception`) stays open to implementations.
 - `EffectiveOmega` conflates unresolved and unsupported types, countable infinity, and some very

@@ -14,6 +14,7 @@ class OpenRecordsSpec extends Specification {
   An open class holds any tuple of the members a subclass supplies
     abstract and overridden members, own and inherited     $members
     over type parameters, a formula                        $formulas
+    a refinement fixes an abstract type member             $refinements
     what the reading does not take is a reason             $reasons
   """
 
@@ -50,6 +51,12 @@ class OpenRecordsSpec extends Specification {
       |final case class HoldsTyped(t: Typed)
       |final case class HoldsHidden(h: Hidden)
       |final case class HoldsStateful(s: Stateful)
+      |trait Carrier { type X; def to(b: Boolean): X; def from(x: X): Boolean }
+      |final case class Fixed(c: Carrier { type X = Boolean })
+      |final class FixedGen[Xo](c: Carrier { type X = Xo })
+      |type CarrierAux[X0] = Carrier { type X = X0 }
+      |trait Sub2 extends Carrier
+      |final case class FixedSub(s: Sub2 { type X = Unit })
       |""".stripMargin
 
   private lazy val rows = Compiled.report("Records.scala" -> text).definitions
@@ -86,6 +93,14 @@ class OpenRecordsSpec extends Specification {
 
   // `CanModify[S, A]` is `modify: (A => A) => S => S`, (|S|^|S|)^(|A|^|A|).
   private def formulas = found("CanModify").formula must beSome("(|S|^|S|)^(|A|^|A|)")
+
+  // `Carrier { type X = Boolean }` is `to: Boolean => Boolean` and `from: Boolean => Boolean`,
+  // 2^2 × 2^2 = 16. Over `Xo`: `to` is |Xo|^2 and `from` 2^|Xo|, printed `from` first; `CarrierAux[X0]` is the same in
+  // `X0`. `Sub2` inherits `X`, set to `Unit`: `to` is 1^2, `from` 2^1, 2.
+  private def refinements =
+    (List("Fixed", "FixedSub").map(rendered) must_== List("16", "2"))
+      .and(found("FixedGen").formula must beSome("2^|Xo|·|Xo|^2"))
+      .and(found("CarrierAux").formula must beSome("2^|X0|·|X0|^2"))
 
   private def reasons = List("HoldsPoly", "HoldsTyped", "HoldsHidden", "HoldsStateful")
     .map(rendered) must_== List(

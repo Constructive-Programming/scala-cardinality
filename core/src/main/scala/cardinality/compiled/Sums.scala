@@ -278,6 +278,24 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
 
 private[compiled] object Sums {
 
+  /** Why the stored side does not read a built subtype of a sealed family: an enum, an open
+    * abstract one, or one something extends; a sealed level below is read as its own sum.
+    */
+  def unreadSubtype(world: World, cls: ClassSymbol)(using Context): Option[String] =
+    if (cls.isEnum) Some(s"an enum under a sealed family: ${cls.displayFullName}")
+    else if (Shapes.isFamily(cls)) None
+    else if (cls.isAbstractClass)
+      Some(s"a family with an open abstract subtype: ${cls.displayFullName}")
+    else if (world.extended(cls))
+      Some(s"a family with a subtype something extends: ${cls.displayFullName}")
+    // A subtype nothing extends is final in the closed world, written so or not. One not written
+    // final whose parent is outside the module is left undecided, though its `final` twin counts
+    // (a known gap); what such a parent declares is the index's to say.
+    else
+      Option.when(!Shapes.isFinal(cls) && World.ancestors(cls).exists(!world.ofModule(_)))(
+        s"a family with a subtype not written final whose parent is outside the module: ${cls.displayFullName}"
+      )
+
   /** The witness a case's hidden type parameter is in each of its values (`carried`). */
   def witness(parameter: ClassTypeParamSymbol): String =
     s"${parameter.owner.displayFullName}#${parameter.name}"

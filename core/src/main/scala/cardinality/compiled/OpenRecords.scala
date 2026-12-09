@@ -15,39 +15,79 @@ import tastyquery.Types.*
   * computed from the others, and adds nothing.
   *
   * Not read yet, each a reason of the row: a parent the reading does not take, a self type, state a
-  * constructor holds (a trait's or an abstract class's parameters), an abstract type member (each
-  * value picks its own: `∃X`), a member hidden at a use site, an inline or polymorphic member, and
-  * overriders the classes read do not settle.
+  * constructor holds (a trait's or an abstract class's parameters), an abstract type member no
+  * refinement fixes (each value picks its own: `∃X`), a member hidden at a use site, an inline or
+  * polymorphic member, and overriders the classes read do not settle.
   */
 private[compiled] object OpenRecords {
 
   /** What a value of the class holds: the product of its varying members, each read by `read` where
-    * it is written (its owner), a method as its result raised to its parameters. What the reading
-    * does not take yet is a reason.
+    * it is written (its owner) with the abstract type members a refinement fixes (`fixed`, by name)
+    * bound, a method as its result raised to its parameters. What the reading does not take yet is
+    * a reason.
     */
-  def held(world: World, c: ClassSymbol)(read: (Type, Symbol) => Either[String, Held])(using
-      Context
-  ): Either[String, Held] =
-    members(world, c) match {
+  def held(world: World, c: ClassSymbol, fixed: Map[String, Held] = Map.empty)(
+      read: (Type, Symbol, Map[Symbol, Held]) => Either[String, Held]
+  )(using Context): Either[String, Held] = {
+    val bound: Map[Symbol, Held] = (c :: World.ancestors(c))
+      .flatMap(_.declarations)
+      .collect {
+        case t: TypeMemberSymbol if fixed.contains(t.name.toString) => t -> fixed(t.name.toString)
+      }
+      .toMap
+    members(world, c, fixed.keySet) match {
       case Left(why)     => Right(Held(EffectiveOmega, List(Unbound.Refusal(why))))
       case Right(varied) =>
         Traversals
-          .sequence(varied.map { m =>
-            val at = read(_, m.symbol.owner)
-            for {
-              result <- at(m.result)
-              parameters <- Traversals.sequence(m.parameters.toList.flatten.map(at))
-            } yield
-              if (m.parameters.isEmpty) result
-              else Algebra.arrow(result, Algebra.product(parameters).domain)
-          })
+          .sequence(varied.map(m => space(m, read(_, m.symbol.owner, bound))))
           .map(Algebra.product)
     }
+  }
+
+  // A member's space: a value's type, or a method's result raised to its parameters.
+  private def space(m: Member, at: Type => Either[String, Held]): Either[String, Held] =
+    for {
+      result <- at(m.result)
+      parameters <- Traversals.sequence(m.parameters.toList.flatten.map(at))
+    } yield
+      if (m.parameters.isEmpty) result
+      else Algebra.arrow(result, Algebra.product(parameters).domain)
+
+  /** The open class a chain of refinements names, its arguments, and the type members it sets to a
+    * type (`Optic[…] { type X = Xo }`): a class of the module, or one of a dependency read by its
+    * declaration outside a value row, as `Stored` reads a class reference.
+    */
+  def refined(world: World, refined: RefinedType, value: Boolean)(using
+      Context
+  ): Option[(ClassSymbol, List[TypeOrWildcard], Map[String, Type])] =
+    chain(refined, Map.empty) match {
+      case (World.Named(ref, arguments), fixed) if fixed.nonEmpty =>
+        ref.optSymbol.collect {
+          case c: ClassSymbol if readable(world, c, arguments.size, value) => (c, arguments, fixed)
+        }
+      case _ => None
+    }
+
+  private def chain(tpe: Type, fixed: Map[String, Type]): (Type, Map[String, Type]) = tpe match {
+    case r: TypeRefinement =>
+      r.refinedBounds match {
+        case TypeAlias(alias) => chain(r.parent, Map(r.refinedName.toString -> alias) ++ fixed)
+        case _                => chain(r.parent, fixed)
+      }
+    case r: RefinedType => chain(r.parent, fixed)
+    case other          => (other, fixed)
+  }
+
+  private def readable(world: World, c: ClassSymbol, arity: Int, value: Boolean): Boolean =
+    c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c) && c.typeParams.sizeIs == arity &&
+      world.library(c).isEmpty && (world.ofModule(c) || world.readByDeclaration(c) && !value)
 
   /** A member that varies, as the class sees it: its parameters (none for a value) and result. */
   final private case class Member(symbol: TermSymbol, parameters: Option[List[Type]], result: Type)
 
-  private def members(world: World, c: ClassSymbol)(using Context): Either[String, List[Member]] = {
+  private def members(world: World, c: ClassSymbol, fixed: Set[String])(using
+      Context
+  ): Either[String, List[Member]] = {
     val line = c :: World.ancestors(c)
     def refused(left: Boolean, what: => String) =
       Either.cond(!left, (), s"open class $what: ${c.displayFullName}")
@@ -63,21 +103,27 @@ private[compiled] object OpenRecords {
       )
       _ <- line
         .flatMap(_.declarations)
-        .collectFirst { case t: TypeMemberSymbol if abstractType(c, t) => t.name }
+        .collectFirst {
+          case t: TypeMemberSymbol if abstractType(c, t) && !fixed(t.name.toString) => t.name
+        }
         .map(name => s"open class with an abstract type member: ${c.name}.$name")
         .toLeft(())
-      varying <- Traversals.sequence(terms(line, c).map { m =>
-        world.overriding(c, m) match {
-          case _ if m.isAbstractMember || Receivers.deferred(m) => Right(Some(m))
-          case ClosedProgram.Overriding.Supplied                => Right(Some(m))
-          case ClosedProgram.Overriding.No                      => Right(None)
-          case ClosedProgram.Overriding.Unknown                 =>
-            Left(s"open class whose overriders are not read: ${c.displayFullName}.${m.name}")
-        }
-      })
+      varying <- Traversals.sequence(terms(line, c).map(varies(world, c, _)))
       read <- Traversals.sequence(varying.flatten.map(signature(c, _)))
     } yield read
   }
+
+  // A member a subclass supplies: an abstract one, or a concrete one a supplied template overrides.
+  private def varies(world: World, c: ClassSymbol, m: TermSymbol)(using
+      Context
+  ): Either[String, Option[TermSymbol]] =
+    world.overriding(c, m) match {
+      case _ if m.isAbstractMember || Receivers.deferred(m) => Right(Some(m))
+      case ClosedProgram.Overriding.Supplied                => Right(Some(m))
+      case ClosedProgram.Overriding.No                      => Right(None)
+      case ClosedProgram.Overriding.Unknown                 =>
+        Left(s"open class whose overriders are not read: ${c.displayFullName}.${m.name}")
+    }
 
   // The term members of the class and its ancestors as the class sees them, each once, that
   // observe a value: no constructor, synthetic member, setter (a `var` is read as a `val`), `super`

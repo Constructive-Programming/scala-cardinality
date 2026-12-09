@@ -413,6 +413,13 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `Optional` keeps its open `Fused.M0`. Stored `?` 13 to 11. jsoniter's three `JsonValueCodec`
   rows stay `?`, now on the restricted `JsonReader` a member takes. Method rows and sized rows
   unchanged.
+- Open classes, second step: a refinement that sets an open class's abstract type member to a
+  type (`Optic[…] { type X = Xo }`) binds it in the members, read once outside a system, and the
+  row is decided: every tuple has an implementation (`OpenRecordsSpec` `refinements`:
+  `Carrier { type X = Boolean }` 16, `FixedGen[Xo]` `2^|Xo|·|Xo|^2`, an inherited `X` too). eo core
+  moves no count: `ComposedTraversal` now names `Optic.andThen`, a polymorphic member, and
+  `Indexed.Aux`/`PGrate`/`Grate` the curried type lambda `GlassF[I][X, A]`, behind which
+  `andThen` waits too. jsoniter, method rows and sized rows unchanged.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
