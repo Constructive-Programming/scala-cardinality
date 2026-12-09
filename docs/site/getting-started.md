@@ -5,16 +5,16 @@ number. Nothing is uploaded and no source leaves the machine.
 
 The plugins compile the module first and read its compiled classes (TASTy). Every type, an
 inferred one included, is the one the compiler gave it, so the module has to compile: a source
-without compiled classes is refused. This page describes `main`. 0.0.6, the latest release,
-still reads source syntax; reading compiled classes ships in the next release. To try it now,
-run `sbt publishLocal` in a checkout and use `0.1.0-SNAPSHOT` in place of `0.0.6` below.
+without compiled classes is refused. This page describes `main`; 0.1.0 is the latest release.
+To try `main`, run `sbt publishLocal` in a checkout and use `0.2.0-SNAPSHOT` in place of
+`0.1.0` below.
 
 ## sbt
 
 Add the plugin to `project/plugins.sbt`:
 
 ```scala
-addSbtPlugin("dev.constructive" % "sbt-cardinality" % "0.0.6")
+addSbtPlugin("dev.constructive" % "sbt-cardinality" % "0.1.0")
 ```
 
 sbt 1.10 and later use the same line: sbt selects the sbt 1 artifact
@@ -89,7 +89,7 @@ For Mill 1.3 or later, load the plugin in `build.mill`'s header and mix
 `CardinalityModule` into a `ScalaModule`:
 
 ```scala
-//| mvnDeps: ["dev.constructive::mill-cardinality_mill1:0.0.6"]
+//| mvnDeps: ["dev.constructive::mill-cardinality_mill1:0.1.0"]
 import millcardinality.CardinalityModule
 
 object foo extends ScalaModule with CardinalityModule { def scalaVersion = "3.9.0" }
@@ -103,7 +103,7 @@ command's `out/` directory.
 ## The calculator alone
 
 ```scala
-"dev.constructive" %% "scala-cardinality" % "0.0.6"
+"dev.constructive" %% "scala-cardinality" % "0.1.0"
 ```
 
 ## Versions
