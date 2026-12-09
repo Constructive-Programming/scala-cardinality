@@ -20,6 +20,7 @@ class TypeMemberSpec extends Specification {
       two paths never share a member                             $distinctPaths
       a singleton alias, `this` and a self alias share the path   $samePath
       a refinement pins a parameter's member                     $refinementPins
+      a member under an uninterpreted constructor is its path    $underConstructor
       a type-only structural value has one value                 ${Pending.knownLoss(structural)}
       a bounded or higher-kinded member stays a diagnostic       ${Pending.knownLoss(boundedMember)}
       a member no one may pick stays a diagnostic                ${Pending.knownLoss(fixedMember)}
@@ -128,6 +129,28 @@ class TypeMemberSpec extends Specification {
   def refinementPins =
     count(member + "def r[A](p: R { type X = A }, a: A, x: p.X): A = ???", "r") ===
       Count.Finite(2)
+
+  // Under a rigid `F` only a member's identity is read, its path's, whatever else the parameter
+  // holds. `same`: `o.make` is the one `F[o.X]` — 1. `other`: `q.make` is an `F[q.X]`, another
+  // type — 1. `pair`: one of each — 1. `sing`: `q: o.type` is o's path, and `q.make` is `o.make`
+  // — 1. `place`: an S is `s` or `o.from` of an `F[o.X, A]`, which `ev` or `o.to` makes from an S:
+  // chains of every length — ω.
+  def underConstructor = {
+    val found = entries(
+      """
+      trait Src[F[_]] { type X; def make: F[X] }
+      trait Op[S, A, F[_, _]] { type X; def to(s: S): F[X, A]; def from(x: F[X, A]): S }
+      object K:
+        def same[F[_]](o: Src[F]): F[o.X] = o.make
+        def other[F[_]](o: Src[F], q: Src[F]): F[o.X] = o.make
+        def pair[F[_]](o: Src[F], q: Src[F]): (F[o.X], F[q.X]) = (o.make, q.make)
+        def sing[F[_]](o: Src[F], q: o.type): F[o.X] = o.make
+        def place[S, A, F[_, _]](o: Op[S, A, F])(using ev: S => F[o.X, A])(s: S): S = s
+      """
+    )
+    (List("K.same", "K.other", "K.pair", "K.sing").map(found) must_== List.fill(4)(Count.Finite(1)))
+      .and(found("K.place") === Count.Countable)
+  }
 
   // `{ type X }` asks nothing of a value: p adds no Boolean, so s has the 4 functions of b; t: x, y
   // — 2. A term member is selected through reflection, which the model excludes.

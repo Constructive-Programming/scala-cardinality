@@ -34,9 +34,7 @@ class NamespaceScopingSpec extends Specification {
       an abstract type member shadows an outer type               $abstractMember
       an object's abstract type member stays open                 $objectMember
       a generic definition named without arguments has no value space  $typeConstructor
-      a bare generic definition named without arguments           ${Pending.knownLoss(
-      bareConstructor
-    )}
+      a bare generic definition named without arguments           $bareConstructor
       a match type's case body reads where the match type is written  $matchTypeContext
 
     Families and cycles say why they have no number
@@ -233,6 +231,7 @@ class NamespaceScopingSpec extends Specification {
       .and(found(("Qual1", Alias)) === "unresolved[type constructor: One]")
   }
 
+  // `Bare = Pair3` is written as its eta-expansion (`[A] =>> Pair3[A]`), the constructor itself.
   def bareConstructor =
     rows(constructors)(("Bare", Alias)) === "unresolved[type constructor: Pair3]"
 

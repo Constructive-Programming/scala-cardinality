@@ -78,6 +78,12 @@ final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: 
     */
   def size: Size = Size.of(coordinates.map(Card.part), powerDegree)
 
+  /** This count in the capacity algebra where every coefficient is a literal (`size`); an estimate
+    * multiplies it so, at any tier. A symbolic coefficient has none.
+    */
+  def literalTiers: Option[Size] =
+    Option.when(coordinates.forall(_.isInstanceOf[Natural.Lit]))(size)
+
   /** The tier this count reaches at most: `Tiers.top` of its coordinates. */
   def top: Int = Tiers.top(coordinates)
 

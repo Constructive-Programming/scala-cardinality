@@ -297,6 +297,21 @@ private[cardinality] object StdlibModel {
   /** The entry of a fully qualified name. */
   def entry(name: String): Option[Entry] = byName.get(name)
 
+  /** Estimate: code as the value it computes, `Expr[T]` as `T`, and a `Type[T]` or `Quotes` as
+    * carrying nothing, a lower bound (a quote may build any code of its type, and a macro may read
+    * its arguments' syntax and types; docs/plans/estimates.md).
+    */
+  private def staged(fqn: String, args: List[Shape]): Option[Shape] =
+    (fqn, args) match {
+      case ("scala.quoted.Expr", List(value)) => Estimates.fallback(Staged)(value)
+      case ("scala.quoted.Type", List(_)) | ("scala.quoted.Quotes", Nil) =>
+        Estimates.fallback(Staged)(Shape.Product(Nil))
+      case _ => None
+    }
+
+  val Staged =
+    "a lower bound, code read as the value it computes and its types and quotes as carrying nothing"
+
   private def outside(entry: Entry, why: String): String =
     s"outside the counting model: ${entry.fqn} ($why)"
 
@@ -305,7 +320,11 @@ private[cardinality] object StdlibModel {
 
   /** What a model spelling applied to these arguments denotes, or why it is not counted. */
   def read(entry: Entry, args: List[Shape]): Either[String, Shape] = entry.reading match {
-    case Excluded(reason)                               => Left(outside(entry, reason.why))
+    case Excluded(reason) =>
+      Option
+        .when(reason == Reflection)(staged(entry.fqn, args))
+        .flatten
+        .toRight(outside(entry, reason.why))
     case Unmodelled                                     => Left(unmodelled(entry))
     case _ if args.isEmpty && entry.parameters.nonEmpty =>
       Left(
@@ -314,12 +333,19 @@ private[cardinality] object StdlibModel {
       )
     case _ if args.size != entry.parameters.size =>
       Left(s"type argument arity: ${entry.fqn} takes ${entry.parameters.size}, given ${args.size}")
-    case Structural(shape)                                 => Right(shape(args))
-    case Tabulated(_) if !args.forall(ClosedSpaces.closed) =>
-      Left(
-        s"${entry.fqn} over an open type is not read (its keys are tested for an equality no " +
-          "parametric program has)"
-      )
+    case Structural(shape) => Right(shape(args))
+    // Estimate: over an open key, the container is still read as the function it tabulates, a
+    // guess (its lookups use an equality no parametric program has, and its finite support and
+    // iteration are not read; docs/plans/estimates.md).
+    case Tabulated(shape) if !args.forall(ClosedSpaces.closed) =>
+      Estimates
+        .fallback(s"a guess, a map or set over an open key read as its lookup: ${entry.fqn}")(
+          shape(args.map(TopTypes.keyed))
+        )
+        .toRight(
+          s"${entry.fqn} over an open type is not read (its keys are tested for an equality no " +
+            "parametric program has)"
+        )
     // Keys and values are content, as a sequence's elements are: the function the container
     // tabulates is no arrow of the program, so their tops take the container's place.
     case Tabulated(shape) => Right(shape(args.map(TopTypes.keyed)))

@@ -3,8 +3,6 @@ package cardinality.compiled
 import cardinality.capacity.{Blocked, NothingSize, Size, Store}
 import tastyquery.Symbols.ClassSymbol
 
-import Stored.Held
-
 /** The system of equations the stored side solves where a definition reaches itself (`Stored`,
   * `Fixpoint`): its variables, one per class of the module with its type parameters bound, and the
   * values they hold so far.

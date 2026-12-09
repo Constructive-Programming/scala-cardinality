@@ -149,7 +149,12 @@ object Report {
       DefinitionRow(
         source,
         definition,
-        if (definition.unbound.nonEmpty) "?" else definition.size.fold("—")(_.render)
+        if (definition.unbound.nonEmpty)
+          definition.formula.fold("?")((if (definition.estimated.isEmpty) "" else "~") + _)
+        else
+          definition.size.fold("—")(size =>
+            (if (definition.estimated.isEmpty) "" else "~") + size.render
+          )
       )
 
   }
@@ -291,6 +296,11 @@ object Report {
         "≤2^b, marked (lossy) when it holds floating point",
       "  ?: no single number here — the reason after the row says what would give one",
     ) ++
+      (if (definitions.exists(_.formula.nonEmpty))
+         List(
+           "  |A|: the size of the type A a row is instantiated at; a row over its parameters is a formula in them"
+         )
+       else Nil) ++
       (if (counts.isEmpty) Nil else List(s"  ${counts.mkString(" · ")}"))
   }
 
@@ -400,7 +410,11 @@ object Report {
       Definition.signature(found.definition),
       found.definition.kind.toString.toLowerCase,
       s"${location(found.source)}:${found.definition.line}",
-      Definition.reasons(found.definition),
+      (Definition.reasons(found.definition) :: found.definition.estimated.map(r =>
+        s"estimated: $r"
+      ))
+        .filter(_.nonEmpty)
+        .mkString("; "),
     )
 
   private def padded(text: String, width: Int): String = text + " " * (width - text.length)

@@ -20,7 +20,10 @@ final private[inhabitation] class GoalSolver(
 
   private val nodes = mutable.ArrayBuffer.empty[List[Rule]]
   private val memo = mutable.Map.empty[(List[Value], Shape), Int]
+  private val prepared = mutable.Map.empty[List[Value], (List[Value], EvidenceAnalysis.Context)]
   private val absurd = mutable.Map.empty[Int, Int]
+  // The goals recorded past the state budget and left without constructions (`StateCut`).
+  private val cuts = mutable.Set.empty[Int]
   private val witnesses = mutable.Map.empty[(List[String], Int), Atom]
   private val reservedAtoms = mutable.Set.empty[String]
   // A neutral's place in a path: its structure, numbered once per solver run.
@@ -34,13 +37,24 @@ final private[inhabitation] class GoalSolver(
   private var witnessNumber = 0
   private var work = 0
   private var depth = 0
+  // How deep each type constructor nests in the types supplied: the inputs' and the result's.
+  private var largest = Map.empty[Head, Int]
 
   def run(bindings: List[Binding], result: Shape): Count = {
+    largest = (result :: bindings.map(_.shape)).flatMap(nests).groupMapReduce(_._1)(_._2)(math.max)
     reservedAtoms ++= bindings.flatMap(binding => ExistentialInputs.names(binding.shape))
     reservedAtoms ++= ExistentialInputs.names(result)
     labels ++= bindings.flatMap(binding => binding.label.map(binding.id -> _))
     val env = bindings.distinct.map(binding => Value(List("input", binding.id), binding.shape))
     val root = goal(env, result)
+    // Estimate: a cut goal an absurdity proof reaches may hide that the context is absurd, where
+    // the count is 1; else it is at least the cut count. The lesser of the two, a lower bound.
+    val hidden = hidesAbsurdity && estimated(HiddenCut)
+    val count = solved(root)
+    if (hidden) GoalSolver.atMostOne(count) else count
+  }
+
+  private def solved(root: Int): Count = {
     val productive = leastProductive(allowUnresolved = true)
     // A root with no productive rule has no implementation at all, not an unknown one.
     if (!productive(root)) covered(Count.Finite(0), vacuous = false)
@@ -114,22 +128,26 @@ final private[inhabitation] class GoalSolver(
   // becomes a re-visited node rather than another pass.
   private def goal(raw: List[Value], target: Shape): Int = {
     inspect("solver goal")
-    if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.Depth)
-    depth += 1
-    try readGoal(raw, target)
-    finally depth -= 1
+    // Estimate: a goal nesting a type constructor deeper than any type supplied does (one level
+    // more is allowed), or deeper than the budget, is built by none of its constructions, a lower
+    // bound (a polymorphic capability may ask for `F[F[A]]` to build `F[A]`, without end).
+    if (beyond(target) && Estimates.fallback(DepthCut)(()).nonEmpty) {
+      nodes += Nil
+      nodes.size - 1
+    } else if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.Depth)
+    else {
+      depth += 1
+      try readGoal(raw, target)
+      finally depth -= 1
+    }
   }
 
+  private def beyond(target: Shape): Boolean =
+    depth >= maxDepth || nests(target).exists((head, n) => n > largest.getOrElse(head, 0) + 1)
+
   private def readGoal(raw: List[Value], target: Shape): Int = {
-    val flat = flatten(raw)
-    val evidence = EvidenceAnalysis
-      .context(live(flat).map(_.shape))
-      .fold(reason => throw new Inhabitation.Unsupported(reason), identity)
-    def rewrite(shape: Shape): Shape =
-      evidence.rewrite(shape).fold(reason => throw new Inhabitation.Unsupported(reason), identity)
-    // An available proof stays in the environment, so a value a later split or binder brings is
-    // read under it too.
-    val env = instantiated(flat.flatMap(value => withViews(value, evidence, rewrite)).distinct)
+    val (env, evidence) = prepared.getOrElseUpdate(raw, prepare(raw))
+    val rewrite = rewriting(evidence)
     val normalized = rewrite(target)
     // The interactions are judged on what the goal reads, views and their fields included. A
     // Unit goal has its one construction whatever the context holds.
@@ -145,6 +163,22 @@ final private[inhabitation] class GoalSolver(
       case None => record(Recorded(env, normalized, nodes.size, evidence.lowers(_).map(rewrite)))
     }
   }
+
+  // An environment as goals read it, the same for every target: its values flattened, with the
+  // views and instances its proofs and polymorphic paths give. Read once per environment.
+  private def prepare(raw: List[Value]): (List[Value], EvidenceAnalysis.Context) = {
+    val flat = flatten(raw)
+    val evidence = EvidenceAnalysis
+      .context(live(flat).map(_.shape))
+      .fold(reason => throw new Inhabitation.Unsupported(reason), identity)
+    val rewrite = rewriting(evidence)
+    // An available proof stays in the environment, so a value a later split or binder brings is
+    // read under it too.
+    (instantiated(flat.flatMap(value => withViews(value, evidence, rewrite)).distinct), evidence)
+  }
+
+  private def rewriting(evidence: EvidenceAnalysis.Context)(shape: Shape): Shape =
+    evidence.rewrite(shape).fold(reason => throw new Inhabitation.Unsupported(reason), identity)
 
   // A view is the same value read as a supertype, once: a structural one is flattened or split
   // like a value, and must not come back after it was eliminated. The fields a view is flattened
@@ -223,13 +257,29 @@ final private[inhabitation] class GoalSolver(
 
   private def record(recorded: Recorded): Int = {
     inspect("solver state")
-    tick()
+    val cut = tick()
     val id = recorded.id
     nodes += Nil
     memo((recorded.env, recorded.target)) = id
-    val ordinary = rules(recorded)
-    nodes(id) = ordinary ++ absurdRule(recorded.env, recorded.target, id)
+    if (cut) cuts += id
+    else {
+      // The absurdity goal first, while the budget lasts: a cut below it is refused (above).
+      val impossible = absurdRule(recorded.env, recorded.target, id)
+      nodes(id) = rules(recorded) ++ impossible
+    }
     id
+  }
+
+  // A cut goal an absurdity proof reaches may hide that proof, and a context proved absurd counts
+  // one implementation where its unproved reading counts more: the cut is then no lower bound.
+  private def hidesAbsurdity: Boolean = cuts.nonEmpty && {
+    val seen = mutable.Set.empty[Int]
+    val stack = mutable.Stack.from(absurd.values)
+    while (stack.nonEmpty) {
+      val id = stack.pop()
+      if (seen.add(id)) stack.pushAll(nodes(id).flatMap(_.children))
+    }
+    seen.exists(cuts)
   }
 
   private def absurdRule(env: List[Value], shape: Shape, id: Int): List[Rule] =
@@ -256,7 +306,7 @@ final private[inhabitation] class GoalSolver(
     val fresh = plan.neutrals.filterNot((neutral, _) => spent(spentPath(neutral)))
     if (fresh.nonEmpty) {
       val added = fresh.flatMap { (neutral, output) =>
-        tick()
+        val _ = tick()
         List(Value(neutralPath(neutral), output), Value(spentPath(neutral), output, Reading.Spent))
       }
       List(Rule(List(goal(recorded.env ++ added, recorded.target))))
@@ -331,8 +381,12 @@ final private[inhabitation] class GoalSolver(
   private def ordinaryRules(recorded: Recorded, refused: Refusals): List[Rule] = {
     import recorded.{env, id, target}
     target match {
-      case Existential(_, _) =>
-        List(Rule(Nil, Some(ExistentialInputs.resultBoundary)))
+      case Existential(bound, body) =>
+        Estimates
+          .fallback(Packages.Reason)(Packages.choices(live(env).map(_.shape), target, bound, body))
+          .fold(List(Rule(Nil, Some(ExistentialInputs.resultBoundary))))(
+            _.map(chosen => Rule(List(goal(env, chosen))))
+          )
       case Singleton(_, _) => List(Rule(Nil))
       case Product(fields) =>
         List(Rule(fields.map(goal(env, _))))
@@ -499,11 +553,17 @@ final private[inhabitation] class GoalSolver(
   private def supply(env: List[Shape]): PolymorphicMembers.Supply =
     supplies.getOrElseUpdate(env, PolymorphicMembers.Supply(env))
 
-  private def tick(): Unit = {
+  // Whether this state is past the budget. Estimate: past it, a new goal is built by none of its
+  // constructions, a lower bound (`StateCut`); exactly, the search is refused.
+  private def tick(): Boolean = {
     work += 1
-    if (work > maxStates)
-      throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates))
+    work > maxStates && estimated(StateCut)
   }
+
+  // Whether a reading past the state budget is estimated as `reason` says; refused where it is not.
+  private def estimated(reason: String): Boolean =
+    Estimates.fallback(reason)(()).nonEmpty ||
+      (throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates)))
 
   private def flatten(values: List[Value]): List[Value] =
     values.flatMap {
@@ -519,6 +579,11 @@ final private[inhabitation] class GoalSolver(
       case Value(_, Singleton(id, Some(underlying)), _) =>
         flatten(List(Value(List("input", id), underlying)))
       case Value(_, Singleton(_, None), _) => Nil
+      // A value of an intersection is a value of each part too: its views.
+      case value @ Value(path, Applied(Shape.Meet, parts), reading) =>
+        value :: flatten(
+          parts.zipWithIndex.map((part, index) => Value(path :+ s"meet:$index", part, reading))
+        )
       case Value(path, Product(fields), _) =>
         flatten(fields.zipWithIndex.map {
           case (shape, index) =>
@@ -583,6 +648,31 @@ final private[inhabitation] class GoalSolver(
 }
 
 private[inhabitation] object GoalSolver {
+
+  val StateCut =
+    "a lower bound, the constructions through goals past the state budget left out"
+
+  val HiddenCut =
+    "a lower bound, at most one implementation where a goal past the state budget may hide an absurd context"
+
+  // A count capped at one implementation: an unresolved one stays so.
+  private def atMostOne(count: Count): Count = count match {
+    case _: Count.Unresolved               => count
+    case Count.Finite(n) if n <= BigInt(1) => count
+    case _                                 => Count.Finite(1)
+  }
+
+  val DepthCut =
+    "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
+
+  // How deep each head of an application nests in `shape`.
+  private def nests(shape: Shape): Map[Head, Int] = {
+    val below = Shape.children(shape).flatMap(nests).groupMapReduce(_._1)(_._2)(math.max)
+    shape match {
+      case Applied(head, _) => below.updated(head, below.getOrElse(head, 0) + 1)
+      case _                => below
+    }
+  }
 
   // How a value stands to the subtype proofs: not yet read through them, read (its supertypes are
   // values beside it), or one of those supertypes — the same value seen as its bound, never read

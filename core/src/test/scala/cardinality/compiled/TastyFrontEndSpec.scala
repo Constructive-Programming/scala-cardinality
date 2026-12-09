@@ -46,7 +46,7 @@ class TastyFrontEndSpec extends Specification {
       |final class W(x: Int, y: Boolean)
       |enum Suit { case Hearts, Spades, Clubs }
       |class C(x: Int) { def m(b: Boolean): Boolean = b }
-      |object Refused { def arr[A](xs: Array[A]): Int = 0 }
+      |object Refused { def arr[A](x: A): Array[A] = ??? }
       |object In {
       |  import scala.compiletime.erasedValue
       |  inline def pick[A](x: A, y: A): A = x
@@ -315,6 +315,18 @@ class TastyFrontEndSpec extends Specification {
       |  object Inner { opaque type Low = Boolean; final class Deep(x: Up) }
       |}
       |class Holder { type Me = Scope.T }
+      |object Plain {
+      |  opaque type Q = Boolean
+      |  class Box { type Pr = (Boolean, Boolean) }
+      |  final class Pp(p: Box#Pr)
+      |}
+      |final class SeesPr(p: Plain.Box#Pr)
+      |type Curried[F[_]] = [X] =>> (F[X], Boolean)
+      |trait Takes[G[_]] { def g: G[Int] }
+      |final class Cur(t: Takes[Curried[Option]], b: Boolean)
+      |final class Bytes(b: java.nio.ByteBuffer, i: java.io.InputStream)
+      |sealed trait Hd[A]
+      |final case class HdC[A, M](a: A, m: M) extends Hd[A]
       |object UseAl { def al(a: Scope.Al): Boolean = true }
       |final class SeesWrap(w: Scope.Wrap, a: Scope.Al)
       |final class SeesT(t: Scope.T, i: Scope.Id[Scope.T])
@@ -616,10 +628,12 @@ class TastyFrontEndSpec extends Specification {
 
   //   - `Pt` is 2 × 2. `Wide` is (2^3) × (1 + 2) = 24, its parent and the missing `val` no matter
   //     to what its constructor stores. `Gen` stores an A: no one size, the reason its parameter;
-  //     `Phantom` stores none, 2; `Hk` stores an `F[A]`, the reason its higher-kinded parameter.
-  //   - An open trait and an abstract class have no value of their own: a dash. A field of one may
-  //     hold any subtype's value: the reason is the open type, as for an `Exception`. A field of
-  //     an abstract type member is what each instance chooses.
+  //     `Phantom` stores none, 2; `Hk` stores an `F[A]`, the reasons its higher-kinded parameter and the A
+  //     it is applied to (slice 8: the A was left out).
+  //   - An open trait and an abstract class have no value of their own: a dash. A field of one
+  //     holds any tuple of the members a subclass supplies (`OpenRecords`): `Holds`'s `Open` has
+  //     none, one value. An `Exception` is an open class of the JDK: its name is the reason. A
+  //     field of an abstract type member is what each instance chooses.
   //   - `Uses` is `Gen` at Boolean, 2, times `Pt`, 4. `Tri` is 1 + 1 + 2. `Box` stores a T in one
   //     case, and `Box[Boolean]` is 2 + 1. `Lvl` is its two cases, its constructor's argument
   //     shared state and a case's other parent no matter.
@@ -637,6 +651,19 @@ class TastyFrontEndSpec extends Specification {
   //     a Boolean named inside as the argument of an alias written outside (`Scope.Via`, 2).
   //     `Scope.Up` is an `Inner.Low` written outside `Inner`: one value, also where `Inner.Deep`
   //     names it.
+  //     `Plain.Box#Pr` is a class's alias in an opaque type's scope that names no opaque type:
+  //     read alike at both sites, `(Boolean, Boolean)`, 4, inside (`Plain.Pp`) and outside
+  //     (`SeesPr`); both were refused. `Scope.Held`'s alias names `Scope.T`, and stays refused.
+  //   - A curried alias given its first parameters (`Curried[Option]`) is a type constructor, as
+  //     a generic class named alone is: `Cur` stores a `Takes`, its member `g: G[Int]` that
+  //     constructor applied, and a Boolean, ω × 2 = 2ω, the reason the type constructor (refused
+  //     before; then the open `Takes`).
+  //   - A case hiding a parameter of its own (`HdC[A, M] extends Hd[A]`) holds `∃M`, each value's
+  //     own choice, which no instantiation of `Hd` gives: open, beside `A` (A × M, ω × ω = ωⁿ;
+  //     refused before).
+  //   - A `ByteBuffer` or an `InputStream` is the bytes it yields, as the method side reads it:
+  //     a finite byte sequence, Σₙ 256ⁿ = ω; `Bytes` holds one of each, ω × ω = ω², the ωⁿ tier
+  //     (refused before: a class the algebra does not model).
   //   - `Prj[Unit]#Me` is `Prj`'s A as its prefix fixes it: Unit, 1.
   //   - A sealed family is the sum of its cases: `Fam` is its one object, and `HasFam` 1 × 2.
   //     `Ior[A, B]` is A + B + A × B, no one size, the reasons its parameters; at Boolean and
@@ -657,10 +684,10 @@ class TastyFrontEndSpec extends Specification {
       "Wide" -> sized("24"),
       "Gen" -> unbound("param:A"),
       "Phantom" -> sized("2"),
-      "Hk" -> unbound("param:F[_]"),
+      "Hk" -> (Some("ω"), List("param:F[_]", "param:A")),
       "Open" -> (None, Nil),
       "Base" -> (None, Nil),
-      "Holds" -> unbound("open:Open"),
+      "Holds" -> sized("1"),
       "Fails" -> unbound("open:Exception"),
       "HasM#In" -> unbound("member:M"),
       "Uses" -> sized("8"),
@@ -691,6 +718,11 @@ class TastyFrontEndSpec extends Specification {
       "Sees" -> sized("1"),
       "SeesWrap" -> sized("4"),
       "Scope.Via" -> sized("2"),
+      "Plain.Pp" -> sized("4"),
+      "SeesPr" -> sized("4"),
+      "Cur" -> unbound("syntax:type constructor: Curried", "2ω"),
+      "Hd" -> (Some("ωⁿ"), List("param:A", "open:HdC.M")),
+      "Bytes" -> sized("ωⁿ"),
       "Scope.Inner.Deep" -> sized("1"),
       "SeesT" -> sized("1"),
       "Seen" -> sized("1"),
@@ -770,13 +802,13 @@ class TastyFrontEndSpec extends Specification {
   // output is ω (`Out`); the type `Null` is empty on the method side (`Nul`). `Via` names a Byte
   // through a value's path: 2^8, where the old reading reports the estimate's bound, `≤2^8`. A
   // type parameter's slot is the shape model's: `Pair` builds (x, x), (x, y), (y, x) or (y, y).
-  // The estimate gives an open trait a reason, so `Holds` has no number; the two algebras read a
+  // `Holds`'s `Open` has no member: one value on both sides (`OpenRecords`). The two algebras read a
   // function from `Nothing` as 1 and as 0, and `Anything` as 1 where the estimate stores an `Any`
-  // as ω (`Holder`): refused. A position mixing a type parameter with an `Int` has no agreed
-  // reading. A reason of the estimate declines a ground position only: `Rest` names its type
+  // as ω (`Holder`): refused. A position mixing a type parameter with an `Int` is read field by
+  // field (ruling 2026-12-08): `Mixed`'s `x._1` is the one `A` supplied, `x._2` 2^32 Ints. A reason of the estimate declines a ground position only: `Rest` names its type
   // parameter, under a repeated type, and keeps the method side's ω. A recursive position takes
   // the estimate's size, as the old reading does: `Option[Rec]` is 1 + ω, `ω + 1`. A `using` parameter with a name is a position like any
-  // other: `Using` holds an `Open`, as `Holds` does.
+  // other: `Using` holds an Int and an `Open`, 2^32 × 1.
   private def constructors = {
     val expected = List(
       "Pt" -> "4",
@@ -792,18 +824,19 @@ class TastyFrontEndSpec extends Specification {
       "Out" -> "ω",
       "Nul" -> "0",
       "Via" -> "2^8",
-      "Holds" -> "open to implementations",
+      "Holds" -> "1",
       "Absurd" -> "constructor position readings disagree",
       "Holder" -> "constructor position readings disagree",
-      "Mixed" -> "constructor position mixes type parameters with transparent ground values",
+      "Mixed" -> "2^32",
       "Rec" -> "ω + 1",
-      "Using" -> "open to implementations"
+      "Using" -> "2^32"
     )
     expected.map((name, _) => name -> constructed(name)) must_== expected
   }
 
-  // An array of a type parameter is refused by the standard model for good (building one needs a
-  // `ClassTag`): a `?` of the front end's own, which the gate compares, not a row to come.
+  // An array of a type parameter the definition holds none of is refused by the standard model for
+  // good (building one needs a `ClassTag`): a `?` of the front end's own, which the gate compares,
+  // not a row to come.
   private def refused = count("demo.Refused.arr") must beLike {
     case Count.Unresolved(List(reason)) =>
       (reason must contain("Array")).and(reason must not(startWith(TastyFrontEnd.Uncovered)))
@@ -847,6 +880,7 @@ object TastyFrontEndSpec {
     /** The kind of a definition row's reason (`unknown`, `param`, `refusal`, …). */
     def tag: String = reason match {
       case _: (Definition.Unbound.Parameter | Definition.Unbound.HigherKinded) => "param"
+      case _: Definition.Unbound.Unreduced                                     => "unreduced"
       case Definition.Unbound.Member(_, true)                                  => "open"
       case _: Definition.Unbound.Member                                        => "member"
       case _: Definition.Unbound.Open                                          => "open"

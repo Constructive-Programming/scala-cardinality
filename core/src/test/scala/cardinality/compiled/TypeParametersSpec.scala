@@ -16,7 +16,7 @@ class TypeParametersSpec extends Specification {
     a closure is read with the binders of both sites           $closures
     a constructor row reads a rigid constructor's positions    $constructors
     a capability's own type parameters are read as before      $polymorphic
-    a class's parameter bound to a value is not a type          $rebound
+    a class's parameter bound to a value is its written type    $rebound
     a lambda over a symbol bound again is read where written   $lambdas
     a bounded or variant constructor is refused where it is used $kinds
     a class whose value ignores an unread argument is counted    $unused
@@ -29,7 +29,7 @@ class TypeParametersSpec extends Specification {
     a parameter's, an object's or a dependency's path            $singletons
   A union is a tagged sum, an intersection its narrowest part
     alternatives told apart by class or constant are summed      $unions
-    a part above another is dropped; distinct objects are empty  $intersections
+    a part above another is dropped; distinct objects are empty; type parameters met are a type below each $intersections
   """
 
   private val text =
@@ -105,6 +105,10 @@ class TypeParametersSpec extends Specification {
       |  def none(x: Token.type & Mark.type): Boolean = true
       |  def open(x: Show & Two): Boolean = true
       |  def single(x: Boolean & Singleton): Boolean = x
+      |  def both[S, B](x: S & B, s: S): (S, B) = (x, x)
+      |  def back[S, B](s: S, b: B): S & B = ???
+      |  def twice[S, B](x: S & B, y: B & S): S & B = x
+      |  def under[S, B, A](get: (S & B) => A, x: S & B): A = get(x)
       |}
       |trait Vary { def g[G[+_]](x: G[Int]): G[Int]; def get: Boolean = true }
       |object Kind {
@@ -155,10 +159,11 @@ class TypeParametersSpec extends Specification {
       .and(uncovered("Apply.get") must contain("the result instantiates the binder"))
 
   // In `held`, the field `v: F[A]` is `G` applied to `A`, an uninterpreted application whose
-  // argument is read as a type, but `A` is bound to the values of `Int`: a class's parameter bound
-  // to a value is not read as a type. It is uncovered.
+  // argument is read as a type. `A` is bound to the values of `Int`, and as a type it is the type
+  // `Wrap[G, Int]` wrote for it, `Int`: `v` is a `G[Int]`, the goal's rigid application, and the
+  // one `G[Int]` the body reaches is `w.v`. One implementation.
   private def rebound =
-    uncovered("Hk.held") must startWith("a class's parameter bound to a value")
+    count("Hk.held") must_== Count.Finite(1)
 
   // A class's parameter passed back to the class: in `Fk.or` the written `Either[F[X], H[X]]` means
   // the `F` of the enclosing `Fk`, which reading the result `Fk[..., G]` binds to the lambda. The
@@ -255,9 +260,16 @@ class TypeParametersSpec extends Specification {
   // `none`: two objects share no value, so no input and one function. `open`: `Two` is sealed and
   // neither of its objects is a `Show`, so no value is both (the closed world): one function. A
   // Boolean claimed a singleton is refused.
+  // An intersection of type parameters is a type of its own below each part. `both`: its `x` is an
+  // S and a B, `s` another S: 2 S × 1 B, 2. `back`: an S and a B are no `S & B` (`S` may be `Int`
+  // and `B` `String`), 0. `twice`: `B & S` is `S & B`, x or y, 2. `under`: `get(x)`, 1.
   private def intersections =
     (List("Meet.keep", "Meet.path", "Meet.none", "Meet.open").map(count) must_==
       List(4, 1, 1, 1).map(Count.Finite(_)))
+      .and(
+        List("Meet.both", "Meet.back", "Meet.twice", "Meet.under").map(count) must_==
+          List(2, 0, 2, 1).map(Count.Finite(_))
+      )
       .and(count("Meet.single").toString must contain("requires a proven singleton identity"))
 
 }

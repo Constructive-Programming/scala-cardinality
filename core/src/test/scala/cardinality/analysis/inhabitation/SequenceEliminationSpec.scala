@@ -40,6 +40,7 @@ class SequenceEliminationSpec extends Specification {
       a private constructor is callable in its own class             $constrainedReceiver
       a non-public or local class is built by its constructors      $scopedReceivers
       a sequence under an existential or a proof                    $hiddenSequence
+      a sequence in a package the method builds                      $builtPackage
   """
 
   private val a = Atom("A")
@@ -307,12 +308,25 @@ class SequenceEliminationSpec extends Specification {
       .and(entry(code, "c6.Outer.run") === Count.Finite(1))
   }
 
-  // `List[?]` opens to a list of an unknown witness: the elimination does not open existentials.
-  def hiddenSequence =
+  // `List[?]` supplied opens to a list of a witness of its own (`∃X. List[X]` is `List[x]` for a
+  // fresh rigid `x`), so `f` counts as `g[A](xs: List[A])` does.
+  def hiddenSequence = {
+    val code =
+      "object H { def f(xs: List[?]): Boolean = ???; def g[A](xs: List[A]): Boolean = ??? }"
+    (entry(code, "H.f") === entry(code, "H.g")).and(entry(code, "H.f") must not(beLike {
+      case Count.Unresolved(_) => ok
+    }))
+  }
+
+  // A package the method builds holds a sequence it builds (`Nil`, `Cons`): what refuses is the
+  // package's witness choice, not the sequence.
+  def builtPackage =
     refused(
-      entry("object H { def f(xs: List[?]): Boolean = ??? }", "H.f"),
-      "Repeated-argument sequence elimination is unsupported: " +
-        "a sequence under an existential or a proof"
+      entry(
+        "trait Bag { type X; def xs: List[X] }\nobject B { def make[A](a: A): Bag = ??? }",
+        "B.make"
+      ),
+      ExistentialInputs.resultBoundary
     )
 
 }

@@ -188,7 +188,7 @@ class DependencyRowsSpec extends Specification {
   // source.
   def stored = {
     def holds(report: Report) = report.definitions.collectFirst {
-      case Definition("t.Holds", Definition.Kind.Class, _, size, unbound, _) =>
+      case Definition("t.Holds", Definition.Kind.Class, _, size, unbound, _, _, _) =>
         (size.map(_.render), unbound)
     }
     (holds(alone) must beSome(beLike[(Option[String], List[Definition.Unbound])] {

@@ -150,4 +150,20 @@ class InhabitationSpec extends Specification {
       Unresolved(List("reason")).render mustEqual "?"
     }
   }
+  "The rule graph" should {
+    // `f_i: (A_i, A_i) => A_(i+1)` from `x: A_0`: one `A_40`, f_39(…, …) all the way down, 1. The
+    // rule graph has 40 goals but 2^40 paths; each walk reads a goal once.
+    "be walked once per goal" in {
+      val atoms = (0 to 40).map(i => Atom(s"A$i"))
+      val steps = (0 until 40).map(i => fn(s"f$i", List(atoms(i), atoms(i)), atoms(i + 1)))
+      var reads = 0
+      val found =
+        count(
+          Binding("x", atoms(0)) :: steps.toList,
+          atoms(40),
+          inspect = s => if (s == "solver reasons") reads += 1
+        )
+      (found mustEqual Finite(1)).and(reads must beLessThan(1000))
+    }
+  }
 }

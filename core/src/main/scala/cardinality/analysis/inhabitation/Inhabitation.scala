@@ -51,6 +51,7 @@ object Inhabitation {
     // the goals its result meets, a goal is built for fresh rigid binders. Binder atoms are unique to
     // their member, so they are never captured (`PolymorphicMembers`).
     case Poly(binders: List[Binder], body: Shape)
+
   }
 
   /** A supplied member's own type parameter, named by its member's identity and its own name: the
@@ -67,6 +68,15 @@ object Inhabitation {
   }
 
   object Shape {
+
+    /** The head of an intersection of abstract types (`S & B`): a type of its own below each part.
+      * A goal of it is built only from a value of it; a value of it is also each part
+      * (`GoalSolver`).
+      */
+    val Meet: Head = Head.Nominal("<meet>")
+
+    /** The intersection of abstract types `parts`, in one order whatever the written one. */
+    def meet(parts: List[Shape]): Shape = Applied(Meet, parts.distinct.sortBy(_.toString))
 
     given platedShape: Plated[Shape] = cardinality.types.Traversals.plated {
       case Singleton(id, Some(u))       => List(u) -> (kids => Singleton(id, Some(kids.head)))
@@ -92,11 +102,21 @@ object Inhabitation {
     def rebuild[A](node: Shape, kids: Iterable[A])(f: A => Shape): Shape =
       platedShape.rebuild(node, PSVec.from(kids.iterator.map(f)))
 
-    def children(shape: Shape): List[Shape] =
-      platedShape.childrenVec(shape).toList
+    def children(shape: Shape): List[Shape] = shape match {
+      case Singleton(_, Some(u))      => List(u)
+      case Product(fields)            => fields
+      case Sum(alternatives)          => alternatives
+      case Function(parameters, rest) => parameters :+ rest
+      case Repeated(element)          => List(element)
+      case Evidence(left, right, _)   => List(left, right)
+      case Existential(_, body)       => List(body)
+      case Poly(_, body)              => List(body)
+      case Applied(_, args)           => args
+      case _                          => Nil
+    }
 
     def exists(shape: Shape)(predicate: Shape => Boolean): Boolean =
-      cardinality.types.Universe.exists(shape)(predicate)
+      predicate(shape) || children(shape).exists(exists(_)(predicate))
 
     val atomPrism = prism[Shape, Atom]
     val functionPrism = prism[Shape, Function]
@@ -201,6 +221,24 @@ object Inhabitation {
 
   object Count {
 
+    /** Whether `a` is certainly larger than `b`: where it is not known, false. */
+    def above(a: Count, b: Count): Boolean = (a, b) match {
+      case (Count.Finite(x), Count.Finite(y))   => x > y
+      case (Count.Symbolic(_), Count.Finite(_)) => true
+      case (Count.Infinite(_), Count.Finite(_)) => true
+      // Tier by tier from ε₀ down, each coefficient a literal, at one `ωⁿ` degree.
+      case (Count.Infinite(x), Count.Infinite(y)) =>
+        x.powerDegree == y.powerDegree && literals(x)
+          .zip(literals(y))
+          .exists((m, n) => Ordering.Implicits.seqOrdering[Seq, BigInt].gt(m, n))
+      case _ => false
+    }
+
+    private def literals(card: Card): Option[Seq[BigInt]] = {
+      val read = card.coordinates.reverse.collect { case Natural.Lit(v) => v }
+      Option.when(read.sizeIs == card.coordinates.size)(read)
+    }
+
     /** One unit of ω: countably many. */
     val Countable: Count = Infinite(Card.Omega)
 
@@ -242,13 +280,23 @@ object Inhabitation {
       implementations match {
         case Unresolved(reasons)  => Unresolved(reasons)
         case Estimate(c, reasons) => Estimate(product(exact, estimated, c), reasons)
-        case solved               =>
+        // A bound the shape model gave (an estimate's size): the factors multiply it as they
+        // multiply an estimated position, where each exact one has a size.
+        case Bounded(bound) =>
+          Traversals
+            .sequence(exact.map(card => card.literalTiers.toRight(card)))
+            .fold(
+              card =>
+                Unresolved(List(s"constructor space has no estimate form: ${of(card).render}")),
+              sizes => bounded((sizes ++ estimated).foldLeft(bound)(_ * _))
+            )
+        case solved =>
           Natural
             .attempt {
               val card = exact.foldLeft(cardOf(solved))(_ * _)
               if (estimated.isEmpty) of(card)
               else
-                card.literalSize.fold(
+                card.literalTiers.fold(
                   Unresolved(List(s"constructor space has no estimate form: ${of(card).render}"))
                 )(space => bounded(estimated.foldLeft(space)(_ * _)))
             }
@@ -293,7 +341,7 @@ object Inhabitation {
   def count(
       bindings: List[Binding],
       result: Shape,
-      maxStates: Int = 256,
+      maxStates: Int = 1024,
       inspect: String => Unit = _ => (),
       maxDepth: Int = Int.MaxValue
   ): Count =

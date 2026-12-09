@@ -204,7 +204,8 @@ Lists preserve order and repetition and permit every finite length:
 Finite lists over a nonempty finite or countably infinite alphabet are countably
 infinite ($\aleph_0$). The tiers of this page tell them apart: over a finite alphabet
 $\omega$, over an infinite one $\varepsilon_0$, since each element multiplies by $\omega$ and the length
-has no bound (§8). A `Set[A]` is $2^{a}$ and a `Map[K, V]` is $(1 + v)^{k}$, read by §3. This is a least-fixed-point/finite-value interpretation, not a
+has no bound (§8). A `java.nio.ByteBuffer` or `java.io.InputStream` is the bytes it yields, a
+finite byte sequence: $\omega$. A `Set[A]` is $2^{a}$ and a `Map[K, V]` is $(1 + v)^{k}$, read by §3. This is a least-fixed-point/finite-value interpretation, not a
 statement about potentially infinite lazy streams; those are greatest fixed points
 (§8).
 
@@ -560,6 +561,29 @@ The current API and representation have important limits:
   identities ($p \cdot 0 = 0$, $p \cdot 1 = p$, $p^{0} = 1$, $p^{1} = p$), an infinite operand is projected to
   its dominant tier. So $2 \cdot \omega = \omega$ and $\omega \cdot \omega = \omega$ even though `Either[String, String]` is $2\omega$:
   coefficients count additive contributions, not repeated products.
+- A definition over its own type parameters has no single size. Where the algebra builds its
+  size from sums, products and powers of their sizes (fields, tuples, functions, `Option`,
+  `Either`, `Set`, `Map`, sealed families), the row prints that formula, $\lvert A\rvert$ standing for the
+  size of the type the row is instantiated at: `Holder[A](value: A, count: Int)` is
+  `≤2^32·|A|`, `Getter[S, A](read: S => A)` is `|A|^|S|`. An alias's and an opaque type's
+  own parameters, and an enclosing class's, are variables too. An applied higher-kinded
+  parameter (`|F[A]|`), a match type stuck on a parameter (`|Fst[A]|`) and an abstract type
+  member of the row's class or of a class around it (`|M|`) are variables of their own, since
+  their size depends on the parameters' types and not only on their sizes; a member reached
+  through a path (`h.M`) stays open. A sequence, a recursion or a restricted constructor's
+  builders leave the row `?`, and so does a match type alias's own row, which would be its
+  variable alone (its reason names the unreduced match type).
+- A reference to an open class or trait (neither sealed nor an enum) holds any tuple of the
+  members a subclass supplies, as the method side reads a capability record (v1.md §2, closed
+  world): each abstract member, and each concrete one a supplied template overrides, is worth its
+  result raised to the product of its parameters; a concrete member nothing overrides is final
+  code computed from the others and adds nothing. `trait Flag { def on: Boolean }` holds 2, a
+  trait with no member one value, and `CanModifyP[S, S, A, A]` with an abstract `modify` and an
+  overridden `replace` prints `(|S|^|S|)^(|A|^|A|)·(|S|^|S|)^|A|`. A parent the reading does not
+  take, a self type, constructor parameters, an abstract type member no refinement sets to a type
+  (each value picks its own; `Carrier { type X = Boolean }` reads its members at `Boolean`),
+  a member hidden at a use site, an inline or polymorphic member and overriders it cannot settle
+  are each the row's reason. An open class of the JDK (`Exception`) stays open to implementations.
 - `EffectiveOmega` conflates unresolved and unsupported types, countable infinity, and some very
   large finite results; `EffectiveEpsilon0` ($\varepsilon_0$) is the tier marker above it and is coarse in the
   same way. A result that equals either marker is not by itself a mathematical result, and the

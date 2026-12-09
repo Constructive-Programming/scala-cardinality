@@ -253,7 +253,7 @@ final private[inhabitation] class Live(
       inspect(mode.step.label)
       if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.TraversalDepth)
       if (onPath(id)) repeat(id)
-      else if (!mode.step.skipFinished || !finished(id)) {
+      else if (!finished(id)) {
         onPath += id
         mode.rulesOf(id).foreach { rule =>
           read(rule)
@@ -272,13 +272,14 @@ private[inhabitation] object Live {
 
   val Unsettled = "a recursion whose count did not settle"
 
-  /** A walk's budget step and whether it answers each goal once (the cycle walks; the reading walk
-    * repeats a subtree a second path reaches, as the budget always counted it).
+  /** A walk's budget step. Every walk answers each goal once: a goal read once has met all its
+    * rules' reasons and quotients, and a second path to it would meet the same ones again, after
+    * the first (the reading walk keeps them in the order first met).
     */
-  enum Step(val label: String, val skipFinished: Boolean) {
-    case Reasons extends Step("solver reasons", skipFinished = false)
-    case Cycle extends Step("solver cycle", skipFinished = true)
-    case Saturation extends Step("solver saturation", skipFinished = true)
+  enum Step(val label: String) {
+    case Reasons extends Step("solver reasons")
+    case Cycle extends Step("solver cycle")
+    case Saturation extends Step("solver saturation")
   }
 
   /** A walk's step and the rules it walks a goal through (the ω-saturation walk keeps the vouched

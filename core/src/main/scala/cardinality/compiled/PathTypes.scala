@@ -4,6 +4,7 @@ import scala.util.Try
 
 import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.Shape
+import cardinality.analysis.inhabitation.{Inhabitation, PolymorphicMembers}
 import cardinality.analysis.resolution.TopTypes
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
@@ -74,6 +75,18 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
       .toRight(Uncovered(s"a type: ${ref.showBasic}"))
   }
 
+  /** The same member as an argument of an uninterpreted application, where only its identity is
+    * read: the path's own atom whatever else the parameter holds, since no value of it is read
+    * there; otherwise as `member` reads it.
+    */
+  def key(ref: TypeRef, env: Env): Either[Unread, Shape] =
+    path(ref.prefix, env.site)
+      .filter(_ => ref.optAliasedType.isEmpty)
+      .fold(member(ref, env)) { (where, _) =>
+        val id = s"path:$where#${ref.name}"
+        Right(if (PathTypes.rigid(ref)) Shape.Constructor(id) else Shape.Atom(id))
+      }
+
   // The parameter a path names (`p`, or `q` for a `q: p.type`) of the measured definition or of a
   // method around `site`, with its declared type.
   private def path(prefix: Prefix, site: Symbol): Option[(String, Type)] = prefix match {
@@ -131,9 +144,8 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
     val wildcards = arguments.collect { case wildcard: WildcardTypeArg => wildcard }
     val read = wildcards.nonEmpty && parameters.sizeIs == arguments.size &&
       arguments.lazyZip(parameters).forall {
-        case (wildcard: WildcardTypeArg, parameter) =>
-          Shapes.unbounded(wildcard.bounds) && Shapes.unbounded(parameter.declaredBounds)
-        case _ => true
+        case (wildcard: WildcardTypeArg, parameter) => PathTypes.packed(wildcard, parameter)
+        case _                                      => true
       }
     Option.when(read) {
       val lambda = TypeLambda(wildcards.indices.map(i => typeName(s"W$i")).toList)(
@@ -150,26 +162,112 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
         }
       )
       witnesses += lambda
-      val ids = wildcards.indices.map(witnessId(witnesses.size, _)).toList
-      of(lambda.resultType, env).map(Shape.Existential(ids, _))
+      val ids = wildcards.indices.collect {
+        case i if Shapes.unbounded(wildcards(i).bounds) => witnessId(witnesses.size, i)
+      }.toList
+      of(lambda.resultType, env).map(read =>
+        if (ids.isEmpty) read else Shape.Existential(ids, read)
+      )
     }
   }
 
-  /** A wildcard's witness (`existential`), as its atom. */
+  // The polymorphic function types `polyFunction` reads, each parameter a binder of its own.
+  private val polys = scala.collection.mutable.ListBuffer.empty[PolyType]
+
+  private def polyBinder(index: Int, name: String) =
+    Inhabitation.Binder(s"poly:$index", name)
+
+  /** A polymorphic function type (`[b] => (X, F[b]) => R`) is its `apply`: a function over its own
+    * unbounded type parameters, closed as a polymorphic capability is (`PolymorphicMembers.close`),
+    * each parameter an atom of its own. Read where every parameter takes types and is unbounded,
+    * and the method takes values; none otherwise.
+    */
+  def polyFunction(refined: TermRefinement, env: Env): Option[Either[Unread, Shape]] =
+    PathTypes.polyType(refined).map(poly => poly -> poly.resultType) match {
+      case _ if PathTypes.polyIdentity(refined) => Some(Right(Shape.Product(Nil)))
+      case Some(poly, method: MethodType)
+          if poly.paramTypeBounds.forall(Shapes.unbounded) && !method.isImplicitOrContextual =>
+        polys += poly
+        val index = polys.size
+        val names = poly.paramNames.map(_.toString)
+        Some(for {
+          inputs <- Traversals.sequence(method.paramTypes.map(of(_, env)))
+          output <- method.resultType match {
+            case tpe: Type => of(tpe, env)
+            case other     => Left(Uncovered(s"a type: ${other.showBasic}"))
+          }
+          closed <- PolymorphicMembers
+            .close(
+              s"poly:$index",
+              names.map(PolymorphicMembers.Declared(_, lower = false, upper = false, view = false)),
+              Shape.Function(inputs, output)
+            )
+            .left
+            .map(Uncovered(_))
+        } yield closed)
+      case _ => None
+    }
+
+  /** A constructor witness (`existential`) applied: an uninterpreted application over its
+    * arguments, each read as the type it is (`key`).
+    */
+  def appliedWitness(
+      app: AppliedType,
+      env: Env,
+      key: (Type, Env) => Either[Unread, Shape]
+  ): Either[Unread, Shape] =
+    (app.tycon match {
+      case ref: TypeParamRef => witness(ref)
+      case _                 => Right(Shape.Product(Nil))
+    }).flatMap {
+      case Shape.Constructor(id) =>
+        World
+          .proper(app.args)
+          .left
+          .map(Uncovered(_))
+          .flatMap(args => Traversals.sequence(args.map(key(_, env))))
+          .map(Shape.rigid(id, _))
+      case _ => Left(Uncovered(s"a type: ${app.showBasic}"))
+    }
+
+  /** A wildcard's witness (`existential`), or a polymorphic function's parameter (`polyFunction`),
+    * as its atom.
+    */
   def witness(ref: TypeParamRef): Either[Unread, Shape] =
-    witnesses.indexWhere(_ eq ref.binder) match {
-      case -1 =>
+    (witnesses.indexWhere(_ eq ref.binder), polys.indexWhere(_ eq ref.binder)) match {
+      case (-1, poly) if poly >= 0 =>
+        Right(Shape.Atom(polyBinder(poly + 1, ref.paramName.toString).id))
+      case (-1, _) =>
         Estimates
           .fallback(s"a wildcard read as one opaque value: ${ref.showBasic}")(
             Shape.Atom(s"estimate:${ref.showBasic}")
           )
           .toRight(Uncovered(s"a type: ${ref.showBasic}"))
-      case index => Right(Shape.Atom(witnessId(index + 1, ref.paramNum)))
+      case (index, _) =>
+        val id = witnessId(index + 1, ref.paramNum)
+        Right(if (Shapes.unbounded(ref.bounds)) Shape.Atom(id) else Shape.Constructor(id))
     }
 
 }
 
 private[compiled] object PathTypes {
+
+  // A wildcard a package reads: unbounded over an unbounded parameter, its witness an atom. One of
+  // kind `F[_]`, bounds rigid and invariant, is one rigid constructor every value shares, a guess
+  // (each value may pick its own; the solver renames only atom witnesses per value).
+  private def packed(wildcard: WildcardTypeArg, parameter: ClassTypeParamSymbol)(using
+      Context
+  ): Boolean = {
+    val bounds = parameter.declaredBounds
+    def constructor =
+      Shapes.rigidBounds(wildcard.bounds) && Shapes.rigidBounds(bounds) &&
+        parameter.declaredVariance == tastyquery.Modifiers.Variance.Invariant &&
+        tastyquery.Variances.invariant(bounds.high) &&
+        cardinality.analysis.Estimates
+          .fallback(s"${Receivers.Shared}: ${parameter.name}")(())
+          .nonEmpty
+    Shapes.unbounded(wildcard.bounds) && Shapes.unbounded(bounds) || constructor
+  }
 
   // Whether a refinement's member `name` is new, or abstract and unbounded, in a trait or abstract
   // class (or `Object`) it refines, through the refinements between.
@@ -209,11 +307,16 @@ private[compiled] object PathTypes {
     * one implementation (by parametricity, its only total function). Any other is not read yet.
     */
   def polyIdentity(refined: TermRefinement)(using Context): Boolean =
-    (World.classNamed(refined.parent).map(_.displayFullName), refined.refinedType) match {
-      case (Some("scala.PolyFunction"), poly: PolyType) =>
-        poly.paramNames.sizeIs == 1 && Shapes.unbounded(poly.paramTypeBounds.head) &&
+    polyType(refined).exists(poly =>
+      poly.paramNames.sizeIs == 1 && Shapes.unbounded(poly.paramTypeBounds.head) &&
         identityArrow(poly)
-      case _ => false
+    )
+
+  // A polymorphic function type's `apply`.
+  private def polyType(refined: TermRefinement)(using Context): Option[PolyType] =
+    (World.classNamed(refined.parent).map(_.displayFullName), refined.refinedType) match {
+      case (Some("scala.PolyFunction"), poly: PolyType) => Some(poly)
+      case _                                            => None
     }
 
   // `A => A` over a polymorphic type's own parameter `A`.

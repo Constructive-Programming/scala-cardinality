@@ -3,6 +3,7 @@ package cardinality
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.analysis.inhabitation.NaturalSyntax.pow
+import cardinality.capacity.{FinitePart, Size}
 import org.specs2.Specification
 
 /** The estimates that replace a refusal (docs/plans/estimates.md): one fixture per fallback, read
@@ -18,11 +19,31 @@ class EstimatesSpec extends Specification {
     a recursive occurrence is one value                           $recursive
     a record member that may be the measured one is left out      $selfView
     a member that may call the measured one is a capability       $reentry
+    a constructor position takes the same fallback                $constructorReentry
+    a constructor's mixed sum is the product of its alternatives  $mixedSum
     a parameter without `val` of a case is read as public         $hiddenParameter
+    a record its factories build over a type parameter is its fields $factoryRecord
     a family with an anonymous subclass is its named cases        $namedCases
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
-    an estimate of no implementation keeps the exact reading      $zero
+    a result package's witness is one its inputs name             $resultPackage
+    a result package holding a sequence it builds                 $packageSequence
+    a dependency class the model does not hold is one opaque value $dependencyClass
+    a polymorphic capability whose caller picks it is left out    $polymorphicLeftOut
+    a built function over a sequence ignores it                   $builtOverSequence
+    a sequence a capability returns is left unread                $returnedSequence
+    a goal nesting a type past every supplied one is not built    $growing
+    a goal past the state budget is not built                     $stateCut
+    sequences decided at length 0 alone count as there            $sequenceFloor
+    a map over an open key is its lookup, a bounded constructor free $guessed
+    a record's constructor member is the receiver's                $sharedOut
+    a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
+    a family with an anonymous instance is its named cases, stored $anonymousFamily
+    a stored builder with no known bound builds its fields          $unboundBuilder
+    a summoned given is a contextual input                        $summoned
+    a macro is a parametric body; code is its value               $staged
+    a case clause read past what it does not settle               $clauses
+    an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
 
@@ -85,6 +106,52 @@ class EstimatesSpec extends Specification {
       "an upper bound, with the members that may call it as free capabilities: among the members of an enclosing class: more"
     )
 
+  // `Impl.unit` builds a `Holder`, so `Fx.unit` may call the constructor: kept as a capability
+  // beside `get`, `f` observes two `A`s, and the constructor keeps each of them as either one,
+  // 2 × 2 = 4, an upper bound (exactly, `unit` computes from `get`: one `A`, 1).
+  def constructorReentry =
+    counts("""package e
+      |trait Fx[A] { def get: A; def unit: A = get }
+      |object Impl extends Fx[Boolean] { def get = true; override def unit: Boolean = { Holder(this); false } }
+      |final case class Holder[A](f: Fx[A])
+      |""".stripMargin)("e.Holder.<init>") must_== estimate(
+      Count.Finite(4),
+      "an upper bound, with the members that may call it as free capabilities: unit"
+    )
+
+  // `e: Either[A, Boolean]` read as `(Option[A], Option[Boolean])`: the first a choice of `None`
+  // or the one `A` in it, 2, the second 3 values, 6, an upper bound (exactly, 1 + 2 = 3). Beside
+  // an exact infinite position, `s: String`'s ω, the estimate multiplies it in the size algebra:
+  // 6ω, an upper bound (exactly, 3ω).
+  def mixedSum = {
+    val rows = counts(
+      "package e\nfinal case class E[A](e: Either[A, Boolean])\nfinal case class S[A](e: Either[A, Boolean], s: String)"
+    )
+    (rows("e.E.<init>") must_==
+      estimate(Count.Finite(6), "an upper bound, a sum read as the product of its alternatives: e"))
+      .and(
+        rows("e.S.<init>") must_== estimate(
+          Count.Bounded(Size.of(Vector(0, 6, 0, 0).map(FinitePart.exact(_)))),
+          "an upper bound, a sum read as the product of its alternatives: e"
+        )
+      )
+  }
+
+  // `Un`'s constructor is private: its values are what `Un.apply` and `into` build, over the
+  // field `embed: B => T`, which names type parameters, so no closed space bounds them. Read as its
+  // field, as a public constructor would build it: the goal `Un[T, D]` is a `D => T`, and
+  // `d => f(o.embed(d))` is the one such function, 1, an upper bound (exactly 1: `Un(…)` and
+  // `o.into(f)` build that value).
+  def factoryRecord =
+    counts("""package e
+      |final class Un[T, B] private (val embed: B => T) { def into[U](g: T => U): Un[U, B] = new Un(b => g(embed(b))) }
+      |object Un { def apply[T, B](f: B => T): Un[T, B] = new Un(f) }
+      |object U { def re[T, B, D](o: Un[B, D], f: B => T): Un[T, D] = ??? }
+      |""".stripMargin)("e.U.re") must_== estimate(
+      Count.Finite(1),
+      "an upper bound, a record its factories build read as its fields: e.Un"
+    )
+
   // `H(b)` keeps `b` from the site: read as a field, `S` is `H`'s 2 values or `K`, 3, and a
   // Boolean of it Boolean^3 = 8, an upper bound (values differing only in `b` may be one).
   def hiddenParameter =
@@ -131,21 +198,320 @@ class EstimatesSpec extends Specification {
       "a lower bound, the constructions the solver does not vouch for left out: sum elimination over an unbounded argument space: test"
     )
 
+  // `o` repackaged: its own witness `X` and `to`, one package (exact 1, `= o`). Another witness the
+  // inputs name (`S`, `A`) has no `F[S, A]` to build: none.
+  def resultPackage =
+    counts("""package e
+      |trait Plain[S, A, F[_, _]] { type X; def to(s: S): F[X, A] }
+      |object U { def pack[S, A, F[_, _]](o: Plain[S, A, F]): Plain[S, A, F] = o }
+      |""".stripMargin)("e.U.pack") must_== estimate(
+      Count.Finite(1),
+      "a guess, a result package's witness chosen among the types its inputs name"
+    )
+
+  // The witness `A`, the one type the inputs name: `xs` is a `List[A]` built from `a`, one per
+  // length, ω.
+  def packageSequence =
+    counts("""package e
+      |trait Bag { type X; def xs: List[X] }
+      |object U { def make[A](a: A): Bag = ??? }
+      |""".stripMargin)("e.U.make") must_== estimate(
+      Count.Countable,
+      "a guess, a result package's witness chosen among the types its inputs name"
+    )
+
+  // `Ordering[A]` read as one opaque value: nothing observes it, so a Boolean of it is one of the
+  // two constants. Exactly, `o.isReverseOf(o)` observes it: a guess.
+  def dependencyClass =
+    counts("package e\nobject U { def dep[A](o: Ordering[A]): Boolean = true }")(
+      "e.U.dep"
+    ) must_== estimate(
+      Count.Finite(2),
+      "a class of a dependency read as one opaque value: scala.math.Ordering"
+    )
+
+  // Without `t`, `r` is its `b`, 2 values, and a Boolean of it 4. Exactly, `r.t[Option](None)`
+  // observes more of it: a guess.
+  def polymorphicLeftOut =
+    counts("""package e
+      |trait Rg { def t[G[_]](g: G[Int]): G[Boolean]; def b: Boolean }
+      |object U { def poly(r: Rg): Boolean = r.b }
+      |""".stripMargin)("e.U.poly") must_== estimate(
+      Count.Finite(4),
+      "a polymorphic capability left out: t, polymorphic capability binder: G (the result instantiates the binder)"
+    )
+
+  // `run` is applied to the two constant functions only: `r` is 2·2 = 4 values, a Boolean of it
+  // 16. A function that reads the list (`_.isEmpty`) is another argument: a lower bound.
+  def builtOverSequence =
+    counts("""package e
+      |trait Rk[A] { def run(k: List[A] => Boolean): Boolean }
+      |object U { def built[A](r: Rk[A]): Boolean = r.run(_ => true) }
+      |""".stripMargin)("e.U.built") must_== estimate(
+      Count.Finite(16),
+      "a lower bound, the terms that read a sequence left out: a sequence parameter of a built function"
+    )
+
+  // `all` unread: `r` is its `b`, 2 values, a Boolean of it 4. `r.all.isEmpty` observes more: a
+  // lower bound.
+  def returnedSequence =
+    counts("""package e
+      |trait Rl[A] { def all: List[A]; def b: Boolean }
+      |object U { def returned[A](r: Rl[A]): Boolean = r.b }
+      |""".stripMargin)("e.U.returned") must_== estimate(
+      Count.Finite(4),
+      "a lower bound, the terms that read a sequence left out: a sequence a supplied callable returns"
+    )
+
+  // `flatten` builds `F[A]` from `F[F[A]]`, that from `F[F[F[A]]]`, without end: the exact solver
+  // spends its depth. Cut where `F` nests deeper than in any supplied type (2) plus one, `F[F[A]]`
+  // is `ffa` alone and `F[A]` is `flatten(ffa)`: 1, which is exact here (no deeper goal is ever
+  // built), labelled a lower bound.
+  def growing =
+    counts("""package e
+      |trait M[F[_]] { def flatten[A](ffa: F[F[A]]): F[A] }
+      |object U { def f[F[_], A](m: M[F], ffa: F[F[A]]): F[A] = m.flatten(ffa) }
+      |""".stripMargin)("e.U.f") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
+    )
+
+  // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. Its goal, then its absurdity
+  // goal, spend a budget of 2 states, so the goal `A` is built by nothing: no pair, 0, a lower
+  // bound of 4. With a budget of 1 the cut goal is the absurdity goal: a context proved absurd counts
+  // one implementation, so a hidden proof could lower the count to 1; the count is at most 1 then
+  // (0 here), the lesser of the two readings, a lower bound. With `n: A => Nothing` beside them the
+  // context is absurd, exactly 1: past a budget of 2 the reading is 0, below it; at 3, exact. With
+  // estimates off, a hidden proof is refused.
+  def stateCut = {
+    import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
+    val a = Shape.Atom("A")
+    val pair = Shape.Product(List(a, a))
+    val (cut, hidden) = (
+      "a lower bound, the constructions through goals past the state budget left out",
+      "a lower bound, at most one implementation where a goal past the state budget may hide an absurd context"
+    )
+    def solve(bindings: List[Binding], states: Int) =
+      Estimates.estimating(Estimates.collecting(count(bindings, pair, maxStates = states)))
+    def read(states: Int) = solve(List(Binding("x", a), Binding("y", a)), states)
+    def absurd(states: Int) = solve(
+      List(Binding("x", a), Binding("y", a), Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))),
+      states
+    )
+    (read(2) must_== (Count.Finite(0) -> List(cut)))
+      .and(read(3) must_== (Count.Finite(4) -> Nil))
+      .and(read(1) must_== (Count.Finite(0) -> List(cut, hidden)))
+      .and(absurd(2) must_== (Count.Finite(0) -> List(cut, hidden)))
+      .and(absurd(3) must_== (Count.Finite(1) -> Nil))
+      .and(count(List(Binding("x", a), Binding("y", a)), pair, maxStates = 1) must beLike {
+        case Count.Unresolved(_) => ok
+      })
+  }
+
+  // Up to length 2, `f(xs: List[A], b: B): B` has one answer, `b`, at every length, but a longer
+  // one is not decided: the count at length 0, 1, a lower bound (exactly 1). `g`'s elements make
+  // every nonempty length absurd: a or b at length 0, 2, a lower bound (exactly 2).
+  def sequenceFloor = {
+    val rows = counts("""package e
+      |object U {
+      |  def f[A, B](xs: List[A], b: B): B = b
+      |  def g[A](a: A, b: A, xs: List[A => Nothing]): A = a
+      |}
+      |""".stripMargin)
+    val floor = "a lower bound, the count at length 0, every longer length's answers left undecided"
+    (rows("e.U.f") must_== estimate(Count.Finite(1), floor))
+      .and(rows("e.U.g") must_== estimate(Count.Finite(2), floor))
+  }
+
+  // `Map[K, V]` over an open `K` reads as its lookup `K => 1 + V`: `look` is `None` or `m(k)`, 2
+  // (a guess: a map compares keys by an equality no parametric program has, and its support and
+  // iteration are not read). `CC[X] <: Iterable[X]` reads as an unbounded constructor: `s` or `t`,
+  // 2 (a guess: the bound's capabilities are unused, and the bound may rule out instantiations).
+  def guessed = {
+    val rows = counts("""package e
+      |object G {
+      |  def look[K, V](m: Map[K, V], k: K): Option[V] = m.get(k)
+      |  def pick[CC[X] <: Iterable[X], A](s: CC[A], t: CC[A]): CC[A] = s
+      |}
+      |""".stripMargin)
+    (rows("e.G.look") must_== estimate(
+      Count.Finite(2),
+      "a guess, a map or set over an open key read as its lookup: scala.collection.immutable.Map"
+    )).and(
+      rows("e.G.pick") must_== estimate(
+        Count.Finite(2),
+        "a guess, a bounded higher-kinded parameter read without its bound: CC"
+      )
+    )
+  }
+
+  // `Box.via` takes a `Rc` record, whose `Out` is the receiver's own in `Rc.run`: it refused.
+  // Read as one rigid constructor the values and the receiver share, `b.via(using this)` builds
+  // `this.Out[A]`: 1 (a guess, each record value has its own `Out`). The reading reaches it as a
+  // guess too: `rc.Out[A]` is one opaque value, so it finds no body, and an estimate of none
+  // accepts one.
+  def sharedOut =
+    counts("""package e
+      |trait Rc { type Out[_]; def run[A](b: Box[A]): Out[A] }
+      |trait Box[A] { def via(using rc: Rc): rc.Out[A] }
+      |""".stripMargin)("e.Rc.run") must_== estimate(
+      Count.Finite(1),
+      "a type member read as one opaque value: rc.Out",
+      "a lower bound, the record member that may be the measured one left out: e.Rc.run",
+      "a type constructor member read as one rigid constructor: Out",
+      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+    )
+
+  // `Path[A, ?]` over `P[_]` refused (a wildcard type argument). Its wildcard read as one rigid
+  // constructor every value shares, `p` holds `a: A` and `held: P[A]`: `get` is `p.a` or `x`, 2
+  // (a guess: each value may pick its own `P`).
+  def kindWildcard =
+    counts("""package e
+      |trait Path[A, P[_]] { def a: A; def held: P[A] }
+      |def get[A](p: Path[A, ?], x: A): A = x
+      |""".stripMargin)("e.get") must_== estimate(
+      Count.Finite(2),
+      "a type constructor member read as one rigid constructor: P"
+    )
+
+  // `Foc`'s instances are anonymous, so a constructor storing one refused (`Stored.family`).
+  // Read as its named cases, as the method side reads it, a lower bound: none, so `P.<init>`
+  // finds no body and an estimate of none accepts one (exactly 1, storing its arguments).
+  def anonymousFamily =
+    counts("""package e
+      |sealed abstract class Foc[A] { def read(i: Int): A }
+      |object Foc { def typed[A](f: Int => A): Foc[A] = new Foc[A] { def read(i: Int): A = f(i) } }
+      |final class P[A](val n: Int, focus: Foc[A]) { def get(i: Int): A = focus.read(i) }
+      |""".stripMargin)("e.P.<init>") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the named cases of a sealed family: Foc",
+      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+    )
+
+  // `Buf`'s constructor is private; `make` builds it from an Int and `next` from a `Buf` it is
+  // called on, a builder with no known bound. Every builder builds at most the fields' space,
+  // `(Int, Boolean)`, 2^32 × 2 = 2^33, an upper bound (exactly, `make` reaches every `n` and
+  // `next` flips `b`: 2^33 too). Exactly, the stored row refuses.
+  def unboundBuilder = {
+    val rows = Estimates.estimating(
+      Compiled.report(
+        "E.scala" ->
+          """package e
+            |final class Buf private (val n: Int, val b: Boolean) {
+            |  def next: Buf = new Buf(n, !b)
+            |}
+            |object Buf { def make(n: Int): Buf = new Buf(n, false) }
+            |""".stripMargin
+      )
+    )
+    val buf = rows.definitionRows.find(_.definition.name == "e.Buf").get
+    (buf.size must_== "~≤2^33").and(
+      buf.definition.estimated must_== List(
+        "an upper bound, a builder with no known bound read as building its fields: e.Buf"
+      )
+    )
+  }
+
+  // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation
+  // `s.show(a)`, 2^2 = 4 (a body may summon other givens too: a lower bound). `both` calls `pick`,
+  // whose summon is not its own input: `true` or `false`, 2. `local` captures the summoned value in
+  // a closure: 4, as `pick`.
+  def summoned = {
+    val rows = counts("""package e
+      |import scala.compiletime.summonInline
+      |trait Show[A] { def show(a: A): Boolean }
+      |object U {
+      |  inline def pick[A](a: A): Boolean = summonInline[Show[A]].show(a)
+      |  inline def both[A](a: A, b: A): Boolean = pick(a)
+      |  inline def local[A](a: A): () => Boolean = { val s = summonInline[Show[A]]; () => s.show(a) }
+      |}
+      |""".stripMargin)
+    val reason =
+      "a lower bound, each summonInline read as a contextual input of its type, other summons left out"
+    List("e.U.pick", "e.U.both", "e.U.local").map(rows) must_==
+      List(4, 2, 4).map(n => estimate(Count.Finite(n), reason))
+  }
+
+  // `two`'s body is one splice: read as a body of its signature, `a` or `b`, 2 (a macro may also
+  // read its arguments' syntax and types: a lower bound). `twoImpl` reads `Expr[A]` as `A` and its
+  // `Type[A]` and `Quotes` as nothing: `a` or `b`, 2; `lit`'s `Expr[Boolean]` is a Boolean, 2 (a
+  // quote may build any code of its type: a lower bound).
+  def staged = {
+    val rows = counts("""package e
+      |import scala.quoted.*
+      |object M {
+      |  inline def two[A](inline a: A, inline b: A): A = ${ twoImpl('a, 'b) }
+      |  def twoImpl[A: Type](a: Expr[A], b: Expr[A])(using Quotes): Expr[A] = a
+      |  def lit(using Quotes): Expr[Boolean] = Expr(true)
+      |}
+      |""".stripMargin)
+    val code =
+      "a lower bound, code read as the value it computes and its types and quotes as carrying nothing"
+    (rows("e.M.two") must_== estimate(
+      Count.Finite(2),
+      "a lower bound, a macro's expansion read as a parametric body of its signature"
+    )).and(
+      List("e.M.twoImpl", "e.M.lit").map(rows) must_== List.fill(2)(estimate(Count.Finite(2), code))
+    )
+  }
+
+  // `guard`'s clause is reached by the `Some`s whose field passes `if v`, read as every `Some`:
+  // `inner` over one Boolean, 2^2 = 4, above the exact 2^1. `computed` matches `Option(x)`, no
+  // parameter: `x` and the binder `v` are read side by side, 2^(2 × 2) = 16, above the exact 2^2
+  // (`v` is `x`). `cov`'s `CBool` on a covariant `CTag[A]` bounds `A` below by `Boolean`: read up,
+  // `A` is its own values and `Boolean`'s, so `inner` picks one of 3 where `a` is its own, of 2
+  // where it is a Boolean, 3 × 2 × 2 = 12, above the exact 3 (`a`, `true` or `false`); read down,
+  // the bound left out, 1, below it: the row shows its upper bound. `both` adds a guard on `b`,
+  // read as passing every value: up, (3 × 2 × 2)^2 = 144 over `b`'s two values, above the exact 3.
+  def clauses = {
+    val rows = counts("""package e
+      |sealed trait CTag[+A]
+      |case object CBool extends CTag[Boolean]
+      |object U {
+      |  def guard(y: Option[Boolean]): Boolean = y match { case Some(v) if v => def inner: Boolean = v; inner; case _ => true }
+      |  def computed(x: Boolean): Boolean = Option(x) match { case Some(v) => def inner: Boolean = v; inner; case None => x }
+      |  def cov[A](t: CTag[A], a: A): A = t match { case CBool => def inner: A = a; inner; case _ => a }
+      |  def both[A](t: CTag[A], a: A, b: Boolean): A = t match { case CBool if b => def inner: A = a; inner; case _ => a }
+      |}
+      |""".stripMargin)
+    val selected =
+      "an upper bound, a case clause around read as reached by every value its pattern matches"
+    val bounded =
+      "an upper bound, the type bounds a case clause around adds read as the bounding types' values"
+    (List("guard", "computed", "cov").map(n => rows(s"e.U.$n.<case#1>.inner")) must_== List(
+      estimate(Count.Finite(4), selected),
+      estimate(
+        Count.Finite(16),
+        "an upper bound, the binders of a case clause around read beside the values they are taken from"
+      ),
+      estimate(Count.Finite(12), bounded)
+    )).and(
+      rows("e.U.both.<case#1>.inner") must_== Count.Estimate(
+        Count.Finite(144),
+        List(bounded, selected)
+      )
+    )
+  }
+
   // `Arb`'s only case is anonymous: no named case, so an `Arb` result has none, a lower bound of
-  // 0, which says nothing: the row keeps its refusal. As an input, a function from no case is 1.
+  // 0. The anonymous case is provided elsewhere and unknown here: one implementation is accepted,
+  // ~1. As an input, a function from no case is 1.
   def zero = {
     val rows = counts("""package e
       |sealed trait Arb
       |object Mk { val any: Arb = new Arb {} }
       |object U { def f(x: Arb): Boolean = ???; def g(b: Boolean): Arb = ??? }
       |""".stripMargin)
-    (rows("e.U.g") must beLike { case Count.Unresolved(_) => ok })
-      .and(
-        rows("e.U.f") must_== estimate(
-          Count.Finite(1),
-          "a lower bound, the named cases of a sealed family: Arb"
-        )
+    (rows("e.U.g") must_== estimate(
+      Count.Finite(1),
+      "a lower bound, the named cases of a sealed family: Arb",
+      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
+    )).and(
+      rows("e.U.f") must_== estimate(
+        Count.Finite(1),
+        "a lower bound, the named cases of a sealed family: Arb"
       )
+    )
   }
 
   def off =

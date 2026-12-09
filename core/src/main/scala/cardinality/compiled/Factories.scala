@@ -65,7 +65,7 @@ final private[compiled] class Factories(world: World)(using Context) {
       Left(Uncovered(s"a capability record passing a parameter to a parent: $name"))
     else
       closed(observed(tree, site))
-        .toRight(Uncovered(s"a capability record whose observed fields' space is not read: $name"))
+        .toRight(Uncovered(Factories.Unclosed + name))
         .flatMap(fields =>
           Factories
             .largest(fields, made.map(_.flatMap(closed)))
@@ -73,6 +73,25 @@ final private[compiled] class Factories(world: World)(using Context) {
               Uncovered(s"a capability record whose builders' spaces cannot be compared: $name")
             )
         )
+  }
+
+  /** A final class the site builds only through its factories, as one value of its space; where its
+    * observed fields name a type parameter, `fields`, its fields as a public constructor builds
+    * them: every value a builder builds, an upper bound (rule B).
+    */
+  def record(tree: ClassDef, site: TermSymbol, env: Shapes.Env, shapes: Shapes)(
+      fields: => Either[Unread, Shape]
+  ): Either[Unread, Shape] = {
+    val name = tree.symbol.displayFullName
+    space(tree, site, env, shapes).map(Shape.Ground(name, _)).left.flatMap {
+      case Uncovered(why)
+          if why.startsWith(Factories.Unclosed) &&
+            !Estimates.refuses(
+              s"an upper bound, a record its factories build read as its fields: $name"
+            ) =>
+        fields
+      case other => Left(other)
+    }
   }
 
   /** What the site may call to build a class, one entry per builder: `Some(parameters)`, the
@@ -257,6 +276,23 @@ final private[compiled] class Factories(world: World)(using Context) {
 }
 
 private[compiled] object Factories {
+
+  /** Estimate: a builder with no known bound builds at most the observed fields' space, an upper
+    * bound (docs/plans/estimates.md); refused where a row reads exactly.
+    */
+  def unbounded[A](name: String, fields: A): Either[String, A] =
+    Estimates
+      .fallback(
+        s"an upper bound, a builder with no known bound read as building its fields: $name"
+      )(
+        fields
+      )
+      .toRight(s"a restricted constructor with a builder whose space is not known: $name")
+
+  /** Why a record built by its factories is not read where its observed fields are no closed space
+    * (they name a type parameter): the record's name follows.
+    */
+  val Unclosed = "a capability record whose observed fields' space is not read: "
 
   /** How a definition's body is read: as a construction, as none, or not at all (not supplied). */
   private enum Read {

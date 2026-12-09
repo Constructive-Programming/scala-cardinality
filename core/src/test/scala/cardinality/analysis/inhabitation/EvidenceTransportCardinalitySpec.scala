@@ -16,6 +16,7 @@ class EvidenceTransportCardinalitySpec extends Specification {
       keep subtype transport directed and provenance preserving         $subtyping
       compose subtype paths without creating identity cycles            $subtypePaths
       resolve qualified prefix evidence with the same rules              $prefix
+      read a type parameter a proof fixes as the type it is fixed to     $fixing
     Constraints and unsupported relationships
       do not merge binders without supplied evidence                     $absent
       do not use evidence mentioned only in a result                     $resultOnly
@@ -77,6 +78,25 @@ class EvidenceTransportCardinalitySpec extends Specification {
 
   def prefix =
     count("def use[A, B](x: A, ev: scala.=:=[A, B]): B = ev(x)") === Count.Finite(1)
+
+  // `ev: S =:= List[A]` is passed only where `S` is `List[A]`: `use` reads `xs` as a `List[A]`,
+  // its proof as the identity's one value, and counts as `direct`, either side of the proof. A
+  // proof whose other side names the parameter (`S =:= List[S]`) fixes nothing: refused. As a
+  // type (`F[S]`, an argument of a type constructor parameter, read by identity) `S` is `List[A]`
+  // too: `boxed` counts as `boxedDirect`.
+  def fixing = {
+    val code = """def use[S, A](xs: S)(using ev: S =:= List[A]): Option[A] = ???
+      |def flip[S, A](xs: S)(using ev: List[A] =:= S): Option[A] = ???
+      |def direct[A](xs: List[A]): Option[A] = ???
+      |def self[S](x: S)(using ev: S =:= List[S]): S = x
+      |def boxed[F[_], S, A](b: F[S], xs: S)(using ev: S =:= List[A]): Option[A] = ???
+      |def boxedDirect[F[_], A](b: F[List[A]], xs: List[A]): Option[A] = ???""".stripMargin
+    (count(code) === count(code, "direct"))
+      .and(count(code, "flip") === count(code, "direct"))
+      .and(count(code, "self") must beLike { case Count.Unresolved(_) => ok })
+      .and(count(code, "boxed") === count(code, "boxedDirect"))
+      .and(count(code, "boxed") must not(beLike { case Count.Unresolved(_) => ok }))
+  }
 
   def absent =
     count("def use[A, B](x: A): B = ???") === Count.Finite(0)

@@ -4,14 +4,14 @@ import cardinality.capacity.Definition.Unbound
 import cardinality.capacity.{
   BaseTypes,
   BooleanSize,
+  ByteSize,
   EffectiveEpsilon0,
   EffectiveOmega,
+  Formula,
   NothingSize,
   Size,
   UnitSize
 }
-
-import Stored.Held
 
 /** The size algebra of the stored side (docs/site/arithmetic/counting-data.md): products, sums and
   * arrows of what types hold, and the standard library's types it models (`standard`).
@@ -30,6 +30,8 @@ private[compiled] object Algebra {
       case (_, Nil) if input && Tops(name) => Some(Held(UnitSize))
       case ("scala.Null", Nil) if input    => Some(Held(NothingSize))
       case (Based(size), Nil)              => Some(Held(size))
+      // A single-pass byte source is the bytes it yields, as the method side reads it (v1.md §2).
+      case (_, Nil) if Bytes(name) => Some(Held(linear(ByteSize)))
       // A throwable of the root imports is an open class: any subclass's values are its own.
       case (Throwables(simple), Nil) => Some(Held(EffectiveOmega, List(Unbound.Open(simple))))
       case ("scala.AnyVal", Nil)     => Some(Held(EffectiveOmega, List(Unbound.Unknown("AnyVal"))))
@@ -42,12 +44,12 @@ private[compiled] object Algebra {
       case _ if name.matches("""scala\.(Tuple\d+|\*:)""") => Right(product(sizes))
       case (_, parameters :+ result) if name.matches("""scala\.(Context)?Function\d+""") =>
         Right(arrow(result, product(parameters).domain))
-      case ("scala.Option", List(element))                   => Right(element.map(UnitSize + _))
-      case ("scala.util.Either", List(left, right))          => Right(left.zip(right)(_ + _))
+      case ("scala.Option", List(element))                   => Right(plus(Held(UnitSize), element))
+      case ("scala.util.Either", List(left, right))          => Right(plus(left, right))
       case ("scala.collection.immutable.Set", List(element)) =>
-        Right(element.map(BooleanSize.pow(_)))
+        Right(power(Held(BooleanSize), element))
       case ("scala.collection.immutable.Map", List(key, value)) =>
-        Right(key.zip(value)(partial))
+        Right(power(plus(Held(UnitSize), value), key))
       case ("scala.PartialFunction", List(key, value)) =>
         Right(key.domain.zip(value)(partial))
       case (_, List(element)) if Sequences(name) =>
@@ -63,15 +65,23 @@ private[compiled] object Algebra {
   // A partial function from K to V, a map's abstract value: `(1 + V)^K`.
   private def partial(key: Size, value: Size): Size = (value + UnitSize).pow(key)
 
-  def product(sizes: List[Held]): Held = sizes.foldLeft(Held(UnitSize))(_.zip(_)(_ * _))
-  def sum(sizes: List[Held]): Held = sizes.foldLeft(Held(NothingSize))(_.zip(_)(_ + _))
+  def product(sizes: List[Held]): Held =
+    sizes.foldLeft(Held(UnitSize))(_.combine(_)(_ * _, Formula.prod))
+
+  def sum(sizes: List[Held]): Held = sizes.foldLeft(Held(NothingSize))(plus)
+
+  private def plus(left: Held, right: Held): Held = left.combine(right)(_ + _, Formula.sum)
+
+  // `base ^ exponent`: a function space, its codomain the base.
+  private def power(base: Held, exponent: Held): Held =
+    base.combine(exponent)(_.pow(_), Formula.pow)
 
   // A function type is codomain ^ domain; from an empty domain the algebra says 0, though the
   // absurd function is a value.
   def arrow(codomain: Held, domain: Held): Held =
     if (domain.size == NothingSize)
       domain.zip(codomain)((_, _) => NothingSize).copy(undecided = true)
-    else codomain.zip(domain)(_.pow(_))
+    else power(codomain, domain)
 
   // A linear collection is the list equation `μX. 1 + E·X` (omega-polynomials.md, "Decided
   // rules"): over an empty element type the empty one; over a finite one its lengths, ω; over an
@@ -104,6 +114,8 @@ private[compiled] object Algebra {
     Set("List", "Vector", "Seq", "IndexedSeq").map(
       "scala.collection.immutable." + _
     ) + "scala.Array"
+
+  private val Bytes: Set[String] = Set("java.nio.ByteBuffer", "java.io.InputStream")
 
   private val Lazy: Set[String] = Set("LazyList", "Stream").map("scala.collection.immutable." + _)
 

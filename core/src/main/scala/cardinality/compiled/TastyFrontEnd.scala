@@ -2,6 +2,7 @@ package cardinality.compiled
 
 import scala.util.control.NonFatal
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.capacity.Definition
 import cardinality.reporting.Report
@@ -159,7 +160,8 @@ private[cardinality] object TastyFrontEnd {
         Report.Source(
           source.path,
           definitions.map { defined =>
-            val row = reading(stored.row(defined.kind, defined.tree))
+            val (row, estimated) =
+              Estimates.collecting(reading(stored.row(defined.kind, defined.tree)))
             Definition(
               defined.name,
               defined.kind,
@@ -168,7 +170,11 @@ private[cardinality] object TastyFrontEnd {
               row
                 .fold(why => List(Definition.Unbound.Refusal(s"$Uncovered: $why")), _.unbound)
                 .map(spelled),
-              defined.tree.pos.startLine + 1
+              defined.tree.pos.startLine + 1,
+              row.toOption
+                .filter(r => r.unbound.isEmpty || formula(r).nonEmpty)
+                .fold(Nil)(_ => estimated),
+              row.toOption.flatMap(formula)
             )
           },
           methods.map { method =>
@@ -186,6 +192,19 @@ private[cardinality] object TastyFrontEnd {
         )
       )
   }
+
+  // A decided row whose only reasons are type parameters it is written under, as the formula the
+  // algebra built in their sizes (docs/plans/estimates.md, slice 8).
+  private def formula(row: Stored.Row): Option[String] =
+    row.formula
+      .filter(_ =>
+        !row.undecided && row.unbound.forall {
+          case _: (Definition.Unbound.Parameter | Definition.Unbound.HigherKinded) => true
+          case Definition.Unbound.Member(_, through)                               => !through
+          case _                                                                   => false
+        }
+      )
+      .map(_.render)
 
   // A reason names what it quotes as the source would (`Source.spelled`).
   private def spelled(count: Count): Count = count match {

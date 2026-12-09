@@ -17,6 +17,7 @@ class ReceiversSpec extends Specification {
     a parent written in the body around the template is read      $bodyParent
     a template that inherits, or a sum, reads what it holds       $inherited
     a local definition reads the methods it is written in         $locals
+    a case clause around one is the values that reach it          $clauses
     a receiver this slice does not read is uncovered, or counted  $later
   """
 
@@ -69,7 +70,46 @@ class ReceiversSpec extends Specification {
       |object Lit { def outer(y: Boolean): Boolean = List(y).map { v => def inner: Boolean = v; inner }.head }
       |object Pat { def outer(y: Option[Boolean]): Boolean = y match { case Some(v) => def inner: Boolean = v; inner; case None => true } }
       |object PatNo { def outer(y: Option[Boolean]): Boolean = y match { case Some(_) => def inner: Boolean = true; inner; case None => true } }
+      |trait POp[S, A] { def to(s: S): A }
+      |class PLens[S, A](val get: S => A, val other: S => A) extends POp[S, A] { def to(s: S): A = get(s) }
+      |trait POut[S, A] { def run(s: S): A }
+      |object PatWhole {
+      |  def wrap[S, A](o: POp[S, A]): POut[S, A] = o match {
+      |    case lens: PLens[S, A] @unchecked => new POut[S, A] { def run(s: S): A = lens.get(s) }
+      |    case _ => new POut[S, A] { def run(s: S): A = o.to(s) }
+      |  }
+      |  def same[S, A](o: POp[S, A]): POut[S, A] = o match { case p => new POut[S, A] { def run(s: S): A = p.to(s) } }
+      |  def gadt[A](o: POp[A, A]): POut[A, A] = o match { case l: PLens[Int, Int] @unchecked => new POut[A, A] { def run(s: A): A = s } }
+      |  def gadtDirect(o: PLens[Int, Int], s: Int): Int = s
+      |}
+      |final case class PPair(a: Boolean, b: Boolean)
+      |final class PBox[A](val a: A, val n: Boolean)
+      |final case class PGen[A](a: A, b: Boolean)
+      |object PatFields {
+      |  def cons(xs: List[Boolean]): Boolean = xs match { case h :: t => def g(y: Boolean): Boolean = h; g(true); case Nil => true }
+      |  def consDirect(h: Boolean, t: List[Boolean], y: Boolean): Boolean = h
+      |  def pair(x: PPair): Boolean = x match { case PPair(a, b) => def g: Boolean = a; g }
+      |  def part(x: PPair): Boolean = x match { case PPair(a, _) => def g: Boolean = a; g }
+      |  def gen(x: PGen[Unit]): Boolean = x match { case PGen(_, b) => def g: Boolean = b; g }
+      |  def any(that: Any, x: Boolean): Boolean = that match { case o: PBox[?] => def g(y: Boolean): Boolean = o.n; g(x); case _ => true }
+      |  def anyDirect[A](o: PBox[A], x: Boolean, y: Boolean): Boolean = o.n
+      |}
       |object PatGen { def outer[A](y: Option[A], a: A): A = y match { case Some(_) => def inner: A = a; inner; case None => a } }
+      |object PatSpace {
+      |  def later(y: Option[Boolean]): Boolean = y match { case Some(true) => true; case Some(v) => def inner: Boolean = v; inner; case None => true }
+      |  def rest(y: Option[Boolean]): Boolean = y match { case None => true; case _ => def inner: Boolean = y.isEmpty; inner }
+      |  def lit(y: Option[Boolean]): Boolean = y match { case Some(true) => def inner: Boolean = true; inner; case _ => true }
+      |  def nilFirst(xs: List[Boolean]): Boolean = xs match { case Nil => true; case h :: t => def inner: Boolean = h; inner }
+      |  def nilDirect(h: Boolean, t: List[Boolean]): Boolean = h
+      |}
+      |sealed trait GTag[A]
+      |case object GBool extends GTag[Boolean]
+      |case object GUnit extends GTag[Unit]
+      |object PatGadt { def get[A](t: GTag[A]): A = t match { case GBool => def inner: A = true; inner; case GUnit => () } }
+      |sealed trait CTag[+A]
+      |case object CBool extends CTag[Boolean]
+      |object PatCov { def get[A](t: CTag[A], a: A): A = t match { case CBool => def inner: A = a; inner; case _ => a } }
+      |object PatRef { def outer[A](y: Option[A], a: A): A = y match { case Some(_: Int) => def inner: A = a; inner; case _ => a } }
       |object HideHeld { def outer(x: Boolean): Boolean = { val h: Boolean = !x; def inner(x: Boolean): Boolean = h; inner(x) } }
       |class Ctor(val p: Boolean) { locally { def hc(): Boolean = p; hc() }; def this(u: Unit) = { this(true); def hs(v: Unit): Boolean = p } }
       |class CtorP(val q: Boolean)
@@ -146,6 +186,13 @@ class ReceiversSpec extends Specification {
       |enum Thorn { case Node(kids: List[Thorn]); def name: String = "t" }
       |enum Gadt[A] { case I extends Gadt[Int]; case R(e: Gadt[A]); def name(g: A => Nothing): String = "g" }
       |sealed trait Bush { def name: String = "b" }
+      |sealed abstract class Opt { type M; def keep: M; def put(m: M): Boolean; def get: Boolean = put(keep); def back(m: M): Boolean = put(m) }
+      |final case class ByBool(b: Boolean) extends Opt { type M = Boolean; def keep: Boolean = b; def put(m: Boolean): Boolean = m }
+      |final case class ByUnit(c: Boolean) extends Opt { type M = Unit; def keep: Unit = (); def put(m: Unit): Boolean = c }
+      |trait Boxed { type X; def get: X; def put(x: X): Boolean; def same(o: Boxed): Boolean = put(get) }
+      |sealed abstract class Pack[A] { type M; def get(a: A): A = a }
+      |final case class Plain[A](b: Boolean) extends Pack[A] { type M = A }
+      |final case class Hid[A, M0](k: M0, p: M0 => A) extends Pack[A] { type M = M0 }
       |final case class Twig(kids: List[Bush]) extends Bush
       |object ExA { type T = Boolean }
       |class Exp { export ExA.T; def g(t: T): Boolean = t; final case class P(t: T) }
@@ -295,6 +342,16 @@ class ReceiversSpec extends Specification {
   // does not show `Node(Nil)` built from nothing), a generic enum, whose case may be of one
   // instantiation alone (`Gadt`: no `Gadt[A]` but at `A = Int`, where `g` is absurd, so the count
   // is 1, not ω) and a sealed trait (`Bush`).
+  // A sum's abstract type member is what each case sets it to, which the case's fields already
+  // hold: `Opt` is `ByBool(b) + ByUnit(c)`, two Booleans either way, so `get`, whose signature
+  // does not name `M`, is one of the 2^(2 + 2) = 16 functions of them. A signature that names it
+  // (`back(m: M)`) is not read: `M` is `Boolean` in one case and `Unit` in the other. A case's
+  // type parameter its parent clause does not mention is the witness each value hides: `Hid` is
+  // `∃M0. (M0, M0 => A)`, so `Pack.get(a: A): A` returns `a` on a `Plain` (1) and `a` or `p(k)`
+  // on a `Hid` (2), 1 × 2 = 2. A record of the receiver's own template holds its own type member,
+  // apart from the receiver's: in `Boxed.same(o: Boxed)` the Booleans are `put(get)` and
+  // `o.put(o.get)` (`put(o.get)` does not typecheck), so `same` is one of the 2^(2 × 2) = 16
+  // functions of them.
   // An export's alias is the type it exports, no abstract type member: `Exp.T` is `Boolean`, so
   // `g` is one of the 2^2 functions and `P` holds one of 2 Booleans.
   private def inherited =
@@ -318,6 +375,9 @@ class ReceiversSpec extends Specification {
           )
         )
       )
+      .and(count("recv.Opt.get") must_== Count.Finite(16))
+      .and(count("recv.Pack.get") must_== Count.Finite(2))
+      .and(count("recv.Boxed.same") must_== Count.Finite(16))
       .and(count("recv.Exp.g") must_== Count.Finite(4))
       .and(count("recv.Exp.P.<init>") must_== Count.Finite(2))
 
@@ -349,21 +409,73 @@ class ReceiversSpec extends Specification {
   // too (`Held.ctx`, `Keeps.ctx`). `Held.own`'s `g` sees the member `seed`, not the parameter: it
   // returns `other`, the one A left, 1. Neither a function literal the definition is in, which it
   // cannot name, nor an expression statement holds anything for it (`InLit`, `Stat`: 2^2 each).
-  // A function literal's parameter is a parameter (`Lit`: `v` and `y`, 2^(2 × 2)); a case clause
-  // is read where its pattern binds nothing (`PatNo`: over `y`, 2^3) and, with a type parameter in
-  // scope, adds no type equation (`PatGen` is left), and `Pat`'s binder is left. A generator's
+  // A function literal's parameter is a parameter (`Lit`: `v` and `y`, 2^(2 × 2)). A case clause
+  // matching a parameter reads it as the values that reach the clause: its pattern's less the
+  // earlier clauses' (`PatNo`: `y`, a `Some` there, is its field, 2^2; `PatSpace.later`: `Some(v)`
+  // after `Some(true)`, `v` is `false`, 2^1; `rest`: `_` after `None`, a `Some`, 2^2; `lit`:
+  // `Some(true)`, one value, 2^1; `nilFirst`: `h :: t` after `Nil`, `(h, t)`). Its type equations
+  // hold in its body (`PatGadt`: `GBool` on `GTag[A]`, `A` is `Boolean`, 2; `PatGen`: `Some(_)` at
+  // `Option[A]`'s own argument adds none, `a` or `y`'s field, 2; `PatRef`: a test on an `A` adds
+  // none, 2); a bound one adds is left (`PatCov`, `A >: Boolean`). A generator's
   // binder is left (`For`, `ForC`; `ForX` through an extension `foreach` with a `using` clause). A
   // definition in a class-body statement reads the instance as a member does (`Ctor`: `hc`
   // returns `p` or not, 2^2); one in a parent's argument, outside the instance (`Ctor2`), or a
   // secondary constructor's body, whose call fixes the fields, is left. A member of a local class
   // nothing extends reads the captures as an anonymous class's does (`LocalK`: a Boolean computed
-  // from `y`, 2^2).
+  // from `y`, 2^2). A binder of a clause's whole pattern on a parameter it captures, at a type
+  // below the parameter's, is that parameter at the pattern's type, adding no type equation
+  // (`PatWhole.wrap`'s first case: `lens.get(s)` or `lens.other(s)`, `lens.to` being `get` in the
+  // closed world, 2; its second, `o.to(s)`, 1; `same`: `p.to(s)`, 1). A pattern type that is not
+  // below the parameter's may add one (`gadt`: `PLens[Int, Int]` on `POp[A, A]`, so `A` is `Int`:
+  // `gadtDirect`). A case
+  // class's own extractor binding every field is the parameter as those fields together: `Pat`'s
+  // `Some(v)` on `y` is `v`, a Boolean of one Boolean, 2^2; `h :: t` on `xs` is `(h, t)`, as
+  // `consDirect` reads them beside `y`; `PPair(a, b)`, a Boolean of two Booleans, 2^4. A field left
+  // unbound is still read, through the parameter: `part` is `pair`'s 2^4, and `gen`'s `PGen[Unit]`
+  // is a Unit and a Boolean, 2^2. A type a pattern binds (`PBox[?]`'s `_$1`) is a type
+  // of its own, as a method's type parameter is (`anyDirect`).
+  private def left(name: String) = count(name) match {
+    case Count.Unresolved(List(reason)) =>
+      reason.stripPrefix(s"${TastyFrontEnd.Uncovered}: ").takeWhile(_ != ':')
+    case other => other.toString
+  }
+
+  // The case clauses around a local definition (the comment above `locals`).
+  private def clauses = {
+    val refines = "a pattern of an enclosing case clause that may refine a type"
+    (count("recv.PatNo.outer.<case#1>.inner") must_== Count.Finite(4))
+      .and(left("recv.PatCov.get.<case#1>.inner") must_== refines)
+      .and(
+        List(
+          "PatRef.outer",
+          "PatSpace.later",
+          "PatSpace.rest",
+          "PatSpace.lit",
+          "PatGadt.get"
+        ).map(n => count(s"recv.$n.<case#1>.inner")) must_== List(2, 2, 4, 2, 2).map(
+          Count.Finite(_)
+        )
+      )
+      .and(count("recv.PatGen.outer.<case#1>.inner") must_== Count.Finite(2))
+      .and(count("recv.Pat.outer.<case#1>.inner") must_== Count.Finite(4))
+      .and(count("recv.PatFields.cons.<case#1>.g") must_== count("recv.PatFields.consDirect"))
+      .and(count("recv.PatFields.pair.<case#1>.g") must_== Count.Finite(16))
+      .and(count("recv.PatFields.part.<case#1>.g") must_== Count.Finite(16))
+      .and(count("recv.PatFields.gen.<case#1>.g") must_== Count.Finite(4))
+      .and(count("recv.PatFields.any.<case#1>.g") must_== count("recv.PatFields.anyDirect"))
+      .and(
+        List(
+          "recv.PatWhole.wrap.<case#1>.<new#1>.run",
+          "recv.PatWhole.wrap.<case#2>.<new#1>.run",
+          "recv.PatWhole.same.<case#1>.<new#1>.run"
+        ).map(count) must_== List(2, 1, 1).map(Count.Finite(_))
+      )
+      .and(
+        count("recv.PatWhole.gadt.<case#1>.<new#1>.run") must_== count("recv.PatWhole.gadtDirect")
+      )
+  }
+
   private def locals = {
-    val prefix = s"${TastyFrontEnd.Uncovered}: "
-    def left(name: String) = count(name) match {
-      case Count.Unresolved(List(reason)) => reason.stripPrefix(prefix).takeWhile(_ != ':')
-      case other                          => other.toString
-    }
     (count("recv.Loc.outer.inner") must_== Count.Finite(16))
       .and(count("recv.LocC.outer.inner") must_== Count.Finite(4))
       .and(entry("recv.Loc.outer.inner").captures must_== List("y"))
@@ -391,13 +503,6 @@ class ReceiversSpec extends Specification {
       .and(count("recv.InLit.outer.<block#1>.<lambda#1>.<block#1>.inner") must_== Count.Finite(4))
       .and(count("recv.Stat.outer.<new#1>.run") must_== Count.Finite(4))
       .and(count("recv.Lit.outer.<block#1>.<lambda#1>.inner") must_== Count.Finite(16))
-      .and(count("recv.PatNo.outer.<case#1>.inner") must_== Count.Finite(8))
-      .and(
-        left(
-          "recv.PatGen.outer.<case#1>.inner"
-        ) must_== "a pattern of an enclosing case clause that may refine a type"
-      )
-      .and(left("recv.Pat.outer.<case#1>.inner") must_== "a binder of an enclosing case clause")
       .and(count("recv.Mk.mk.<new#1>.run") must_== Count.Finite(16))
       .and(entry("recv.Mk.mk.<new#1>.run").captures must_== List("y"))
       .and(count("recv.LocalK.f.K.get") must_== Count.Finite(4))
@@ -468,7 +573,8 @@ class ReceiversSpec extends Specification {
       "Rose.flag" -> "an enclosing sum not read",
       "Thorn.name" -> "an enclosing sum not read",
       "Gadt.name" -> "a sealed subtype that does not pass its own parameters to its parent",
-      "Bush.name" -> "an enclosing sum not read"
+      "Bush.name" -> "an enclosing sum not read",
+      "Opt.back" -> "a type"
     )
     val prefix = s"${TastyFrontEnd.Uncovered}: "
     expected.map { (name, _) =>

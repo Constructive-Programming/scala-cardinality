@@ -125,7 +125,6 @@
 (c) known loss | MethodTypePlaceholderSpec | retains upper and lower existential bounds in diagnostics
 (c) known loss | NameLookupSoundnessSpec | refuse a path an unsupplied parent may bind
 (c) known loss | NameLookupSoundnessSpec | read a self type's member before a package member of another file
-(c) known loss | NamespaceScopingSpec | a bare generic definition named without arguments
 (c) known loss | NamespaceScopingSpec | a family with a subtype outside the body is not summed
 (c) known loss | NamespaceScopingSpec | a ground slot the estimate refuses is the row's reason
 (c) known loss | NamespaceScopingSpec | a refusal names its clause, and an unreduced match type once

@@ -156,7 +156,19 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
             shapeRefusal(cls, below)
               .orElse(accessRefusal(cls, below))
               .toLeft(())
-              .flatMap(_ => instantiated(cls).flatMap(shapes.fields(below, _, passed(cls))))
+              .flatMap(_ => instantiated(cls))
+              .flatMap { read =>
+                // A parameter the case keeps hidden is a witness of each value (`carried`).
+                val witnesses = cls.typeParams.zip(read).collect {
+                  case (p, Shape.Atom(id)) if id == Sums.witness(p) => id
+                }
+                shapes
+                  .fields(below, read, passed(cls))
+                  .map(fields =>
+                    if (witnesses.isEmpty) fields
+                    else List(Shape.Existential(witnesses, Shape.Product(fields)))
+                  )
+              }
           }
       }
 
@@ -205,7 +217,8 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
     // The arguments this level was named with, carried to a subtype's own type parameters as its
     // parent clause passes them (`Shapes.Env.written`).
     private def passed(child: ClassSymbol): Env = {
-      val carried = Sums.carried(child, symbol, symbol.typeParams.map(env.written.get))
+      val carried =
+        Sums.carried(child, symbol, symbol.typeParams.map(env.written.get), Some(_ => None))
       env.copy(written = env.written ++ child.typeParams.zip(carried.getOrElse(Nil)).collect {
         case (parameter, Some(argument)) => parameter -> argument
       })
@@ -215,7 +228,7 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
     // `arguments`.
     private def instantiated(child: ClassSymbol | TermSymbol): Either[Unread, List[Shape]] =
       Sums
-        .carried(child, symbol, arguments)
+        .carried(child, symbol, arguments, Some(p => Shape.Atom(Sums.witness(p))))
         // Estimate: the subtype's own parameters as the parent's arguments where they line up,
         // else each one opaque value (docs/plans/estimates.md).
         .orElse(
@@ -264,6 +277,28 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
 }
 
 private[compiled] object Sums {
+
+  /** Why the stored side does not read a built subtype of a sealed family: an enum, an open
+    * abstract one, or one something extends; a sealed level below is read as its own sum.
+    */
+  def unreadSubtype(world: World, cls: ClassSymbol)(using Context): Option[String] =
+    if (cls.isEnum) Some(s"an enum under a sealed family: ${cls.displayFullName}")
+    else if (Shapes.isFamily(cls)) None
+    else if (cls.isAbstractClass)
+      Some(s"a family with an open abstract subtype: ${cls.displayFullName}")
+    else if (world.extended(cls))
+      Some(s"a family with a subtype something extends: ${cls.displayFullName}")
+    // A subtype nothing extends is final in the closed world, written so or not. One not written
+    // final whose parent is outside the module is left undecided, though its `final` twin counts
+    // (a known gap); what such a parent declares is the index's to say.
+    else
+      Option.when(!Shapes.isFinal(cls) && World.ancestors(cls).exists(!world.ofModule(_)))(
+        s"a family with a subtype not written final whose parent is outside the module: ${cls.displayFullName}"
+      )
+
+  /** The witness a case's hidden type parameter is in each of its values (`carried`). */
+  def witness(parameter: ClassTypeParamSymbol): String =
+    s"${parameter.owner.displayFullName}#${parameter.name}"
 
   /** Why a sealed subtype is not read: a plain parameter, which no member shows. */
   val Hides = "sealed subtype hides a parameter: "
@@ -327,9 +362,12 @@ private[compiled] object Sums {
     * slot or two slots carry, another bound and another variance each need more than this reads:
     * none.
     */
-  def carried[A](child: ClassSymbol | TermSymbol, parent: ClassSymbol, arguments: List[A])(using
-      Context
-  ): Option[List[A]] = {
+  def carried[A](
+      child: ClassSymbol | TermSymbol,
+      parent: ClassSymbol,
+      arguments: List[A],
+      free: Option[ClassTypeParamSymbol => A] = None
+  )(using Context): Option[List[A]] = {
     val (parents, parameters) = clause(child)
     val passed = parents.collectFirst {
       case tpe: Type if World.classNamed(tpe).contains(parent) => passedArguments(tpe)
@@ -348,6 +386,7 @@ private[compiled] object Sums {
     )
     val fits = bound.forall {
       case (parameter, List((slot, _))) => slots.fits(child, parameter, slot)
+      case (parameter, Nil)             => free.isDefined && hidden(parameter, passed)
       case _                            => false
     }
     val settled = filled.forall {
@@ -355,9 +394,22 @@ private[compiled] object Sums {
         pinned(argument, slot) || parameters.exists(carries(argument, _))
     }
     Option.when(passed.exists(_.sizeIs == parent.typeParams.size) && settled && fits)(
-      bound.map((_, carriers) => arguments(carriers.head._2))
+      bound.map {
+        case (parameter, Nil) => free.fold(arguments.head)(_(parameter))
+        case (_, carriers)    => arguments(carriers.head._2)
+      }
     )
   }
+
+  // A parameter the clause does not mention, unbounded and invariant, is one the value was built
+  // at and keeps hidden: the caller's witness of it, where it reads one (`C[A, M] extends P[A]` in
+  // `P[a]` holds `∃M. C[a, M]`).
+  private def hidden(parameter: ClassTypeParamSymbol, passed: Option[List[TypeOrWildcard]])(using
+      Context
+  ): Boolean =
+    !passed.toList.flatten.exists(World.mentions(_, Set(parameter))) &&
+      Shapes.unbounded(parameter.declaredBounds) &&
+      parameter.declaredVariance == Variance.Invariant
 
   private def passedArguments(tpe: Type)(using Context): List[TypeOrWildcard] = tpe.dealias match {
     case applied: AppliedType => applied.args

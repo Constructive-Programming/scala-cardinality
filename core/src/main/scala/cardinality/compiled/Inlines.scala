@@ -35,11 +35,12 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
   /** Why a method is not counted as a method, if it is not: it is an inline method an expansion of
     * which a call site decides, or a definition inside one, which each expansion copies (Scala
     * allows no inline method inside another). A constructor's value space is the same in every
-    * copy.
+    * copy. `reads` says whether a fallback is read past (the row estimates,
+    * docs/plans/estimates.md).
     */
-  def refusal(method: TermSymbol): Option[String] =
+  def refusal(method: TermSymbol, reads: String => Boolean = _ => false): Option[String] =
     if (inlineMethod(method))
-      narrowed(method).orElse(verdict(method).map(why => s"${Inlines.Prefix}: $why"))
+      narrowed(method).orElse(standing(method, reads).map(why => s"${Inlines.Prefix}: $why"))
     else if (World.isConstructor(method)) None
     else
       World
@@ -47,49 +48,69 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
         .iterator
         .collect { case around: TermSymbol if inlineMethod(around) => around }
         .flatMap { around =>
-          verdict(around).map { why =>
+          standing(around, reads).map { why =>
             s"${Inlines.Inside}: ${around.name} $why, and every expansion copies this definition"
           }
         }
         .nextOption()
 
+  /** The types a method's own body summons with `summonInline`: each the given an expansion's call
+    * site resolves, read as a contextual input of the method (`Inlines.Summoned`).
+    */
+  def summoned(method: TermSymbol): List[Type] =
+    if (inlineMethod(method)) read(method).summons else Nil
+
+  // A verdict's reason, unless a fallback `reads` past it (`Verdict.fallback`).
+  private def standing(method: TermSymbol, reads: String => Boolean): Option[String] =
+    verdict(method).filterNot(_.fallback.exists(reads)).map(_.why)
+
   /** Whether a symbol is an inline method: a call of it is its expansion. */
   def inlineMethod(symbol: TermSymbol): Boolean =
     symbol.isInline && symbol.kind == TermSymbolKind.Def
 
-  private val verdicts = mutable.Map.empty[TermSymbol, Option[String]]
+  // Why an expansion is decided at the call site, and the fallback that reads it anyway, if any.
+  final private case class Verdict(why: String, fallback: Option[String])
 
-  // The first reason in the method's own definition or in one an expansion brings along. The
-  // definitions reached are a finite set, read once each: a cycle of inline calls is decided with
-  // everything it reaches, never assumed to pass.
-  private def verdict(method: TermSymbol): Option[String] = verdicts.getOrElseUpdate(
+  private val verdicts = mutable.Map.empty[TermSymbol, Option[Verdict]]
+
+  // The first reason in the method's own definition or in one an expansion brings along, one no
+  // fallback reads before one a fallback does. The definitions reached are a finite set, read once
+  // each: a cycle of inline calls is decided with everything it reaches, never assumed to pass.
+  private def verdict(method: TermSymbol): Option[Verdict] = verdicts.getOrElseUpdate(
     method, {
       // The overrides the method's own body reaches by a selection: the member and on what.
       val selections = mutable.Map.empty[TermSymbol, (TermSymbol, String)]
       @annotation.tailrec
-      def first(queue: List[TermSymbol], seen: Set[TermSymbol]): Option[(TermSymbol, String)] =
+      def first(
+          queue: List[TermSymbol],
+          seen: Set[TermSymbol],
+          soft: Option[(TermSymbol, Verdict)]
+      ): Option[(TermSymbol, Verdict)] =
         queue match {
-          case Nil          => None
+          case Nil          => soft
           case head :: rest =>
             val body = read(head)
             body.reason match {
-              case Some(why) => Some(head -> why)
+              case Some(why) => Some(head -> Verdict(why, None))
               case None      =>
                 val reached = body.brings.distinct.filterNot(seen)
                 // A selection is the method's own only where its own body makes it.
                 if (head == method)
                   reached.foreach(m => body.selected.get(m).foreach(selections.update(m, _)))
-                first(rest ++ reached, seen ++ reached)
+                first(rest ++ reached, seen ++ reached, soft.orElse(body.soft.map(head -> _)))
             }
         }
-      first(List(method), Set(method)).map { (at, why) =>
-        if (at == method) why
+      first(List(method), Set(method), None).map { (at, found) =>
+        if (at == method) found
         else
-          selections.get(at).fold(s"calls inline method ${named(at)}, which $why") { (member, on) =>
-            s"selects ${member.name} on $on, which a call site may type as a subclass of " +
-              s"${member.owner.name} that overrides ${member.name} inline, and inline method " +
-              s"${named(at)} $why"
-          }
+          found.copy(why =
+            selections.get(at).fold(s"calls inline method ${named(at)}, which ${found.why}") {
+              (member, on) =>
+                s"selects ${member.name} on $on, which a call site may type as a subclass of " +
+                  s"${member.owner.name} that overrides ${member.name} inline, and inline method " +
+                  s"${named(at)} ${found.why}"
+            }
+          )
       }
     }
   )
@@ -121,10 +142,14 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
   // the members it selects on a parameter or on `this`).
   // `selected` keeps, for an override brought along, the member selected and what it is selected
   // on.
+  // `soft` is a reason a fallback reads (a `summonInline`, a body that is one splice), and
+  // `summons` the types the body summons.
   final private case class Body(
       reason: Option[String],
       brings: List[TermSymbol],
-      selected: Map[TermSymbol, (TermSymbol, String)] = Map.empty
+      selected: Map[TermSymbol, (TermSymbol, String)] = Map.empty,
+      soft: Option[Verdict] = None,
+      summons: List[Type] = Nil
   )
 
   private val bodies = mutable.Map.empty[TermSymbol, Body]
@@ -138,9 +163,11 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
         // it as a method beside this one.
         (definition :: defaults(method)).foreach(walk.traverse)
         Body(
-          walk.reason.orElse(Option.when(method.isMacro)("is a macro")),
+          walk.reason.orElse(Option.when(method.isMacro && !walk.spliced)("is a macro")),
           walk.brings.toList,
-          walk.selected.toMap
+          walk.selected.toMap,
+          walk.soft,
+          walk.summons.toList
         )
       // An inline method of a class read without its trees: nothing says what it expands to.
       case _ => Body(Some("has no body in the classes read"), Nil)
@@ -204,6 +231,9 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
 
   final private class Walk(definition: DefDef) extends Traversers.TreeTraverser {
     var reason: Option[String] = None
+    var soft: Option[Verdict] = None
+    var spliced = false
+    val summons = mutable.ListBuffer.empty[Type]
     val brings = mutable.ListBuffer.empty[TermSymbol]
     val selected = mutable.Map.empty[TermSymbol, (TermSymbol, String)]
 
@@ -217,13 +247,41 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
 
     private def stop(why: String): Unit = if (reason.isEmpty) reason = Some(why)
 
+    private def summonInline(reference: TermReferenceTree): Boolean =
+      symbolOf(reference).exists(symbol =>
+        symbol.name.toString == "summonInline" && World.under(symbol, "scala.compiletime")
+      )
+
+    private def soften(why: String, fallback: String): Unit =
+      if (soft.isEmpty) soft = Some(Verdict(why, Some(fallback)))
+
+    private def whole(splice: Splice): Boolean = definition.rhs.exists(unwrapped(_) eq splice)
+
+    // A body under the ascription and inlining wrappers the compiler adds.
+    private def unwrapped(body: TermTree): TermTree = body match {
+      case Typed(inner, _)      => unwrapped(inner)
+      case Inlined(inner, _, _) => unwrapped(inner)
+      case other                => other
+    }
+
     override def traverse(tree: Tree): Unit = if (reason.isEmpty) {
       tree match {
         // What a `throw` is given is no value of the method (AGENTS.md, "Ignore throwing"), and
         // neither is the message of the library's `sys.error`.
         case _: Throw                                                      => ()
         case Apply(fun: TermReferenceTree, _) if is(fun, Inlines.SysError) => ()
-        case _                                                             =>
+        // Estimate: a summoned given is the call site's, an input of the method; other summons
+        // left out, a lower bound.
+        case TypeApply(fun: TermReferenceTree, List(argument)) if summonInline(fun) =>
+          summons += argument.toType
+          soften("uses scala.compiletime.summonInline", Inlines.Summoned)
+          traverse(argument)
+        // Estimate: a body that is one splice, a macro, is read as a parametric body of its
+        // signature; an expansion may also read its arguments' syntax and types, a lower bound.
+        case splice: Splice if whole(splice) =>
+          spliced = true
+          soften("uses a quote or a splice", Inlines.Spliced)
+        case _ =>
           // A type the classes read do not hold is not known to be harmless.
           try read(tree)
           catch {
@@ -413,6 +471,13 @@ private[compiled] object Inlines {
 
   private val CompileTime = List("scala.compiletime", "scala.quoted")
   private val SysError = "scala.sys.package$.error"
+
+  val Summoned =
+    "a lower bound, each summonInline read as a contextual input of its type, other summons left out"
+
+  val Spliced =
+    "a lower bound, a macro's expansion read as a parametric body of its signature"
+
   private val ClassOf = "scala.Predef$.classOf"
 
 }

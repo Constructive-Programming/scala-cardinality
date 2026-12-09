@@ -36,8 +36,9 @@ import tastyquery.Types.*
   *     first and decides at the use site: `Shapes`.)
   *   - A reference to a concrete class, an enum or a sealed family of the module, or of a
   *     dependency with TASTy outside the standard library and the JDK, is what it stores with its
-  *     arguments bound; one to an open class, an unbound type parameter, an abstract type member, a
-  *     class named without its arguments, an enum case's class or `AnyVal` is a reason.
+  *     arguments bound; one to an open class or trait any tuple of the members a subclass supplies
+  *     (`OpenRecords`); one to an unbound type parameter, an abstract type member, a class named
+  *     without its arguments, an enum case's class or `AnyVal` is a reason.
   *   - A definition that reaches itself is a system of equations, one per class of the module it
   *     names, solved as a least fixed point (`solved`, `Fixpoint`).
   *
@@ -47,13 +48,14 @@ import tastyquery.Types.*
   * type arguments or through a type argument, a restricted constructor (rule B), an enum case whose
   * clause does not pass its own parameters on, a class the algebra does not model or of a
   * dependency without TASTy, an opaque type of the standard library or of a class named inside it,
-  * an alias of a class beside an opaque type's scope, a wildcard argument, a refinement of no
-  * written type, a function type refined by its `apply`, any other form of type, and a value of a
-  * class of a dependency or of an enum with parameters and a value case.
+  * an alias of a class beside an opaque type's scope that names an opaque type, a wildcard
+  * argument, a refinement of no written type, a function type refined by its `apply`, any other
+  * form of type, and a value of a class of a dependency or of an enum with parameters and a value
+  * case.
   */
 final private[compiled] class Stored(world: World)(using Context) {
   import Equations.{given, *}
-  import Stored.{Env, Held, Row}
+  import Stored.{Env, Row}
 
   /** The row of a definition. */
   def row(kind: Kind, tree: Tree): Either[String, Row] = (kind, tree) match {
@@ -75,13 +77,13 @@ final private[compiled] class Stored(world: World)(using Context) {
   // size, and a reference to itself is solved as a system (`solved`), whose value it is.
   private def rowEnv(tree: ClassDef): Env = {
     val c = tree.symbol
-    Env(c.typeParams.map(p => (p: Symbol) -> Stored.parameter(p)).toMap, c, Set(c))
+    Env(c.typeParams.map(p => (p: Symbol) -> Held.parameter(p)).toMap, c, Set(c))
   }
 
   private def own(tree: ClassDef)(reading: Env => Either[String, Held]): Either[String, Row] = {
     val env = rowEnv(tree)
     solved(env, Some(Instance(tree.symbol, tree.symbol.typeParams.map(env.binders))))(reading)
-      .map(_.row)
+      .map(held => Held.scoped(held.row, tree.symbol, tree.symbol.typeParams))
   }
 
   // What a class's constructor stores: the product of its parameters, the evidence of a context
@@ -135,8 +137,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       })
       largest <-
         if (bounds.exists(_.exists(_.size == fields.size))) Right(fields)
-        else if (bounds.contains(None))
-          Left(s"a restricted constructor with a builder whose space is not known: $name")
+        else if (bounds.contains(None)) Factories.unbounded(name, fields)
         else Right(bounds.flatten.maxBy(_.size)(using Size.order.toOrdering))
     } yield largest.joined(fields :: bounds.flatten)
   }
@@ -224,7 +225,14 @@ final private[compiled] class Stored(world: World)(using Context) {
       child: ClassSymbol | TermSymbol
   ): Either[String, List[Held]] =
     Sums
-      .carried(child, parent, parent.typeParams.map(env.binders))
+      // A parameter the clause hides (`C[A, M] extends P[A]`) is the value's own choice, which no
+      // instantiation of the row gives: open, as a path's member is.
+      .carried(
+        child,
+        parent,
+        parent.typeParams.map(env.binders),
+        Some(p => Held(EffectiveOmega, List(Unbound.Member(s"${child.name}.${p.name}", true))))
+      )
       .toRight(s"$what that does not pass its own parameters on: ${child.displayFullName}")
 
   // A sealed family is the sum of its subtypes: an object is one value, a concrete class what it
@@ -235,14 +243,18 @@ final private[compiled] class Stored(world: World)(using Context) {
   private def family(tree: ClassDef, env: Env): Either[String, Held] = {
     val parent = tree.symbol
     val name = parent.displayFullName
-    val children = Sums.ownCases(parent)
+    val children = Sums.ownCases(parent).filterNot(_ == parent)
     // A family a class declares is one per instance of that class. An anonymous instance lists
     // the family itself; none listed for a family something extends means the classpath lacks the
     // annotation that lists them.
+    // Estimate: the named cases alone, a lower bound, as the method side reads it (`Sums`).
+    val anonymous = parent.sealedChildren.contains(parent)
+    val unread = anonymous && cardinality.analysis.Estimates
+      .refuses(s"a lower bound, the named cases of a sealed family: ${parent.name}")
+    val unlisted = !anonymous && children.isEmpty && world.extended(parent)
     if (!World.inObjects(parent)) Left(s"a family nested in a class or a body: $name")
-    else if (parent.sealedChildren.contains(parent))
-      Left(s"a family with an anonymous instance: $name")
-    else if (children.isEmpty && world.extended(parent))
+    else if (unread) Left(s"a family with an anonymous instance: $name")
+    else if (unlisted)
       Left(s"a family whose subtypes are not listed: $name")
     else if (world.unbuilt(parent)) Right(Held(NothingSize))
     else Traversals.sequence(children.map(subtype(parent, env))).map(Algebra.sum)
@@ -290,23 +302,11 @@ final private[compiled] class Stored(world: World)(using Context) {
           }
     } yield held
 
-  // Why a subtype that is built is not read: one reached again outside a system, or an enum; a
-  // sealed level below is read as its own sum.
+  // Why a subtype that is built is not read: one reached again outside a system, or what
+  // `Sums.unreadSubtype` says.
   private def subtypeRefusal(cls: ClassSymbol, env: Env): Option[String] =
     if (env.system.isEmpty && env.visiting(cls)) Some(Stored.Reaches(cls))
-    else if (cls.isEnum) Some(s"an enum under a sealed family: ${cls.displayFullName}")
-    else if (Shapes.isFamily(cls)) None
-    else if (cls.isAbstractClass)
-      Some(s"a family with an open abstract subtype: ${cls.displayFullName}")
-    else if (world.extended(cls))
-      Some(s"a family with a subtype something extends: ${cls.displayFullName}")
-    // A subtype nothing extends is final in the closed world, written so or not. One not written
-    // final whose parent is outside the module is left undecided, though its `final` twin counts
-    // (a known gap); what such a parent declares is the index's to say.
-    else
-      Option.when(!Shapes.isFinal(cls) && World.ancestors(cls).exists(!world.ofModule(_)))(
-        s"a family with a subtype not written final whose parent is outside the module: ${cls.displayFullName}"
-      )
+    else Sums.unreadSubtype(world, cls)
 
   // The row of a family that an enum's value case extends directly has no size and its
   // refusal, whatever the other cases hold. (A reference to such a family, and a family
@@ -332,9 +332,10 @@ final private[compiled] class Stored(world: World)(using Context) {
   // An alias row is what its right-hand side stores, read where the alias is written: an opaque
   // one shows its representation. The parameters of `type F[X] = …` are the row's reasons.
   private def alias(tree: TypeMember): Either[String, Row] =
-    body(tree.rhs)
-      .flatMap((_, aliased) => solved(Env(Map.empty, tree.symbol))(of(aliased, _)))
-      .map(_.row)
+    body(tree.rhs).flatMap((binders, aliased) =>
+      solved(Env(Map.empty, tree.symbol))(of(aliased, _))
+        .map(held => Held.scoped(Held.named(held, tree.symbol, binders).row, tree.symbol, binders))
+    )
 
   // The type an alias's definition names, and the parameters it is written under.
   private def body(definition: TypeDefinitionTree): Either[String, (List[Symbol], Type)] =
@@ -390,7 +391,9 @@ final private[compiled] class Stored(world: World)(using Context) {
     // A type lambda applied is its body at the arguments, as the compiler reduces it.
     case applied: AppliedType if applied.tycon.isInstanceOf[TypeLambda] => of(applied.dealias, env)
     case matched: MatchType                                             => matchType(matched, env)
-    case other => Left(s"a type: ${other.showBasic}")
+    // An eta-expanded constructor (`[F[_]] =>> Applicative[F]`) is the constructor it expands.
+    case PathTypes.Eta(constructor) => of(constructor, env)
+    case other                      => Left(s"a type: ${other.showBasic}")
   }
 
   // A match type is what the compiler reduces it to, where the method side trusts the reduction
@@ -413,15 +416,17 @@ final private[compiled] class Stored(world: World)(using Context) {
                 MatchType(matched.bound, argument, matched.cases),
                 env.copy(binders = outer.binders ++ env.binders, written = outer.written)
               )
+          // Its size is a function of the parameter's, not the parameter's: a variable of its own,
+          // which the alias naming it spells (`Held.unreduced`).
           case Some(binder) if env.binders.contains(binder) =>
             val held = env.binders(binder)
             Either.cond(
               held.reasons.nonEmpty && held.reasons.forall(_.isInstanceOf[Unbound.Parameter]),
-              held,
+              Held.stuck(held, matched),
               s"a type: ${matched.showBasic}"
             )
           case Some(free: (ClassTypeParamSymbol | LocalTypeParamSymbol)) =>
-            Right(Stored.parameter(free))
+            Right(Held.stuck(Held.parameter(free), matched))
           case _ => Left(s"a type: ${matched.showBasic}")
         }
       case _ => Left(s"a type: ${matched.showBasic}")
@@ -430,13 +435,26 @@ final private[compiled] class Stored(world: World)(using Context) {
   // A refinement is no more than the type it refines. One written without a type refines `Object`
   // in the tree, as one written `Object { … }` does: the two are not told apart, and the first has
   // no size. A function type refined by its `apply` is a dependent or polymorphic one, whose
-  // result the parent does not hold.
+  // result the parent does not hold. An open class's abstract type members the refinement sets
+  // to a type (`Optic[…] { type X = Xo }`) are that type in its members (`OpenRecords.refined`), whose every
+  // tuple a subclass implements.
   private def refinement(refined: RefinedType, env: Env): Either[String, Held] = refined match {
     case _ if refined.parent.isSameType(defn.ObjectType) =>
       Left("a refinement of no written type")
     case method: TermRefinement if method.refinedName.toString == "apply" =>
       Left(s"a function type refined by its apply: ${refined.showBasic}")
-    case _ => of(refined.parent, env).map(_.copy(undecided = true))
+    // Read once, outside a system, with those members bound.
+    case _ =>
+      OpenRecords
+        .refined(world, refined, env.isValue)
+        .filter((c, _, _) => env.system.isEmpty && !env.visiting(c))
+        .fold(of(refined.parent, env).map(_.copy(undecided = true))) { (c, arguments, fixed) =>
+          for {
+            bound <- Traversals.sequence(fixed.toList.map((n, t) => of(t, env).map(n -> _)))
+            sizes <- World.proper(arguments).flatMap(each(_, env))
+            held <- expand(c, sizes, env, bound.toMap)
+          } yield held
+        }
   }
 
   private def both(left: Type, right: Type, env: Env)(f: (Size, Size) => Size) =
@@ -455,10 +473,11 @@ final private[compiled] class Stored(world: World)(using Context) {
   ): Either[String, Held] =
     ref.optSymbol match {
       // A type parameter, bare or applied (`F[A]`): what it is bound to, whatever its arguments.
-      case Some(binder) if env.binders.contains(binder) => Right(env.binders(binder))
+      case Some(binder) if env.binders.contains(binder) =>
+        constructorApplied(env.binders(binder), arguments, env)
       // A type parameter nothing bound, wherever it is declared.
       case Some(free: (ClassTypeParamSymbol | LocalTypeParamSymbol)) =>
-        Right(Stored.parameter(free))
+        constructorApplied(Held.parameter(free), arguments, env)
       // A generic class named without its arguments is a type constructor.
       case Some(c: ClassSymbol) if c.typeParams.sizeIs != arguments.size =>
         Right(Held(EffectiveOmega, List(Unbound.Syntax(s"type constructor: ${c.name}"))))
@@ -512,11 +531,10 @@ final private[compiled] class Stored(world: World)(using Context) {
       // An abstract member nothing fixed is what each instance chooses: the instance of a
       // class around the site (`this.M`), else one a path names, which is open.
       case _ =>
-        val reason = ref.prefix match {
-          case self: ThisType if !self.cls.isModuleClass => Unbound.Member(member.name.toString)
-          case _ => Unbound.Member(ref.showBasic, through = true)
-        }
-        Right(Held(EffectiveOmega, List(reason)))
+        Right(ref.prefix match {
+          case self: ThisType if !self.cls.isModuleClass => Held.member(member, arguments.isEmpty)
+          case _ => Held(EffectiveOmega, List(Unbound.Member(ref.showBasic, through = true)))
+        })
     }
 
   private def aliasNamed(
@@ -526,23 +544,39 @@ final private[compiled] class Stored(world: World)(using Context) {
       env: Env
   ): Either[String, Held] =
     // A match type alias is applied to its arguments, where the compiler reduces it.
-    if (Stored.matches(body)) applied(body, arguments, env)
+    if (Stored.matches(body))
+      applied(body, arguments, env).flatMap(held =>
+        World.proper(arguments).flatMap(each(_, env)).map(Held.unreduced(member, held, _))
+      )
     // An alias of the module in an object or a package is read where it is written, its
     // arguments where they are.
     else if (world.ofModule(member) && World.inObjects(member)) written(member, arguments, env)
     // An alias a class declares is read as its prefix sees it, at the use site, which mixes what
-    // the alias names with what the prefix does: not where either side is inside an opaque
-    // type's scope, where the two sites may differ.
-    else if (world.ofModule(member) && opaqueScoped(member, env))
+    // the alias names with what the prefix does (`OpaqueScopes.apart`).
+    else if (world.ofModule(member) && OpaqueScopes.apart(member, env.site, body))
       Left(s"an alias of a class beside an opaque type's scope: ${member.displayFullName}")
     else applied(body, arguments, env)
 
-  private def opaqueScoped(member: TypeMemberSymbol, env: Env): Boolean =
-    scoped(member) || scoped(env.site)
+  // A higher-kinded parameter applied (`F[A]`): its arguments' reasons too, and the variable
+  // `|F[A]|` (`Held.applied`).
+  private def constructorApplied(
+      held: Held,
+      arguments: List[TypeOrWildcard],
+      env: Env
+  ): Either[String, Held] =
+    if (arguments.isEmpty || !held.reasons.exists(_.isInstanceOf[Unbound.HigherKinded]))
+      Right(held)
+    else
+      Right(
+        World
+          .proper(arguments)
+          .flatMap(types => each(types, env).map(Held.applied(held, types, _)))
+          .getOrElse(held)
+      )
 
   // An alias of the module, opaque or not, read where it is written (its body at the alias, rule
   // F decided there), with its parameters bound to the arguments as they read where they are
-  // written. A curried alias applied to its first parameters only is not read.
+  // written.
   private def written(
       member: TypeMemberSymbol,
       arguments: List[TypeOrWildcard],
@@ -553,20 +587,18 @@ final private[compiled] class Stored(world: World)(using Context) {
       read <- body(definition.rhs)
       (parameters, aliased) = read
       _ <- Either.cond(
-        parameters.sizeIs == arguments.size,
+        parameters.sizeIs >= arguments.size,
         (),
         s"an alias applied to another number of arguments: ${member.displayFullName}"
       )
       sizes <- World.proper(arguments).flatMap(each(_, env))
-      held <- of(aliased, env.copy(binders = parameters.zip(sizes).toMap, site = member))
+      // A curried alias given its first parameters only is a type constructor, as a generic
+      // class named without its arguments is.
+      held <-
+        if (parameters.sizeIs > arguments.size)
+          Right(Held(EffectiveOmega, List(Unbound.Syntax(s"type constructor: ${member.name}"))))
+        else of(aliased, env.copy(binders = parameters.zip(sizes).toMap, site = member))
     } yield held
-
-  // Whether a symbol is inside the scope of some opaque type: a template around it declares one.
-  private def scoped(symbol: Symbol): Boolean =
-    World.owners(symbol).collect { case c: ClassSymbol => c.declarations }.flatten.exists {
-      case alias: TypeMemberSymbol => alias.isOpaqueTypeAlias
-      case _                       => false
-    }
 
   // Rule F: an opaque alias of the module is one value where its representation is hidden, and its
   // representation (`inside`) where the type naming it is written inside its scope. One a class
@@ -583,28 +615,18 @@ final private[compiled] class Stored(world: World)(using Context) {
         case _ => Left(s"an opaque type of a class: ${alias.displayFullName}")
       }
 
-  // A class of the module: a concrete one or an enum is what it stores with its type parameters
-  // bound to `arguments`; an open one is a reason.
+  // A class of the module: what it stores with its type parameters bound to `arguments`.
   private def declared(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
     if (env.system.isEmpty && env.visiting(c)) Left(Stored.Reaches(c))
     else if (env.isValue && !world.ofModule(c))
       Left(s"a value of a class of a dependency: ${c.displayFullName}")
     else unread(c).fold(concrete(c, arguments, env))(Right(_))
 
-  // A class of the module whose values are not read: an enum case's class, and an open one, to
-  // which any subtype anywhere may add values.
+  // A class of the module whose values are not read: an enum case's class.
   private def unread(c: ClassSymbol): Option[Held] =
-    if (c.isEnum && c.isCaseClass)
-      Some(
-        Held(
-          EffectiveOmega,
-          List(Unbound.Refusal(s"enum case type not read: ${c.displayFullName}"))
-        )
-      )
-    else
-      Option.when(c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c))(
-        Held(EffectiveOmega, List(Unbound.Open(c.name.toString)))
-      )
+    Option.when(c.isEnum && c.isCaseClass)(
+      Held(EffectiveOmega, List(Unbound.Refusal(s"enum case type not read: ${c.displayFullName}")))
+    )
 
   private def concrete(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
     for {
@@ -636,7 +658,12 @@ final private[compiled] class Stored(world: World)(using Context) {
 
   // What a class of the module stores with its type parameters bound to `arguments`, as it is
   // declared, whatever position named it.
-  private def expand(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
+  private def expand(
+      c: ClassSymbol,
+      arguments: List[Held],
+      env: Env,
+      fixed: Map[String, Held] = Map.empty
+  ): Either[String, Held] =
     World.tree(c).flatMap { tree =>
       val inside = env.copy(
         binders = c.typeParams.zip(arguments).toMap,
@@ -645,6 +672,11 @@ final private[compiled] class Stored(world: World)(using Context) {
       )
       if (c.isEnum) enumeration(tree, inside)
       else if (Shapes.isFamily(c)) familyOnce(tree, inside)
+      // Each member read where it is written, with the type members a refinement fixes bound.
+      else if (c.isAbstractClass)
+        OpenRecords.held(world, c, fixed)((tpe, owner, members) =>
+          of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
+        )
       else constructed(tree, inside)
     }
 
@@ -846,37 +878,12 @@ final private[compiled] class Stored(world: World)(using Context) {
 private[compiled] object Stored {
 
   /** A definition's row: its size, if it has one, and the reasons it is not a number. */
-  final case class Row(size: Option[Size], unbound: List[Unbound], undecided: Boolean = false)
-
-  // What a type stores: a size, the reasons it is no number, whether the size does not say that a
-  // value exists (an empty domain, an intersection, a refinement, a singleton), and inside a system
-  // the classes it reads, and those of them it reads in a function's domain.
-  final private[compiled] case class Held(
-      size: Size,
-      reasons: List[Unbound] = Nil,
+  final case class Row(
+      size: Option[Size],
+      unbound: List[Unbound],
       undecided: Boolean = false,
-      refs: Set[Equations.Instance] = Set.empty,
-      domains: Set[Equations.Instance] = Set.empty
-  ) {
-    def map(f: Size => Size): Held = copy(size = f(size))
-
-    def zip(other: Held)(f: (Size, Size) => Size): Held =
-      Held(
-        f(size, other.size),
-        reasons ++ other.reasons,
-        undecided || other.undecided,
-        refs ++ other.refs,
-        domains ++ other.domains
-      )
-
-    // The same, read in a function's domain.
-    def domain: Held = copy(domains = refs)
-
-    // Its size, with the reasons and flags of `others` too.
-    def joined(others: List[Held]): Held = others.foldLeft(this)(_.zip(_)((kept, _) => kept))
-
-    def row: Row = Row(Some(size), reasons.distinct, undecided)
-  }
+      formula: Option[Formula] = None
+  )
 
   // What a type is read in: what the type parameters in scope store, where the type is written
   // (rule F), the classes being read (one reached again makes the reading a system), whether a
@@ -907,16 +914,6 @@ private[compiled] object Stored {
     case lambda: TypeLambda => matches(lambda.resultType)
     case _: MatchType       => true
     case _                  => false
-  }
-
-  // A type parameter no instantiation bound: the size is a function of it.
-  private def parameter(symbol: ClassTypeParamSymbol | LocalTypeParamSymbol): Held = {
-    val name = symbol.name.toString
-    val reason = symbol.declaredBounds.high match {
-      case lambda: TypeLambda => Unbound.HigherKinded(name, lambda.paramNames.size)
-      case _                  => Unbound.Parameter(name)
-    }
-    Held(EffectiveOmega, List(reason))
   }
 
   private val EmptyTuple = """scala\.Tuple\$package\$?\.EmptyTuple""".r

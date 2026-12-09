@@ -1,20 +1,14 @@
 package cardinality.compiled
 
-import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
+import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.OpenLevel
 import tastyquery.Symbols.*
 import tastyquery.Trees.*
 import tastyquery.Types.*
-
-/** Why a type gives no shape: no slice reads it yet, or the counting model refuses it. */
-private[compiled] enum Unread {
-  case Uncovered(what: String)
-  case Refused(reason: String)
-}
 
 /** Types as the method side reads them (slice S1; docs/plans/compiled-own-types.md, "Front end:
   * design and status"). A class the standard model holds is read by it, under its fully qualified
@@ -80,9 +74,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case refined: TypeRefinement => paths.refinement(refined, parts)
       // A refinement naming its own value (`T { type X = this.Y }`) is read as the refinement
       // is: what it fixes is read where a path selects it, as that path sees it.
-      case recursive: RecType                                         => of(recursive.parent, parts)
-      case refined: TermRefinement if PathTypes.polyIdentity(refined) => Right(Shape.Product(Nil))
-      case other                                                      => uncovered(other)
+      case recursive: RecType      => of(recursive.parent, parts)
+      case refined: TermRefinement =>
+        paths.polyFunction(refined, parts).getOrElse(uncovered(refined))
+      case app: AppliedType => paths.appliedWitness(app, parts, key)
+      case other            => uncovered(other)
     }
   }
 
@@ -100,7 +96,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case Some((argument, outer)) =>
         // Read with the binders of both sites, as a written constructor is (`bound`); the
         // argument's own parameters are the arguments of the site that wrote it, an earlier one.
-        env.under(outer) match {
+        // A symbol the two sites bind apart (a class named again in its own argument, at another
+        // one) is the argument's where the cases do not name it.
+        env.under(outer).orElse(env.apart(outer, matched)) match {
           case None =>
             Left(Uncovered(s"a match type over a parameter bound again: ${matched.showBasic}"))
           case Some(both) =>
@@ -203,7 +201,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
         Traversals
           .sequence(proper.map(key(_, env)))
           .map(Shape.Applied(Head.Nominal(named.displayFullName), _))
-      case _ => uncovered(tpe)
+      // An abstract type member on a parameter's path is that path's own type (`p.X`).
+      case Some(_: TypeMemberSymbol) if proper.isEmpty => paths.key(ref, env)
+      case _                                           => uncovered(tpe)
     }
 
   private def binderKey(ref: TypeRef, binder: Symbol, proper: List[Type], env: Env) =
@@ -222,6 +222,10 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
               _
             ) =>
           bound(ref, shape, proper, env, key)
+        // One bound to the type written for it (a class's argument, a proof's side) is that type.
+        case _ if proper.isEmpty && env.written.contains(binder) =>
+          val (written, at) = env.written(binder)
+          key(written, at.copy(written = at.written - binder))
         case _ =>
           Left(Uncovered(s"a class's parameter bound to a value, as a type: ${ref.showBasic}"))
       })
@@ -231,8 +235,17 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   // What the standard model says of a name it holds: a refusal of its own is for good, not left to
   // a later slice.
-  private def standard(name: String, arguments: List[Shape]): Option[Either[Unread, Shape]] =
-    BuiltinTypes.known(name, arguments).map(_.left.map(Refused(_)))
+  // An array whose element's runtime class the definition holds (`Env.tagged`) is the sequence of
+  // its elements, whatever the element: an array of it is built as any other (`Array.copyOf`).
+  private def standard(
+      name: String,
+      arguments: List[Shape],
+      tagged: Set[Shape] = Set.empty
+  ): Option[Either[Unread, Shape]] =
+    (name, arguments) match {
+      case ("scala.Array", List(element)) if tagged(element) => Some(Right(Shape.Repeated(element)))
+      case _ => BuiltinTypes.known(name, arguments).map(_.left.map(Refused(_)))
+    }
 
   private def named(ref: TypeRef, arguments: List[Type], env: Env): Either[Unread, Shape] =
     ref.optSymbol match {
@@ -250,13 +263,23 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // shape are two types: their shapes are not read there.
       case _ if env.nominal && world.shaped(symbol) =>
         Left(Uncovered(s"a type of the module in an evidence type: ${symbol.displayFullName}"))
-      case c: ClassSymbol          => ofClass(c, arguments, env)
+      case c: ClassSymbol => ofClass(c, arguments, env)
+      // A type a pattern binds (`case p: C[?]`'s `_$1`), unbounded: a parameter of no method's
+      // signature, abstract in its clause, a type of its own as a package's witness is.
+      case local: LocalTypeParamSymbol if arguments.isEmpty && patternBound(local) =>
+        Right(Shape.Atom(s"pattern:${local.owner.displayFullName}#${local.name}"))
       case alias: TypeMemberSymbol =>
         alias.typeDef match {
           case TypeMemberDefinition.OpaqueTypeAlias(_, body) => opaque(alias, body, arguments, env)
           case _ => paths.member(ref, env).flatMap(bound(ref, _, arguments, env, of))
         }
       case _ => uncovered(ref)
+    }
+
+  private def patternBound(local: LocalTypeParamSymbol): Boolean =
+    Shapes.unbounded(local.declaredBounds) && local.owner.tree.forall {
+      case d: DefDef => !Shapes.typeParameters(d).contains(local)
+      case _         => true
     }
 
   private def ofClass(c: ClassSymbol, arguments: List[Type], env: Env): Either[Unread, Shape] = {
@@ -269,10 +292,12 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       arguments.zipWithIndex.map((a, i) =>
         argument(a, higher.lift(i).contains(true), inside.copy(preceding = false))
       )
-    val writing = env.copy(written = env.written ++ c.typeParams.zip(arguments.map(_ -> env)))
+    val writing = written(c, arguments, env)
     Traversals.sequence(shapes) match {
       case Right(read) =>
-        library.flatMap(standard(_, read)).getOrElse(byDeclaration(c, read, writing, env))
+        library
+          .flatMap(standard(_, read, env.tagged))
+          .getOrElse(byDeclaration(c, read, arguments, env))
       // A record or plain class of the module whose argument does not read is read with the
       // one-valued `Shape.Product(Nil)` in that argument's place and its reason in `Env.unread`,
       // which `binding` prefers wherever the class's value reads the parameter: a class whose
@@ -286,13 +311,21 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     }
   }
 
+  // The environment a class's declaration is read in: its parameters bound to the arguments written.
+  private def written(c: ClassSymbol, arguments: List[Type], env: Env) =
+    env.copy(written = env.written ++ c.typeParams.zip(arguments.map(_ -> env)))
+
   private def ownRecord(c: ClassSymbol): Boolean =
     world.ofModule(c) && !c.isEnum && !Shapes.isFamily(c)
 
-  // A class the standard model does not hold: read by its declaration, or from its symbols.
-  private def byDeclaration(c: ClassSymbol, read: List[Shape], writing: Env, env: Env) =
-    if (world.readByDeclaration(c)) declared(c, read, writing)
-    else if (World.standard(c)) Left(Uncovered(s"a class of a dependency: ${c.displayFullName}"))
+  // A class the standard model does not hold: read by its declaration, or from its symbols; one of
+  // the standard library, estimated (`Fallbacks.dependency`).
+  private def byDeclaration(c: ClassSymbol, read: List[Shape], arguments: List[Type], env: Env) =
+    if (world.readByDeclaration(c)) declared(c, read, written(c, arguments, env))
+    else if (World.standard(c))
+      Fallbacks
+        .dependency(c.displayFullName, arguments.map(key(_, env)))
+        .toRight(Uncovered(s"a class of a dependency: ${c.displayFullName}"))
     else withoutTasty(c, env)
 
   // The type constructors written as type arguments (`Functor[[X] =>> Either[E, X]]`,
@@ -544,7 +577,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // call to build one, over the fields it observes (rule B).
       shape <-
         if (fixed(c) && !public)
-          factories.space(template, site, read, this).map(Shape.Ground(name, _))
+          factories.record(template, site, read, this)(receivers.record(template, site, read))
         else receivers.record(template, site, read)
     } yield shape
   }
@@ -672,6 +705,8 @@ private[compiled] object Shapes {
   type Env = ShapeEnv
   val Env: ShapeEnv.type = ShapeEnv
 
+  private val Unbounded = "a guess, a bounded higher-kinded parameter read without its bound"
+
   // The types whose arguments are compared as types.
   private val Evidence = Set("scala.<:<", "scala.=:=")
 
@@ -690,8 +725,12 @@ private[compiled] object Shapes {
     val id = s"${owner.displayFullName}[${parameter.name}]"
     def refused(why: String) = Left(Unread.Refused(s"$why: ${parameter.name}"))
     if (proper(bounds)) Right(Shape.Atom(id))
+    // Estimate: a bounded constructor read as an unbounded one, a guess (its bound's capabilities
+    // are left unused, and its bound may leave out instantiations that tell two bodies apart).
     else if (!plain(bounds))
-      refused("bounded higher-kinded parameter requires its bound's capabilities")
+      Estimates
+        .fallback(s"$Unbounded: ${parameter.name}")(Right(Shape.Constructor(id)))
+        .getOrElse(refused("bounded higher-kinded parameter requires its bound's capabilities"))
     // A class's parameter keeps its variance on the constructor's copy of it.
     else if ((parameter :: copies).exists(Shapes.variant))
       refused("variant higher-kinded parameter requires subtyping between applications")
@@ -754,52 +793,7 @@ private[compiled] object Shapes {
     invariant && parameter.declaredBounds.high.isInstanceOf[TypeLambda]
   }
 
-  // Bounds any type constructor of proper, unbounded parameters meets: `[X] =>> Any`
-  // above, nothing below (written as a lambda too, on a method's own parameter).
-  def rigidBounds(bounds: TypeBounds)(using Context): Boolean = {
-    val bottom = bounds.low match {
-      case lambda: TypeLambda => lambda.resultType.isSameType(defn.NothingType)
-      case low                => low.isSameType(defn.NothingType)
-    }
-    bottom && (bounds.high match {
-      case lambda: TypeLambda =>
-        lambda.paramTypeBounds.forall(unbounded) && lambda.resultType.isSameType(defn.AnyType)
-      case _ => false
-    })
-  }
-
-  /** Whether a type parameter declares a variance on a parameter of its own (`F[+_]`). */
-  def variant(parameter: Symbol): Boolean = parameter match {
-    case declared: TypeParamSymbol => tastyquery.Variances.variant(declared)
-    case _                         => false
-  }
-
-  // The bounds of a proper type parameter: no type lambda above or below.
-  def proper(bounds: TypeBounds): Boolean =
-    !bounds.high.isInstanceOf[TypeLambda] && !bounds.low.isInstanceOf[TypeLambda]
-
-  /** The bounds of an abstract type member; none for any other. */
-  def bounds(member: TypeMemberSymbol): Option[TypeBounds] = member.typeDef match {
-    case TypeMemberDefinition.AbstractType(bounds) => Some(bounds)
-    case _                                         => None
-  }
-
-  /** Whether an abstract type member is bounded (its bound is a proof, `Bounds`). */
-  def bounded(member: TypeMemberSymbol)(using Context): Boolean =
-    bounds(member).exists(!unbounded(_))
-
-  /** Whether an abstract type member says nothing of what it stands for: unbounded, or an invariant
-    * `F[_]` of unbounded parameters.
-    */
-  def free(member: TypeMemberSymbol)(using Context): Boolean = bounds(member).exists { b =>
-    // Without a tree a declared variance is not seen: such a member is not free.
-    unbounded(b) || rigidBounds(b) && tastyquery.Variances.invariant(b.high) &&
-    member.tree.nonEmpty && !tastyquery.Variances.variant(member)
-  }
-
-  /** Bounds any type meets. */
-  def unbounded(bounds: TypeBounds)(using Context): Boolean =
-    bounds.low.isSameType(defn.NothingType) && bounds.high.isSameType(defn.AnyType)
+  export TypeBoundsFacts.*
 
   /** A constructor's or method's own type parameters: a constructor's are copies of its class's.
     */
