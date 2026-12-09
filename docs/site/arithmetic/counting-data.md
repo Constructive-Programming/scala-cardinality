@@ -565,9 +565,14 @@ The current API and representation have important limits:
   size from sums, products and powers of their sizes (fields, tuples, functions, `Option`,
   `Either`, `Set`, `Map`, sealed families), the row prints that formula, $\lvert A\rvert$ standing for the
   size of the type the row is instantiated at: `Holder[A](value: A, count: Int)` is
-  `≤2^32·|A|`, `Getter[S, A](read: S => A)` is `|A|^|S|`. A sequence, a recursion, a
-  higher-kinded parameter, a match type stuck on a parameter or a restricted constructor's
-  builders leave the row `?`.
+  `≤2^32·|A|`, `Getter[S, A](read: S => A)` is `|A|^|S|`. An alias's and an opaque type's
+  own parameters, and an enclosing class's, are variables too. An applied higher-kinded
+  parameter (`|F[A]|`), a match type stuck on a parameter (`|Fst[A]|`) and an abstract type
+  member of the row's class or of a class around it (`|M|`) are variables of their own, since
+  their size depends on the parameters' types and not only on their sizes; a member reached
+  through a path (`h.M`) stays open. A sequence, a recursion or a restricted constructor's
+  builders leave the row `?`, and so does a match type alias's own row, which would be its
+  variable alone (its reason names the unreduced match type).
 - A reference to an open class or trait (neither sealed nor an enum) holds any tuple of the
   members a subclass supplies, as the method side reads a capability record (v1.md §2, closed
   world): each abstract member, and each concrete one a supplied template overrides, is worth its

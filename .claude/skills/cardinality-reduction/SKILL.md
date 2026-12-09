@@ -65,8 +65,22 @@ Baselines measured before the four tiers (`docs/baselines/self-2026-11-06.txt` a
 products and method powers as `ω`. Never diff a new run against one; measure the starting report
 afresh (§1) and diff against that.
 
-`?` means unresolved: the trailing `unresolved:` reasons say what stopped the bound. It is not
-a size and never means infinity. `—` is a definition with no cardinality of its own (abstract).
+`?` means no single number: the trailing reasons say what stopped it, grouped `unresolved: …`
+(a name or form not read), `open to implementations (…)` (an open JDK class, a hidden witness
+such as `Fused.M0`) and `depends on its instantiation (…)` (type parameters). It is not a size
+and never means infinity. `—` is a definition with no cardinality of its own (abstract).
+
+A stored-value row over its own type parameters prints a formula in their sizes instead of `?`:
+`|A|` is the size of the type `A` is instantiated at (`Holder[A](value: A, count: Int)` is
+`≤2^32·|A|`, `Getter[S, A](read: S => A)` is `|A|^|S|`). It is exact. `|F[A]|`, `|Fst[A]|` and
+`|M|` are variables for an applied higher-kinded parameter, a stuck match type and an abstract
+type member. Rank a formula row by its shape, an exponent over a parameter (`|A|^|S|`) above a
+product (`|A|·|S|`) above a sum, and by the instantiations the code uses.
+
+A field of an unsealed trait holds any tuple of the trait's members (closed world): each abstract
+member, and each concrete one a class in the sources overrides, is its result raised to its
+parameters (`trait Flag { def on: Boolean }` is 2). Dropping or narrowing a trait member shrinks
+every row holding the trait.
 
 `~` before a size marks an estimate: the exact reading refused, and a fallback gave a number.
 The `estimated:` lines under the row say how, each labelled: `a lower bound, …` (the exact

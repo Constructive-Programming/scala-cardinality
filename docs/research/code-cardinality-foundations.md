@@ -2293,6 +2293,60 @@ this reading resolves it in). Names are matched, not typed: a simple name collis
 candidate Scala would not consider (a refusal, never a wrong count). A given instance anywhere in the
 program is no longer a scope a body finds by itself: it is found when the scope declaring it is.
 
+## D44. A reference to an open class holds any tuple of its supplied members
+
+**Decision** (owner decision, 2026-12-09; v1.md §2, definitions table). On the stored-value side a
+reference to an unsealed class or trait, of the module or of a dependency read by its declaration,
+holds any tuple of the members a subclass supplies: each abstract member, and each concrete member a
+supplied template overrides (`ClosedProgram.Overriding.Supplied`), is worth its result raised to the
+product of its parameters (`compiled.OpenRecords`). A concrete member nothing overrides adds
+nothing. An abstract type member that a refinement sets to a type (`Optic[…] { type X = Xo }`) is
+that type in the members. It replaces the reason `open to implementations (C)`, which now applies
+only to open JDK classes (`Exception`) and to witnesses no instantiation gives (`Fused.M0`, `x.Z`).
+
+**Derivation.** A value is observed through its accessible state (v1.md §2), and the state of an
+abstract template is its members. In the closed world (D39) the members a subclass may supply are
+the abstract ones and those a supplied template already overrides; every other member is final
+code computed from them. Every tuple of member behaviours is implemented by some new subclass, the
+counted body being one new piece of code, as the method side reads a capability record. Two values
+that agree on every member give every observer the same observations, so they are one value.
+
+**Evidence.** `OpenRecordsSpec`: `trait Flag { def on: Boolean }` beside a Boolean is 4; `Two`
+(`a`, `b`, `c(x: Boolean)`) 16; an inherited abstract member counts, a concrete one only when
+overridden (`OverImpl`); a curried member is 2^(2·2); `CanModify[Boolean, Boolean]` 256, and
+`CanModify[S, A]` `(|S|^|S|)^(|A|^|A|)`; `Carrier { type X = Boolean }` 16. Corpus: eo core's
+`CanModify` and `CanPut` print formulas (docs/plans/estimates.md).
+
+**Boundary.** Each of these is the row's reason, not a count: a polymorphic or inline member, an
+abstract type member no refinement fixes (each value picks its own, `∃X`), a member hidden at a use
+site, constructor parameters (state), a self type, a parent the reading does not take, overriders it
+cannot settle. A polymorphic member over the row's parameters has an implementation count that
+depends on the instantiation's types, not their sizes, so no formula exists for it (owner decision,
+2026-12-09: not pursued).
+
+## D45. A generic stored row is a formula in its parameters' sizes
+
+**Decision** (slice 8, docs/plans/estimates.md; v1.md §2, definitions table). A stored-value row
+whose only reasons are its own type parameters, an enclosing class's, an applied higher-kinded
+parameter (`|F[A]|`), a match type stuck on a parameter (`|Fst[A]|`) or an abstract type member of
+its class (`|M|`) prints the formula the size algebra builds in their sizes (`Formula`):
+`Holder[A](value: A, count: Int)` is `≤2^32·|A|`. A row that would be one variable alone, and any
+operation the algebra does not build a formula for (a sequence, a recursion, a restricted
+constructor's builders), stays `?`.
+
+**Derivation.** The stored side's sizes compose by products, sums and powers (§2 to §4 of
+counting-data.md); with the parameters' sizes left symbolic, the same composition gives the row's
+size at every instantiation, so the formula is exact. A higher-kinded constructor applied, a stuck
+match type and an abstract member depend on the parameters' types, not only their sizes, so each is
+a variable of its own rather than a function of `|A|`.
+
+**Evidence.** `StoredFormulasSpec` (`algebra`, `kinded`, `matchTypes`, `scopes`); the plugin's
+`report` scripted test pins `≤2^32·|A|` and the legend line. Corpus: 36 eo core rows, each checked
+against its source (docs/plans/estimates.md).
+
+**Boundary.** Variables are kept only where each is a parameter or member the row is written under
+and no two share a name (`Held.scoped`); a member through a path (`h.M`) stays open.
+
 ## How to extend this register
 
 A new source earns an entry only with: the decision it defends, the exact claim relied on, its

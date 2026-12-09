@@ -26,14 +26,17 @@ tier:
 | `ωⁿ`, `4ωⁿ + 2ω` | a finite power of ω above one: two infinite factors (`(String, String)`, `(Nat, Nat)`), an integer result over an infinite argument space |
 | `ε₀` | a power of ω without bound: `List[String]`, `String => String`, `Array[Any]` as an output |
 | `~8`, `~ω` | an estimate: the exact reading refused and a fallback gave a number; the `estimated:` lines say how (`a lower bound, …`, `an upper bound, …`, or a guess such as `… read as one value`) |
-| `?` | unresolved — the trailing `unresolved:` reasons say what stopped the bound |
+| `≤2^32·\|A\|`, `\|A\|^\|S\|` | a stored-value row over its own type parameters: an exact formula in the sizes of the types they are instantiated at (`\|F[A]\|`, `\|M\|`: an applied higher-kinded parameter, an abstract type member) |
+| `?` | no single number — the trailing reasons say what stopped it: `unresolved: …`, `open to implementations (…)`, `depends on its instantiation (…)` |
 | `—` | definition with no cardinality of its own (abstract) |
 
 Smaller is better, compared tier by tier from the top: any finite beats `ω` beats `ωⁿ` beats
 `ε₀`, then the coefficients decide. All four tiers are countable; the tiers rank them by
 structure. The signature section counts *implementation space* of methods/constructors and
 is not capped at `ω`; the stored-value section counts *state space* of data definitions. Never
-read `?` as infinity. Estimates count in the totals like exact rows; treat one as a refactoring
+read `?` as infinity. A field of an unsealed trait holds any tuple of the trait's members (each
+abstract or overridden member its result raised to its parameters), so narrowing a trait member
+shrinks every row that holds it. Estimates count in the totals like exact rows; treat one as a refactoring
 signal, not a proof, and say a finding rests on an estimate. A baseline whose summary line says `countably infinite` rather than naming `ω`,
 `ωⁿ` and `ε₀` was written by an older plugin that read products and method powers as `ω`:
 measure a fresh starting report instead of diffing against it.

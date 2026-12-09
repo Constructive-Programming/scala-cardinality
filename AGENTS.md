@@ -81,6 +81,11 @@ subclass, override or implementation exists outside them.
 - Abstract members stay capabilities (v1.md §2), and a goal of an abstract template is still any
   tuple of them: the counted body is the one new piece of code, and it may implement an abstract
   template. It does not override concrete code.
+- On the stored-value side a reference to an unsealed class or trait is likewise any tuple of
+  the members a subclass supplies (abstract ones, and concrete ones a supplied template
+  overrides), each its result raised to its parameters (`compiled.OpenRecords`, user decision
+  2026-12-09). A trait with no members holds one value. Never report such a reference as "open
+  to implementations"; what the reading does not take yet is a specific reason.
 - Two templates share an instance only when one extends the other or a supplied template extends
   both.
 - The closed world settles which templates exist. It does not settle a name the analyzer cannot

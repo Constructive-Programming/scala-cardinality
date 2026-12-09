@@ -43,20 +43,21 @@ Generic method / constructor implementation cardinalities
 scala-cardinality — 2 sources, 11 definitions
   stored-value estimates: constructor inputs only; a finite capacity prints as the bound ≤2^b, marked (lossy) when it holds floating point
   ?: no single number here — the reason after the row says what would give one
+  |A|: the size of the type A a row is instantiated at; a row over its parameters is a formula in them
   1 instantiation-dependent · 8 with more than one value · 2 with one value
 Stored-value estimates (constructor inputs; `?` = unresolved)
 
-?   example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
-ε₀  example.Reducer    class     Light.scala:20
-2ω  example.Cursor     class     Light.scala:16
-ω   example.Nat        abstract  Natural.scala:5
-ω   example.Succ       class     Natural.scala:7
-ω   example.Timeline   class     Light.scala:18
-3   example.Light      abstract  Light.scala:3
-2   example.Custom     class     Light.scala:5
-2   example.Mode       enum      Light.scala:7
-1   example.Red        object    Light.scala:4
-1   example.Zero       object    Natural.scala:6
+≤2^32·|A|  example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
+ε₀         example.Reducer    class     Light.scala:20
+2ω         example.Cursor     class     Light.scala:16
+ω          example.Nat        abstract  Natural.scala:5
+ω          example.Succ       class     Natural.scala:7
+ω          example.Timeline   class     Light.scala:18
+3          example.Light      abstract  Light.scala:3
+2          example.Custom     class     Light.scala:5
+2          example.Mode       enum      Light.scala:7
+1          example.Red        object    Light.scala:4
+1          example.Zero       object    Natural.scala:6
 ```
 
 If a source does not compile, the task fails and the report names it:

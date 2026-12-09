@@ -329,20 +329,21 @@ it, diff it, or post it as an artifact.
 scala-cardinality — 2 sources, 11 definitions
   stored-value estimates: constructor inputs only; a finite capacity prints as the bound ≤2^b, marked (lossy) when it holds floating point
   ?: no single number here — the reason after the row says what would give one
+  |A|: the size of the type A a row is instantiated at; a row over its parameters is a formula in them
   1 instantiation-dependent · 8 with more than one value · 2 with one value
 Stored-value estimates (constructor inputs; `?` = unresolved)
 
-?   example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
-ε₀  example.Reducer    class     Light.scala:20
-2ω  example.Cursor     class     Light.scala:16
-ω   example.Nat        abstract  Natural.scala:5
-ω   example.Succ       class     Natural.scala:7
-ω   example.Timeline   class     Light.scala:18
-3   example.Light      abstract  Light.scala:3
-2   example.Custom     class     Light.scala:5
-2   example.Mode       enum      Light.scala:7
-1   example.Red        object    Light.scala:4
-1   example.Zero       object    Natural.scala:6
+≤2^32·|A|  example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
+ε₀         example.Reducer    class     Light.scala:20
+2ω         example.Cursor     class     Light.scala:16
+ω          example.Nat        abstract  Natural.scala:5
+ω          example.Succ       class     Natural.scala:7
+ω          example.Timeline   class     Light.scala:18
+3          example.Light      abstract  Light.scala:3
+2          example.Custom     class     Light.scala:5
+2          example.Mode       enum      Light.scala:7
+1          example.Red        object    Light.scala:4
+1          example.Zero       object    Natural.scala:6
 ```
 
 A row carries the number and the reason: `ω` is a countably infinite value space (a recursive
@@ -350,8 +351,11 @@ type solved as a fixed point, a lazy hole that unfolds for ever), `ωⁿ` a fini
 one (a product of infinite types), `ε₀` a power of ω without bound,
 `2^32` an upper bound on a finite count the calculator tracks in bits, `?` a size some name
 stopped it from bounding, and `—` a definition with no cardinality of its own (an abstract
-type). A `?` row still carries the size the calculator reached, and the summary tells definitions
-whose size depends on their own type parameters apart.
+type). A row over its own type parameters prints the formula its size is in them, `|A|` being
+the size of the type `A` is instantiated at: `Holder[A](value: A, count: Int)` is `≤2^32·|A|`,
+exact at every instantiation, and the summary counts it as instantiation-dependent. `~` before a
+number marks an estimate, with `estimated:` lines saying how (docs/site/reading-a-report.md). A
+`?` row still carries the size the calculator reached.
 
 The report reads the algebra's sums as they are, coefficients included: `Either[String, String]`
 is `ω + ω`. What the calculator cannot bound, it names: a `?` row says both that the number
@@ -396,7 +400,9 @@ space, 3 with more than one value (the two `2^32` array builders and a countable
 5 with no values (the `X` aliases), 6 abstract. A library of generic optics has no small state
 spaces to find; what the report says about it is *why* each row has no number — the type
 parameters a generic class leaves open, or the capability an unsealed trait leaves to its
-implementations.
+implementations. The current reading prints a generic row's formula in its parameters instead,
+and counts a field of an unsealed trait as any tuple of its members; docs/plans/estimates.md
+tracks the eo 1.1.1 figures.
 
 The full run is checked in at
 [`docs/baselines/eo-core-0.16.0.txt`](docs/baselines/eo-core-0.16.0.txt), with the analyzer

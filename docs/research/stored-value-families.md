@@ -227,7 +227,9 @@ A `Double` or `Float` stands in as a lossy width, and that mark survives sums an
 - **instantiation-dependent**: the row's own parameters and members.
 
 A row belongs to the first class any of its reasons is in, and all classes are rendered:
-`unresolved: Schema; open to implementations (Open); depends on its instantiation (A)`.
+`unresolved: Schema; open to implementations (Exception); depends on its instantiation (A)`.
+(An unsealed trait of the sources is no longer open: a reference to it holds any tuple of its
+supplied members, register D44.)
 
 ## Evidence
 

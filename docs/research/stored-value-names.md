@@ -10,7 +10,8 @@ followed, the name is a reason (`?`), never a same-named declaration found elsew
 - **A type owns its name; an object is a term.** Scala keeps types and terms in separate
   namespaces. `object Foo`'s value has the type `Foo.type`; the type `Foo` is the trait, class,
   enum or alias of that name. So an object has no type equation: a companion never stands in for
-  an open trait (open: no bound) or for a sealed family it holds the cases of. A `case object`
+  an unsealed trait (any tuple of its supplied members, register D44) or for a sealed family it
+  holds the cases of. A `case object`
   that extends a sealed parent counts once in the parent's sum — the statement that defines it
   says it is a module, whatever type shares its name (`case object Red` beside `type Red =
   Boolean`). A source total counts a companion as its own one value.
