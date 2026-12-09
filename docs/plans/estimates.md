@@ -420,6 +420,18 @@ After the third round, the remaining buckets are taken one by one (exact reading
   moves no count: `ComposedTraversal` now names `Optic.andThen`, a polymorphic member, and
   `Indexed.Aux`/`PGrate`/`Grate` the curried type lambda `GlassF[I][X, A]`, behind which
   `andThen` waits too. jsoniter, method rows and sized rows unchanged.
+- Open classes stop here (owner's decision, 2026-12-09). The rows left name a polymorphic member
+  (`CanModifyA`, `CanModifyF`, `ForgetFold`, `TraverseTraversal`, `ComposedTraversal`'s
+  `Optic.andThen`), and `Indexed.Aux`/`PGrate`/`Grate` reach one behind `GlassF[I][X, A]`.
+  Counting such a member exactly means running the method side's solver on its ∀-closed
+  signature. Over a row's own parameters that count depends on the instantiation's types, not
+  their sizes (`∀G: Applicative. (A => G[A]) => S => G[S]` differs at `S = Boolean` and
+  `S = Int`), so it is no formula. None of these rows is ground, and the cats typeclasses would
+  likely be refused anyway, so the port (a few hundred lines, and a first dependency of the stored
+  side on the method solver) would turn no row into a number. A cheaper variant, a polymorphic
+  trait over the row's parameters as a variable (`|Foldable[F]|`), would give only `ForgetFold` a
+  useful formula (`|F[A]|^|S|·|Foldable[F]|`), and was not taken either. `Optional` (`∃M0`) and
+  `Fst`/`Snd` stay `?` by contract.
 
 Refusals are layered: clearing one exposes the next, so a row turns `~` only once every refusal
 on its path has a fallback. The second round (packages, dependency classes, polymorphic
