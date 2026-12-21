@@ -178,12 +178,15 @@ class SequenceEliminationSpec extends Specification {
   // `f[A](xs: List[A], s: A => A, n: Int): Option[A]`. Length 0: no A exists (s needs one), so
   // the only answer is None at every Int: c(0) = 1. Length 1 (x): the As are x, s(x), s(s(x)), …
   // (ω), an Option[A] ω + 1, one per Int: c(1) = (ω + 1)^(2^32), infinite, so the count is ε₀.
-  // The solver reads c(1) only through the capacity algebra (a `Bounded` space at the ωⁿ tier),
-  // whose infinite tier a finite power too wide to raise also takes (`Size.pow`), so ω and ε₀ stay
-  // open: `?`, with that reason. It was refused as "goal unique up to length 2", which is false.
+  // Length 0: `s` iterated on nothing builds no A, so Option[A] is None alone. Length 1, `x: A`:
+  // `s^k(x)` gives ω As, and an `Option[A]` per Int, (ω + 1)^(2^32), past `Natural`; the capacity
+  // algebra reads it at the ωⁿ tier (every finite power of ω; its coefficient 2^(2^32) still
+  // materializes), unmarked, so it is an infinite count. Each longer length adds an A the result
+  // may pick, so the lengths together are ε₀, the sequence's count as for an infinite one. It was
+  // refused (`?`): an unmarked infinite tier was not yet proof (Size.bounds, ruling 2026-12-21).
   def boundedLonger = {
     val code = "object E { def f[A](xs: List[A], s: A => A, n: Int): Option[A] = ??? }"
-    refused(entry(code, "E.f"), "read only by the capacity algebra, at an infinite tier")
+    entry(code, "E.f") === Count.Epsilon
   }
 
   // None at length 0 of all three; None or Some(e) once any one holds an element: ω, at the budget.

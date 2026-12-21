@@ -82,6 +82,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a sealed family with local or anonymous subclasses (method side, and a constructor or type storing one) | its named cases | lower bound |
 | a wildcard of kind `F[_]` (`Path[A, ?]` over `P[_]`), its parameter invariant and unbounded | one rigid constructor every value shares | guess |
 | a `transparent inline` result | the declared result type | upper bound |
+| a count too wide to materialize (a finite power past the representable width, a tier coefficient past it below ε₀) | a tier above it: ω, or one unit of the tier above (ε₀ above `ωⁿ`), the size marked (`EstimatesSpec.pastWidth`); at ε₀ no bound, `?` | upper bound |
 | a constructor position's sum mixing type parameters with stored values | the product of its alternatives, each optional, split field by field | upper bound |
 | solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, …) | the rules without a reason | lower bound |
 | a result package (`∃X. B(X)`: a record with an abstract `type X`, a wildcard) | its body summed over the witnesses the inputs and the result name (`Packages`) | guess |

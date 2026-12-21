@@ -100,6 +100,12 @@ calls. With no factory either, it stays `?` with `receiver has no public constru
 - **Finite capacity.** Counts up to 127 are exact. Above that the calculator keeps a
   binary width, so `2^32` is printed as a bound (`≤2^32`), and `Float`/`Double` are lossy
   stand-ins marked `(lossy)`.
+- **Counts too wide to materialize.** A finite power whose exponent is too wide to raise
+  (`(Int => Int) => Boolean`) reads $\omega$, and a tier coefficient too wide reads one unit
+  of a tier above it ($c\cdot\omega$ as $\omega^n$, $c\cdot\omega^n$ as $\varepsilon_0$). Each is
+  an upper bound, printed as an estimate (`~ω`, `estimated: an upper bound, …`), or `?` with
+  estimates off. A coefficient too wide at $\varepsilon_0$ has no tier above it: `?`, no upper
+  bound.
 - **The $\omega^n$ tier** is coarse. Products keep their coefficients
   ($2 \cdot \omega = 2\omega$), but every finite power of $\omega$ above one shares one tier:
   $\omega \cdot \omega$ and $\omega \cdot \omega \cdot \omega$ both read $\omega^n$.

@@ -40,6 +40,7 @@ class EstimatesSpec extends Specification {
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
     a family with an anonymous instance is its named cases, stored $anonymousFamily
     a stored builder with no known bound builds its fields          $unboundBuilder
+    a count too wide to materialize is a marked upper bound        $pastWidth
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
@@ -412,6 +413,32 @@ class EstimatesSpec extends Specification {
         "an upper bound, a builder with no known bound read as building its fields: e.Buf"
       )
     )
+  }
+
+  // A count the size algebra cannot materialize reads as the tier above it, an upper bound
+  // (`Size.bounds`, owner ruling 2026-12-21). `Int => Int` holds 2^(2^37) values, so
+  // `(Int => Int) => Boolean` holds 2^(2^(2^37)), finite: `~ω`, an upper bound (it printed an
+  // unmarked ω). `Either[String, Int => Int] => Int` is Int^ω · Int^(2^(2^37)), c·ω with a finite
+  // c past the width: `~ωⁿ`, an upper bound. `(Int => Int) => Option[String => String]` is
+  // (ε₀ + 1)^(2^(2^37)), a coefficient past the width at ε₀, above which no tier is: no upper
+  // bound, so `?` here too. Exactly, all three rows refuse (StoredValueSoundnessSpec.pastWidth).
+  def pastWidth = {
+    val rows = Estimates.estimating(
+      Compiled.report(
+        "E.scala" -> (
+          "package e\ntype Narrow = (Int => Int) => Boolean\n" +
+            "type Wide = Either[String, Int => Int] => Int\n" +
+            "type Endless = (Int => Int) => Option[String => String]"
+        )
+      )
+    )
+    def row(name: String) = rows.definitionRows.find(_.definition.name == name).get
+    (row("e.Narrow").size must_== "~ω")
+      .and(row("e.Narrow").definition.estimated must_== List(Size.PastWidth))
+      .and(row("e.Wide").size must_== "~ωⁿ")
+      .and(row("e.Wide").definition.estimated must_== List(Size.PastCoefficient))
+      .and(row("e.Endless").size must_== "?")
+      .and(row("e.Endless").definition.unbound.map(_.render) must_== List(Size.NoBound))
   }
 
   // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation

@@ -1,5 +1,6 @@
 package cardinality.analysis.inhabitation
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.resolution.TopTypes
 import cardinality.capacity.Size
 import cardinality.types.Traversals
@@ -172,9 +173,11 @@ object Inhabitation {
     /** A value space the estimate read: the capacity `≤2^32` for an `Int`, `ω` for a sealed family,
       * `ε₀` for a function space. The size's own rendering, bound and not proof — an exact count
       * still renders as `Finite`. What is known: more than 127 values, since every count to 127 is
-      * an exact coefficient (`FinitePart.exact`) and the algebra keeps zero and one exact; and a
-      * space with no infinite tier is a finite count. An infinite tier is not proof of an infinite
-      * count: `Size.pow` reads a finite power whose exponent is too wide to raise as `ω`.
+      * an exact coefficient (`FinitePart.exact`) and the algebra keeps zero and one exact; a space
+      * with no infinite tier is a finite count; and an unmarked infinite tier is an infinite count.
+      * A space marked as an upper bound (`Size.bounds`: a finite power too wide to raise read as
+      * `ω`, a coefficient read as the tier above) proves nothing of its tier; it is held only
+      * inside an estimate, and is `?` where estimates are off (`Count.estimated`).
       */
     case Bounded(size: Size)
     case Unresolved(reasons: List[String])
@@ -214,7 +217,8 @@ object Inhabitation {
     }
 
     /** Whether the count is known to be at least `n`: the solver's count, or a bounded space's
-      * floor (more than 127 values, `Bounded`); an estimate's guess is not.
+      * floor (more than 127 values, `Bounded`, an infinite tier included only as that floor, since
+      * a marked one may stand for a finite count); an estimate's guess is not.
       */
     def atLeast(n: BigInt): Boolean = this match {
       case Finite(value)                  => value >= n
@@ -318,16 +322,28 @@ object Inhabitation {
         throw new IllegalArgumentException(s"a solver count has no exact card: $count")
     }
 
-    /** A count the capacity algebra read: exact where every coefficient is, a bound otherwise. */
+    /** A count the capacity algebra read: exact where every coefficient is, a bound otherwise, and
+      * an estimate where the space is only an upper bound (`Size.bounds`).
+      */
     def estimated(space: Size): Count =
-      Card.ofSize(space).fold(bounded(space))(of)
+      if (space.upperBound) ceiling(space) else Card.ofSize(space).fold(bounded(space))(of)
 
     private def bounded(space: Size): Count =
-      if (space.hasInfinite) Bounded(space)
+      if (space.upperBound) ceiling(space)
+      else if (space.hasInfinite) Bounded(space)
       else
         cardinality.capacity.SizeOptics.exactValue
           .getOption(space.finite)
           .fold[Count](Bounded(space))(Finite(_))
+
+    // A space the algebra read only as an upper bound: that estimate, its reasons logged, where
+    // estimates are on; `?` with them otherwise, and always where it bounds nothing.
+    private def ceiling(space: Size): Count =
+      space.bounds
+        .foldLeft(Option.unless(space.unbounded)(Bounded(space): Count))((count, why) =>
+          count.flatMap(Estimates.fallback(why)(_))
+        )
+        .getOrElse(Unresolved(space.bounds))
 
   }
 

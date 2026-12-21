@@ -26,6 +26,11 @@ private[cardinality] object Kleene {
     def epsilon: V
     def plus(a: V, b: V): V
     def coefficients: Tiers.Coefficients[C]
+
+    /** `value`, built from `from`, keeping what the carrier marks on `from` beside its coordinates
+      * (a size's upper-bound mark, `Size.bounds`).
+      */
+    def keep(@scala.annotation.unused from: V, value: V): V = value
   }
 
   /** A settled cycle's reading: rounds a member's degree rose in, grown rounds since, and each
@@ -91,7 +96,7 @@ private[cardinality] object Kleene {
     val limits = updated.toList.flatMap { (g, t) =>
       val window = 2 * (g.size + 1)
       def moved(from: Map[K, V]) = g.filter(n => from(n) != after(n))
-      if (t.rises > window) moved(t.origin).map(_ -> carrier.epsilon)
+      if (t.rises > window) moved(t.origin).map(n => n -> carrier.keep(after(n), carrier.epsilon))
       else if (t.steady >= window) moved(t.start).map(n => n -> limit(t.start(n), after(n)))
       else Nil
     }.toMap
@@ -111,9 +116,12 @@ private[cardinality] object Kleene {
     val target = Tiers.above(growing)
     val coefficient = if (target == growing) c.one else c.add(now(target), c.one)
     val degree = carrier.powerDegree(after)
-    carrier.of(
-      now.indices.map(i => if (i > target) now(i) else if (i == target) coefficient else c.zero),
-      if (growing == Tiers.Power) Tiers.saturated(BigInt(degree) + 1) else degree
+    carrier.keep(
+      after,
+      carrier.of(
+        now.indices.map(i => if (i > target) now(i) else if (i == target) coefficient else c.zero),
+        if (growing == Tiers.Power) Tiers.saturated(BigInt(degree) + 1) else degree
+      )
     )
   }
 

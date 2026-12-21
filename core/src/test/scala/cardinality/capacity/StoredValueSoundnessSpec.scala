@@ -72,6 +72,7 @@ class StoredValueSoundnessSpec extends Specification {
       an enclosing template's abstract member is a parameter      $abstractMember
       a match type stuck on its own parameters is theirs           ${Pending.knownLoss(stuckMatch)}
       a floating-point stand-in survives sums and products        $lossy
+      a count too wide to materialize is no number, exactly      $pastWidth
       every class of reasons renders, unresolved first             ${Pending.knownLoss(
       reasonClasses
     )}
@@ -845,6 +846,32 @@ class StoredValueSoundnessSpec extends Specification {
       "enum Shape { case C(r: Double); case S(s: Double) }\nfinal case class P(a: Double, b: Int)"
     )
     (found(("Shape", Enum)) === "≤2^65 (lossy)").and(found(("P", Class)) === "≤2^96 (lossy)")
+  }
+
+  // Three counts the algebra cannot materialize (`Size.bounds`, owner ruling 2026-12-21). Exactly
+  // (estimates off) each row is `?` naming the bound it would be (EstimatesSpec.pastWidth shows it).
+  // `Int => Int` holds 2^(32·2^32) = 2^(2^37) values, a capacity of 2^37 bits.
+  //   - `Narrow = (Int => Int) => Boolean`: 2^(2^(2^37)), finite; the exponent's 2^37 bits are past
+  //     what `FinitePart.pow` raises, so it reads ω, an upper bound. It was an unmarked ω.
+  //   - `Coefficient = Either[String, Int => Int] => Int`: Int^(ω + 2^(2^37)) = Int^ω · Int^(2^(2^37)),
+  //     a finite coefficient times ω, read as ωⁿ (the tier above), an upper bound.
+  //   - `Power = (Int => Int) => Option[String]`: (ω + 1)^N for N = 2^(2^37), which over the tiers
+  //     is (2^N − N − 1)·ωⁿ + N·ω + 1: a coefficient past the width at ωⁿ, read as ε₀, an upper
+  //     bound (one unit of ωⁿ would be below the count).
+  //   - `Endless = (Int => Int) => Option[String => String]`: `String => String` is ε₀, so this is
+  //     (ε₀ + 1)^N = (2^N − 1)·ε₀ + 1, a coefficient past the width at ε₀, above which no tier is:
+  //     no upper bound, `?` with estimates on too.
+  def pastWidth = {
+    val found = rows(
+      "type Narrow = (Int => Int) => Boolean\n" +
+        "type Coefficient = Either[String, Int => Int] => Int\n" +
+        "type Power = (Int => Int) => Option[String]\n" +
+        "type Endless = (Int => Int) => Option[String => String]"
+    )
+    (found(("Narrow", Alias)) === s"unresolved[${Size.PastWidth}]")
+      .and(found(("Coefficient", Alias)) === s"unresolved[${Size.PastCoefficient}]")
+      .and(found(("Power", Alias)) === s"unresolved[${Size.PastCoefficient}]")
+      .and(found(("Endless", Alias)) === s"unresolved[${Size.NoBound}]")
   }
 
   // An unknown name is not hidden behind an open abstraction, nor an open one behind a parameter:

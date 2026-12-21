@@ -596,9 +596,15 @@ The current API and representation have important limits:
   (each value picks its own; `Carrier { type X = Boolean }` reads its members at `Boolean`),
   a member hidden at a use site, an inline or polymorphic member and overriders it cannot settle
   are each the row's reason. An open class of the JDK (`Exception`) stays open to implementations.
-- `EffectiveOmega` conflates unresolved and unsupported types, countable infinity, and some very
-  large finite results; `EffectiveEpsilon0` ($\varepsilon_0$) is the tier marker above it and is coarse in the
-  same way. A result that equals either marker is not by itself a mathematical result, and the
+- `EffectiveOmega` conflates unresolved and unsupported types and countable infinity;
+  `EffectiveEpsilon0` ($\varepsilon_0$) is the tier marker above it and is coarse in the same way. A
+  count too wide to materialize is never one of them unmarked (owner rulings 2026-12-21): a finite
+  power whose exponent is too wide to raise (`(Int => Int) => Boolean`, $2^{2^{2^{37}}}$) reads
+  $\omega$, and a tier coefficient too wide reads one unit of a tier above it, each marked as an
+  upper bound (`Size.bounds`), so the row is an estimate (`~ω`) or, with estimates off, `?`. One
+  unit of the tier above (`ω·t`) bounds every multiple of a finite or $\omega$ coefficient; at
+  $\omega^n$, where `ω·ωⁿ` is $\omega^n$ again, the bound is $\varepsilon_0$; at $\varepsilon_0$
+  no tier is above, and the row is `?`, no upper bound. A result that equals either marker is not by itself a mathematical result, and the
   $\varepsilon_0$ tier is countable, not uncountable.
 - The traversal estimates unions by addition (deduplicating identical syntax only) and intersections
   by minimum, so it cannot see overlap or subtyping. It does not resolve generic definitions. An

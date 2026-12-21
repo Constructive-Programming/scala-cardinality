@@ -61,11 +61,11 @@ class SizeSpec extends Specification {
     omega to epsilon-zero terminates           ${EffectiveOmega.pow(
       EffectiveEpsilon0
     ) === EffectiveEpsilon0}
-    huge finite exponents become omega         ${IntSize.pow(
-      FiniteSize(
-        BigInt(Int.MaxValue) + 1
-      )
-    ) === EffectiveOmega}
+    a finite power too wide is a marked omega  $pastWidth
+    a coefficient too wide marks the tier above $pastCoefficient
+    so does a bounded power's, at epsilon-zero $pastBound
+    a coefficient too wide at epsilon-zero bounds nothing $noBound
+    a marked size marks what it reaches        $markedCarried
     tiny times finite rounds up                ${TinySize(3) * IntSize === FiniteSize(34)}
 
   Natural sums keep every contribution
@@ -171,5 +171,53 @@ class SizeSpec extends Specification {
       3
     )).render === "2ε₀ + ω + 3"}
   """
+
+  // Exponents of 2^31 bits: at most 2^(2^(2^31)) values, a width `FinitePart.pow` cannot raise
+  // (`1 << bits` past an Int). Each result below is finite or at a lower tier than it reads, so it
+  // carries the upper-bound mark (owner ruling 2026-12-21; it was an unmarked ω or tier).
+  private val wide = FiniteSize(BigInt(Int.MaxValue) + 1)
+
+  // Int^N, N ≤ 2^(2^31): a finite count of at most 2^(32·2^(2^31)) values, read as ω and marked.
+  def pastWidth = {
+    val read = IntSize.pow(wide)
+    (read === EffectiveOmega).and(read.bounds === List(Size.PastWidth))
+  }
+
+  // Int^(ω + N) = Int^ω · Int^N: ω times a finite coefficient past the width, c·ω, read as one unit
+  // of the tier above, ωⁿ, and marked. (`Size.overInfinite`.)
+  def pastCoefficient = {
+    val read = IntSize.pow(EffectiveOmega + wide)
+    (read.top === Tiers.Power).and(read.bounds === List(Size.PastCoefficient))
+  }
+
+  // (ω + 1)^N for a capacity N past the width: by the binomial expansion over the tiers,
+  // (2^N − N − 1)·ωⁿ + N·ω + 1, a coefficient past the width at ωⁿ. One unit of ωⁿ, which it read
+  // before the ruling of 2026-12-21, is below that count in the order; ε₀ is above every c·ωⁿ, so
+  // it reads ε₀, marked as an upper bound. (`Size.bounded`.)
+  def pastBound = {
+    val read = (EffectiveOmega + UnitSize).pow(wide)
+    (read === EffectiveEpsilon0).and(read.bounds === List(Size.PastCoefficient))
+  }
+
+  // (ε₀ + 1)^N for the same N: (2^N − 1)·ε₀ + 1, a coefficient past the width at ε₀, which no
+  // tier is above: no upper bound, and one unit of ε₀ would be below the count. (`Size.bounded`.)
+  def noBound = {
+    val read = (EffectiveEpsilon0 + UnitSize).pow(wide)
+    (read.unbounded must beTrue).and(read.bounds === List(Size.NoBound))
+  }
+
+  // A sum, product, power, minimum or widening reaching a marked size is marked; the mark takes no
+  // part in equality, as `powerDegree` does not.
+  def markedCarried = {
+    val marked = IntSize.pow(wide)
+    List(
+      marked + IntSize,
+      IntSize * marked,
+      BooleanSize.pow(marked),
+      marked.pow(TinySize(2)),
+      marked.min(IntSize),
+      marked.widen
+    ).map(_.bounds) === List.fill(6)(List(Size.PastWidth))
+  }
 
 }

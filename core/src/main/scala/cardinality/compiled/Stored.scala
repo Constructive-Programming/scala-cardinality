@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.capacity.*
 import cardinality.capacity.Definition.{Kind, Unbound}
 import cardinality.types.Traversals
@@ -56,8 +57,22 @@ final private[compiled] class Stored(world: World)(using Context) {
   import Equations.{given, *}
   import Stored.{Env, Row}
 
-  /** The row of a definition. */
-  def row(kind: Kind, tree: Tree): Either[String, Row] = (kind, tree) match {
+  /** The row of a definition. A size it shows that is only an upper bound of its count
+    * (`Size.bounds`) is an estimate, its reasons logged, where estimates are on, and `?` with them
+    * where they are off; one that bounds nothing (`Size.NoBound`) is `?` either way.
+    */
+  def row(kind: Kind, tree: Tree): Either[String, Row] = read(kind, tree).map(ceiling)
+
+  private def ceiling(row: Row): Row =
+    row.size.filter(_.upperBound && row.unbound.isEmpty).fold(row) { size =>
+      size.bounds
+        .foldLeft(Option.unless(size.unbounded)(row))((kept, why) =>
+          kept.flatMap(Estimates.fallback(why)(_))
+        )
+        .getOrElse(Row(None, size.bounds.map(Unbound.Refusal(_))))
+    }
+
+  private def read(kind: Kind, tree: Tree): Either[String, Row] = (kind, tree) match {
     case (Kind.Object, _) => Right(Row(Some(UnitSize), Nil))
     // A constructor alias names a function on types, and an open trait or abstract class has no
     // value of its own: a dash, no size and no reason.

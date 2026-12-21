@@ -41,7 +41,7 @@ private[cardinality] object SequenceElimination {
 
   private val OpenTier =
     "sequence elimination: a longer length's count is read only by the capacity algebra, at an " +
-      "infinite tier that may stand for a finite count (ω or ε₀)"
+      "infinite tier marked as an upper bound that may stand for a finite count (ω or ε₀)"
 
   def count(
       rest: List[Binding],
@@ -67,10 +67,14 @@ private[cardinality] object SequenceElimination {
           val longer = vectors.tail.map(variant)
           longer
             .collectFirst { case unresolved: Count.Unresolved => unresolved }
-            .orElse(longer.collectFirst { case _: Count.Infinite => Count.Epsilon })
-            // A bounded space at an infinite tier may be a finite count too wide to raise.
+            // An infinite count, or a bounded space at an unmarked infinite tier, at some length.
             .orElse(longer.collectFirst {
-              case c if !c.isFinite => Count.Unresolved(List(OpenTier))
+              case _: Count.Infinite                                  => Count.Epsilon
+              case Count.Bounded(s) if s.hasInfinite && !s.upperBound => Count.Epsilon
+            })
+            // A bounded space marked as an upper bound may be a finite count too wide to raise.
+            .orElse(longer.collectFirst {
+              case Count.Bounded(s) if s.hasInfinite => Count.Unresolved(List(OpenTier))
             })
             .orElse(Option.when(longer.exists(_.atLeast(2)))(Count.Countable))
             // Estimate: every longer length has an answer (the empty one, weakened) and lengths

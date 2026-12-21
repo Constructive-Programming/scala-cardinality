@@ -92,10 +92,12 @@ private[compiled] object Algebra {
   // rules"): over an empty element type the empty one; over a finite one its lengths, ω; over an
   // infinite one each lap multiplies by ω, a degree without bound, ε₀ (`List[String]`). A set or
   // a map is a function into Boolean or an option, read by `Size.pow`: `Set[String]` is `2^ω`, ω.
+  // An element marked as an upper bound (`Size.bounds`) marks the list: its infinite tier may
+  // stand for a finite element type.
   def linear(element: Size): Size =
-    if (element == NothingSize) UnitSize
-    else if (element.hasInfinite) EffectiveEpsilon0
-    else EffectiveOmega
+    (if (element == NothingSize) UnitSize
+     else if (element.hasInfinite) EffectiveEpsilon0
+     else EffectiveOmega).marked(element)
 
   // The base types of `BaseTypes` that are classes, by fully qualified name.
   private val Based: Map[String, Size] =
