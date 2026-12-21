@@ -70,24 +70,47 @@ private[compiled] object Bodies {
   }
 
   // Whether evaluating a term always throws: `throw`, the library's `???` and `sys.error`, one of
-  // them ascribed, a block whose result throws, a conditional or match every branch of which
-  // throws or whose scrutinee does (`val _ = ???`, a pattern definition's), and a parameter's
-  // default whose body throws (`defaulted`; a by-name parameter's too, as a by-name argument is
-  // taken as evaluated).
+  // them ascribed, a conditional or match every branch of which throws, a parameter's default whose
+  // body throws (`defaulted`; a by-name parameter's too, as a by-name argument is taken as
+  // evaluated), or a part the term always evaluates that throws (`Definite`'s strict positions): a
+  // block's statements (a term, a strict `val`) and result, an `if`'s condition, a match's
+  // scrutinee (`val _ = ???`, a pattern definition's), a call's function and its arguments a
+  // parameter takes by value, and a selection's receiver.
   private def throws(term: TermTree)(using Context): Boolean = term match {
     case _ if defaulted(term) => true
     case _: Throw             => true
     // The written name first: resolving every reference reaches signatures that do not read.
-    case ref: TermReferenceTree =>
-      Reentry.written(ref) == "???" && ref.symbol.displayFullName == "scala.Predef$.???"
-    case Apply(fun: TermReferenceTree, _) =>
-      Reentry.written(fun) == "error" && fun.symbol.displayFullName == "scala.sys.package$.error"
-    case Typed(inner, _)        => throws(inner)
-    case Block(_, result)       => throws(result)
-    case If(_, yes, no)         => throws(yes) && throws(no)
-    case Match(selector, cases) =>
+    case ref: TermReferenceTree
+        if Reentry.written(ref) == "???" && ref.symbol.displayFullName == "scala.Predef$.???" =>
+      true
+    case Select(qualifier, _)  => throws(qualifier)
+    case Apply(fun, arguments) =>
+      raises(fun) || throws(fun) || arguments.zipWithIndex.exists { (argument, i) =>
+        throws(argument) && Definite.byValue(fun, i)
+      }
+    case TypeApply(fun, _)         => throws(fun)
+    case NamedArg(_, argument)     => throws(argument)
+    case Typed(inner, _)           => throws(inner)
+    case Block(statements, result) => statements.exists(statement) || throws(result)
+    case If(condition, yes, no)    => throws(condition) || throws(yes) && throws(no)
+    case Match(selector, cases)    =>
       throws(selector) || cases.nonEmpty && cases.forall(c => throws(c.body))
     case _ => false
+  }
+
+  // `sys.error`, by its written name first.
+  private def raises(fun: TermTree)(using Context): Boolean = fun match {
+    case ref: TermReferenceTree =>
+      Reentry.written(ref) == "error" && ref.symbol.displayFullName == "scala.sys.package$.error"
+    case _ => false
+  }
+
+  // A block's statement the block always evaluates: a term, or a strict `val`'s value (a lazy one
+  // runs only where something reads it, a definition not at all).
+  private def statement(tree: Tree)(using Context): Boolean = tree match {
+    case local: ValDef if local.symbol.kind != TermSymbolKind.LazyVal => local.rhs.exists(throws)
+    case term: TermTree                                               => throws(term)
+    case _                                                            => false
   }
 
   // Whether a term reads a parameter's default (as the argument a parent's clause leaves out) whose

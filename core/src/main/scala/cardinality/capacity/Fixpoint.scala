@@ -377,7 +377,7 @@ private[cardinality] object Fixpoint {
       group.toList
         .map { name =>
           ctx.parents.get(name) match {
-            case Some(children) => TinySize(children.count(group).toByte)
+            case Some(children) => Size.finite(FinitePart.exact(children.count(group)))
             case None           =>
               ctx
                 .arms(name)

@@ -171,7 +171,7 @@ private[compiled] object Definite {
 
   // Whether a call's function takes its argument at `i` by value: its type says so, and it is no
   // inline method and no `&&` or `||`, whose operand is evaluated on one value of the left one.
-  private def byValue(function: Tree, i: Int)(using Context): Boolean =
+  def byValue(function: Tree, i: Int)(using Context): Boolean =
     !called(Reentry.unapplied(function)._1).exists { m =>
       m.isInline || m.owner.displayFullName == "scala.Boolean" && Set("&&", "||")(m.name.toString)
     } && Try(function match {

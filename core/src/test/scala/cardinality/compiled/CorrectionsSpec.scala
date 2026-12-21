@@ -17,6 +17,7 @@ class CorrectionsSpec extends Specification {
     a concrete class nothing extends is final, written open or not $open
     an enum whose construction throws has no value on either side  $thrown
     a class never built stores nothing, nor does a class inside it $unbuilt
+    a throw in any strictly evaluated part leaves a class unbuilt   $strictParts
     a member only a never-built subclass overrides does not vary   $dormant
   """
 
@@ -69,6 +70,14 @@ class CorrectionsSpec extends Specification {
       |  final class Live { final case class Leaf(b: Boolean) }
       |  object DeadO { val z: Int = ???; final case class In(b: Boolean) }
       |  final case class HoldsLeaf(l: Dead#Leaf, b: Boolean)
+      |  final class DeadIf(b: Boolean) { val x: Int = if (???) 1 else 2 }
+      |  final class DeadStat { val y: Int = { ???; 1 } }
+      |  final class DeadVal { val y: Int = { val u: Int = ???; 1 } }
+      |  final class DeadArg { val w: Int = math.abs(???) }
+      |  final class DeadSel { val w: Int = (??? : String).length }
+      |  final class LiveName { val w: Boolean = Option(true).getOrElse(???) }
+      |  final class LiveAnd { val w: Boolean = false && ??? }
+      |  final class LiveLazy { val y: Int = { lazy val u: Int = ???; 1 } }
       |  trait DT { def m: Boolean = true; def k: Boolean }
       |  class DTSub extends DT { override def m: Boolean = false; def k = true; val z: Int = ??? }
       |  abstract class DA { def m: Boolean = true; def k: Boolean }
@@ -174,6 +183,24 @@ class CorrectionsSpec extends Specification {
       Some(TinySize(0))
     ))
       .and(List("fix.Live#Leaf", "fix.DeadO.In").map(size) must_== List.fill(2)(Some(TinySize(2))))
+
+  // An initializer throws when a part it always evaluates throws (D26): an `if`'s condition
+  // (`DeadIf`), a block's statement, a term or a strict `val` (`DeadStat`, `DeadVal`), an argument
+  // taken by value (`DeadArg`) and a selection's receiver (`DeadSel`). None is built: each stores
+  // no value (they read 1, the one value of a class whose initializer was read as running, and
+  // `DeadIf` 2, its Boolean). A by-name argument, the right operand of `&&` and a lazy `val` are not
+  // always evaluated: `LiveName`, `LiveAnd` and `LiveLazy` are built, and hold no field a
+  // constructor chooses, 1.
+  private def strictParts =
+    (List("fix.DeadIf", "fix.DeadStat", "fix.DeadVal", "fix.DeadArg", "fix.DeadSel").map(
+      size
+    ) must_==
+      List.fill(5)(Some(TinySize(0))))
+      .and(
+        List("fix.LiveName", "fix.LiveAnd", "fix.LiveLazy").map(size) must_== List.fill(3)(
+          Some(TinySize(1))
+        )
+      )
 
   // `DRSub` is never built, so its override of `m` never runs: on every `DR`, `m` is `true`, and
   // `g` is one of the 2^2 functions of `x` (the old front end lets `m` vary: 2^(2 × 2)). `DMLive`
