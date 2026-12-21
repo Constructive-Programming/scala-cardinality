@@ -175,15 +175,33 @@ final private[compiled] class Spaces(world: World)(using Context) {
     } yield c.staticRef.appliedTo(arguments) -> c
   }
 
-  // A case class's fields' types, as a value of `tpe` holds them. A `var`'s setter is a parameter
-  // accessor too.
+  // A case class's fields' types, as a value of `tpe` holds them.
   private def fieldTypes(tpe: Type, cls: ClassSymbol): List[Type] =
-    cls.declarations
-      .collect {
-        case field: TermSymbol if field.isParamAccessor && !field.name.toString.endsWith("_=") =>
-          field.typeAsSeenFrom(tpe)
-      }
-      .collect { case t: Type => Spaces.plain(t) }
+    fields(cls).map(_.typeAsSeenFrom(tpe)).collect { case t: Type => Spaces.plain(t) }
+
+  // A case class's fields. A `var`'s setter is a parameter accessor too.
+  private def fields(cls: ClassSymbol): List[TermSymbol] =
+    cls.declarations.collect {
+      case field: TermSymbol if field.isParamAccessor && !field.name.toString.endsWith("_=") =>
+        field
+    }
+
+  /** Whether a space's values are read by their fields where the definition `site` is: rule B reads
+    * a case class of the program whose constructor the site may not call, or with a field it may
+    * not select, by what its public builders make, which its fields' types do not bound
+    * (`Sums.accessRefusal`). The standard library's (`::`) keep the standard model's reading.
+    */
+  def fieldwise(space: Space, site: Symbol): Boolean = space match {
+    case Fields(_, cls, parts) => built(cls, site) && parts.forall(fieldwise(_, site))
+    case Union(parts)          => parts.forall(fieldwise(_, site))
+    case _                     => true
+  }
+
+  // Whether the site may call a case class's constructor and select each of its fields (rule B).
+  private def built(cls: ClassSymbol, site: Symbol): Boolean =
+    !world.shaped(cls) ||
+      Shapes.tree(cls).exists(below => World.callable(below.rhs.constr.symbol, site)) &&
+      fields(cls).forall(World.selectable(_, site))
 
   /** The values a clause is reached with: its own pattern's, less the earlier clauses'. */
   def reached(own: Space, earlier: List[Space]): Option[Space] =

@@ -287,9 +287,14 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
               Traversals.sequence(taken.map { parameter =>
                 val before = env.copy(preceding = !parameter.symbol.isInline)
                 // A case clause around the definition may bind it at a narrower type, or its fields.
+                // A case class rule B reads by its builders is not read by its fields: where the
+                // clause takes all its values, it is the parameter's type; elsewhere it is not read.
+                val declared = parameter.tpt.toType
                 written.scope.narrowed.get(parameter.symbol) match {
-                  case Some(space) => spaces.shape(space, shapes.of(_, before), Uncovered(Clauses))
-                  case None        => shapes.of(parameter.tpt.toType, before)
+                  case Some(space) if spaces.fieldwise(space, before.site) =>
+                    spaces.shape(space, shapes.of(_, before), Uncovered(Clauses))
+                  case Some(space) if !spaces.whole(space, declared) => Left(Uncovered(Clauses))
+                  case _                                             => shapes.of(declared, before)
                 }
               })
             )

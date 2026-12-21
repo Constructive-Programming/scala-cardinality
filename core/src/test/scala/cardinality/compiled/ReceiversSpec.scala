@@ -94,6 +94,16 @@ class ReceiversSpec extends Specification {
       |  def any(that: Any, x: Boolean): Boolean = that match { case o: PBox[?] => def g(y: Boolean): Boolean = o.n; g(x); case _ => true }
       |  def anyDirect[A](o: PBox[A], x: Boolean, y: Boolean): Boolean = o.n
       |}
+      |final case class PPriv private (a: Boolean)
+      |object PPriv { def zero: PPriv = new PPriv(false) }
+      |final case class PHid(private val a: Boolean, b: Boolean)
+      |object PatPriv {
+      |  def all(x: PPriv): Boolean = x match { case PPriv(a) => def g: Boolean = a; g }
+      |  def some(x: PPriv): Boolean = x match { case PPriv(true) => true; case PPriv(a) => def g: Boolean = a; g }
+      |  def direct(x: PPriv): Boolean = x.a
+      |  def hid(x: PHid): Boolean = x match { case PHid(_, b) => def g: Boolean = b; g }
+      |  def hidDirect(x: PHid): Boolean = x.b
+      |}
       |object PatGen { def outer[A](y: Option[A], a: A): A = y match { case Some(_) => def inner: A = a; inner; case None => a } }
       |object PatSpace {
       |  def later(y: Option[Boolean]): Boolean = y match { case Some(true) => true; case Some(v) => def inner: Boolean = v; inner; case None => true }
@@ -433,7 +443,12 @@ class ReceiversSpec extends Specification {
   // `consDirect` reads them beside `y`; `PPair(a, b)`, a Boolean of two Booleans, 2^4. A field left
   // unbound is still read, through the parameter: `part` is `pair`'s 2^4, and `gen`'s `PGen[Unit]`
   // is a Unit and a Boolean, 2^2. A type a pattern binds (`PBox[?]`'s `_$1`) is a type
-  // of its own, as a method's type parameter is (`anyDirect`).
+  // of its own, as a method's type parameter is (`anyDirect`). A case class rule B reads by its
+  // builders is not read by its fields' types, which may hold values no builder makes: `PPriv`'s
+  // constructor is private and its one factory builds `PPriv(false)`, one value, so `PatPriv.all`'s
+  // `g`, under a clause taking every `PPriv`, is a Boolean of one value, 2^1, as `direct` (not
+  // 2^2, `a` read as any Boolean). `some`'s second clause takes some `PPriv`s only: not read. `PHid`
+  // has a private field: `hid`'s `g` is `hidDirect`'s reading of `PHid`, refused.
   private def left(name: String) = count(name) match {
     case Count.Unresolved(List(reason)) =>
       reason.stripPrefix(s"${TastyFrontEnd.Uncovered}: ").takeWhile(_ != ':')
@@ -463,6 +478,12 @@ class ReceiversSpec extends Specification {
       .and(count("recv.PatFields.part.<case#1>.g") must_== Count.Finite(16))
       .and(count("recv.PatFields.gen.<case#1>.g") must_== Count.Finite(4))
       .and(count("recv.PatFields.any.<case#1>.g") must_== count("recv.PatFields.anyDirect"))
+      .and(count("recv.PatPriv.all.<case#1>.g") must_== count("recv.PatPriv.direct"))
+      .and(count("recv.PatPriv.all.<case#1>.g") must_== Count.Finite(2))
+      .and(
+        left("recv.PatPriv.some.<case#1>.g") must_== "a value a case clause around leaves not read"
+      )
+      .and(count("recv.PatPriv.hid.<case#1>.g") must_== count("recv.PatPriv.hidDirect"))
       .and(
         List(
           "recv.PatWhole.wrap.<case#1>.<new#1>.run",
