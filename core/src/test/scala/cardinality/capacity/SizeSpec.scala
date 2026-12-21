@@ -30,9 +30,12 @@ class SizeSpec extends Specification {
     epsilon-zero is larger than omega          ${EffectiveEpsilon0
       .larger(EffectiveOmega)
       .and(!EffectiveOmega.larger(EffectiveEpsilon0))}
-    larger is antisymmetric for lossy sizes    ${FloatSize
-      .larger(LongSize)
-      .and(!LongSize.larger(FloatSize))}
+    larger is antisymmetric for lossy sizes    ${LongSize
+      .larger(FloatSize)
+      .and(!FloatSize.larger(LongSize))}
+    lossy breaks a tie at equal width          ${FloatSize
+      .larger(IntSize)
+      .and(!IntSize.larger(FloatSize))}
     tiny larger is irreflexive                 ${!TinySize(4).larger(TinySize(4))}
     finite larger orders by bits               ${IntSize
       .larger(ByteSize)

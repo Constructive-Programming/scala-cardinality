@@ -323,15 +323,17 @@ sealed trait FinitePart { self =>
 
 object FinitePart {
 
-  /** Finite-part order: by rank (exact, capacity, lossy), then width; count for two exact. */
+  /** Finite-part order: by bound (the count for two exact, else the width, each part holding at
+    * most `2^bits` values), then rank (exact, capacity, lossy) at an equal width. A `Float` is
+    * below a `Long`: `≤2^32 (lossy)` bounds fewer values than `≤2^64`.
+    */
   implicit val order: Order[FinitePart] = Order.from { (a, b) =>
-    val byRank = a.rank.compare(b.rank)
-    if (byRank != 0) byRank
-    else
-      (a, b) match {
-        case (Exact(x), Exact(y)) => x.compare(y)
-        case _                    => a.bits.compare(b.bits)
-      }
+    (a, b) match {
+      case (Exact(x), Exact(y)) => x.compare(y)
+      case _                    =>
+        val byWidth = a.bits.compare(b.bits)
+        if (byWidth != 0) byWidth else a.rank.compare(b.rank)
+    }
   }
 
   /** The exact count zero: stable, so a bare `case Zero` matches by equality. */
@@ -380,7 +382,9 @@ object FinitePart {
 
   }
 
-  /** A floating-point stand-in above exact widths; like a capacity's, its width is a bound. */
+  /** A floating-point stand-in, above a capacity of its width; like a capacity's, its width is a
+    * bound.
+    */
   final case class Lossy(bits: BigInt) extends FinitePart {
 
     def rank: Int = 2

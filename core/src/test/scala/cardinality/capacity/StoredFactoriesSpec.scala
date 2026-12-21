@@ -15,6 +15,7 @@ class StoredFactoriesSpec extends Specification {
     A class only factories build
       the largest space a factory builds, read through delegation    $largest
       fields no public member shows are one value                    $hidden
+      the largest is the widest bound, lossy or not                  $widest
       no factory: no space                                           ${Pending.knownLoss(noBuilder)}
   """
 
@@ -28,6 +29,11 @@ class StoredFactoriesSpec extends Specification {
       |final class Mute private (private val a: Boolean)
       |object Mute { def of(a: Boolean): Mute = new Mute(a) }
       |final class Lone private (val a: Boolean)
+      |final class Mixed private (val f: Float, val l: Long)
+      |object Mixed {
+      |  def a(x: Float): Mixed = new Mixed(x, 0L)
+      |  def b(y: Long): Mixed = new Mixed(0f, y)
+      |}
       |""".stripMargin
   )
 
@@ -37,6 +43,11 @@ class StoredFactoriesSpec extends Specification {
 
   // `Mute.of` builds min(2, |a|), but no public member reads `a`: one value.
   def hidden = found(("Mute", Class)) === "1"
+
+  // `Mixed` stores Float × Long, ≤2^96 (lossy). `a` builds min(≤2^32 (lossy), ≤2^96 (lossy)) =
+  // ≤2^32 (lossy); `b` builds min(≤2^64, ≤2^96 (lossy)) = ≤2^64. The largest bound is `b`'s: a
+  // lossy width is still a bound of 2^bits, so ≤2^32 (lossy) is below ≤2^64.
+  def widest = found(("Mixed", Class)) === "≤2^64"
 
   // `Lone` has neither a public constructor nor a factory.
   def noBuilder =
