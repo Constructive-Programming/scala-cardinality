@@ -228,6 +228,7 @@ class TastyFrontEndSpec extends Specification {
       |  def record(r: Record): Boolean = true
       |  def line(l: Line): Boolean = true
       |  def veiled(v: Veiled): Boolean = true
+      |  def veiledOne(v: Veiled): Boolean = v._1
       |  def shut(s: Shut): Boolean = true
       |  def curried(c: Curried): Boolean = true
       |  def nested(x: Outer#In): Boolean = true
@@ -238,6 +239,7 @@ class TastyFrontEndSpec extends Specification {
       |  def cls: Cls = ???
       |  def rst: Rst = ???
       |  def fld: Fld = ???
+      |  def fldOne(f: FldC): Boolean = f match { case FldC(b) => b }
       |  def bare: Bare = ???
       |  def under: Under = ???
       |  def mixed: Mixed = ???
@@ -539,15 +541,15 @@ class TastyFrontEndSpec extends Specification {
     )
   }
 
-  // A plain class's parameter without `val` is no member: values that differ only there may be
-  // one. A type that reaches itself (through a class, or through an opaque alias read in its
+  // A plain class's parameter without `val` is no member, and where nothing at the site reads it,
+  // values differing only there are one value (owner ruling 2026-12-21): `Hidden` is `Secret`
+  // alone, one value, and `hidden` its one goal, 1. A type that reaches itself (through a class, or through an opaque alias read in its
   // scope), a family with an anonymous instance, an enum under a sealed family and an enum's class
   // case as a type are not read by the counting model: each is its `?`, with the model's reason.
   // So is a family with a case its file does not enumerate whole: a given object, an object nested
   // in a class, an open trait, a class something extends, a class with two parameter lists.
   private def refusals = {
     val expected = List(
-      "hidden" -> "sealed subtype hides a parameter",
       "loop" -> "recursive type not read",
       "anon" -> "sealed family has local or anonymous subclasses in its file",
       "holder" -> "sealed subtype outside the closed fragment",
@@ -559,14 +561,14 @@ class TastyFrontEndSpec extends Specification {
       "cls" -> "sealed subtype shape unreadable"
     )
     (reasons(false, expected.map(_._1)) must_== expected.map(_._2))
+      .and(count("types.Use.hidden") must_== Count.Finite(1))
       .and(count("types.Knot.none") must beLike {
         case Count.Unresolved(List(reason)) => reason must startWith("recursive type not read")
       })
   }
 
   // What no slice reads yet, each for its own reason, and what decision D5 now counts.
-  //   - A capability record with a private field no member exposes is not read yet, nor one with a
-  //     private constructor and no factory (rule B; `record` and `curried`, whose fields are
+  //   - A capability record with a private constructor and no factory is not read yet (rule B; `record` and `curried`, whose fields are
   //     public, are read: `RecordsSpec`); and a member of an enum nested in a class may read the
   //     instance around it (`key` reads `k`).
   //   - A case that pins its parent's parameter to a type holds values of `Index[Int]` only; one
@@ -574,7 +576,10 @@ class TastyFrontEndSpec extends Specification {
   //     pin; a case with a bounded parameter is no case at other types.
   //   - A case under two sealed levels would be summed twice. An enum's value case under a family
   //     is the enum's to read first (the enum itself reads it: `mixed` is one of 2). A case with a private constructor
-  //     or field is rule B's to read. Read now: `inv` 2 (`Co[A]` holds `Inv[S]`, `S <: A`, whose
+  //     is rule B's to read. A case class's private field is read through the public `_1` the
+  //     compiler gives it, which its extractor selects too (`veiledOne` and `fldOne` compile
+  //     outside the class): `Veiled` is its `b`, 2 values, so `veiled` is 2^2 = 4, and `Fld` is
+  //     `FldC`'s 2, so `fld` is 2. Read now: `inv` 2 (`Co[A]` holds `Inv[S]`, `S <: A`, whose
   //     `a` is an `A`: an atom, so a constant); `bare` 1 (no field; the old reading refuses it).
   //   - A case whose construction throws (an object's body, there ascribed too, an enum case's
   //     argument, a repeated or a named argument of a parent, in order or not, in any clause) is
@@ -588,7 +593,7 @@ class TastyFrontEndSpec extends Specification {
 
     val slots = "a sealed subtype that does not pass its own parameters to its parent"
     val expected = List(
-      "veiled" -> "a capability record with a parameter that is no public field",
+      "veiled" -> "Finite(4)",
       "shut" -> "a capability record with no constructor or factory the site may call",
       "nested" -> "a class nested in a class or a body",
       "index" -> slots,
@@ -599,7 +604,7 @@ class TastyFrontEndSpec extends Specification {
       "diamond" -> "a sealed subtype reached twice",
       "under" -> "an enum case under a sealed family",
       "rst" -> "a restricted constructor",
-      "fld" -> "a restricted field",
+      "fld" -> "Finite(2)",
       "bare" -> "Finite(1)",
       "thrown" -> "Finite(0)",
       "arg" -> "Finite(0)",

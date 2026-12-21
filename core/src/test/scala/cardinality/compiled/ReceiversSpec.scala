@@ -103,6 +103,8 @@ class ReceiversSpec extends Specification {
       |  def direct(x: PPriv): Boolean = x.a
       |  def hid(x: PHid): Boolean = x match { case PHid(_, b) => def g: Boolean = b; g }
       |  def hidDirect(x: PHid): Boolean = x.b
+      |  def hidA(x: PHid): Boolean = x match { case PHid(a, _) => a }
+      |  def hidOne(x: PHid): Boolean = x._1
       |}
       |object PatGen { def outer[A](y: Option[A], a: A): A = y match { case Some(_) => def inner: A = a; inner; case None => a } }
       |object PatSpace {
@@ -448,7 +450,10 @@ class ReceiversSpec extends Specification {
   // constructor is private and its one factory builds `PPriv(false)`, one value, so `PatPriv.all`'s
   // `g`, under a clause taking every `PPriv`, is a Boolean of one value, 2^1, as `direct` (not
   // 2^2, `a` read as any Boolean). `some`'s second clause takes some `PPriv`s only: not read. `PHid`
-  // has a private field: `hid`'s `g` is `hidDirect`'s reading of `PHid`, refused.
+  // has a private field `a`, yet the compiler gives the case class a public `_1` returning it and
+  // the extractor selects it (`hidA` and `hidOne` compile outside the class): the site observes
+  // `a` and `b`, so `PHid` is 2 × 2 = 4 values, `hidDirect` one of 2^4 = 16, and `hid`'s `g`,
+  // under a clause taking every `PHid` and bound to its `b`, the same 2^4 = 16.
   private def left(name: String) = count(name) match {
     case Count.Unresolved(List(reason)) =>
       reason.stripPrefix(s"${TastyFrontEnd.Uncovered}: ").takeWhile(_ != ':')
@@ -483,7 +488,8 @@ class ReceiversSpec extends Specification {
       .and(
         left("recv.PatPriv.some.<case#1>.g") must_== "a value a case clause around leaves not read"
       )
-      .and(count("recv.PatPriv.hid.<case#1>.g") must_== count("recv.PatPriv.hidDirect"))
+      .and(count("recv.PatPriv.hid.<case#1>.g") must_== Count.Finite(16))
+      .and(count("recv.PatPriv.hidDirect") must_== Count.Finite(16))
       .and(
         List(
           "recv.PatWhole.wrap.<case#1>.<new#1>.run",

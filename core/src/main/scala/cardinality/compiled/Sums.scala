@@ -190,8 +190,14 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
     // Why the site may not build or observe every value of a class case.
     private def accessRefusal(cls: ClassSymbol, below: ClassDef): Option[Unread] = {
       val name = cls.displayFullName
+      // A parameter nothing at the site reads is one value, however hidden (`Shapes.unread`).
+      val quiet = shapes.unread(below, env.site, env)
       val accessors = below.rhs.body.collect {
-        case v: ValDef if v.symbol.isParamAccessor => v.symbol
+        // One the site observes (a case field its `_N` shows: `World.observable`) is no refusal.
+        case v: ValDef
+            if v.symbol.isParamAccessor && !quiet.get(v.name.toString).exists(_.nonEmpty) &&
+              !World.observable(v.symbol, env.site) =>
+          v.symbol
       }
       // Each refusal has an estimate: the case's fields read as if public, an upper bound
       // (rule B: no builder makes more than its fields hold; docs/plans/estimates.md).
@@ -205,7 +211,8 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
       if (!World.callable(below.rhs.constr.symbol, env.site))
         upper(Uncovered(s"a restricted constructor: $name"))
       // The compiler gives a plain class's parameter without `val` an accessor private to
-      // the instance. It is no member: values that differ only there may be one value.
+      // the instance. It is no member; one nothing at the site reads is one value (`quiet`), one a
+      // member reads is not read here.
       else if (accessors.exists(_.visibility == Visibility.PrivateThis))
         upper(Refused(s"${Sums.Hides}${cls.name}"))
       // A field the site may not select, or may select on `this` alone (`protected[this]`).

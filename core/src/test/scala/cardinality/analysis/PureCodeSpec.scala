@@ -18,14 +18,10 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   def is = s2"""
     A var is a val
       a var field of an open or final class is a field             $varFields
-      a private var field stays hidden state                        ${Pending.knownLoss(
-      privateVarField
-    )}
+      a private var field nothing reads is one value                $privateVarField
       an abstract var is a record member, a concrete one a value    $varMembers
       var fields of a sealed family or case class are its product   $varProducts
-      a private var field of a sealed subtype stays hidden          ${Pending.knownLoss(
-      privateVarProduct
-    )}
+      a private case field is read through its `_1`                 $privateVarProduct
       a plain parameter of a sealed leaf is no field                $plainLeafParameter
       a var is no stable path, by Scala's typing rule               ${Pending.rejectedFixture(
       varPath
@@ -97,13 +93,13 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       .and(found("Use.fixedGoal") === Count.Finite(4))
   }
 
-  // Privacy, not mutation, hides the field: no member observes it, so a goal could not be told
-  // apart by it while an input still holds it — refused, never 2 or 4. Without the overrider (`rows`)
-  // RVH is final, and x a field no member observes: refused all the same.
+  // Privacy, not mutation, hides the field, and nothing `Use` may call reads it: values differing
+  // only in x are not told apart there, so RVH is one value (owner ruling 2026-12-21) and f is
+  // 2^1 = 2. With the overrider (`openRows`) RVH__O passes its own x on and reads nothing either:
+  // still one value, 2. Without it (`rows`) RVH is final: 2.
   def privateVarField = {
     val code = "class RVH(private var x: Boolean)\nobject Use { def f(v: RVH): Boolean = ??? }"
-    refused(openRows(code)("Use.f"), "open class with hidden constructor state: RVH.x")
-      .and(refused(rows(code)("Use.f"), "final class field not observable injectively: RVH.x"))
+    (openRows(code)("Use.f") === Count.Finite(2)).and(rows(code)("Use.f") === Count.Finite(2))
   }
 
   // RAV's record is its getter y (the setter returns Unit, an effect): 4 as input and goal (an
@@ -142,18 +138,19 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       .and(found("Use.caseGoal") === Count.Finite(4))
   }
 
+  // The compiler gives a case class a public `_1` for its first field, whatever the field's own
+  // modifier, and the extractor selects it: `Use.read` and `Use.matched` compile outside H1, so the
+  // site reads x as itself. H1 is its x, 2 values, H = H1 = 2, and f is 2^2 = 4.
   def privateVarProduct =
-    refused(
-      rows(
-        "sealed trait H\nfinal case class H1(private var x: Boolean) extends H\n" +
-          "object Use { def f(h: H): Boolean = ??? }"
-      )("Use.f"),
-      "sealed subtype hides a parameter: H1"
-    )
+    rows(
+      "sealed trait H\nfinal case class H1(private var x: Boolean) extends H\n" +
+        "object Use {\n  def f(h: H): Boolean = ???\n  def read(h: H1): Boolean = h._1\n" +
+        "  def matched(h: H1): Boolean = h match { case H1(x) => x }\n}"
+    )("Use.f") === Count.Finite(4)
 
-  // H2's `code` is no member (E173: only H2's own code reads it), so new H2(true) and new H2(false)
-  // may be one value: S has 2 or 3 and f 4 or 8 — refused, never 8. A `var` parameter is a field:
-  // T = J2(code) + J3, 3 values, g = 2^3 = 8.
+  // H2's `code` is no member (E173: only H2's own code reads it) and no member reads it: new
+  // H2(true) and new H2(false) are one value at U (owner ruling 2026-12-21), so S = H2 + H3 = 2 and
+  // f = 2^2 = 4. A `var` parameter is a field: T = J2(code) + J3, 3 values, g = 2^3 = 8.
   def plainLeafParameter = {
     val found = rows("""sealed trait S
       |final class H2(code: Boolean) extends S
@@ -162,8 +159,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |final class J2(var code: Boolean) extends T
       |case object J3 extends T
       |object U { def f(s: S): Boolean = ???; def g(t: T): Boolean = ??? }""".stripMargin)
-    refused(found("U.f"), "sealed subtype hides a parameter: H2")
-      .and(found("U.g") === Count.Finite(8))
+    (found("U.f") === Count.Finite(4)).and(found("U.g") === Count.Finite(8))
   }
 
   // Not valid Scala (E083, "not an immutable path"): the refusal names the typing rule.

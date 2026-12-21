@@ -1,6 +1,7 @@
 package cardinality.compiled
 
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
+import cardinality.analysis.inhabitation.{Card, ClosedSpaces}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
 import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
@@ -583,15 +584,46 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   }
 
   // Whether a constructor parameter is no public field, nor in a fixed class one the site
-  // observes as itself, where no estimate reads the public part alone (`Fallbacks`).
+  // observes as itself, nor one nothing there reads of a closed space, where no estimate reads the
+  // public part alone (`Fallbacks`).
   private def hidden(template: ClassDef, site: TermSymbol, read: Env): Boolean = {
     val c = template.symbol
     val fieldNames = template.rhs.body.collect {
-      case v: ValDef if v.symbol.isParamAccessor && v.symbol.isPublic => v.name
+      case v: ValDef
+          if v.symbol.isParamAccessor && (v.symbol.isPublic || World.observable(v.symbol, site)) =>
+        v.name
     }.toSet
+    val quiet = unread(template, site, read)
     !Shapes.parameters(template.rhs.constr).forall { p =>
-      fieldNames(p.name) || fixed(c) && observers.exposed(template, p.symbol, site, read)
+      fieldNames(p.name) || fixed(c) && observers.exposed(template, p.symbol, site, read) ||
+      quiet.get(p.name.toString).exists(_.nonEmpty)
     } && Fallbacks.noField(c.displayFullName)
+  }
+
+  /** The constructor parameters of a class that nothing at the site reads (`Factories.observed`),
+    * by name, each with its space where that is closed: values that differ only there are not told
+    * apart, so each is one value, whichever constructor builds the class, and one of an empty type
+    * leaves the class no value (owner ruling 2026-12-21). A case class's fields are none of them:
+    * its public `_1`, `_2`, … and its extractor read each one wherever the class is. Nor is one
+    * passed to a parent's constructor, whose members may show it. Nor is any where the site is in
+    * the class or its companion: TASTy pickles a `private` member read on `this` alone as an
+    * explicit `private[this]` one, and a new body there may still select it on another value
+    * (`World.selectable`).
+    */
+  def unread(template: ClassDef, site: Symbol, read: Env): Map[String, Option[Card]] = {
+    val c = template.symbol
+    val around = World.owners(site).toSet
+    if (c.isCaseClass || around(c) || c.companionClass.exists(around)) Map.empty
+    else {
+      val seen = factories.observed(template, site).map(_.symbol).toSet
+      Shapes
+        .parameters(template.rhs.constr)
+        .collect {
+          case p if !seen(p.symbol) && !factories.passed(template)(p) =>
+            p.name.toString -> of(p.tpt.toType, read).toOption.flatMap(ClosedSpaces.count)
+        }
+        .toMap
+    }
   }
 
   /** A class of the module as the receiver of a member written in it: its type parameters are the
@@ -658,7 +690,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   def fields(tree: ClassDef, arguments: List[Shape], env: Env): Either[Unread, List[Shape]] = {
     val inside = Shapes.bind(tree, arguments, env)
-    Traversals.sequence(Shapes.parameters(tree.rhs.constr).map(p => of(p.tpt.toType, inside)))
+    val quiet = unread(tree, env.site, inside)
+    Traversals.sequence(Shapes.parameters(tree.rhs.constr).map { p =>
+      // A parameter nothing at the site reads is one value, or none (`unread`).
+      quiet.get(p.name.toString).flatten.fold(of(p.tpt.toType, inside))(Shapes.unseen)
+    })
   }
 
   private def plainCase(tree: ClassDef): Boolean =
@@ -691,6 +727,12 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 }
 
 private[compiled] object Shapes {
+
+  /** A constructor parameter nothing at the site reads (`Shapes.unread`): one value, or none where
+    * its space is empty.
+    */
+  def unseen(space: Card): Either[Unread, Shape] =
+    Right(if (space.isZero) Shape.Sum(Nil) else Shape.Product(Nil))
 
   /** How the method side refuses a class it is reading again. */
   val Recursive = "recursive type not read: "

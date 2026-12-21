@@ -4,7 +4,7 @@ import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers
 import tastyquery.Modifiers.Visibility
-import tastyquery.Names.nme
+import tastyquery.Names.{nme, termName}
 import tastyquery.Symbols.*
 import tastyquery.Traversers.TreeTraverser
 import tastyquery.Trees.*
@@ -288,6 +288,29 @@ private[compiled] object World {
       case Visibility.PrivateThis   => !symbol.isTerm
       case _                        => true
     })
+
+  /** Whether the site observes a field: it may select it, or it is a case class's field the site
+    * reads through the `_1`, `_2`, … the compiler gives the first parameter clause, which its
+    * extractor selects too. A synthetic `_N` is public whatever the field's own modifier, so a
+    * private case field is read wherever the class is; a field of a later clause has no `_N`, and a
+    * class that declares its own `_N` has no synthetic one (its body is read as any member's).
+    */
+  def observable(field: TermSymbol, site: Symbol)(using Context): Boolean =
+    selectable(field, site) || productRead(field, site)
+
+  private def productRead(field: TermSymbol, site: Symbol)(using Context): Boolean =
+    field.owner match {
+      case c: ClassSymbol if c.isCaseClass && field.isParamAccessor =>
+        tree(c).toOption
+          .flatMap(_.rhs.constr.paramLists.collectFirst { case Left(first) => first })
+          .exists { first =>
+            val i = first.indexWhere(_.name.toString == field.name.toString)
+            i >= 0 && c
+              .getDecl(termName(s"_${i + 1}"))
+              .exists(m => m.isSynthetic && callable(m, site))
+          }
+      case _ => false
+    }
 
   /** Whether a member restates one every value has (`Any`'s `toString`, `hashCode`,
     * `equals(that: Any)`, and those of the compiler's parents of a case class: `canEqual`,

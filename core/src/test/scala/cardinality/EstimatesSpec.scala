@@ -152,12 +152,14 @@ class EstimatesSpec extends Specification {
       "an upper bound, a record its factories build read as its fields: e.Un"
     )
 
-  // `H(b)` keeps `b` from the site: read as a field, `S` is `H`'s 2 values or `K`, 3, and a
-  // Boolean of it Boolean^3 = 8, an upper bound (values differing only in `b` may be one).
+  // `H(b)` keeps `b` from the site, and `twice` reads it there: read as a field, `S` is `H`'s 2
+  // values or `K`, 3, and a Boolean of it Boolean^3 = 8, an upper bound (a member may read `b`
+  // without telling every value apart). Exact here: `twice` shows `b`, so 8. With no member reading
+  // `b`, `H` is one value and `f` exactly 2^2 = 4 (owner ruling 2026-12-21, PureCodeSpec).
   def hiddenParameter =
     counts("""package e
       |sealed trait S
-      |final class H(b: Boolean) extends S
+      |final class H(b: Boolean) extends S { def twice: (Boolean, Boolean) = (b, b) }
       |case object K extends S
       |object U { def f(s: S): Boolean = ??? }
       |""".stripMargin)("e.U.f") must_== estimate(

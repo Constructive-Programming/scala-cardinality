@@ -675,7 +675,17 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     val capabilities = supplies(template, measured, value).filter(member => kept(member.symbol))
     for {
       _ <- if (evidenceFound) Right(()) else Readings.plainInputs(parameters)
-      fields <- Traversals.sequence(parameters.map(parameterShape(template, _, env, receiving)))
+      // A parameter nothing at the measured site reads is one value, or none (`Shapes.unread`);
+      // the receiver's own are read on `this` by the body measured in it.
+      quiet = if (receiving) Map.empty else shapes.unread(template, measured, env)
+      fields <- Traversals.sequence(parameters.map { p =>
+        quiet
+          .get(p.name.toString)
+          .flatten
+          .fold(parameterShape(template, p, env, receiving))(
+            Shapes.unseen
+          )
+      })
       members <- Traversals.sequence(capabilities.map { member =>
         lazy val shape = shapes.member(member, where, env)
         def left(why: String) = Left(Uncovered(s"$why among the members of $where: ${member.name}"))

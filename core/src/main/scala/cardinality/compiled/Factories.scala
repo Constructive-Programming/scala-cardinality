@@ -157,7 +157,7 @@ final private[compiled] class Factories(world: World)(using Context) {
 
   // A field is read where it, or a member it implements, is named.
   private def fieldRead(f: TermSymbol, site: Symbol, names: Set[Symbol]): Boolean =
-    names(f) || f.allOverriddenSymbols.exists(names) || World.selectable(f, site) || reader(f, site)
+    names(f) || f.allOverriddenSymbols.exists(names) || World.observable(f, site) || reader(f, site)
 
   private def shown(m: ValOrDefDef, site: Symbol) =
     !m.symbol.isParamAccessor && !m.symbol.isSynthetic && !World.restates(m.symbol) &&
@@ -178,11 +178,12 @@ final private[compiled] class Factories(world: World)(using Context) {
   /** Whether a class passes a constructor parameter to a parent's constructor, whose state its
     * members may show: not read here.
     */
-  def toParent(tree: ClassDef): Boolean = {
-    val passed = tree.rhs.parents.flatMap(Factories.mentioned).toSet
-    Shapes
-      .parameters(tree.rhs.constr)
-      .exists(p => passed(p.symbol) || tree.symbol.getDecl(p.name).exists(passed))
+  def toParent(tree: ClassDef): Boolean = Shapes.parameters(tree.rhs.constr).exists(passed(tree))
+
+  /** Whether a class passes one of its constructor parameters to a parent's constructor. */
+  def passed(tree: ClassDef)(p: ValDef): Boolean = {
+    val mentioned = tree.rhs.parents.flatMap(Factories.mentioned).toSet
+    mentioned(p.symbol) || tree.symbol.getDecl(p.name).exists(mentioned)
   }
 
   // The symbols the module's code outside a class's body names: its companion's, another class's,

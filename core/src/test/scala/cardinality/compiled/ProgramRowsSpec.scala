@@ -185,8 +185,10 @@ class ProgramRowsSpec extends Specification {
 
   // `V = E + Two`, `Two` built and read only inside `fx` (`private[fx]`, rule B), as eo's
   // `PSVec.Slice` is: inside `fx` it holds two Booleans, so `V` is 1 + 4 and `g` one of 2^5
-  // predicates. From `out` no constructor of `Two` may be called, nor `Open.a` selected, and inside
-  // `Own` its `protected[this]` field is selected on `this` alone: none of them is read.
+  // predicates. From `out` no constructor of `Two` may be called: not read. Nor may `Open.a` be
+  // selected, and no member reads it: `W` is `Open` alone, one value (owner ruling 2026-12-21), and
+  // `k` 2^1 = 2. `Own.h` is in the class, where TASTy does not tell a `private[this]` member from
+  // a `private` one a new body may select on another value: its argument is not read.
   def scopedCase = {
     val found = rows("""package fx {
       |  sealed trait V
@@ -204,7 +206,7 @@ class ProgramRowsSpec extends Specification {
       |""".stripMargin)
     (found("fx.Use.g") must_== Count.Finite(32))
       .and(uncovered(found("out.Use.f"), "a restricted constructor"))
-      .and(uncovered(found("out.Use.k"), "a restricted field"))
+      .and(found("out.Use.k") must_== Count.Finite(2))
       .and(uncovered(found("fx.Own.h"), "a restricted field"))
   }
 

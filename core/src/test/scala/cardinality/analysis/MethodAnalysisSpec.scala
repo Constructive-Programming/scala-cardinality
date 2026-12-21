@@ -437,7 +437,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
   def sealedOpenSubtype = {
     // A plain class leaf a supplied class extends (Grown) has subclasses with their own state: the
     // enumeration is no longer the space. The family stays unreadable. With none, the closed world
-    // makes it final, and its hidden parameter is what the reading cannot take apart.
+    // makes it final, and its hidden parameter `x` is read by nothing at `side`: Variant is one
+    // value (owner ruling 2026-12-21), Shape = Variant + Flat = 2, and side 2^2 = 4.
     val code =
       """sealed trait Shape
          |class Variant(x: Int) extends Shape
@@ -446,10 +447,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     (entry(code + "\nclass Grown extends Variant(1)", "side").count must beLike {
       case Count.Unresolved(reasons) =>
         reasons.exists(_.contains("sealed subtype outside the closed fragment")) must beTrue
-    }).and(entry(code, "side").count must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("sealed subtype hides a parameter: Variant")) must beTrue
-    })
+    }).and(entry(code, "side").count === Count.Finite(4))
   }
 
   def sealedOpenIntermediate = {

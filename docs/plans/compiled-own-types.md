@@ -19,7 +19,7 @@ abstract type member reached through a path read as open, and the leftovers belo
   scala3-compiler are Test dependencies only.
 - Tests (`core/testFull`): 2,062 examples, 0 failures, 368 pending (526 at `b53f9bf`): (c) known
   loss 306, rejected fixture 54, uncompiled support 6, and 2 of `ArticleCardinalitySpec`'s own
-  targets; [pending.txt](compiled-own-types/pending.txt) lists the 366 `Pending.*` examples. The
+  targets; [pending.txt](compiled-own-types/pending.txt) lists the 364 `Pending.*` examples. The
   leftover cleanup re-pinned the two (a) examples (`ReportHygieneSpec`: the refinement layouts now
   agree on a count, not on an old refusal; operator names compare as a set, not in the old row
   order) and removed the empty (b) and count-differs classes.
@@ -788,7 +788,7 @@ and no expectation changed.
 | `ReentrySpec.settledBody` | a body returning its parameter of the result type searches none | `Xe.g` | 16 | 2 |
 | `ReentrySpec.sandwichRefuses` | a refused binding, readings that disagree, or ≥ 2 stay `?` | `D.to` | `?` (may re-enter: D.m) | 0 |
 | `ReentrySpec.builtBefore` | an enclosing parameter or a plain constructor parameter | `Field.to` | `?` (may be the receiver: Opt.to) | the same |
-| `PureCodeSpec.privateVarField` | a private var field stays hidden state | `Use.f` | `?` (open class with hidden constructor state: RVH.x) | `?` (final class field not observable injectively: RVH.x) |
+| `PureCodeSpec.privateVarField` | a private var field nothing reads is one value | `Use.f` | 2 | the same |
 | `PureCodeSpec.throwingOpenMember` | an open member that only throws stays an open capability | `OpenGet.m` | 16 | 4 |
 | `PureCodeSpec.unimplementable` | one of an empty type reads as its abstract twin: vacuous | `K1.m` | 1 | 4 |
 | `PureCodeSpec.appliedTwins` | at the record's or receiver's type arguments | `V.mkGen` | 0 | 1 |

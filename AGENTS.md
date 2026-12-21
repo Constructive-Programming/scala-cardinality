@@ -124,6 +124,14 @@ Three conventions sit beside these assumptions (v1.md §2, "Modelling convention
   public constructor`. The stored-value side (definitions row) counts a restricted-constructor
   class the same way from its companion's and body's public factories. A class with a non-public
   constructor that nothing supplied extends is final in the closed world.
+
+  Whichever way the class is built, a public constructor included, a field nothing at the site
+  reads is one value (owner ruling 2026-12-21), guarded by inhabitation: a field of an empty type
+  leaves the class no value (`class CNothing(n: Nothing)`: `CNothing => Boolean` is 1). A field
+  read but not injectively stays `?`, as do one whose space is not closed and any field where the
+  site is in the class or its companion (TASTy pickles a `private` member read on `this` alone as
+  `private[this]`). A case class's first-clause field is read wherever the class is, whatever its
+  modifier: the compiler gives it a public synthetic `_N`, which the extractor selects too.
 - **Rule T, a member without a result type has the compiler's type.** The build plugins pass the
   module's compiled classes, and the analyzer reads TASTy alone: every type, that of an untyped
   member, local, anonymous-class member or pattern name included, is the one the compiler gave it.

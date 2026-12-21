@@ -28,8 +28,8 @@
 (c) known loss | CapabilitySpec | a trait's parameterized parent's fields are its state
 (c) known loss | CapabilitySpec | abstract type members and self types
 (c) known loss | CapabilitySpec | an unbounded record witness opens per value
-(c) known loss | CapabilitySpec | hidden constructor state of an open class (X6)
 (c) known loss | CapabilitySpec | hidden state of a trait's parameterized parent
+(c) known loss | CapabilitySpec | so does one of an open class whose subclass is never built (X6)
 (c) known loss | CapabilitySpec | trait parameters, extension and pattern members; a var's value
 (c) known loss | CardinalitySpec | and its row says so, not the placeholder ω
 (c) known loss | CardinalitySpec | sealed parent with abstract child
@@ -163,8 +163,6 @@
 (c) known loss | PolymorphicMemberSpec | one whose type may be empty is refused
 (c) known loss | PolymorphicMemberSpec | records of unrelated traits are distinct evidence
 (c) known loss | PureCodeSpec | a bound may supply a binder: such a member is kept
-(c) known loss | PureCodeSpec | a private var field of a sealed subtype stays hidden
-(c) known loss | PureCodeSpec | a private var field stays hidden state
 (c) known loss | PureCodeSpec | an open subclass's overridable members are reasons
 (c) known loss | ReceiverConstructorsSpec | a hidden leaf built inside a family-typed factory is its space
 (c) known loss | ReceiverConstructorsSpec | a leaf is a summand where a constructor of it may be called

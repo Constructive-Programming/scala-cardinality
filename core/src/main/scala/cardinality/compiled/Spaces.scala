@@ -197,11 +197,11 @@ final private[compiled] class Spaces(world: World)(using Context) {
     case _                     => true
   }
 
-  // Whether the site may call a case class's constructor and select each of its fields (rule B).
+  // Whether the site may call a case class's constructor and observe each of its fields (rule B).
   private def built(cls: ClassSymbol, site: Symbol): Boolean =
     !world.shaped(cls) ||
       Shapes.tree(cls).exists(below => World.callable(below.rhs.constr.symbol, site)) &&
-      fields(cls).forall(World.selectable(_, site))
+      fields(cls).forall(World.observable(_, site))
 
   /** The values a clause is reached with: its own pattern's, less the earlier clauses'. */
   def reached(own: Space, earlier: List[Space]): Option[Space] =
