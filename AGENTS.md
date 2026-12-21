@@ -130,8 +130,9 @@ Three conventions sit beside these assumptions (v1.md §2, "Modelling convention
   at most min(its parameters' space, the observed fields' space); one declaring the class whose
   body is read as no construction (deeper than two calls, unreadable) counts 1; the class is the
   MAX over them, not the union: it is one object whichever factory built it (a sealed case: one
-  summand of that space). Neither a public constructor nor a factory is `?`: `receiver has no
-  public constructor`. The stored-value side (definitions row) counts a restricted-constructor
+  summand of that space). Neither a public constructor nor a factory is `?`: `a capability
+  record with no constructor or factory the site may call: C` (a sealed case: `a restricted
+  constructor: C`). The stored-value side (definitions row) counts a restricted-constructor
   class the same way from its companion's and body's public factories. A class with a non-public
   constructor that nothing supplied extends is final in the closed world.
 

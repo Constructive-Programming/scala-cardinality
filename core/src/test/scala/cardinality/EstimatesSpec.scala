@@ -230,7 +230,7 @@ class EstimatesSpec extends Specification {
       "e.U.dep"
     ) must_== estimate(
       Count.Finite(2),
-      "a class of a dependency read as one opaque value: scala.math.Ordering"
+      "a standard-library class the standard model does not hold read as one opaque value: scala.math.Ordering"
     )
 
   // Without `t`, `r` is its `b`, 2 values, and a Boolean of it 4. Exactly, `r.t[Option](None)`
@@ -241,7 +241,8 @@ class EstimatesSpec extends Specification {
       |object U { def poly(r: Rg): Boolean = r.b }
       |""".stripMargin)("e.U.poly") must_== estimate(
       Count.Finite(4),
-      "a polymorphic capability left out: t, polymorphic capability binder: G (the result instantiates the binder)"
+      "a polymorphic capability read as absent from its record: t, " +
+        "polymorphic capability binder: G (the result instantiates the binder)"
     )
 
   // `run` is applied to the two constant functions only: `r` is 2·2 = 4 values, a Boolean of it

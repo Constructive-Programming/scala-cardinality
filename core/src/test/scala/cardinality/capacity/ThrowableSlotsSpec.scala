@@ -51,9 +51,11 @@ class ThrowableSlotsSpec extends Specification {
     )(("a.K3", Class)) ===
       "open[Throwable, RuntimeException, NoSuchElementException]"
 
+  // `Failure.Failed` holds a Throwable, open (D44): no number, and the constructor row's reason is
+  // spelled as the definition row's heading, `open to implementations (Throwable)`.
   def constructorSlot =
     constructor("f.FailureException.<init>", "F.scala" -> failing) ===
-      Count.Unresolved(List("open to implementations: Throwable"))
+      Count.Unresolved(List("open to implementations (Throwable)"))
 
   // One Boolean field: 2.
   def shadowed =

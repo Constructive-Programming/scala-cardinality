@@ -164,9 +164,6 @@
 (c) known loss | PureCodeSpec | a bound may supply a binder: such a member is kept
 (c) known loss | PureCodeSpec | an open subclass's overridable members are reasons
 (c) known loss | ReceiverConstructorsSpec | a hidden leaf built inside a family-typed factory is its space
-(c) known loss | ReceiverConstructorsSpec | a leaf is a summand where a constructor of it may be called
-(c) known loss | ReceiverConstructorsSpec | a public secondary over a type parameter: not compared
-(c) known loss | ReceiverConstructorsSpec | no factory and no public constructor: no space
 (c) known loss | ReentrySpec | a creator application or `copy` builds as `new` does
 (c) known loss | ReentrySpec | a literal searches only where its type is not the result type
 (c) known loss | ReentrySpec | a receiver's subclass with code of its own may run any member
@@ -206,7 +203,6 @@
 (c) known loss | StdlibModelSpec | an unresolved path's singleton is the one value it names
 (c) known loss | StdlibModelSpec | dependency namespaces are listed from their artifacts
 (c) known loss | StdlibModelSpec | listed stdlib namespaces shadow no model name
-(c) known loss | StoredFactoriesSpec | no factory: no space
 (c) known loss | StoredValueSoundnessSpec | a bottom pin is the standard library's Nothing
 (c) known loss | StoredValueSoundnessSpec | a bound reads alike only beside its parent
 (c) known loss | StoredValueSoundnessSpec | a case is passed over only when provably disjoint

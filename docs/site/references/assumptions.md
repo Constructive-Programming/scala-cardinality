@@ -97,7 +97,8 @@ A receiver's fields hold what its public constructors build: the largest space a
 them builds, not the sum. A constructor counts where the measured declaration may call it.
 A class with no callable constructor is counted by its public factories, the methods and
 `val`s callable there whose result is a direct construction of it, read through at most two
-calls. With no factory either, it stays `?` with `receiver has no public constructor`.
+calls. With no factory either, it stays `?` with `a capability record with no constructor or factory
+the site may call` (a sealed case: `a restricted constructor`).
 
 ## Approximations
 

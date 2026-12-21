@@ -1,6 +1,5 @@
 package cardinality.capacity
 
-import cardinality.Pending
 import org.specs2.Specification
 
 // Rule B's factories on the stored-value side (v1.md §2, register D42): a class whose constructor
@@ -16,7 +15,7 @@ class StoredFactoriesSpec extends Specification {
       the largest space a factory builds, read through delegation    $largest
       fields no public member shows are one value                    $hidden
       the largest is the widest bound, lossy or not                  $widest
-      no factory: no space                                           ${Pending.knownLoss(noBuilder)}
+      no factory: no space                                           $noBuilder
   """
 
   private lazy val found = rows(
@@ -49,8 +48,10 @@ class StoredFactoriesSpec extends Specification {
   // lossy width is still a bound of 2^bits, so ≤2^32 (lossy) is below ≤2^64.
   def widest = found(("Mixed", Class)) === "≤2^64"
 
-  // `Lone` has neither a public constructor nor a factory.
+  // `Lone` has neither a public constructor nor a factory: no builder bounds it, so the row is
+  // unresolved, worded as `Stored` words it.
   def noBuilder =
-    found(("Lone", Class)) === "unresolved[receiver has no public constructor: Lone]"
+    found(("Lone", Class)) ===
+      "unresolved[not read from compiled classes yet: a restricted constructor: Lone]"
 
 }

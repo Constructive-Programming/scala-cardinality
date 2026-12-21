@@ -34,7 +34,11 @@ private[compiled] object Capabilities {
       .left
       .flatMap(why =>
         Estimates
-          .fallback(s"a polymorphic capability left out: ${method.name}, $why")(None)
+          .fallback(
+            s"a polymorphic capability read as absent from its record: ${method.name}, $why"
+          )(
+            None
+          )
           .toRight(Uncovered(why))
       )
   } yield closed.filter(_ => output != Shape.Product(Nil))
@@ -45,12 +49,11 @@ private[compiled] object Capabilities {
     Traversals.sequence(parameters.map { symbol =>
       val parameter = symbol.asInstanceOf[TypeParamSymbol]
       val (name, bounds) = (parameter.name.toString, parameter.declaredBounds)
-      // Any constructor here is read as rigid: a bound or a variance the model does not refuse
-      // is not read yet.
+      // Any constructor here is read as rigid: a bound or a variance `Shapes.binder` refuses is
+      // not read yet, under its own reason.
       val read = Shapes.binder(method, parameter).left.map {
-        case Unread.Refused(_) =>
-          Uncovered(s"a type parameter of another kind than an invariant F[_]: $name")
-        case uncovered => uncovered
+        case Unread.Refused(why) => Uncovered(why)
+        case uncovered           => uncovered
       }
       read.map { read =>
         // A rigid constructor's bounds are a type lambda's, which `Shapes.binder` checked.

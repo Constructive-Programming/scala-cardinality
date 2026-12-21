@@ -30,12 +30,14 @@ private[compiled] object Fallbacks {
     * over its arguments' keys (none where one is not read): no constructor and no eliminator, so
     * only a member returning it supplies one. A guess.
     */
-  def dependency(name: String, keys: List[Either[Unread, Shape]]): Option[Shape] =
+  def standard(name: String, keys: List[Either[Unread, Shape]]): Option[Shape] =
     Traversals
       .sequence(keys)
       .toOption
       .flatMap(read =>
-        Estimates.fallback(s"a class of a dependency read as one opaque value: $name")(
+        Estimates.fallback(
+          s"a standard-library class the standard model does not hold read as one opaque value: $name"
+        )(
           Shape.Applied(Head.Nominal(name), read)
         )
       )

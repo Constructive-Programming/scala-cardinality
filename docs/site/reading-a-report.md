@@ -93,7 +93,7 @@ decides how the summary counts the row):
 
 | Group | Summary | Examples |
 | --- | --- | --- |
-| `unresolved: …` | unresolved | a name the sources do not supply; `not read from compiled classes yet: …`, a form the calculator does not read yet; a trait it does not read yet: `open class with a polymorphic member: Traverse.zipWithIndex`, `… an abstract type member: Optic.X`, `… a member hidden at a use site`, `… constructor parameters`, `… a self type`; `estimates contradict: …`, two readings of an estimate that disagree (a bug to report) |
+| `unresolved: …` | unresolved | a name the sources do not supply (on a method or constructor row, `unresolved: unresolved type: X`); `not read from compiled classes yet: …`, a form the calculator does not read yet; a trait it does not read yet: `open class with a polymorphic member: Traverse.zipWithIndex`, `… an abstract type member: Optic.X`, `… a member hidden at a use site`, `… constructor parameters`, `… a self type`; `estimates contradict: …`, two readings of an estimate that disagree (a bug to report) |
 | `open to implementations (…)` | unbounded by an open abstraction | an `Exception` or other JDK class outside the closed world (D44); listed here too, though no implementation is missing, a type a value chooses: a sealed case hiding a type of its own (`Fused.M0`), an abstract type member through a path (`x.Z`) |
 | `depends on its instantiation (…)` | instantiation-dependent | a type parameter (`A`, `F[_]`), a class's abstract type member (`member M`), an unreduced match type; a formula row is counted here |
 

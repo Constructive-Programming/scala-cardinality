@@ -111,6 +111,7 @@ class TypeParametersSpec extends Specification {
       |  def under[S, B, A](get: (S & B) => A, x: S & B): A = get(x)
       |}
       |trait Vary { def g[G[+_]](x: G[Int]): G[Int]; def get: Boolean = true }
+      |trait Bnd { def g[G[X] <: Seq[X]](x: G[Int]): G[Int]; def get: Boolean = true }
       |object Kind {
       |  def bounded[S[T] <: Show](s: S[Int]): S[Int] = s
       |  def variant[F[+_]](x: F[Int]): F[Int] = x
@@ -178,12 +179,22 @@ class TypeParametersSpec extends Specification {
   // A constructor with a bound has its bound's members, and one with a variant parameter relates
   // its applications by subtyping: neither is read, as before, where a type names it. `unused`
   // names no such parameter: one of the 2^2 functions of `b`. A capability's own constructor,
-  // which the old front end read as rigid whatever it declared, is not read yet: `Vary.get`.
+  // which the old front end read as rigid whatever it declared, is not read yet, under the reason
+  // `Shapes.binder` gives: `Vary.get`'s `G[+_]` is variant, `Bnd.get`'s `G[X] <: Seq[X]` is an
+  // invariant `F[_]` with a bound (estimates off: no unbounded reading of it).
   private def kinds =
     (count("Kind.bounded").toString must contain("bounded higher-kinded parameter"))
       .and(count("Kind.variant").toString must contain("variant higher-kinded parameter"))
       .and(count("Kind.unused") must_== Count.Finite(4))
-      .and(uncovered("Vary.get") must startWith("a type parameter of another kind"))
+      .and(
+        uncovered("Vary.get") ===
+          "variant higher-kinded parameter requires subtyping between applications: G"
+      )
+      .and(
+        uncovered(
+          "Bnd.get"
+        ) === "bounded higher-kinded parameter requires its bound's capabilities: G"
+      )
 
   // `Node` is a class nested in a class: not read. `Cache`'s one public constructor takes nothing,
   // so it builds one value whatever its arguments are (rule B): `cache` is 1. `Box1`'s field is

@@ -438,10 +438,12 @@ private[compiled] object Constructors {
 
   private val Unestimable = Algebra.Tops ++ Set("scala.Null", "scala.Nothing")
 
-  // The estimate's reason as a method row words it.
+  // The estimate's reason as a method row words it: an open class as a definition row's heading
+  // (`Definition.Gap`); an unknown name under its own category, the row's `unresolved:` prefix
+  // already naming the group.
   private def rendered(reason: Unbound): Option[String] = reason match {
     case Unbound.Unknown(name) => Some(s"unresolved type: $name")
-    case Unbound.Open(name)    => Some(s"open to implementations: $name")
+    case open: Unbound.Open    => Some(open.group.heading(open.render))
     case Unbound.Syntax(what)  => Some(what)
     case Unbound.Refusal(what) => Some(what)
     // A type parameter or an abstract member is what the instance chooses, no reason of a row.

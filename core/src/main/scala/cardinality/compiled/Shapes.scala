@@ -321,12 +321,12 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     world.ofModule(c) && !c.isEnum && !Shapes.isFamily(c)
 
   // A class the standard model does not hold: read by its declaration, or from its symbols; one of
-  // the standard library, estimated (`Fallbacks.dependency`).
+  // the standard library, estimated (`Fallbacks.standard`).
   private def byDeclaration(c: ClassSymbol, read: List[Shape], arguments: List[Type], env: Env) =
     if (world.readByDeclaration(c)) declared(c, read, written(c, arguments, env))
     else if (World.standard(c))
       Fallbacks
-        .dependency(c.displayFullName, arguments.map(key(_, env)))
+        .standard(c.displayFullName, arguments.map(key(_, env)))
         .toRight(Uncovered(s"a class of a dependency: ${c.displayFullName}"))
     else withoutTasty(c, env)
 

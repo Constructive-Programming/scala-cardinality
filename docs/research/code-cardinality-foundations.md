@@ -1871,9 +1871,9 @@ restriction on the class or trait itself, on a template around it, or a class lo
 disregarded (such a class has no use site outside its scope), so its constructors are public. A
 public primary builds every field value; otherwise a public secondary builds at most
 `min(|its parameters|, |the fields|)`, read where both are closed, and the receiver is one value of
-the largest such space (`ConstrainedReceivers`). No public constructor refuses (`receiver has no
-public constructor: C`); a public secondary over a non-closed space refuses (`receiver space of its
-public constructors and factories not compared: C`, D42). (F) Outside its scope an opaque type counts 1: the
+the largest such space (`ConstrainedReceivers`). No public constructor refuses (`a capability record
+with no constructor or factory the site may call: C`); a public secondary over a non-closed space
+refuses (`a capability record whose observed fields' space is not read: C`, D42). (F) Outside its scope an opaque type counts 1: the
 method side reads it as `Unit` (`OpaqueTypes.single`) and keys it as its own declaration
 (`NominalKeys`), the stored side as `UnitSize` (`Counter.hidden`). This supersedes D30 (1)'s
 refusal of a reference outside the scope, and the refusals `receiver fields constrained by …`,
@@ -2175,8 +2175,10 @@ a receiver of a class or trait has that receiver as an input too, so its space i
 declaring the class as its result whose body is read as no construction (a value it was given, a
 delegation deeper than two calls) counts 1; the measured declaration is no factory (its body is the choice counted). The
 class holds the largest of these: the fields' space as soon as one reaches it, else the largest
-where all are closed and comparable, else `receiver space of its public constructors and factories
-not compared: C`; with neither a secondary nor a factory, `receiver has no public constructor: C`.
+where all are closed and comparable, else `a capability record whose builders' spaces cannot be
+compared: C` (`a capability record whose observed fields' space is not read: C` where one is not
+closed); with neither a secondary nor a factory, `a capability record with no constructor or factory
+the site may call: C`.
 The space is bound as one ground value (`Shape.Ground`), whether or not the fields are readable at
 the site: a final class's record, an enclosing receiver, and a sealed case, which becomes one
 summand of that space (so `sealed subtype hides a parameter` no longer applies to it). A class with

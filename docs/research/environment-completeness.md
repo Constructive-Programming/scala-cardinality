@@ -26,7 +26,8 @@ through readable types. For ground goals it is ground-scalar-types' Lemma O: a c
 transparent values is one of the functions the literal-built branches already enumerate.
 
 **Readability is the premise.** The rule never speaks where a concrete producer could matter: a
-class neither a public constructor nor a factory builds (`receiver has no public constructor`), a
+class neither a public constructor nor a factory builds (`a capability record with no constructor
+or factory the site may call`), a
 callable whose transparent result the solver does not eliminate (`Elimination of an opaque … callable … is
 unsupported`), a name outside the sources (`declaration not supplied`) all stay `?` on their own.
 An opaque type outside its scope is one value, and a non-public class is built by its

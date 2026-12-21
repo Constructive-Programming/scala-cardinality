@@ -19,21 +19,15 @@ class ReceiverConstructorsSpec extends Specification with InventoryFixtures {
       a secondary over a larger space builds no more than the fields hold  $widerSecondary
       a non-public class or trait is read as public                        $nonPublicClass
       no public constructor: its factory builds it                         $noPublic
-      a public secondary over a type parameter: not compared               ${Pending.knownLoss(
-      parametric
-    )}
+      a public secondary over a type parameter: not compared               $parametric
     Public factories build a class no constructor the site may call builds
       two factories: the largest space they build, not their sum           $twoFactories
       a factory whose body is read as no construction counts 1             $unreadFactory
-      no factory and no public constructor: no space                       ${Pending.knownLoss(
-      noFactory
-    )}
+      no factory and no public constructor: no space                       $noFactory
       fields nothing the site may call reads: one value                    $hiddenFields
       a factory read through one and two delegating calls, not three       $delegation
     Sealed families
-      a leaf is a summand where a constructor of it may be called      ${Pending.knownLoss(
-      sealedLeaves
-    )}
+      a leaf is a summand where a constructor of it may be called      $sealedLeaves
       a hidden leaf built inside a family-typed factory is its space   ${Pending.knownLoss(
       familyFactory
     )}
@@ -102,11 +96,12 @@ class ReceiverConstructorsSpec extends Specification with InventoryFixtures {
     (found("rc.Use.factory") === Count.Finite(2)).and(found("rc.Factory.get") === Count.Finite(4))
 
   // Outside `Gen`, its public secondary takes an `A`, a choice of supplied values, not a value
-  // space.
+  // space: the observed field `a: A` has no closed space, so min(|params|, |fields|) is not taken
+  // and the row is `?` under the front end's wording (`Factories.Unclosed`).
   def parametric =
     refused(
       found("rc.Use.gen"),
-      "receiver space of its public constructors and factories not compared: rc.Gen"
+      "a capability record whose observed fields' space is not read: rc.Gen"
     )
 
   private lazy val factories = rows(
@@ -197,13 +192,18 @@ class ReceiverConstructorsSpec extends Specification with InventoryFixtures {
       .and(delegating("fz.Use.two") === Count.Finite(4))
       .and(delegating("fz.Use.three") === Count.Finite(2))
 
-  // `None` has neither a public constructor nor a factory: no space.
-  def noFactory = refused(factories("fy.Use.none"), "receiver has no public constructor: fy.None")
+  // `None` has neither a public constructor nor a factory: no space, so `none` is `?`, worded as
+  // the front end words it (`Factories`).
+  def noFactory = refused(
+    factories("fy.Use.none"),
+    "a capability record with no constructor or factory the site may call: fy.None"
+  )
 
   // `S` sums a private leaf (its restriction disregarded: 2 values) and `Z` (1): 3, so `f` is
-  // 2^3 = 8. `L`'s leaf `M` has only a private constructor: no space, so `g` has none either. `R`'s
-  // leaf `Q` has a `private[sl]` constructor: callable inside `sl`, where `h` is 2^(2+1) = 8, and
-  // not from `out`.
+  // 2^3 = 8. `L`'s leaf `M` has only a private constructor and no factory: no space, so `g` is `?`
+  // (a sealed case's reason, `a restricted constructor`). `R`'s leaf `Q` has a `private[sl]`
+  // constructor: callable inside `sl`, where `h` is 2^(2+1) = 8, and not from `out`, where `h` is
+  // `?` for the same reason as `g`.
   def sealedLeaves = {
     val found = counts(
       "a.scala" -> """package sl
@@ -220,9 +220,9 @@ class ReceiverConstructorsSpec extends Specification with InventoryFixtures {
       "b.scala" -> "package out\nobject Use { def h(r: sl.R): Boolean = ??? }"
     )
     (found("sl.Use.f") === Count.Finite(8))
-      .and(refused(found("sl.Use.g"), "receiver has no public constructor: sl.M"))
+      .and(refused(found("sl.Use.g"), "a restricted constructor: sl.M"))
       .and(found("sl.Use.h") === Count.Finite(8))
-      .and(refused(found("out.Use.h"), "receiver has no public constructor: sl.Q"))
+      .and(refused(found("out.Use.h"), "a restricted constructor: sl.Q"))
   }
 
   // `V = E + Two`, `Two` built only inside `fx` (its constructor and fields are `private[fx]`), as

@@ -86,8 +86,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a constructor position's sum mixing type parameters with stored values | the product of its alternatives, each optional, split field by field | upper bound |
 | solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, …) | the rules without a reason | lower bound |
 | a result package (`∃X. B(X)`: a record with an abstract `type X`, a wildcard) | its body summed over the witnesses the inputs and the result name (`Packages`) | guess |
-| a standard-library class the standard model does not hold (`scala.math.Ordering`) | one opaque value of its name over its arguments | guess |
-| a capability whose result or parameter instantiates its own binder (`traverse[G[_]]`) | the member left out of its record | guess |
+| a standard-library class the standard model does not hold (`scala.math.Ordering`) | one opaque value of its name over its arguments (`a standard-library class the standard model does not hold read as one opaque value: …`) | guess |
+| a capability whose result or parameter instantiates its own binder (`traverse[G[_]]`) | the member left out of its record (`a polymorphic capability read as absent from its record: …`) | guess |
 | an opaque sequence a built function takes, a capability returns or a supplied sum holds | read as one value, unread | lower bound |
 | polymorphic applications free theorems may merge (PB2) | each counted apart | upper bound |
 | polymorphic instantiations at compound types not searched for | the goal-fixed instantiations | lower bound |
