@@ -14,6 +14,7 @@ class TypeFormsSpec extends Specification {
   Forms of types and type parameters
     a named tuple is its fields, on both sides              $namedTuples
     a match on a named tuple is not reduced                 $namedStuck
+    another opaque type of the library is one value (rule F) $libraryOpaque
     a wildcard argument is the witness of an input package  $wildcards
     a bounded wildcard, or one returned, is no number       $wildcardsRefused
     a class bound every lower bound is an instance of       $classBounds
@@ -38,6 +39,12 @@ class TypeFormsSpec extends Specification {
       |  def map[I, X, A, B](fa: G[I][X, A], f: A => B): G[I][X, B] = ???
       |  def stuck(p: (x: Boolean, y: Int)): Fst[(x: Boolean, y: Int)] = ???
       |}
+      |object IA {
+      |  def same(x: IArray[Int]): IArray[Int] = x
+      |  def test(x: IArray[Int]): Boolean = true
+      |}
+      |final case class WA(a: IArray[Int])
+      |final case class WB(a: IArray[Int], b: Boolean)
       |final case class Packed[A, R](value: A, consume: A => R)
       |final case class Mixed[A, B, R](value: A, consume: B => R)
       |final case class Twice[A, R](left: A, right: A, consume: A => R)
@@ -198,6 +205,13 @@ class TypeFormsSpec extends Specification {
   // Scala reduces no case of `Fst` on a named tuple (it is no tuple to a match type), though its
   // fields are ground: the row is no number, never the projection's Boolean.
   private def namedStuck = unresolved("N.stuck")
+
+  // `IArray` is an opaque alias of the standard library the standard model does not hold, and no
+  // site of the module is inside `scala`'s scope, so `IArray[Int]` is one value on both sides
+  // (rule F, v1.md §2). `IA.same`: 1^1 = 1; `IA.test`: 2^1 = 2. `WA` stores 1, `WB` 1 × 2 = 2.
+  private def libraryOpaque =
+    (List("IA.same", "IA.test").map(count) must_== List(1, 2).map(Count.Finite(_)))
+      .and(List("WA", "WB").map(size) must_== List(Some("1"), Some("2")))
 
   // Each input package is opened on its own witness W (the old `ExistentialInputSpec`): `one` has
   // consume(value), 1; `two` one per package, 2; `mixed` holds no B, 0; `twice` consume of left

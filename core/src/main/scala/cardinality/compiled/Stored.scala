@@ -47,11 +47,10 @@ import tastyquery.Types.*
   * field leaves incomplete, one whose widening is not settled, a class a system reads with ever new
   * type arguments or through a type argument, a restricted constructor (rule B), an enum case whose
   * clause does not pass its own parameters on, a class the algebra does not model or of a
-  * dependency without TASTy, an opaque type of the standard library or of a class named inside it,
-  * an alias of a class beside an opaque type's scope that names an opaque type, a wildcard
-  * argument, a refinement of no written type, a function type refined by its `apply`, any other
-  * form of type, and a value of a class of a dependency or of an enum with parameters and a value
-  * case.
+  * dependency without TASTy, an opaque type of a class named inside it, an alias of a class beside
+  * an opaque type's scope that names an opaque type, a wildcard argument, a refinement of no
+  * written type, a function type refined by its `apply`, any other form of type, and a value of a
+  * class of a dependency or of an enum with parameters and a value case.
   */
 final private[compiled] class Stored(world: World)(using Context) {
   import Equations.{given, *}
@@ -600,15 +599,15 @@ final private[compiled] class Stored(world: World)(using Context) {
         else of(aliased, env.copy(binders = parameters.zip(sizes).toMap, site = member))
     } yield held
 
-  // Rule F: an opaque alias of the module is one value where its representation is hidden, and its
-  // representation (`inside`) where the type naming it is written inside its scope. One a class
-  // declares, named inside that class, is seen through an instance, which is not read.
+  // Rule F: an opaque alias is one value where its representation is hidden, and its
+  // representation (`inside`) where the type naming it is written inside its scope. No site is
+  // inside the standard library's or a dependency's scope (a named tuple, which the standard
+  // model reads, is read before: `memberNamed`). One a class declares, named inside that class,
+  // is seen through an instance, which is not read.
   private def opaque(alias: TypeMemberSymbol, env: Env)(
       inside: => Either[String, Held]
   ): Either[String, Held] =
-    if (World.standard(alias))
-      Left(s"an opaque type of the standard library: ${alias.displayFullName}")
-    else if (!World.owners(env.site).contains(alias.owner)) Right(Held(UnitSize))
+    if (!World.owners(env.site).contains(alias.owner)) Right(Held(UnitSize))
     else
       alias.owner match {
         case owner: ClassSymbol if owner.isModuleClass => inside

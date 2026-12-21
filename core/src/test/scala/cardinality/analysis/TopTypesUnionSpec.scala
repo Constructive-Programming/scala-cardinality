@@ -445,9 +445,9 @@ class TopTypesUnionSpec extends Specification {
     "import ext.Schema\ntrait Codec[A] { def schema: Schema; def encode(a: A): Any; " +
       "def run(a: A): Unit; def both(a: A): (Unit, Any); def bad(a: A): Schema }" + schema
 
-  // An opaque type outside its scope is unreadable here, but adds no second Unit. An Any result is
-  // an output (ω, v1.md §2), not one-valued (rule O does not apply): the unreadable receiver
-  // refuses it.
+  // Outside its scope `Owner.Leak` counts 1 (rule F); the Unit result is one value whatever the
+  // input. An Any result is an output (ω, v1.md §2), not one-valued (rule O does not apply): the
+  // unreadable receiver refuses it.
   def terminalResults =
     reasonContains(codec, "Codec.encode", "declaration not supplied: ext.Schema")
       .and(count(codec, "Codec.run") === Count.Finite(1))

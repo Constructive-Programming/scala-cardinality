@@ -3530,7 +3530,7 @@ New readings in `PathTypes.scala` (beside `Shapes`, which stays under 1,000 line
 - A named tuple (`scala.NamedTuple.NamedTuple`, an opaque alias of the standard library) is read
   by the standard model under the name it spells (`PathTypes.standard`, `StdlibModel`: its fields'
   tuple); the stored side stores the fields too. Any other opaque alias of the standard library
-  stays uncovered. A match on a named tuple is not reduced: the compiler reduces none (the old
+  is one value on both sides (rule F): no measured site is inside the library's scope. A match on a named tuple is not reduced: the compiler reduces none (the old
   `namedStuck`), and `Shapes.trusted` does not trust tasty-query there (the opaque alias is no
   class, so the scrutinee is not ground and no tuple a case projects).
 - A class applied to unbounded wildcards at proper parameters (`Packed[?, R]`) is a package

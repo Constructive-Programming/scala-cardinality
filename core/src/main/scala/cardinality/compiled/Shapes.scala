@@ -25,7 +25,8 @@ import tastyquery.Types.*
   *     and of what its abstract members supply, a package over its unbounded abstract type members
   *     (`∃X. tuple`);
   *   - an opaque alias is one value outside the scope its representation is visible in (rule F),
-  *     which every dependency's is, the standard library's aside.
+  *     which every dependency's and the standard library's is (a named tuple, which the standard
+  *     model reads under its own name, aside).
   *
   * A dependency's class without TASTy (Java, Scala 2) is read from its symbols
   * (`DependencyClasses`): the sum of its constants or children, the product of its primary
@@ -384,7 +385,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   // Rule F: outside the scope its representation is visible in (its owner), an opaque alias is one
   // value; inside, it is its representation. No measured site is inside a dependency's scope.
-  // The standard library's are read by the standard model (`PathTypes.standard`).
+  // The standard library's are read by the standard model where it holds them, else one value
+  // (`PathTypes.standard`).
   private def opaque(
       alias: TypeMemberSymbol,
       body: Type,

@@ -2,7 +2,7 @@ package cardinality.compiled
 
 import scala.util.Try
 
-import cardinality.analysis.BuiltinTypes
+import cardinality.analysis.StdlibModel
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.analysis.inhabitation.{Inhabitation, PolymorphicMembers}
 import cardinality.analysis.resolution.TopTypes
@@ -110,17 +110,18 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
     }
 
   /** An opaque alias of the standard library, read by the standard model under the name it spells
-    * (a named tuple is its fields, `StdlibModel`); not read otherwise.
+    * (a named tuple is its fields, `StdlibModel`); any other is one value (rule F): no measured
+    * site is inside the library's scope.
     */
-  def standard(alias: TypeMemberSymbol, arguments: List[Type], env: Env): Either[Unread, Shape] =
-    Traversals.sequence(arguments.map(of(_, env))).flatMap { read =>
-      BuiltinTypes
-        .known(alias.displayFullName.replace("$.", "."), read)
-        .map(_.left.map(Unread.Refused(_)))
-        .getOrElse(
-          Left(Uncovered(s"an opaque type of the standard library: ${alias.displayFullName}"))
-        )
+  def standard(alias: TypeMemberSymbol, arguments: List[Type], env: Env): Either[Unread, Shape] = {
+    StdlibModel.entry(alias.displayFullName.replace("$.", ".")) match {
+      case None        => Right(Shape.Product(Nil))
+      case Some(entry) =>
+        Traversals
+          .sequence(arguments.map(of(_, env)))
+          .flatMap(StdlibModel.read(entry, _).left.map(Unread.Refused(_)))
     }
+  }
 
   // The type lambdas `existential` builds, each parameter a witness. A witness's atom only needs to
   // differ from every other atom of the count (the solver renames an input package's witnesses per
