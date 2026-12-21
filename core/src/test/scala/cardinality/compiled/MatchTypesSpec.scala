@@ -30,6 +30,7 @@ class MatchTypesSpec extends Specification {
       |type Fst[T] = T match { case (f, s) => f }
       |type Snd[T] = T match { case (f, s) => s }
       |type Fst3[T] = T match { case (f, s, t) => f }
+      |type FstW[T] = T match { case (f, _) => f }
       |type IsInt[T] = T match { case Int => Boolean; case Any => Unit }
       |type IsStr[T] = T match { case String => Boolean; case Any => Unit }
       |type K[T] = T match { case _ => Option[T] }
@@ -40,6 +41,8 @@ class MatchTypesSpec extends Specification {
       |  def keep[A](x: Fst[A]): Fst[A] = x
       |  def two[A](x: Fst[A], y: Fst[A], z: Snd[A]): Fst[A] = x
       |  def none[A](x: Snd[A]): Fst[A] = ???
+      |  def keepW[A](x: FstW[A]): FstW[A] = x
+      |  def twoW[A](x: FstW[A], y: FstW[A], z: Snd[A]): FstW[A] = x
       |  def mixed[A](x: Fst[A], y: Fst3[A]): Fst[A] = x
       |  def open[A](x: IsInt[A]): IsInt[A] = x
       |  def bounded[T <: (Int, String)](x: Fst[T]): Fst[T] = x
@@ -122,11 +125,15 @@ class MatchTypesSpec extends Specification {
 
   // `Fst[A]` on an abstract A is stuck: a value of it comes only from one of the same type. `keep`
   // has its x, 1; `two` has x or y (z is the other component), 2; `none` has no `Fst[A]`, 0.
+  // `FstW` spells the second part `_`, which scalac pickles as a fresh binder of the case: the same
+  // projection `proj:2:1:(A)`, so `keepW` is 1 and `twoW` 2, as `keep` and `two`.
   private def stuck =
-    List("keep", "two", "none").map(n => count(s"M.$n")) must_== List(
+    List("keep", "two", "none", "keepW", "twoW").map(n => count(s"M.$n")) must_== List(
       Count.Finite(1),
       Count.Finite(2),
-      Count.Finite(0)
+      Count.Finite(0),
+      Count.Finite(1),
+      Count.Finite(2)
     )
 
   // `Fst[A]` beside the three-way `Fst3[A]`: no instantiation of A reduces both, so the model has
