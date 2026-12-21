@@ -163,7 +163,7 @@ class CardinalitySpec extends Specification {
       "abstract class Abs(n: Abs); case class Uses(a: Abs)"
     )(
       ("Uses", Definition.Kind.Class)
-    ) === "unresolved[open class with constructor parameters: Abs]"} (a field of unsealed Abs is the tuple of what a subclass supplies (OpenRecords), which leaves out Abs's constructor state: a reason, not the ω stand-in it carried)
+    ) === "unresolved[not read from compiled classes yet: open class with constructor parameters: Abs]"} (still `?`, no count changes: the open-class reading does not take constructor state yet, so the reason is filed under the front end's not-read-yet prefix, CMB-4; a field of unsealed Abs is the tuple of what a subclass supplies (OpenRecords), which leaves out Abs's constructor state: a reason, not the ω stand-in it carried)
     unsealed trait is its members' tuple     ${src(
       "trait C2; case object R2 extends C2; case class P2(c: C2)"
     ) === TinySize(2)}
@@ -171,13 +171,13 @@ class CardinalitySpec extends Specification {
       "abstract class B6(y: Boolean); case class S6(z: Boolean) extends B6(z); case class R6(b: B6)"
     )(
       ("R6", Definition.Kind.Class)
-    ) === "unresolved[open class with constructor parameters: B6]"} (B6 unsealed: R6's field is no sum over S6; B6's constructor state is outside the member tuple, so a reason; the old total ω + 2 added R6's ω stand-in to S6's 2)
+    ) === "unresolved[not read from compiled classes yet: open class with constructor parameters: B6]"} (still `?`, now under the not-read-yet prefix, CMB-4; B6 unsealed: R6's field is no sum over S6; B6's constructor state is outside the member tuple, so a reason; the old total ω + 2 added R6's ω stand-in to S6's 2)
     sealed parent with abstract child        ${Pending.knownLoss(
       Rows.rows(
         "sealed trait Q; abstract class Qa(x: Boolean) extends Q; case class Qb(y: Boolean) extends Q; case class Uq(q: Q)"
       )(
         ("Uq", Definition.Kind.Class)
-      ) === "unresolved[open class with constructor parameters: Qa]"
+      ) === "unresolved[not read from compiled classes yet: open class with constructor parameters: Qa]"
     )} (Q is Qa + Qb; Qa is unsealed, so its share is the tuple of what a subclass supplies (OpenRecords), which leaves out its constructor state, as for B6 above: a reason, not the ω stand-in ω + 2 pinned)
     growth revival after settling is finite  ${src(
       "case class X(o: Option[G], h: H); type G = A1; type A1 = A2; type A2 = A3; type A3 = A4; type A4 = Boolean; type H = Boolean"
@@ -189,7 +189,7 @@ class CardinalitySpec extends Specification {
       "abstract class A9(n: => A9); case class Uses9(a: A9)"
     )(
       ("Uses9", Definition.Kind.Class)
-    ) === "unresolved[open class with constructor parameters: A9]"} (as Uses: the open-class reason, not a lazy cycle; the old ω was the stand-in)
+    ) === "unresolved[not read from compiled classes yet: open class with constructor parameters: A9]"} (still `?`, now under the not-read-yet prefix, CMB-4; as Uses: the open-class reason, not a lazy cycle; the old ω was the stand-in)
     field of a type defined in the source    ${src(
       "enum Color { case Red, Green, Blue }; case class Pixel(c: Color, on: Boolean)"
     ) === TinySize(9)} (Color 3 + Pixel 6)

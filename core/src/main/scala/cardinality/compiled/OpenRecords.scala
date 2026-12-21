@@ -14,10 +14,12 @@ import tastyquery.Types.*
   * raised to the product of its parameters. A concrete member nothing overrides is final code
   * computed from the others, and adds nothing.
   *
-  * Not read yet, each a reason of the row: a parent the reading does not take, a self type, state a
-  * constructor holds (a trait's or an abstract class's parameters), an abstract type member no
-  * refinement fixes (each value picks its own: `∃X`), a member hidden at a use site, an inline or
-  * polymorphic member, and overriders the classes read do not settle.
+  * Not read yet, each a reason of the row under `TastyFrontEnd.Uncovered`, as the stored side's own
+  * gaps are: a parent the reading does not take, a self type, state a constructor holds (a trait's
+  * or an abstract class's parameters), an abstract type member no refinement fixes (each value
+  * picks its own: `∃X`), a member hidden at a use site, an inline or polymorphic member, overriders
+  * the classes read do not settle, and parts of an intersection that declare a member apart. The
+  * model counts each of them; the reading does not take it yet.
   *
   * The open templates of an intersection (`World.meet`) are read the same way at once (owner ruling
   * 2026-12-21, register D44): a new body may implement them all, so a value is any tuple of the
@@ -43,7 +45,8 @@ private[compiled] object OpenRecords {
       }
       .toMap
     merged(world, classes, fixed.keySet) match {
-      case Left(why)          => Right(Held(EffectiveOmega, List(Unbound.Refusal(why))))
+      case Left(why) =>
+        Right(Held(EffectiveOmega, List(Unbound.Refusal(s"${TastyFrontEnd.Uncovered}: $why"))))
       case Right((varied, _)) =>
         Traversals
           .sequence(varied.map(m => space(m, read(_, m.symbol.owner, bound))))
@@ -54,7 +57,7 @@ private[compiled] object OpenRecords {
   /** Why the method side does not read the open templates of an intersection as the product of
     * their records (`Relations.intersection`), if it does not: what keeps a part or the merge from
     * being read (`merged`), or a varying member two parts share, which that product would count
-    * twice (not read on the method side yet).
+    * twice. Each is not read yet, never the model's refusal.
     */
   def shared(world: World, classes: List[ClassSymbol])(using Context): Option[String] =
     merged(world, classes, Set.empty) match {

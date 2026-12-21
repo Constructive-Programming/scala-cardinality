@@ -311,7 +311,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     * has (`universal`) observe nothing of the value and are set aside. Its unbounded abstract type
     * members, declared or inherited, are the witnesses of the package each value carries (`∃X.
     * members over X`, docs/research/type-members.md): each an atom on the record's instance, which
-    * the solver opens per value. Refused: a parent this reading does not take (`inherits`,
+    * the solver opens per value. Not read yet: a parent this reading does not take (`inherits`,
     * `inherited`), an abstract type member that is bounded, of another kind than a type, one
     * `atoms` would not read or one a receiver around the site holds too, a member the site may not
     * call, and overriders the classes read do not settle.
@@ -386,8 +386,10 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     * from its signature; a concrete one nothing overrides is code that is not supplied, which
     * computes from the others. Code that is not supplied (the record's, or other code in the
     * member's scope) may read such a member the site may not call: then the sources do not say what
-    * a value is, and the row is refused. Not read yet: a parent reached through two parents or
-    * holding state, and overriders the classes read do not settle.
+    * a value is, and the row is refused: the model's own `?`. A template with TASTy (`record`)
+    * holds the code that may read its hidden member, so there the member is not read yet, with an
+    * estimate. Not read yet: a parent reached through two parents or holding state, and overriders
+    * the classes read do not settle.
     */
   def dependency(
       c: ClassSymbol,
@@ -402,7 +404,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     for {
       _ <- unread(
         !open.forall(World.callable(_, site)),
-        Unread.Refused(s"capability record with members hidden at the use site: $name")
+        Unread.Refused(s"${Receivers.Record} with members hidden at the use site: $name")
       )
       // A parent class given arguments, or keeping Java state, holds what each instance chooses.
       _ <- unread(

@@ -548,7 +548,9 @@ class TastyFrontEndSpec extends Specification {
   // values differing only there are one value (owner ruling 2026-12-21): `Hidden` is `Secret`
   // alone, one value, and `hidden` its one goal, 1. A type that reaches itself (through a class, or through an opaque alias read in its
   // scope), a family with an anonymous instance and an enum's class case as a type are not read by
-  // the counting model: each is its `?`, with the model's reason. So is a family with a case its
+  // the counting model: each is its `?`, with the model's reason. So is a capability record with a
+  // private constructor and no factory (rule B; `record` and `curried`, whose fields are public, are
+  // read: `RecordsSpec`), and a family with a case its
   // file does not enumerate whole: an object nested in a class, a class with two parameter lists.
   private def refusals = {
     val expected = List(
@@ -556,7 +558,10 @@ class TastyFrontEndSpec extends Specification {
       "anon" -> "sealed family has local or anonymous subclasses in its file",
       "sm" -> "enum case type not read",
       "inn" -> "sealed subtype is an inner or local class",
-      "cls" -> "sealed subtype shape unreadable"
+      "cls" -> "sealed subtype shape unreadable",
+      // Rule B has no reading for a record with neither a public constructor nor a factory: the
+      // model's own `?`, no longer under the not-read-yet prefix (still `?`, no count changes).
+      "shut" -> "a capability record with no constructor or factory the site may call"
     )
     (reasons(false, expected.map(_._1)) must_== expected.map(_._2))
       .and(count("types.Use.hidden") must_== Count.Finite(1))
@@ -566,8 +571,7 @@ class TastyFrontEndSpec extends Specification {
   }
 
   // What no slice reads yet, each for its own reason, and what decision D5 now counts.
-  //   - A capability record with a private constructor and no factory is not read yet (rule B; `record` and `curried`, whose fields are
-  //     public, are read: `RecordsSpec`); and a member of an enum nested in a class may read the
+  //   - A member of an enum nested in a class may read the
   //     instance around it (`key` reads `k`).
   //   - A case that pins its parent's parameter to a type holds values of `Index[Int]` only; one
   //     that passes a parameter to two slots equates them; `Any` in a covariant slot is no bottom
@@ -596,7 +600,6 @@ class TastyFrontEndSpec extends Specification {
     val slots = "a sealed subtype that does not pass its own parameters to its parent"
     val expected = List(
       "veiled" -> "Finite(4)",
-      "shut" -> "a capability record with no constructor or factory the site may call",
       "nested" -> "a class nested in a class or a body",
       "index" -> slots,
       "twice" -> slots,

@@ -58,8 +58,11 @@ final private[compiled] class Factories(world: World)(using Context) {
             Card.Exact(Natural.One)
           )
         )
+        // Rule B has no reading for it: the model's own `?` (v1.md §2).
         .toRight(
-          Uncovered(s"a capability record with no constructor or factory the site may call: $name")
+          Unread.Refused(
+            s"a capability record with no constructor or factory the site may call: $name"
+          )
         )
     else if (toParent(tree))
       Left(Uncovered(s"a capability record passing a parameter to a parent: $name"))

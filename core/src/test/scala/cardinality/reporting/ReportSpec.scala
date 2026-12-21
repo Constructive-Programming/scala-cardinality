@@ -666,10 +666,15 @@ class ReportSpec extends Specification {
     // A member a body declares abstract is supplied by whoever implements it: reached through the
     // value x, no instantiation of C gives it, so the row is open, named as written (`x.Z`), rather
     // than an unknown name. `O`'s values each pick their own `Z` (`∃Z`), which the open-class
-    // reading does not take yet: `C`'s reason.
+    // reading does not take yet: `C`'s reason, under the front end's not-read-yet prefix (CMB-4;
+    // still ω with a reason, no size changes).
     (found.map(d => (d.name, d.size, d.unbound.map(_.render))) === List(
       ("O", None, Nil),
-      ("C", Some(EffectiveOmega), List("open class with an abstract type member: O.Z")),
+      (
+        "C",
+        Some(EffectiveOmega),
+        List("not read from compiled classes yet: open class with an abstract type member: O.Z")
+      ),
       ("C#Y", Some(EffectiveOmega), List("x.Z")),
     ))
       .and(found.find(_.name == "C#Y").flatMap(Definition.gap) === Some(Definition.Gap.Open))

@@ -15,7 +15,7 @@ import tastyquery.Types.*
 final private[compiled] class Relations(world: World, of: Relations.Read)(using Context) {
   import Relations.{arity, maximal, runtimeClass, top}
   import Shapes.Env
-  import Unread.Refused
+  import Unread.{Refused, Uncovered}
 
   // A union read as the tagged sum of its alternatives, where one exists (sums,
   // docs/site/arithmetic/counting-methods.md). Type equalities first, by the compiler's subtyping: an
@@ -55,8 +55,9 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
   // the sum of the classes whose instances are of every part, none where two parts share no
   // instance; open templates, which the counted body may implement at once, the tuple of all
   // their members (owner ruling 2026-12-21), read here as the product of the parts' records where
-  // no member is in two parts (`OpenRecords.shared`). Any other meet is refused. Each part kept is
-  // read first, so that what a part needs is the row's reason.
+  // no member is in two parts (`OpenRecords.shared`). Any other meet is not read yet: the model
+  // counts it, as the stored side reads it. Each part kept is read first, so that what a part needs
+  // is the row's reason.
   def intersection(written: List[Type], env: Env): Either[Unread, Shape] =
     rigidMeet(written, env).getOrElse(classMeet(written, env))
 
@@ -87,10 +88,10 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
             // An object is one value, as a family's object case is (`Sums`). Open templates are
             // the tuple of their records, where no member is in two of them (`OpenRecords`).
             Relations
-              .met(world, several)(of(_, env), Shape.Product(Nil), Refused(_)) { classes =>
+              .met(world, several)(of(_, env), Shape.Product(Nil), Uncovered(_)) { classes =>
                 OpenRecords
                   .shared(world, classes)
-                  .map(Refused(_))
+                  .map(Uncovered(_))
                   .toLeft(Shape.Product(read))
               }
               .map {

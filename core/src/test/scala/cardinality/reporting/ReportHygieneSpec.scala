@@ -135,7 +135,10 @@ class ReportHygieneSpec extends Specification with AfterAll {
 
   // Two overloads that differ only in a literal's spaces (a target name keeps their erasures apart)
   // are two rows, each naming its own type. A literal type is read, so the reason that quotes it is
-  // an intersection's, which stays refused.
+  // an intersection's, which stays `?`: a meet with a part that is no class is not read yet (the
+  // model counts it), so the reason carries the front end's prefix (CMB-4; no count changes).
+  private val later = cardinality.compiled.TastyFrontEnd.Uncovered
+
   def literalRows = {
     val found = entries(
       """|package l
@@ -149,8 +152,8 @@ class ReportHygieneSpec extends Specification with AfterAll {
     (found.map(_.signature) === List("f(x: \"a  b\" & Int): Int", "f(x: \"a b\" & Int): Int"))
       .and(
         found.map(reasons) === List(
-          List("an intersection with a part that is no class: \"a  b\" & Int"),
-          List("an intersection with a part that is no class: \"a b\" & Int")
+          List(s"$later: an intersection with a part that is no class: \"a  b\" & Int"),
+          List(s"$later: an intersection with a part that is no class: \"a b\" & Int")
         )
       )
   }

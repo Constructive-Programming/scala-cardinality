@@ -102,12 +102,16 @@ class OpenRecordsSpec extends Specification {
       .and(found("FixedGen").formula must beSome("2^|Xo|·|Xo|^2"))
       .and(found("CarrierAux").formula must beSome("2^|X0|·|X0|^2"))
 
+  // Each is a trait the model counts and this reading does not take yet, so each reason carries
+  // the front end's not-read-yet prefix (CMB-4); the rows stay `?`, no count changes.
   private def reasons = List("HoldsPoly", "HoldsTyped", "HoldsHidden", "HoldsStateful")
     .map(rendered) must_== List(
-    "unresolved: open class with a polymorphic member: Poly.id",
-    "unresolved: open class with an abstract type member: Typed.T",
-    "unresolved: open class with a member hidden at a use site: Hidden.h",
-    "unresolved: open class with constructor parameters: records.Stateful"
+    s"unresolved: $later: open class with a polymorphic member: Poly.id",
+    s"unresolved: $later: open class with an abstract type member: Typed.T",
+    s"unresolved: $later: open class with a member hidden at a use site: Hidden.h",
+    s"unresolved: $later: open class with constructor parameters: records.Stateful"
   )
+
+  private val later = TastyFrontEnd.Uncovered
 
 }

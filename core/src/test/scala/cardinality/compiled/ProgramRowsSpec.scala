@@ -139,7 +139,9 @@ class ProgramRowsSpec extends Specification {
       .and(d must_== Count.Finite(65536))
       .and(
         m must_== Count.Unresolved(
-          List("capability record with members hidden at the use site: scala.meta.Tree")
+          // The model's own `?` (code that is not supplied may read the hidden member), worded
+          // with the record's name as every capability-record reason is (CMB-7).
+          List("a capability record with members hidden at the use site: scala.meta.Tree")
         )
       )
   }
