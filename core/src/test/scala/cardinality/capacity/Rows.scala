@@ -40,14 +40,18 @@ private[capacity] object Rows {
     * summed in row order. An abstraction, an alias and an opaque type add no value of their own. A
     * capacity does not add associatively, so this flat sum can differ from one that adds each
     * definition to the sum of those nested in it: only for capacities nested in a module, which no
-    * fixture has.
+    * fixture has. A row with reasons has no count, only a stand-in size, so a source holding one
+    * has no total: this fails naming the row, and its spec pins the row's verdict instead.
     */
-  def total(code: String): Size =
-    cardinality.Compiled
+  def total(code: String): Size = {
+    val summed = cardinality.Compiled
       .definitions(code)
       .filter(d => Set(Kind.Class, Kind.Enum, Kind.Object, Kind.Value)(d.kind))
-      .flatMap(_.size)
-      .foldLeft(NothingSize)(_ + _)
+    summed.find(_.unbound.nonEmpty).foreach { d =>
+      throw new AssertionError(s"no total: row ${d.name} is ${verdict(d)}")
+    }
+    summed.flatMap(_.size).foldLeft(NothingSize)(_ + _)
+  }
 
   /** The rows of a source set laid out as files, read as the report reads a compiled module: the
     * files on disk and their classes. Support the set withholds (`Compiled.withheld`,

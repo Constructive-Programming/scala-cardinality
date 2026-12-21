@@ -159,15 +159,19 @@ class CardinalitySpec extends Specification {
     recursive ADT                            ${src(
       "sealed trait Nat; case object Zero extends Nat; case class Succ(n: Nat) extends Nat"
     ) === EffectiveOmega + UnitSize}
-    abstract class recursion stays unknown   ${src(
+    abstract class recursion stays unknown   ${Rows.rows(
       "abstract class Abs(n: Abs); case class Uses(a: Abs)"
-    ) === EffectiveOmega}
+    )(
+      ("Uses", Definition.Kind.Class)
+    ) === "unresolved[open class with constructor parameters: Abs]"} (a field of unsealed Abs is the tuple of what a subclass supplies (OpenRecords), which leaves out Abs's constructor state: a reason, not the ω stand-in it carried)
     unsealed trait is its members' tuple     ${src(
       "trait C2; case object R2 extends C2; case class P2(c: C2)"
     ) === TinySize(2)}
-    unsealed abstract parent is not a sum    ${src(
+    unsealed abstract parent is not a sum    ${Rows.rows(
       "abstract class B6(y: Boolean); case class S6(z: Boolean) extends B6(z); case class R6(b: B6)"
-    ) === EffectiveOmega + BooleanSize}
+    )(
+      ("R6", Definition.Kind.Class)
+    ) === "unresolved[open class with constructor parameters: B6]"} (B6 unsealed: R6's field is no sum over S6; B6's constructor state is outside the member tuple, so a reason; the old total ω + 2 added R6's ω stand-in to S6's 2)
     sealed parent with abstract child        ${Pending.knownLoss(
       src(
         "sealed trait Q; abstract class Qa(x: Boolean) extends Q; case class Qb(y: Boolean) extends Q; case class Uq(q: Q)"
@@ -179,9 +183,11 @@ class CardinalitySpec extends Specification {
     revival pinning is observable by a consumer  ${src(
       "case class W2(x: X); case class X(o: Option[G], h: H); type G = A1; type A1 = A2; type A2 = A3; type A3 = A4; type A4 = Boolean; type H = Boolean"
     ) === TinySize(12)} (W2 6 + X 6; the grewEver window must not pin revival growth)
-    abstract lazy arm gets no cycle          ${src(
+    abstract lazy arm gets no cycle          ${Rows.rows(
       "abstract class A9(n: => A9); case class Uses9(a: A9)"
-    ) === EffectiveOmega}
+    )(
+      ("Uses9", Definition.Kind.Class)
+    ) === "unresolved[open class with constructor parameters: A9]"} (as Uses: the open-class reason, not a lazy cycle; the old ω was the stand-in)
     field of a type defined in the source    ${src(
       "enum Color { case Red, Green, Blue }; case class Pixel(c: Color, on: Boolean)"
     ) === TinySize(9)} (Color 3 + Pixel 6)
@@ -329,9 +335,11 @@ class CardinalitySpec extends Specification {
     an alias under a by-name type is expanded  ${src(
       "type T2 = (Boolean, Ya); final class Ya(f: => T2)"
     ) === EffectiveOmega} (Ya = νX. 2·X, ω)
-    a name held strictly and lazily in one field  ${src(
+    a name held strictly and lazily in one field  ${Rows.rows(
       "case class Ks(p: (Ks, () => Ks))"
-    ) === NothingSize} (its μ value; the row is `?`)
+    )(
+      ("Ks", Definition.Kind.Class)
+    ) === "unresolved[not read from compiled classes yet: lazy cycle not completed: Ks]"} (the row is `?`; the old total 0 summed its μ stand-in)
     strict stream still has no base            ${src(
       "case class S2(head: Boolean, tail: S2)"
     ) === NothingSize}
