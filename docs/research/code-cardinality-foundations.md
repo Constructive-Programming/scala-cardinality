@@ -1920,6 +1920,8 @@ output. (2) Reading a single-pass `Iterator`, `IterableOnce`, `java.util.Iterato
 `ByteBuffer` or `InputStream` changes it, an effect D26 excludes, so each is the sequence it
 yields: `Σₙ Eⁿ`, bytes for the last two (a buffer's position and capacity are more state of one
 countable value). An infinite iterator changes no count, by D16's continuity argument for `Seq`.
+Both readings hold on both sides: the stored-value algebra takes each name's modelled type from
+`StdlibModel.counted` (owner ruling 2026-12-21), so a field `it: Iterator[Boolean]` is ω.
 
 **Evidence.** **Executable**: `StdlibModelSpec.singlePass` (`List[A] => Iterator[A]` ω, an
 `Iterator[Nothing]` 1, `ByteBuffer => Boolean` ω), `.keyed` (`Set[1 | 2]` 4, `(1 | 2) =>
@@ -1949,7 +1951,10 @@ imports bind to another declaration (generated from `jimage list` and the jars' 
 `import java.util.*` makes `List` mean `java.util.List`, and a wildcard into a library package
 binds no other root name — on both sides. A rooted name whose values are a modelled type's counts
 as that type under its own identity (`StdlibModel`'s equivalent entries: the Java and mutable
-collections, the boxes, `Optional`); one the model does not read is its rooted declaration, read
+collections, the boxes, `Optional`), on both sides: the stored-value algebra reads the same table
+(`StdlibModel.counted`, owner ruling 2026-12-21; `NamespaceSpec.standardSpellings`:
+`java.util.List[Boolean]` ω, `java.util.Set[Boolean]` 4, `java.util.Map[Boolean, Boolean]` 9,
+`java.lang.Integer` 2^32, `java.util.Optional[Boolean]` 3, an `Iterator[Boolean]` field ω); one the model does not read is its rooted declaration, read
 like any supplied class through the dependency stubs, which render every JDK module's packages a
 source or stub names; only a declaration no stub supplies is refused by name
 (`declaration not supplied: java.awt.List`). The stored-value estimate still refuses a name an

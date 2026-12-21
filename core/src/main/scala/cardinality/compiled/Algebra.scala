@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.StdlibModel
 import cardinality.capacity.Definition.Unbound
 import cardinality.capacity.{
   BaseTypes,
@@ -18,9 +19,13 @@ import cardinality.capacity.{
   */
 private[compiled] object Algebra {
 
-  // The standard library's types the algebra models, by the class the compiler bound.
-  def standard(name: String, sizes: List[Held], input: Boolean): Either[String, Held] =
-    nullary(name, sizes, input).map(Right(_)).getOrElse(applied(name, sizes))
+  // The standard library's types the algebra models, by the class the compiler bound: a name whose
+  // values are a modelled type's counts as that type, as the method side reads it
+  // (`StdlibModel.counted`, registers D36 and D37).
+  def standard(name: String, sizes: List[Held], input: Boolean): Either[String, Held] = {
+    val modelled = StdlibModel.counted(name).getOrElse(name)
+    nullary(modelled, sizes, input).map(Right(_)).getOrElse(applied(modelled, sizes))
+  }
 
   // The modelled classes without type arguments.
   private def nullary(name: String, sizes: List[Held], input: Boolean): Option[Held] =
@@ -52,7 +57,7 @@ private[compiled] object Algebra {
         Right(power(plus(Held(UnitSize), value), key))
       case ("scala.PartialFunction", List(key, value)) =>
         Right(key.domain.zip(value)(partial))
-      case (_, List(element)) if Sequences(name) =>
+      case ("scala.collection.immutable.List", List(element)) =>
         Right(element.map(linear))
       // The finite lists and the infinite streams together, collapsed to the highest tier.
       case (_, List(element)) if Lazy(name) =>
@@ -109,11 +114,6 @@ private[compiled] object Algebra {
   // The throwables the root imports bind, by fully qualified name: the name a row gives each.
   private val Throwables: Map[String, String] =
     BaseTypes.throwables.map((simple, fqn) => fqn -> simple)
-
-  private val Sequences: Set[String] =
-    Set("List", "Vector", "Seq", "IndexedSeq").map(
-      "scala.collection.immutable." + _
-    ) + "scala.Array"
 
   private val Bytes: Set[String] = Set("java.nio.ByteBuffer", "java.io.InputStream")
 

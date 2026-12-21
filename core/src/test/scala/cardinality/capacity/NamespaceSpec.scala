@@ -76,9 +76,7 @@ class NamespaceSpec extends Specification {
       a type is not a namespace                                   ${Pending.rejectedFixture(
       typeNotNamespace
     )}
-      the standard library may be spelled in full                 ${Pending.knownLoss(
-      standardSpellings
-    )}
+      the standard library may be spelled in full                 $standardSpellings
       a namespace's own `Option` is not the builtin               $namespacedBuiltinName
       a source type named like a base type is the source's        $baseTypeShadowed
 
@@ -317,7 +315,13 @@ class NamespaceSpec extends Specification {
       "unresolved[Foo.B]"
 
   // `scala.Int` = 2^32, `scala.Option[Boolean]` = 1 + 2 = 3, `java.lang.String` = ω, an immutable
-  // `List[Boolean]` = ω; `java.util.List` is a mutable Java list the algebra does not model.
+  // `List[Boolean]` = ω. A rooted name whose values are a modelled type's counts as that type, as
+  // on the method side (registers D36, D37): `java.util.List[Boolean]` is a sequence,
+  // `μX. 1 + 2·X` = ω (it was `unresolved[java.util.List]` before the stored side read the
+  // equivalences); `java.util.Set[Boolean]` a finite subset, 2^2 = 4; `java.util.Map[Boolean,
+  // Boolean]` a finite partial function, (1 + 2)^2 = 9; `java.lang.Integer` its scalar, as `I`;
+  // `java.util.Optional[Boolean]` an `Option`, 1 + 2 = 3; `K`'s `Iterator[Boolean]` the sequence
+  // it yields, ω; a mutable `ArrayBuffer[Boolean]` a sequence, ω.
   def standardSpellings = {
     val found = rows(
       """|type I = scala.Int
@@ -325,13 +329,25 @@ class NamespaceSpec extends Specification {
          |type S = java.lang.String
          |type L = scala.collection.immutable.List[Boolean]
          |type J = java.util.List[Boolean]
+         |type JS = java.util.Set[Boolean]
+         |type JM = java.util.Map[Boolean, Boolean]
+         |type JI = java.lang.Integer
+         |type JO = java.util.Optional[Boolean]
+         |type B = scala.collection.mutable.ArrayBuffer[Boolean]
+         |final case class K(it: Iterator[Boolean])
          |""".stripMargin
     )
     (found(("I", Alias)) === "≤2^32")
       .and(found(("O", Alias)) === "3")
       .and(found(("S", Alias)) === "ω")
       .and(found(("L", Alias)) === "ω")
-      .and(found(("J", Alias)) === "unresolved[java.util.List]")
+      .and(found(("J", Alias)) === "ω")
+      .and(found(("JS", Alias)) === "4")
+      .and(found(("JM", Alias)) === "9")
+      .and(found(("JI", Alias)) === "≤2^32")
+      .and(found(("JO", Alias)) === "3")
+      .and(found(("B", Alias)) === "ω")
+      .and(found(("K", Class)) === "ω")
   }
 
   // `My.Option[Boolean]` is the object's class, 2 · 2 = 4, not the builtin's 1 + 2 = 3.
