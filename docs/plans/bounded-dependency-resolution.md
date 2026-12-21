@@ -100,7 +100,7 @@ the class file itself. The rendering:
 - **A class** keeps the state its constructors set, and no stub can tie that state to their
   parameters (several constructors, private fields, inherited ones). It is spelled with one
   constructor parameter that is no member, `(compiledStateNotRead: _root_.SignatureNotRead)`, so
-  a reading of its values refuses (`open class with hidden constructor state`, or the unsupplied
+  a reading of its values refuses (`a dependency class with hidden constructor state`, or the unsupplied
   type) instead of reading a final class with fields as one value. A Java parent with that state
   takes one unread argument. A non-final class is written `open`; `final` and `abstract` are kept.
 - **Sealed** (`PermittedSubclasses`): the permitted subclasses are not read, so a sealed class or

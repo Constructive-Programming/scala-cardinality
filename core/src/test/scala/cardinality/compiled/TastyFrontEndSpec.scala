@@ -547,20 +547,15 @@ class TastyFrontEndSpec extends Specification {
   // A plain class's parameter without `val` is no member, and where nothing at the site reads it,
   // values differing only there are one value (owner ruling 2026-12-21): `Hidden` is `Secret`
   // alone, one value, and `hidden` its one goal, 1. A type that reaches itself (through a class, or through an opaque alias read in its
-  // scope), a family with an anonymous instance, an enum under a sealed family and an enum's class
-  // case as a type are not read by the counting model: each is its `?`, with the model's reason.
-  // So is a family with a case its file does not enumerate whole: a given object, an object nested
-  // in a class, an open trait, a class something extends, a class with two parameter lists.
+  // scope), a family with an anonymous instance and an enum's class case as a type are not read by
+  // the counting model: each is its `?`, with the model's reason. So is a family with a case its
+  // file does not enumerate whole: an object nested in a class, a class with two parameter lists.
   private def refusals = {
     val expected = List(
       "loop" -> "recursive type not read",
       "anon" -> "sealed family has local or anonymous subclasses in its file",
-      "holder" -> "sealed subtype outside the closed fragment",
       "sm" -> "enum case type not read",
-      "giv" -> "sealed family has a given instance outside the fragment",
       "inn" -> "sealed subtype is an inner or local class",
-      "opn" -> "sealed family has an open abstract subtype",
-      "ext" -> "sealed subtype outside the closed fragment",
       "cls" -> "sealed subtype shape unreadable"
     )
     (reasons(false, expected.map(_._1)) must_== expected.map(_._2))
@@ -591,6 +586,10 @@ class TastyFrontEndSpec extends Specification {
   //     binding, a lazy one too: `Split` and `Lazy` have their one object, 1. A `Nothing` member
   //     inherited from an open trait, which leaves `Heir` no value, is not read yet.
   //   - `no(n: Nothing)` has a total body.
+  //   - In the closed world an enum under a sealed family, a given instance, an abstract subtype
+  //     that is no sealed level and a subtype something extends hold the supplied classes' values:
+  //     no case lies outside the program, so each is a family this reading does not take yet (they
+  //     were the model's refusals, worded as an open world; still `?`, no count changes).
   //   - `P1` and `P2` have one shape and are two types: no evidence equates them.
   private def later = {
 
@@ -620,7 +619,11 @@ class TastyFrontEndSpec extends Specification {
       "lz" -> "Finite(1)",
       "heir" -> "a construction that inherits a member of the empty type",
       "absurd" -> "an abstract member of the empty type with parameters",
-      "same" -> "a type of the module in an evidence type"
+      "same" -> "a type of the module in an evidence type",
+      "holder" -> "an enum under a sealed family",
+      "giv" -> "a sealed family with a given instance",
+      "opn" -> "a sealed family with an abstract subtype",
+      "ext" -> "a sealed subtype something extends"
     )
     reasons(true, expected.map(_._1)) must_== expected.map(_._2)
   }

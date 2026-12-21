@@ -4,10 +4,11 @@ import cardinality.Pending
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
-// A throwable on the stored side (register D26): an open class, whose values are any subclass's,
-// so the estimate leaves it to its implementations rather than invent a size — the class every
-// other open abstraction has. Fixtures checked with scalac 3.9.0 (`scala.IllegalStateException`
-// excepted: the `scala` package does not alias it, which is the point).
+// A throwable on the stored side (register D26): a JDK class outside the closed world (register
+// D44), whose values may be of subclasses the program does not hold, so the estimate leaves it to
+// its implementations rather than invent a size. Fixtures checked with scalac 3.9.0
+// (`scala.IllegalStateException` excepted: the `scala` package does not alias it, which is the
+// point).
 class ThrowableSlotsSpec extends Specification {
 
   import Rows.*

@@ -15,20 +15,21 @@ import tastyquery.Types.*
   * its own cases.
   *
   * A sum with one missing branch is a wrong sum, so a case the model does not read refuses the
-  * whole: an anonymous instance, a given object, an inner or local subtype, an open subtype, an
-  * enum class under a sealed family, a class something extends, a class with several parameter
-  * clauses, a parameter that is no member.
+  * whole: an anonymous instance, an inner or local subtype, a class with several parameter clauses,
+  * a parameter that is no member.
   *
   * A case whose construction always throws is never built and adds no summand (register D26), and
   * so is every case of a level whose own construction does.
   *
   * What the reading does not cover yet stays `Uncovered`: a construction that inherits an abstract
-  * member of the empty type; an enum's value case under a sealed family; a restricted field or
-  * constructor (rule B); a case class something extends; a plain class with no parameter (`class L`
-  * and `class L()` are one tree); an enum case with several parameter clauses; a subtype reached
-  * twice; an abstract member of the empty type that takes parameters; a sum whose cases the
-  * classpath does not list; a subtype without a tree; and a subtype that instantiates its parent
-  * otherwise than `Sums.carried` reads.
+  * member of the empty type; an enum's value case, or an enum class, under a sealed family; a given
+  * instance; an abstract subtype that is no sealed level, whose values are the supplied classes
+  * below it (the closed world); a restricted field or constructor (rule B); a subtype something
+  * extends, case class or not; a plain class with no parameter (`class L` and `class L()` are one
+  * tree); an enum case with several parameter clauses; a subtype reached twice; an abstract member
+  * of the empty type that takes parameters; a sum whose cases the classpath does not list; a
+  * subtype without a tree; and a subtype that instantiates its parent otherwise than `Sums.carried`
+  * reads.
   */
 final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) {
   import Shapes.Env
@@ -121,7 +122,7 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
     private def subtype(child: ClassSymbol | TermSymbol): Cases = child match {
       // A given object; one with parameters is a class, which the class's own checks stop.
       case value: TermSymbol if value.isGivenOrUsing =>
-        Left(Refused(s"sealed family has a given instance outside the fragment: ${symbol.name}"))
+        Left(Uncovered(s"a sealed family with a given instance: ${symbol.displayFullName}"))
       // An enum's value case under a family of its own is the enum's construction to read first.
       case value: TermSymbol if value.isEnumCase =>
         Left(Uncovered(s"an enum case under a sealed family: ${value.displayFullName}"))
@@ -134,13 +135,13 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
           .flatMap(summand(value, _))
       case cls: ClassSymbol =>
         Shapes.tree(cls).flatMap { below =>
-          // An enum has no reading under a sealed family, and an open trait or abstract class has
-          // subtypes elsewhere.
-          if (cls.isEnum) Left(Refused(s"sealed subtype outside the closed fragment: ${cls.name}"))
+          // An enum under a sealed family, and a trait or abstract class that is no sealed level
+          // (its values are the supplied classes below it), are not read yet.
+          if (cls.isEnum) Left(Uncovered(s"an enum under a sealed family: ${cls.displayFullName}"))
           else if (Shapes.isFamily(cls))
             instantiated(cls).flatMap(new Level(below, _, passed(cls)).familyCases)
           else if (cls.isAbstractClass)
-            Left(Refused(s"sealed family has an open abstract subtype: ${cls.name}"))
+            Left(Uncovered(s"a sealed family with an abstract subtype: ${cls.displayFullName}"))
           else summand(cls, List(below))
         }
     }
@@ -178,9 +179,8 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
       val clauses = below.rhs.constr.paramLists.count(_.isLeft)
       val name = cls.displayFullName
       val extended = world.extended(cls)
-      if (extended && !cls.isCaseClass)
-        Some(Refused(s"sealed subtype outside the closed fragment: ${cls.name}"))
-      else if (extended) Some(Uncovered(s"a sealed case class that is extended: $name"))
+      // Its values are its own and those of the supplied classes below it: not read yet.
+      if (extended) Some(Uncovered(s"a sealed subtype something extends: $name"))
       // An enum's case is read by the enum's rule, which has no such refusal.
       else if (clauses != 1 && cls.isEnum)
         Some(Uncovered(s"an enum case with several parameter clauses: $name"))
@@ -285,14 +285,14 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
 
 private[compiled] object Sums {
 
-  /** Why the stored side does not read a built subtype of a sealed family: an enum, an open
-    * abstract one, or one something extends; a sealed level below is read as its own sum.
+  /** Why the stored side does not read a built subtype of a sealed family: an enum, an abstract
+    * one, or one something extends; a sealed level below is read as its own sum.
     */
   def unreadSubtype(world: World, cls: ClassSymbol): Option[String] =
     if (cls.isEnum) Some(s"an enum under a sealed family: ${cls.displayFullName}")
     else if (Shapes.isFamily(cls)) None
     else if (cls.isAbstractClass)
-      Some(s"a family with an open abstract subtype: ${cls.displayFullName}")
+      Some(s"a family with an abstract subtype: ${cls.displayFullName}")
     else if (world.extended(cls))
       Some(s"a family with a subtype something extends: ${cls.displayFullName}")
     // A subtype nothing extends is final in the closed world, written so or not: it is read.

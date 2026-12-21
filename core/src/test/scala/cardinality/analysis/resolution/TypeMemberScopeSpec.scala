@@ -216,7 +216,9 @@ class TypeMemberScopeSpec extends Specification {
         type X
       trait Open extends S
       def h(p: S, x: p.X, y: p.X): p.X = ???
-    """)("h") === refusal("sealed subtype outside the closed fragment: Open")
+    """)("h") === refusal(
+      "not read from compiled classes yet: a sealed family with an abstract subtype: Open"
+    )
 
   // A sealed base's cases, a private constructor and a higher-kinded refined member are refused at
   // the refinement; so is a refinement of a template only its own scope may extend.

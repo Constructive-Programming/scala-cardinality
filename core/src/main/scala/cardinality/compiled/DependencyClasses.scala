@@ -150,7 +150,7 @@ final private[compiled] class DependencyClasses(
 private[compiled] object DependencyClasses {
 
   /** How the refusals start. */
-  val HiddenState = "open class with hidden constructor state"
+  val HiddenState = "a dependency class with hidden constructor state"
   val SealedJava = "a sealed Java class's permitted classes are not read"
   val UnnamedChild = "a sealed class with a child no declaration stands for"
   val OwnInstances = "a sealed class with instances of its own"

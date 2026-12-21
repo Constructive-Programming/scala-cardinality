@@ -36,12 +36,16 @@ object Definition {
 
     /** An abstract type member of an enclosing class or trait: inside the template it is `this.M`,
       * which each instance chooses, so the size is a function of that choice as of a parameter.
-      * Reached through a path (`through`: an object's own member, or a value's, `x.Z`), it is open:
-      * no instantiation of the row gives it, and `name` is the path as written.
+      * Reached through a path (`through`: an object's own member, or a value's, `x.Z`), it is
+      * chosen by that value, an existential the reading does not take: no instantiation of the row
+      * gives it, and `name` is the path as written. It is listed with `Open` (no heading of its
+      * own).
       */
     case Member(name: String, through: Boolean = false)
 
-    /** Any subtype anywhere may add values, so the reference has no bound at all. */
+    /** A JDK class outside the closed world (register D44): its subclasses are not the program's,
+      * so the reference has no bound at all.
+      */
     case Open(name: String)
 
     case Unknown(name: String)
@@ -75,8 +79,9 @@ object Definition {
 
   }
 
-  /** The classes of reasons, in the order they decide a row: unresolved hides nothing behind an
-    * open abstraction, which in turn leaves no number for an instantiation to give.
+  /** The classes of reasons, in the order they decide a row: unresolved hides nothing behind a
+    * class outside the closed world or a type a path chooses, which in turn leaves no number for an
+    * instantiation to give.
     */
   enum Gap(val heading: String => String) {
     case Unresolved extends Gap(names => s"unresolved: $names")

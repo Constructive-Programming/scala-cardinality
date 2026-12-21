@@ -45,8 +45,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       read a sealed family as the sum it enumerates               $sealedSum
       read a sealed family's covariant pin and mirror binders     $sealedFamilyWithBinder
       read an empty sealed enumeration as no values               $sealedEmpty
-      refuse a sealed family an open subtype keeps growing         $sealedOpenSubtype
-      refuse a sealed family an open abstract intermediate         $sealedOpenIntermediate
+      leave unread a sealed subtype something extends             $sealedOpenSubtype
+      leave unread a sealed family's abstract intermediate        $sealedOpenIntermediate
       refuse a builtin an import could shadow                     $shadowedBuiltin
       bind an imported type from a sibling package               $importedType
       anchor a package-relative import prefix                    $relativeImport
@@ -435,10 +435,11 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
   }
 
   def sealedOpenSubtype = {
-    // A plain class leaf a supplied class extends (Grown) has subclasses with their own state: the
-    // enumeration is no longer the space. The family stays unreadable. With none, the closed world
-    // makes it final, and its hidden parameter `x` is read by nothing at `side`: Variant is one
-    // value (owner ruling 2026-12-21), Shape = Variant + Flat = 2, and side 2^2 = 4.
+    // A plain class leaf a supplied class extends (Grown) holds Grown's values beside its own: the
+    // enumeration is no longer the space, and that reading is not taken yet (`?`, not read yet).
+    // With none, the closed world makes it final, and its hidden parameter `x` is read by nothing
+    // at `side`: Variant is one value (owner ruling 2026-12-21), Shape = Variant + Flat = 2, and
+    // side 2^2 = 4.
     val code =
       """sealed trait Shape
          |class Variant(x: Int) extends Shape
@@ -446,13 +447,13 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
          |def side(s: Shape): Boolean = ???""".stripMargin
     (entry(code + "\nclass Grown extends Variant(1)", "side").count must beLike {
       case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("sealed subtype outside the closed fragment")) must beTrue
+        reasons.exists(_.contains("a sealed subtype something extends")) must beTrue
     }).and(entry(code, "side").count === Count.Finite(4))
   }
 
   def sealedOpenIntermediate = {
-    // An abstract subtype that is not itself sealed admits further subtypes from anywhere;
-    // recursing through it would invent a closed space where the compiler grants none.
+    // An abstract subtype that is no sealed level holds the values of the supplied classes below
+    // it (the closed world); that reading is not taken yet, so the count stays `?` (not read yet).
     val code =
       """sealed trait Tree
          |abstract class Branch extends Tree
@@ -460,7 +461,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
          |def size(t: Tree): Boolean = ???""".stripMargin
     entry(code, "size").count must beLike {
       case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("sealed family has an open abstract subtype")) must beTrue
+        reasons.exists(_.contains("a sealed family with an abstract subtype")) must beTrue
     }
   }
 

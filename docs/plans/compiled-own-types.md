@@ -1159,7 +1159,7 @@ enum Declared {
 | A Java enum | `Sum` of its constants, by the class file's `ACC_ENUM` fields | A static field of the enum's type is no constant (`Coin.DEFAULT`). |
 | A Java interface | `Record`: its abstract methods; default methods are `concrete` | Statics and constants are the companion's; what `Object` declares is left out. |
 | A sealed Java class or interface | refused | Its permitted classes are not read. |
-| Any other Java class | refused, `open class with hidden constructor state` | No signature ties a constructor's parameters to the state. |
+| Any other Java class | refused, `a dependency class with hidden constructor state` | No signature ties a constructor's parameters to the state. |
 | A Scala 2 sealed trait or abstract class | `Sum` of its children | Refused where a child is local or anonymous (the pickle lists the class itself), and where the class has instances of its own. |
 | A Scala 2 case class | `Fields` of its public primary constructor | The primary is the constructor naming every field; none is chosen among several. |
 | A Scala 2 trait, or abstract class without constructor parameters | `Record` | |

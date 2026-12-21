@@ -13,8 +13,9 @@ private[cardinality] object BaseTypes {
   def get(name: String): Option[Size] = sizes.get(name)
 
   /** The throwables the root imports bind, by simple name, with their fully qualified names. Each
-    * is an open class: a value of one may be of any subclass, so the estimate leaves it to its
-    * implementations rather than guess a size — the method side reads them as data (register D26).
+    * is a JDK class outside the closed world (register D44): a value of one may be of a subclass
+    * the program does not hold, so the estimate leaves it to its implementations rather than guess
+    * a size — the method side reads them as data (register D26).
     */
   val throwables: Map[String, String] =
     (List(
