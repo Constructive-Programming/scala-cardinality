@@ -34,6 +34,7 @@ class EstimatesSpec extends Specification {
     a sequence a capability returns is left unread                $returnedSequence
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
+    a goal past the depth budget is not built                     $depthCut
     sequences decided at length 0 alone count as there            $sequenceFloor
     a map over an open key is its lookup, a bounded constructor free $guessed
     a record's constructor member is the receiver's                $sharedOut
@@ -310,6 +311,29 @@ class EstimatesSpec extends Specification {
       .and(count(List(Binding("x", a), Binding("y", a)), pair, maxStates = 1) must beLike {
         case Count.Unresolved(_) => ok
       })
+  }
+
+  // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. A depth budget of 1 reads the
+  // pair goal and cuts each goal `A` it asks for, though no type nests: no pair, 0, a lower bound of
+  // 4, named by the depth budget and not by nesting. Without a budget the reading is exact, 4. With
+  // estimates off, the budget refuses.
+  def depthCut = {
+    import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
+    val a = Shape.Atom("A")
+    val pair = Shape.Product(List(a, a))
+    val bindings = List(Binding("x", a), Binding("y", a))
+    def read(depth: Int) =
+      Estimates.estimating(Estimates.collecting(count(bindings, pair, maxDepth = depth)))
+    val unbudgeted = Estimates.estimating(Estimates.collecting(count(bindings, pair)))
+    (read(1) must_== (Count.Finite(0) -> List(
+      "a lower bound, the constructions through goals past the solver depth budget left out"
+    )))
+      .and(unbudgeted must_== (Count.Finite(4) -> Nil))
+      .and(
+        count(bindings, pair, maxDepth = 1) must_== Count.Unresolved(
+          List("solver depth budget exhausted")
+        )
+      )
   }
 
   // Up to length 2, `f(xs: List[A], b: B): B` has one answer, `b`, at every length, but a longer

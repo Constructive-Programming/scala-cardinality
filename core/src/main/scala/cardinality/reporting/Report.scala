@@ -42,9 +42,9 @@ final case class Report(
     *
     * They answer different questions. A method's number is how many canonical pure, total,
     * parametric implementations its signature admits with everything in scope; a definition's is
-    * how many values its constructor parameters can hold, the estimate this calculator carried
-    * before method counts existed. Neither is a proof of infinity: what the analysis could not
-    * bound is `?`, with the reason.
+    * how many values its state can hold, as the site observes it (a class's fields, the members an
+    * open record's implementations supply, a top-level `val`'s one value). Neither is a proof of
+    * infinity: what the analysis could not bound is `?`, with the reason.
     */
   def render: String = {
     val location = located
@@ -292,7 +292,7 @@ object Report {
     }
     List(
       s"scala-cardinality — ${plural(report.sources.size, "source")}, ${plural(definitions.size, "definition")}",
-      "  stored-value estimates: constructor inputs only; a finite capacity prints as the bound " +
+      "  stored-value estimates: values a definition's state can hold; a finite capacity prints as the bound " +
         "≤2^b, marked (lossy) when it holds floating point",
       "  ?: no single number here — the reason after the row says what would give one",
     ) ++
@@ -390,7 +390,10 @@ object Report {
             s"${padded(size, widths(0))}  ${padded(name, widths(1))}  ${padded(kind, widths(2))}  $where"
           if (reason.isEmpty) line else s"$line  $reason"
       }
-      List("Stored-value estimates (constructor inputs; `?` = unresolved)", "") ++ table
+      List(
+        "Stored-value estimates (values a definition's state can hold; `?` = no number)",
+        ""
+      ) ++ table
     }
   }
 

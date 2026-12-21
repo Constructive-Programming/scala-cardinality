@@ -128,10 +128,15 @@ final private[inhabitation] class GoalSolver(
   // becomes a re-visited node rather than another pass.
   private def goal(raw: List[Value], target: Shape): Int = {
     inspect("solver goal")
-    // Estimate: a goal nesting a type constructor deeper than any type supplied does (one level
-    // more is allowed), or deeper than the budget, is built by none of its constructions, a lower
-    // bound (a polymorphic capability may ask for `F[F[A]]` to build `F[A]`, without end).
-    if (beyond(target) && Estimates.fallback(DepthCut)(()).nonEmpty) {
+    // Estimate: a goal past the depth budget (`DepthBudgetCut`), or nesting a type constructor
+    // deeper than any type supplied does, one level more allowed (`DepthCut`), is built by none of
+    // its constructions, a lower bound (a polymorphic capability may ask for `F[F[A]]` to build
+    // `F[A]`, without end).
+    val cut =
+      if (depth >= maxDepth) Some(DepthBudgetCut)
+      else
+        Option.when(nests(target).exists((head, n) => n > largest.getOrElse(head, 0) + 1))(DepthCut)
+    if (cut.exists(Estimates.fallback(_)(()).nonEmpty)) {
       nodes += Nil
       nodes.size - 1
     } else if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.Depth)
@@ -141,9 +146,6 @@ final private[inhabitation] class GoalSolver(
       finally depth -= 1
     }
   }
-
-  private def beyond(target: Shape): Boolean =
-    depth >= maxDepth || nests(target).exists((head, n) => n > largest.getOrElse(head, 0) + 1)
 
   private def readGoal(raw: List[Value], target: Shape): Int = {
     val (env, evidence) = prepared.getOrElseUpdate(raw, prepare(raw))
@@ -664,6 +666,9 @@ private[inhabitation] object GoalSolver {
 
   val DepthCut =
     "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
+
+  val DepthBudgetCut =
+    "a lower bound, the constructions through goals past the solver depth budget left out"
 
   // How deep each head of an application nests in `shape`.
   private def nests(shape: Shape): Map[Head, Int] = {

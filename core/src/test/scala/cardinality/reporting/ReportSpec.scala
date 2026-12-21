@@ -328,7 +328,9 @@ class ReportSpec extends Specification {
     )
     val rendered = report.render
     val table = rendered.linesIterator.toList
-      .dropWhile(_ != "Stored-value estimates (constructor inputs; `?` = unresolved)")
+      .dropWhile(
+        _ != "Stored-value estimates (values a definition's state can hold; `?` = no number)"
+      )
       .drop(2)
     // What the calculator could not bound leads the table — `Partial`, whose size is the `A` it
     // leaves open, the formula 2·|A| — then the bounded sizes from the largest down: `Huge` (`String => String` is
@@ -349,7 +351,7 @@ class ReportSpec extends Specification {
   def empty = {
     val rendered = Report.of(Nil).render
     rendered === """scala-cardinality — 0 sources, 0 definitions
-                  |  stored-value estimates: constructor inputs only; a finite capacity prints as the bound ≤2^b, marked (lossy) when it holds floating point
+                  |  stored-value estimates: values a definition's state can hold; a finite capacity prints as the bound ≤2^b, marked (lossy) when it holds floating point
                   |  ?: no single number here — the reason after the row says what would give one""".stripMargin
   }
 
@@ -367,11 +369,13 @@ class ReportSpec extends Specification {
     val rendered = report.render
     val lines = rendered.linesIterator.toList
     val estimate = lines
-      .dropWhile(_ != "Stored-value estimates (constructor inputs; `?` = unresolved)")
+      .dropWhile(
+        _ != "Stored-value estimates (values a definition's state can hold; `?` = no number)"
+      )
       .drop(2)
     (lines.head === "Generic method / constructor implementation cardinalities")
       .and(rendered must contain("scala-cardinality — 1 source, 5 definitions"))
-      .and(rendered must contain("stored-value estimates: constructor inputs only"))
+      .and(rendered must contain("stored-value estimates: values a definition's state can hold"))
       .and(rendered must contain("1  p.Box.<init>  Box[A](a: A)  Types.scala:4  [constructor]"))
       .and(rendered must contain("?    p.Shape"))
       // `Box[A]` stores its A: the formula |A| in place of `?` (docs/plans/estimates.md, slice 8).
@@ -777,7 +781,9 @@ class ReportSpec extends Specification {
     )
     val rendered = report.render
     val table = rendered.linesIterator.toList
-      .dropWhile(_ != "Stored-value estimates (constructor inputs; `?` = unresolved)")
+      .dropWhile(
+        _ != "Stored-value estimates (values a definition's state can hold; `?` = no number)"
+      )
       .drop(2)
     // A hole the constructor never demands counts its infinite values as well, so `ω` is an
     // answer: the row shows the size, and the summary does not count it as unresolved.

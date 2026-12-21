@@ -330,11 +330,11 @@ it, diff it, or post it as an artifact.
 
 ```
 scala-cardinality — 2 sources, 11 definitions
-  stored-value estimates: constructor inputs only; a finite capacity prints as the bound ≤2^b, marked (lossy) when it holds floating point
+  stored-value estimates: values a definition's state can hold; a finite capacity prints as the bound ≤2^b, marked (lossy) when it holds floating point
   ?: no single number here — the reason after the row says what would give one
   |A|: the size of the type A a row is instantiated at; a row over its parameters is a formula in them
   1 instantiation-dependent · 8 with more than one value · 2 with one value
-Stored-value estimates (constructor inputs; `?` = unresolved)
+Stored-value estimates (values a definition's state can hold; `?` = no number)
 
 ≤2^32·|A|  example.Holder[A]  class     Light.scala:11  depends on its instantiation (A)
 ε₀         example.Reducer    class     Light.scala:20
