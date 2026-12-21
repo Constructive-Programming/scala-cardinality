@@ -366,20 +366,27 @@ private[compiled] object Constructors {
     case _                                                   => false
   }
 
-  // A closed position's value space, against the estimate's `size` where it gave one.
+  // A closed position's value space, against the estimate's `size` where it gave one. A
+  // constructor position takes the method side's reading (owner ruling 2026-12-21); the estimate
+  // is compared with that reading under the stored side's conventions for the constructs the two
+  // sides read differently on purpose (`Spaces.stored`: a top, a function from an empty domain),
+  // so only a disagreement those do not explain refuses the row.
   private def closed(name: String, shape: Shape, size: Option[Size]): Position =
     Spaces.counted(shape) match {
-      case Left(reason)                                          => Unresolved(List(reason))
-      case Right(space) if size.exists(!agrees(space, shape, _)) =>
+      case Left(reason)                                       => Unresolved(List(reason))
+      case Right(space) if size.exists(!comparable(shape, _)) =>
         Unresolved(size.toList.map(Spaces.disagreement(name, space, _)))
-      case Right(space) if !space.isFinite => Estimated(size.getOrElse(Spaces.estimate(shape)))
-      case Right(space)                    => Exact(space)
+      // An infinite space takes the estimate's tier, unless the two sides read it differently.
+      case Right(space) if !space.isFinite =>
+        Estimated(size.filterNot(_ => Spaces.divergent(shape)).getOrElse(Spaces.estimate(shape)))
+      case Right(space) => Exact(space)
     }
 
   private def valued(name: String, shape: Shape, size: Option[Size]): Either[Unread, Position] = {
     def unvalued = Unread.Uncovered(s"a constructor position over a singleton or evidence: $name")
-    val pointed = Spaces.pointed(shape).map(closed(name, _, size))
-    if (TopTypes.holds(shape)) pointed.toRight(unvalued)
+    val read = Spaces.pointed(shape)
+    val pointed = read.map(closed(name, _, size))
+    if (TopTypes.holds(shape) || read.exists(Spaces.divergent)) pointed.toRight(unvalued)
     else
       pointed
         .collect { case refused: Unresolved => refused }
@@ -440,6 +447,13 @@ private[compiled] object Constructors {
     // A type parameter or an abstract member is what the instance chooses, no reason of a row.
     case _: (Unbound.Parameter | Unbound.HigherKinded | Unbound.Member | Unbound.Unreduced) => None
   }
+
+  // Whether the estimate agrees with the method side's reading, as it is or under the stored
+  // conventions (an estimate may already read a slot's own top as an input's one value).
+  private def comparable(shape: Shape, size: Size): Boolean =
+    List(shape, Spaces.stored(shape)).exists(read =>
+      Spaces.counted(read).exists(agrees(_, read, size))
+    )
 
   // Whether the estimate agrees with the value space (`ClosedSpaces.agrees`): infinite against
   // infinite.

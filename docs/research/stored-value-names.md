@@ -176,7 +176,10 @@ followed, the name is a reason (`?`), never a same-named declaration found elsew
   itself ([ground-scalar-types.md](ground-scalar-types.md) §Constructors), that space stands only
   when the size algebra reads it as this reading does; a slot the method side reads through
   another declaration (`O2.U(o: Obj)` under `export Src.*`, `UsesT(t: x.T)` through a package
-  val, `Dep(q: Other)(x: q.X)`) is refused as `constructor position readings disagree`.
+  val, `Dep(q: Other)(x: q.X)`) is refused as `constructor position readings disagree`. A
+  disagreement that the two sides' deliberate differences explain (a top in an input, ω here and 1
+  there; a function from an empty domain, 0 here and 1 there) does not refuse: the constructor row
+  takes the method side's reading (owner ruling 2026-12-21).
 
 ## No number, and why
 

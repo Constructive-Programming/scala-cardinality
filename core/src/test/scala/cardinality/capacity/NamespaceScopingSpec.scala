@@ -138,8 +138,8 @@ class NamespaceScopingSpec extends Specification {
   // `export x.Obj` makes `Obj` a member of `O`: inside `O` it is the export's, followed to
   // `x.Obj(b: Boolean)` (2), never the package's `Obj(u: Unit)` (1); an export of a name no source
   // supplies stays a reason. `export Src.*` makes `Src.Obj(b: Boolean)` a member of `O2`, which
-  // outranks the package's `Obj`: 2. The method side reads the package's `Obj` (1) for `O2.U`'s
-  // slot, so the constructor's readings disagree and its row is refused.
+  // outranks the package's `Obj`: 2. The method side reads `O2`'s exported `Src.Obj` for `O2.U`'s
+  // slot too, so the constructor's readings agree: 2.
   def exports = {
     val files = List(
       x,

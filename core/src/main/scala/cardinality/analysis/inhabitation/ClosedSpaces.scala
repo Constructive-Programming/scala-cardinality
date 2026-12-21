@@ -1,6 +1,6 @@
 package cardinality.analysis.inhabitation
 
-import cardinality.analysis.resolution.LiteralTypes
+import cardinality.analysis.resolution.{LiteralTypes, TopTypes}
 import cardinality.capacity.{EffectiveOmega, FinitePart, NothingSize, Size, UnitSize}
 
 import Inhabitation.Shape
@@ -150,6 +150,22 @@ private[cardinality] object ClosedSpaces {
       case (_: FinitePart.Exact, _) | (_, _: FinitePart.Exact) => false
       case _                                                   => image.bits == estimate.bits
     }
+
+  /** A closed shape read under the stored-value side's conventions where the two sides differ on
+    * purpose (v1.md §2): a top is ω, not the one value an input reads it as, and a function from an
+    * empty domain is 0 (counting-data.md §3), not the method side's one absurd function. A
+    * constructor position compares the estimate against this reading, so a disagreement those two
+    * constructs fully explain does not refuse it; any other still does.
+    */
+  def stored(shape: Shape): Shape = shape match {
+    case Ground(name, _) if TopTypes.top(name) => Ground(name, Card.Omega)
+    case Function(parameters, _) if exact.get(Product(parameters)).isZero => Sum(Nil)
+    case other => Shape.rebuild(other, Shape.children(other))(stored)
+  }
+
+  /** Whether a closed shape holds a construct the two sides read differently on purpose (`stored`).
+    */
+  def divergent(shape: Shape): Boolean = stored(shape) != shape
 
   /** Why a position's two readings disagree. A finite estimate above 127 is a capacity, and
     * readings are compared by its width (`agrees`), so the reason names the width: `≤2^32` would

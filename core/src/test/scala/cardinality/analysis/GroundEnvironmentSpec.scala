@@ -778,13 +778,11 @@ class GroundEnvironmentSpec extends Specification {
   }
 
   // The stored-value algebra counts `Nothing => B` as 0 (it can never run); the method side counts
-  // its one function, so a supplied one does not make a context absurd. The constructor position
-  // has two readings and is refused.
+  // its one function, so a supplied one does not make a context absurd. A constructor position
+  // takes the method side's reading (owner ruling 2026-12-21): `Y.<init>` is String^0 = 1.
   def emptyDomain =
-    unresolvedOn(
-      count("final case class Y(f: Nothing => String)", "Y.<init>"),
-      "constructor position readings disagree: f (value space 1, estimate 0)"
-    ).and(count("def f(g: Nothing => String): Int = 0", "f") === Count.Finite(BigInt(2).pow(32)))
+    (count("final case class Y(f: Nothing => String)", "Y.<init>") === Count.Finite(1))
+      .and(count("def f(g: Nothing => String): Int = 0", "f") === Count.Finite(BigInt(2).pow(32)))
 
   // An unsupplied `org.foo` is assumed not to declare `Int` (the never-shadowed assumption; were it
   // `type Int = Unit` the count would be 1): `Int` is scala.Int, 2^(2^32).

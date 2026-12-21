@@ -3644,9 +3644,14 @@ until observation is read over every definition the site may reach.
   fixes the fields).
 - **Valued positions** (`Constructors.read`, the old `readPosition`): a singleton or evidence
   beside values with no type parameter is a value space; beside a top the method side reads it
-  (`ClosedSpaces.pointed`, a singleton its one value), else the estimate's size, unless the method
-  side's `pointed` reading disagrees with it, or the estimate says 0 with nothing to compare
-  (`(Sing.type, Nothing => Boolean)` is `?`, where the old reading takes the estimate's 0).
+  (`ClosedSpaces.pointed`, a singleton its one value), and so where the position holds a function
+  from an empty domain (`ClosedSpaces.divergent`); else the estimate's size, unless the method
+  side's `pointed` reading disagrees with it, or the estimate says 0 with nothing to compare.
+  `(Sing.type, Nothing => Boolean)` is 1, where the old reading takes the estimate's 0 (owner
+  ruling 2026-12-21: a constructor row takes the method side's reading). A closed position's
+  estimate is compared with the method side's space as it is or under the stored conventions for
+  a top (ω) and a function from an empty domain (0) (`ClosedSpaces.stored`), so `Holder(w:
+  Anything)` and `Absurd(f: Nothing => Int)` are 1, not `?`; any other disagreement still refuses.
 - **Rule B on the stored side** (`Stored.restricted`): a class without type parameters whose
   constructor is restricted and that nothing supplied extends holds what its public builders build
   (`Factories.builders`, shared with the method side's `space`): each at most min(its parameters,

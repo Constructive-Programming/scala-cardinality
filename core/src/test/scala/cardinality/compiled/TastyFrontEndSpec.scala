@@ -404,6 +404,7 @@ class TastyFrontEndSpec extends Specification {
       |trait Open
       |final class Holds(o: Open)
       |final class Absurd(f: Nothing => Int)
+      |final class AbsurdTxt(p: (String, Nothing => Int))
       |final class Mixed[A](x: (A, Int))
       |final case class Rec(next: Option[Rec])
       |final class Foo { type T = Byte }
@@ -807,9 +808,12 @@ class TastyFrontEndSpec extends Specification {
   // parameter's own output is one the body cannot observe, one value (`Out`, it was ω); the type `Null` is empty on the method side (`Nul`). `Via` names a Byte
   // through a value's path: 2^8, where the old reading reports the estimate's bound, `≤2^8`. A
   // type parameter's slot is the shape model's: `Pair` builds (x, x), (x, y), (y, x) or (y, y).
-  // `Holds`'s `Open` has no member: one value on both sides (`OpenRecords`). The two algebras read a
-  // function from `Nothing` as 1 and as 0, and `Anything` as 1 where the estimate stores an `Any`
-  // as ω (`Holder`): refused. A position mixing a type parameter with an `Int` is read field by
+  // `Holds`'s `Open` has no member: one value on both sides (`OpenRecords`). A constructor row
+  // takes the method side's reading (owner ruling 2026-12-21), where the stored estimate differs on
+  // purpose: `Absurd`'s `Nothing => Int` is its one absurd function, Int^0 = 1 (the estimate's 0
+  // is the stored convention), and `Holder`'s `Anything` holds a top in an input, one value, so
+  // `Holder` is 1 like `Anything` (the estimate's ω is the stored convention). `AbsurdTxt`'s
+  // `(String, Nothing => Int)` is ω × 1 = ω, the method side's tier, not the estimate's 0. A position mixing a type parameter with an `Int` is read field by
   // field (ruling 2026-12-08): `Mixed`'s `x._1` is the one `A` supplied, `x._2` 2^32 Ints. A reason of the estimate declines a ground position only: `Rest` names its type
   // parameter, under a repeated type, and keeps the method side's ω. A recursive position takes
   // the estimate's size, as the old reading does: `Option[Rec]` is 1 + ω, `ω + 1`. A `using` parameter with a name is a position like any
@@ -830,8 +834,9 @@ class TastyFrontEndSpec extends Specification {
       "Nul" -> "0",
       "Via" -> "2^8",
       "Holds" -> "1",
-      "Absurd" -> "constructor position readings disagree",
-      "Holder" -> "constructor position readings disagree",
+      "Absurd" -> "1",
+      "AbsurdTxt" -> "ω",
+      "Holder" -> "1",
       "Mixed" -> "2^32",
       "Rec" -> "ω + 1",
       "Using" -> "2^32"

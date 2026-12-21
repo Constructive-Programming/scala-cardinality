@@ -139,11 +139,13 @@ class ConstructionSpec extends Specification {
   // A tuple holding a singleton beside values, no type parameter: `(Sing.type, Boolean)` is the
   // estimate's 1 · 2; beside a top, `(Any, Sing.type)` is read on the method side, the top one
   // value in an input and the singleton its one value: 1. The row: 2.
-  // `(Sing.type, Nothing => Boolean)` holds the absurd function, one value, where the estimate
-  // says 0: the two readings disagree, and the row is `?`.
+  // `(Sing.type, Nothing => Boolean)` holds the singleton's one value and the absurd function,
+  // Boolean^0 = 1: the row is 1 × 1 = 1. The estimate's 0 is the stored side's convention for a
+  // function from an empty domain; a constructor row takes the method side's (owner ruling
+  // 2026-12-21).
   private def singletons =
     (count("ctor.Pos.<init>") must_== Count.Finite(2))
-      .and(count("ctor.Absurd.<init>") must beLike { case Count.Unresolved(_) => ok })
+      .and(count("ctor.Absurd.<init>") must_== Count.Finite(1))
 
   private def definition(name: String) =
     rows.sources.flatMap(_.toOption.toList.flatMap(_.definitions)).find(_.name == name)
