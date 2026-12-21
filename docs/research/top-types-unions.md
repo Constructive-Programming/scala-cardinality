@@ -278,7 +278,9 @@ union is the sum `Shape.Sum(A₁ … Aₙ)` exactly when:
    `Box`; `(Int, Int) | (String, String)` share `Tuple2`);
 3. the classes are pairwise **disjoint**: neither derives from the other, and one is final, both
    are classes (single inheritance), or one is sealed (an enum: its cases) and each subclass it
-   enumerates is disjoint from the other;
+   enumerates is disjoint from the other (the TASTy front end asks whether a supplied instance is of
+   both, `ClosedProgram.mixes`, so two open traits nothing supplied extends together are a sum, by
+   convention: register D44, owner ruling 2026-12-22);
 4. every sealed family among them has only subclasses this reading holds as declarations — the
    sum adds the family's *shape*, which counts the subclasses it reads, so one it misses would
    leave the sum short even when the other side proves the pair apart

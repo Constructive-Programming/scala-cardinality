@@ -56,6 +56,9 @@ subclass, override or implementation exists outside them.
   members of all its parts, a shared member counted once: the method being counted may implement
   them all at once. With `trait A { def a: Boolean }` and `trait B { def b: Boolean }`, `A & B` is
   4 values, `(a, b)`. Two unrelated abstract classes meet in no value.
+- A union of open templates is the plain sum of its alternatives: each value counts under one of
+  them, and the overlap a class implementing both would give is not counted. `A | B` is
+  2 + 2 = 4.
 - The closed world settles which templates exist, not which names resolve. An unresolved
   identity, an alias the calculator does not follow, or a scope it does not enumerate
   keeps its `?`.

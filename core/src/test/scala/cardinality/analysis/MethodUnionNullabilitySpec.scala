@@ -15,6 +15,7 @@ class MethodUnionNullabilitySpec extends Specification {
       reject distinct potentially overlapping free binders           $overlapping
       count distinct nominal types with equal shapes as two cases     $nominal
       add disjoint builtin classes as a sum                          $builtins
+      add open traits nothing supplied extends together              $openTraits
       keep overlapping concrete alternatives unresolved              $unsupported
     Null-free implementation semantics
       erase explicit nullability without adding a constructor        $nullable
@@ -58,6 +59,17 @@ class MethodUnionNullabilitySpec extends Specification {
   // input makes it (ω + 2)^ω, an infinite base over an infinite exponent: ε₀.
   def builtins =
     entry("def pick(x: String): String | Boolean = x").count === Count.Epsilon
+
+  // Owner ruling 2026-12-22 (register D44): a union of open traits is the plain sum, each value under
+  // one alternative, although a new class may implement both. `V | W` is 1 + 1 = 2, so `pick` from a
+  // Boolean is 2^2 = 4; `A | B` is 2 + 2 = 4, so a Boolean of it is 2^4 = 16.
+  def openTraits =
+    (entry("trait V\ntrait W\ndef pick(c: Boolean): V | W = ???").count === Count.Finite(4))
+      .and(
+        entry(
+          "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef pick(x: A | B): Boolean = true"
+        ).count === Count.Finite(16)
+      )
 
   // `Both` is a `P` and a `Q`: no class test tells which alternative it was injected from. The
   // refusal names the union as the compiler spells it, from the empty package (it no longer names

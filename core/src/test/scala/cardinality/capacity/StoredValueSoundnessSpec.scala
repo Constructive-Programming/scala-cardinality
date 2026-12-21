@@ -25,6 +25,7 @@ class StoredValueSoundnessSpec extends Specification {
       an intersection of unrelated families is empty              $unrelatedIntersection
       an intersection is the classes below every part             $intersections
       open templates meet in the tuple of all their members      $openIntersections
+      a union of open templates is their plain sum               $openUnions
       a meet its arguments or a refinement leave open is refused  $undecidedIntersections
       a match type in a subtype reduces on the parent's arguments ${Pending.knownLoss(
       matchThroughFamily
@@ -326,6 +327,17 @@ class StoredValueSoundnessSpec extends Specification {
       )
       .and(found(("UH", Class)) must contain("instances are of an extended class"))
       .and(found(("UG", Class)) must contain("instances are of a generic or inner class"))
+  }
+
+  // Owner ruling 2026-12-22 (register D44): each value counts under one alternative, and a new
+  // class implementing both is not counted. `V` and `W` hold one value each, 1 + 1 = 2; `A` and
+  // `Bb` two each, 2 + 2 = 4.
+  def openUnions = {
+    val found = rows(
+      "trait V\ntrait W\ntrait A { def a: Boolean }\ntrait Bb { def b: Boolean }\n" +
+        "final case class OVW(x: V | W)\nfinal case class OAB(x: A | Bb)"
+    )
+    (found(("OVW", Class)) === "2").and(found(("OAB", Class)) === "4")
   }
 
   // A class below every part's class whose type is not proven below every part as written leaves

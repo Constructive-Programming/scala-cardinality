@@ -99,6 +99,10 @@ subclass, override or implementation exists outside them.
   `trait B { def b: Boolean }`: `A & B` is 4 values, `(a, b)`, and `def pick(x: A & B): A` is
   2^4 = 16. Two unrelated abstract classes still meet in no value; a closed part keeps the
   classes of the program below every part.
+- A union of open templates stays the plain sum (owner ruling 2026-12-22, register D44): each value
+  counts under one alternative, and what a new class implementing both would add or merge is not
+  counted. `V | W`, no members, is 2; `A | B` above is 4. Never correct it by `|A & B|`. A supplied
+  template that extends both still refuses the union on the method side.
 - The closed world settles which templates exist. It does not settle a name the analyzer cannot
   resolve. An unresolved identity, an alias it does not follow or a scope it does not enumerate
   keeps its refusal.

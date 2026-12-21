@@ -2368,9 +2368,18 @@ concrete in one and abstract in the other); whatever keeps one part from being r
 and a part reached again inside its own reading. The method side reads the product of the parts'
 capability records, and refuses where two parts share a varying member, which that product would
 count twice (`an intersection whose open templates share a member`); the stored side counts it once.
-A union of two open templates is not settled by this ruling: its alternatives are still read as
-told apart where no supplied instance is of both (`ClosedProgram.mixes`), which this ruling may
-contradict, and is the owner's to decide.
+
+**Unions of open templates** (owner ruling 2026-12-22: the plain sum stays). `V | W`, two open
+templates no supplied template extends both of, is `|V| + |W|` on both sides: each value counts
+under one alternative. This is a convention, not a consequence of the rule above. A new class may
+implement both, so a class test need not succeed for one alternative only; the values it would add
+(`only V`, `only W` and `both` would make `V | W` 3 and `A | B` 8) are not counted. The alternatives
+are told apart as before, by the supplied instances (`ClosedProgram.mixes`): where a supplied
+template extends both, the method side refuses the union and the stored side still adds.
+
+*Evidence.* `StoredValueSoundnessSpec.openUnions`: `V | W`, no members, 2; `A | Bb`, one Boolean
+member each, 4. `MethodUnionNullabilitySpec.openTraits`: `pick(c: Boolean): V | W` 2^2 = 4,
+`pick(x: A | B): Boolean` 2^4 = 16.
 
 ## D45. A generic stored row is a formula in its parameters' sizes
 
