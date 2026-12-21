@@ -373,6 +373,8 @@ class TastyFrontEndSpec extends Specification {
       |case class ImplC(i: Boolean) extends Impl { def k: Int = 1 }
       |sealed trait Outer
       |case class OuterC(b: Boolean) extends RuntimeException with Outer
+      |sealed trait OuterF
+      |final case class OuterFC(b: Boolean) extends RuntimeException with OuterF
       |sealed trait Mixed
       |final case class MixedC(f: String => String) extends Mixed
       |enum MixedE { case M1 extends MixedE with Mixed; case M2 }
@@ -676,8 +678,11 @@ class TastyFrontEndSpec extends Specification {
   //     Boolean it is 2 + 2 + 4 = 8 (`Iors`). (Its row shows ωⁿ + 2ω: each unbound parameter is ω,
   //     and ω + ω + ω × ω is 2ω + ω², the ωⁿ tier; it showed 3ω before it.) A class nothing extends is final in the closed
   //     world, written so or not, whatever members it declares: `Kept`, `Loose`, `Prot` and
-  //     `Impl` are each their one case class's 2 (the old estimate refuses the last three). A case under a
-  //     sealed trait that extends a sealed class is the trait's: `Lvl2` is 1 + 1.
+  //     `Impl` are each their one case class's 2 (the old estimate refuses the last three). So is a
+  //     case whose parent is outside the module: `Outer` and `OuterF` are each `b: Boolean`, 2, the
+  //     `RuntimeException` built by its no-argument constructor holding nothing more (its stack
+  //     trace is an effect). `Outer` was refused, not written final, while `OuterF` counted 2.
+  //     A case under a sealed trait that extends a sealed class is the trait's: `Lvl2` is 1 + 1.
   //     An enum's value case that extends a family makes the row the old estimate's refusal,
   //     whatever its other cases hold: `Mixed` has no size and that reason alone.
   //   - A top-level value is one value, the empty tuple, a built `Pt` (`made`) and a `Boolean &
@@ -740,6 +745,8 @@ class TastyFrontEndSpec extends Specification {
       "Loose" -> sized("2"),
       "Prot" -> sized("2"),
       "Impl" -> sized("2"),
+      "Outer" -> sized("2"),
+      "OuterF" -> sized("2"),
       "Lvl2" -> sized("2"),
       "Mixed" ->
         (None, List("refusal:sealed family not summed: Mixed (an enum case extends it: M1)")),
@@ -754,9 +761,8 @@ class TastyFrontEndSpec extends Specification {
   }
 
   // Uncovered on the stored side, each for its own reason: a sealed family with a subtype
-  // something extends (`Wide2`) or that inherits from a class outside the module, whose state it
-  // holds too (`Outer`), or with a case under two of its levels (`Twice2`; `Dbl`, whose clause
-  // names the family and its level both), or with an enum's value case under a sealed level
+  // something extends (`Wide2`), or with a case under two of its levels (`Twice2`; `Dbl`, whose
+  // clause names the family and its level both), or with an enum's value case under a sealed level
   // (`Deep`) or behind a reference (`HasMixed`); a class's alias read as its prefix sees it from
   // inside an opaque type's scope, where what it names was written elsewhere; a private
   // constructor (rule B); an enum case that pins its enum's parameter to a type; a refinement
@@ -769,8 +775,6 @@ class TastyFrontEndSpec extends Specification {
       "Dbl" -> "a subtype reached twice",
       "Deep" -> "an enum case under a sealed family",
       "HasMixed" -> "an enum case under a sealed family",
-      "Outer" ->
-        "a family with a subtype not written final whose parent is outside the module",
       "Scope.Held" -> "an alias of a class beside an opaque type's scope",
       "Priv" -> "a restricted constructor",
       "Idx" -> "an enum case that does not pass its own parameters on",
