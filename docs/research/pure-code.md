@@ -164,7 +164,8 @@ A source subclass is read as any source class:
 
 The **stored side** keeps its open-class convention. A throwable's values are those of any
 subclass, so the estimate gives no size: the row is *unbounded by an open abstraction*, with the
-reason `open to implementations (Throwable)`. It never claims a finite size.
+reason `open to implementations (Throwable)`. It never claims a finite size. A constructor row is
+a method's and takes the method side's ω instead (owner ruling 2026-12-21, v1.md §2).
 
 ## 4. Limits
 

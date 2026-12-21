@@ -60,9 +60,11 @@ Further idealizations stand beside it (v1.md §2):
   hands a top to the stored-value estimate. The type as a value (definitions row, top-level `val`)
   is the stored side's: a top there is ω. `final class Walk(val cur: Any, val n: Int)`: constructor
   2^32, type ω. The same holds for a function from an empty domain (1 on the method side, 0 on the
-  stored side) and for a top inside a parameter's class (`Holder(w: Anything)`, `Anything(x: Any)`:
-  1): the stored estimate, compared under its own conventions for those two constructs, never
-  refuses a constructor row over them (owner ruling 2026-12-21).
+  stored side), for a top inside a parameter's class (`Holder(w: Anything)`, `Anything(x: Any)`:
+  1) and for a root-import throwable (ω on the method side, open on the stored side; register D26
+  (3)): the stored estimate, compared under its own conventions for those constructs, never
+  refuses a constructor row over them (owner ruling 2026-12-21). `K1(e: Throwable)`: constructor
+  ω, type `open[Throwable]`.
 - **`X*` is a possibly empty list** (`Σ_{n≥0} Xⁿ`): `def first[A](xs: A*): A` is 0, `Any*` ω.
 - **A count has four tiers**, `a·ε₀ + b·ωⁿ + c·ω + n`, on both sides (docs/plans/omega-polynomials.md).
   `ωⁿ` is every finite power of ω above one; method counts may exceed ω. A recursion settles at its

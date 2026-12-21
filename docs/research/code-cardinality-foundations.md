@@ -1226,7 +1226,11 @@ decision, v1 §2), and every reading obeys it.
    - a `null` message is read by the `T | Null` rule.
 
    On the stored side a throwable is an open class: `open to implementations (Throwable)`, never a
-   size. Its stack trace (reflection), `initCause`, `addSuppressed`, `printStackTrace` (effects)
+   size. The difference is deliberate, the third beside a top in an input and a function from an
+   empty domain: a constructor is a method, so its row takes the method side's ω and the stored
+   side's open reason never refuses it (owner ruling 2026-12-21, v1.md §2): `K1(e: Throwable)`'s
+   constructor is ω, `FailureException(val failure: Failure)` with `Failure = Missing(at: Int) +
+   Failed(cause: Throwable)` ω + 2^32, while each type's definitions row stays `open[Throwable]`. Its stack trace (reflection), `initCause`, `addSuppressed`, `printStackTrace` (effects)
    and `getSuppressed` are outside the model. Details: [code without side
    effects](pure-code.md).
 

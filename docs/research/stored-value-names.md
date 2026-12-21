@@ -178,8 +178,10 @@ followed, the name is a reason (`?`), never a same-named declaration found elsew
   another declaration (`O2.U(o: Obj)` under `export Src.*`, `UsesT(t: x.T)` through a package
   val, `Dep(q: Other)(x: q.X)`) is refused as `constructor position readings disagree`. A
   disagreement that the two sides' deliberate differences explain (a top in an input, ω here and 1
-  there; a function from an empty domain, 0 here and 1 there) does not refuse: the constructor row
-  takes the method side's reading (owner ruling 2026-12-21).
+  there; a function from an empty domain, 0 here and 1 there; a root-import throwable, open here
+  and ω there, register D26 (3)) does not refuse: the constructor row takes the method side's
+  reading (owner ruling 2026-12-21), so `K1(e: Throwable)`'s constructor is ω while its
+  definitions row stays `open[Throwable]`.
 
 ## No number, and why
 

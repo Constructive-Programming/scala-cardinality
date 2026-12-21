@@ -15,7 +15,8 @@ private[cardinality] object BaseTypes {
   /** The throwables the root imports bind, by simple name, with their fully qualified names. Each
     * is a JDK class outside the closed world (register D44): a value of one may be of a subclass
     * the program does not hold, so the estimate leaves it to its implementations rather than guess
-    * a size — the method side reads them as data (register D26).
+    * a size — the method side reads them as data, an ω transparent value (register D26 (3)), and a
+    * constructor row, a method's, takes that reading (`Constructors`, v1.md §2).
     */
   val throwables: Map[String, String] =
     (List(

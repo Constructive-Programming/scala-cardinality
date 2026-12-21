@@ -824,8 +824,10 @@ class TastyFrontEndSpec extends Specification {
   // is the stored convention), and `Holder`'s `Anything` holds a top in an input, one value, so
   // `Holder` is 1 like `Anything` (the estimate's ω is the stored convention). `AbsurdTxt`'s
   // `(String, Nothing => Int)` is ω × 1 = ω, the method side's tier, not the estimate's 0. A position mixing a type parameter with an `Int` is read field by
-  // field (ruling 2026-12-08): `Mixed`'s `x._1` is the one `A` supplied, `x._2` 2^32 Ints. A reason of the estimate declines a ground position only: `Rest` names its type
-  // parameter, under a repeated type, and keeps the method side's ω. A recursive position takes
+  // field (ruling 2026-12-08): `Mixed`'s `x._1` is the one `A` supplied, `x._2` 2^32 Ints. `Rest[A](xs: Ph[A]*)`: `Ph[A]` holds one Throwable, an ω
+  // transparent value on the method side (register D26 (3)), which a constructor row takes (owner
+  // ruling 2026-12-21), so `xs` is Σ ωⁿ, the list tier ε₀, as `String*` and `List[String]` are
+  // (it was ω: the stored side's open reason for the throwable kept the estimate's ε₀ out). A recursive position takes
   // the estimate's size, as the old reading does: `Option[Rec]` is 1 + ω, `ω + 1`. A `using` parameter with a name is a position like any
   // other: `Using` holds an Int and an `Open`, 2^32 × 1.
   private def constructors = {
@@ -838,7 +840,7 @@ class TastyFrontEndSpec extends Specification {
       "Txt" -> "ω",
       "Fun" -> "ε₀",
       "Fns" -> "ε₀",
-      "Rest" -> "ω",
+      "Rest" -> "ε₀",
       "Anything" -> "1",
       "Out" -> "1",
       "Nul" -> "0",

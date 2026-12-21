@@ -5,7 +5,7 @@ import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.inhabitation.{Card, ClosedSpaces as Spaces, Natural}
 import cardinality.analysis.resolution.{StuckProjections, TopTypes}
 import cardinality.capacity.Definition.Unbound
-import cardinality.capacity.{NothingSize, Size}
+import cardinality.capacity.{BaseTypes, NothingSize, Size}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.{Symbol, TypeMemberSymbol}
@@ -21,9 +21,11 @@ import tastyquery.Types.{AppliedType, ByNameType, Type, TypeRef}
   *   - The stored-size estimate reads the same position, and the method side's reading stands only
   *     where the two agree (the same count, or the same capacity width; infinite against infinite):
   *     the two algebras differ on a function from an empty type, and such a position is refused.
-  *     Where the estimate has a reason not to size a ground position (an open class), no number
-  *     stands for it and the row is `?` with that reason; where its only reason is a type
-  *     parameter, the method side's reading stands alone.
+  *     Where the estimate has a reason not to size a ground position (an unresolved name), no
+  *     number stands for it and the row is `?` with that reason; where its only reason is a type
+  *     parameter, the method side's reading stands alone. A root-import throwable, open on the
+  *     stored side and an ω value on the method side (register D26 (3)), is no reason: the row
+  *     takes the method side's reading (`reasons`).
   *   - A recursive position, which the method side refuses, takes the estimate's size where its
   *     type is estimable (`estimable`), the stored side's size of it (`fromEstimate`).
   *   - A type parameter is an atom, or a rigid constructor (`F[_]`, `F[_[_]]`, `Shapes.binder`);
@@ -262,10 +264,11 @@ private[compiled] object Constructors {
       estimate: Stored.Row,
       ground: Boolean
   ): Either[Unread, Position] = {
-    val declined = estimate.unbound.flatMap(rendered)
+    val unbound = reasons(estimate)
+    val declined = unbound.flatMap(rendered)
     // The estimate's size is compared only where it gave no reason: with one (a type parameter),
     // the method side stands alone.
-    val size = estimate.size.filter(_ => estimate.unbound.isEmpty)
+    val size = estimate.size.filter(_ => unbound.isEmpty)
     if (ground && declined.nonEmpty) Right(Unresolved(declined))
     else if (Spaces.closed(shape)) Right(closed(name, shape, size))
     else if (mixes(shape)) split(name, shape, optional = false)
@@ -400,6 +403,8 @@ private[compiled] object Constructors {
   // size that says a value exists (not an absurd function's 0, an intersection's bound), its size
   // is the position's; otherwise the method side's refusal stands.
   private def fromEstimate(reason: String, estimate: Stored.Row, ground: Boolean): Position = {
+    // A throwable (`reasons`) keeps the estimate's size from standing: the method side refuses
+    // the position, and its own reason stands.
     val declined = estimate.unbound.filterNot(_.isInstanceOf[Unbound.Unknown]).flatMap(rendered)
     val refused = ground || estimate.unbound.exists(_.isInstanceOf[Unbound.Refusal])
     if (refused && declined.nonEmpty) Unresolved(declined)
@@ -438,16 +443,29 @@ private[compiled] object Constructors {
 
   private val Unestimable = Algebra.Tops ++ Set("scala.Null", "scala.Nothing")
 
-  // The estimate's reason as a method row words it: an open class as a definition row's heading
-  // (`Definition.Gap`); an unknown name under its own category, the row's `unresolved:` prefix
-  // already naming the group.
+  // The estimate's reasons a constructor row weighs. A root-import throwable, the only open class
+  // the estimate names (`Algebra`), is open on the stored side (register D44) and an ω transparent
+  // value on the method side (register D26 (3)): the two sides differ on it on purpose, and a
+  // constructor row takes the method side's reading (owner ruling 2026-12-21), so it is no reason
+  // here and the estimate's tier is compared as for any other position.
+  private def reasons(estimate: Stored.Row): List[Unbound] =
+    estimate.unbound.filterNot {
+      case Unbound.Open(name) => BaseTypes.throwables.contains(name)
+      case _                  => false
+    }
+
+  // The estimate's reason as a method row words it: an unknown name under its own category, the
+  // row's `unresolved:` prefix already naming the group. An open class, always a throwable, is no
+  // reason of a constructor row (`reasons`); in a recursive position it still keeps the estimate's
+  // size out (`fromEstimate`).
   private def rendered(reason: Unbound): Option[String] = reason match {
     case Unbound.Unknown(name) => Some(s"unresolved type: $name")
-    case open: Unbound.Open    => Some(open.group.heading(open.render))
     case Unbound.Syntax(what)  => Some(what)
     case Unbound.Refusal(what) => Some(what)
     // A type parameter or an abstract member is what the instance chooses, no reason of a row.
-    case _: (Unbound.Parameter | Unbound.HigherKinded | Unbound.Member | Unbound.Unreduced) => None
+    case _: (Unbound.Parameter | Unbound.HigherKinded | Unbound.Member | Unbound.Unreduced |
+          Unbound.Open) =>
+      None
   }
 
   // Whether the estimate agrees with the method side's reading, as it is or under the stored

@@ -17,7 +17,7 @@ class ThrowableSlotsSpec extends Specification {
   def is = s2"""
     A throwable slot is open to implementations, never a size     $openSlots
     every root-import spelling of a throwable is the open class    $spellings
-    a constructor over a throwable slot says why it has no number  $constructorSlot
+    a constructor reads a throwable slot as the method side does    $constructorSlot
     a source class named Throwable is that class                   $shadowed
     a throwable the scala package does not alias is not one there  ${Pending.rejectedFixture(
       unaliased
@@ -51,11 +51,32 @@ class ThrowableSlotsSpec extends Specification {
     )(("a.K3", Class)) ===
       "open[Throwable, RuntimeException, NoSuchElementException]"
 
-  // `Failure.Failed` holds a Throwable, open (D44): no number, and the constructor row's reason is
-  // spelled as the definition row's heading, `open to implementations (Throwable)`.
-  def constructorSlot =
-    constructor("f.FailureException.<init>", "F.scala" -> failing) ===
-      Count.Unresolved(List("open to implementations (Throwable)"))
+  // A constructor is a method (v1.md §2): its row takes the method side's reading where the two
+  // sides differ on purpose (owner ruling 2026-12-21), and a throwable is one such difference, an ω
+  // transparent value there (register D26 (3)), open only on the stored side (D44), whose type rows
+  // above stay open. Each was `?`, "open to implementations (Throwable)".
+  //   - `K1(e: Throwable)`: one throwable, ω.
+  //   - `FailureException(val failure: Failure)`: `Missing(at: Int) + Failed(cause: Throwable)`,
+  //     2^32 + ω (the parent's argument is a constant, no position), an infinite space, so printed
+  //     as the estimate's tier with the Int's capacity, `ω + ≤2^32`, as `Name(n: String, k: Int)`
+  //     prints `≤2^32·ω` (GroundTypesSpec).
+  //   - `K7(e: Throwable, b: Boolean)`: ω × 2, printed 2ω.
+  def constructorSlot = {
+    val files = List(
+      "F.scala" -> failing,
+      "A.scala" -> ("package a\nfinal case class K1(e: Throwable)\nfinal class K7(e: Throwable, b: Boolean)\n" +
+        "final class Chain(e: Throwable, next: Option[Chain])")
+    )
+    (constructor("a.K1.<init>", files*).render === "ω")
+      // A recursive position the method side refuses stays refused, with its own reason: the
+      // estimate's size stands for it only where it gave no reason, and the open one is not shown.
+      .and(constructor("a.Chain.<init>", files*) must beLike {
+        case Count.Unresolved(reasons) =>
+          reasons must contain(beMatching("recursive type not read: .*"))
+      })
+      .and(constructor("f.FailureException.<init>", files*).render === "ω + ≤2^32")
+      .and(constructor("a.K7.<init>", files*).render === "2ω")
+  }
 
   // One Boolean field: 2.
   def shadowed =
