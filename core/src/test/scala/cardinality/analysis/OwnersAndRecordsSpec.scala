@@ -433,8 +433,8 @@ class OwnersAndRecordsSpec extends Specification {
   // Miss[A]'s field is stuck, a rigid atom that yields no Boolean: m5 is 2; Miss[(A, Unit)]'s is
   // an A, the one m6 returns — 1. Rec's out binds its own A (3.9.0 run: r.out(42) prints 42), so
   // the class argument is not reread there: out is ∀A. A => A, one value, and m7 is 2 — never 4,
-  // as with out reading a Boolean. Rec3's out (∀A. Fst[A]) has no implementation, so m8's true
-  // count is 1; the stuck member is not read as empty yet (2), but never 4 either.
+  // as with out reading a Boolean. Rec3's out binds its own A too: ∀A. Fst[A], stuck at that A, a
+  // rigid atom that yields no Boolean, as Miss[A]'s field is. m8 is 2, never 4.
   def matchField = {
     val found = one("""
       type Fst[T] = T match { case (f, s) => f }
@@ -457,7 +457,7 @@ class OwnersAndRecordsSpec extends Specification {
       .and(found("V.m5") === Count.Finite(2))
       .and(found("V.m6") === Count.Finite(1))
       .and(found("V.m7") === Count.Finite(2))
-      .and(found("V.m8") must not(beEqualTo(Count.Finite(4))))
+      .and(found("V.m8") === Count.Finite(2))
   }
 
   // No subclass overrides a given (E164) or a final member: f's expansion selects T's g and U's g

@@ -8,7 +8,8 @@ number in each.
 - [Counting methods](counting-methods.md) — the implementation side: how many pure, total
   implementations a method or constructor signature admits.
 
-Both sides share the same algebra: sizes are polynomials $a\cdot\varepsilon_0 + b\cdot\omega + n$,
-added componentwise, so two countable alternatives stay $2\omega$. The reference pages
+Both sides share the same algebra: sizes are polynomials
+$a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$, added componentwise, so two countable
+alternatives stay $2\omega$, and multiplied tier by tier, so a pair of them is $\omega^n$. The reference pages
 state the rules and the limits; the [evidence register](https://github.com/Constructive-Programming/scala-cardinality/blob/main/docs/research/code-cardinality-foundations.md)
 carries the derivation.

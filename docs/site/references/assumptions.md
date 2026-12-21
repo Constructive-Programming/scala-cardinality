@@ -100,8 +100,9 @@ calls. With no factory either, it stays `?` with `receiver has no public constru
 - **Finite capacity.** Counts up to 127 are exact. Above that the calculator keeps a
   binary width, so `2^32` is printed as a bound (`≤2^32`), and `Float`/`Double` are lossy
   stand-ins marked `(lossy)`.
-- **Products and powers above the finite tier** are coarse: $2 \cdot \omega = \omega$ and
-  $\omega \cdot \omega = \omega$.
+- **The $\omega^n$ tier** is coarse. Products keep their coefficients
+  ($2 \cdot \omega = 2\omega$), but every finite power of $\omega$ above one shares one tier:
+  $\omega \cdot \omega$ and $\omega \cdot \omega \cdot \omega$ both read $\omega^n$.
 - **Recursive widening.** A recursive component that keeps growing is widened to the tier
   it has grown into. Only a component that can reach itself is widened, so a chain of
   forward references settles exactly and an $\varepsilon_0$ payload is never demoted.

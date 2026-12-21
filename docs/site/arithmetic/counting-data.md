@@ -44,10 +44,11 @@ Important boundaries:
   are only countably many finite programs. This page counts the latter, so a
   finite base over an infinite domain is $\aleph_0$. That follows the constructivist
   approach of §3, and it is the practical reality: a running program only ever
-  holds values that some finite program produced. Above it sits one more tier: a
+  holds values that some finite program produced. Above it sit two more tiers: a
+  product of infinite types is a finite power of $\omega$, the $\omega^n$ tier, and a
   function space whose domain and codomain are both infinite is $\varepsilon_0$, the least
   fixed point of $\alpha \mapsto \omega^{\alpha}$, which caps everything from $\omega^{\omega}$ upward (§4). Sizes
-  are reported as $a\cdot\varepsilon_0 + b\cdot\omega + n$ — contributions counted per tier, plus the
+  are reported as $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$ — contributions counted per tier, plus the
   finite part — so two countable families are plainly $2\omega$. Use these readings
   everywhere; do not switch silently.
 
@@ -85,13 +86,15 @@ These laws reduce nested ADTs to sums of products. Constructor tags matter:
 `Either[Boolean, Boolean]` has four values, not two.
 
 The calculator keeps those laws for the finite counts and reports every sum as a
-polynomial $a\cdot\varepsilon_0 + b\cdot\omega + n$ over three tiers (§4). Addition is the **natural sum**:
-coefficients are kept, so `Either[String, String]` is $2\omega$ rather than one
+polynomial $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$ over four tiers (§4). Addition is the
+**natural sum**: coefficients are kept, so `Either[String, String]` is $2\omega$ rather than one
 absorbed $\omega$. That matches $\mathit{Either}[A, B] \cong \mathit{Either}[B, A]$ and lets two definitions
-be compared more finely than "both infinite". Products and powers stay coarse
-above the finite tier: $2 \cdot \omega = \omega$,
-so `Either[String, String]` ($2\omega$) and `(String, String)` ($\omega$) differ even
-though the two types are isomorphic. Recursive widening and lazy-type completion
+be compared more finely than "both infinite". Multiplication is bilinear: coefficients
+multiply, and each pair of terms lands in the tier of its product. So `(Boolean, String)` is
+$2\omega$ and `(String, String)` is $\omega^{2}$, in the $\omega^n$ tier:
+`Either[String, String]` ($2\omega$) and `(String, String)` ($\omega^n$) differ even
+though the two types are isomorphic. The $\omega^n$ tier reports no exponent, so $\omega^{2}$ and
+$\omega^{3}$ read alike. Recursive widening and lazy-type completion
 also deliberately lose precision (§8); neither changes general addition.
 
 **Scala unions are not tagged sums.** For finite types, the cardinality of the union
@@ -249,17 +252,19 @@ cardinal inequality:
   Schröder–Bernstein is not constructively valid, which is exactly where the ZFC
   chain above breaks.
 
-Sizes are therefore written as polynomials over the three tiers:
+Sizes are therefore written as polynomials over the four tiers:
 
 ```math
-a\cdot\varepsilon_0 + b\cdot\omega + n  \qquad a, b, n \ge 0
+a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n  \qquad a, b, c, n \ge 0
 ```
 
-`n` is the finite component of §2: exact up to 127, then a rounded bit capacity.
-Two countable families read $2\omega$, one countable family beside three values reads
-$\omega + 3$, and comparison is lexicographic — the $\varepsilon_0$ coefficient first, then $\omega$,
+The last `n` is the finite component of §2: exact up to 127, then a rounded bit capacity.
+The exponent in $\omega^n$ is not that `n`: it marks the one tier of every finite power of
+$\omega$ above one. Two countable families read $2\omega$, one countable family beside three
+values reads $\omega + 3$, a pair of countable families reads $\omega^n$, and comparison is
+lexicographic — the $\varepsilon_0$ coefficient first, then $\omega^n$, then $\omega$,
 then the finite part. $2\varepsilon_0 + \omega$ is larger than $\varepsilon_0 + \omega$, which is larger than
-$3\omega + 100$.
+$\omega^n$, which is larger than $3\omega + 100$.
 
 The article's predicate/powerset shortcut is safe for finite element types. For
 infinite types the same exponentiation applies, with the rules above.
@@ -545,7 +550,7 @@ The current API and representation have important limits:
   definition's row is its **solved** value rather than a fresh evaluation of the same tree, so a
   recursive definition and a reference to it always agree.
 - [`Size`](https://github.com/constructive-programming/scala-cardinality/blob/main/core/src/main/scala/cardinality/capacity/Size.scala)
-  is $a\cdot\varepsilon_0 + b\cdot\omega + n$: contributions counted per tier and added componentwise, so
+  is $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$: contributions counted per tier and added componentwise, so
   `Either[String, String]` is $2\omega$. Counts up to 127 are exact in the finite part, and
   `FiniteSize(bits)` records only the binary width above that — a count of at most $2^{\mathit{bits}}$, so
   $2^{32} + 3$ becomes `FiniteSize(33)` instead of an exact count, and algebraically equal
@@ -557,10 +562,17 @@ The current API and representation have important limits:
   `DoubleSize` are lossy stand-ins for the real types, not consequences of the integral-width
   rules; their widths round the same way (`Option[Option[Double]]`, at most $2^{64} + 2$ values,
   reads width 66), so a report prints them as bounds too, marked: $\le 2^{66}$ `(lossy)`.
-- Multiplication and exponentiation are coarse above the finite tier: after the zero and one
-  identities ($p \cdot 0 = 0$, $p \cdot 1 = p$, $p^{0} = 1$, $p^{1} = p$), an infinite operand is projected to
-  its dominant tier. So $2 \cdot \omega = \omega$ and $\omega \cdot \omega = \omega$ even though `Either[String, String]` is $2\omega$:
-  coefficients count additive contributions, not repeated products.
+- Multiplication is bilinear over the tiers, after the zero and one identities
+  ($p \cdot 0 = 0$, $p \cdot 1 = p$): coefficients multiply, and each pair of terms adds into the tier
+  of its product. A finite term keeps the other term's tier, two infinite terms below
+  $\varepsilon_0$ make $\omega^n$, and $\varepsilon_0$ absorbs every infinite tier. So
+  $2 \cdot \omega = 2\omega$, $2\omega \cdot 3\omega = 6\omega^n$ and $(\omega^n + \omega) \cdot \omega = 2\omega^n$.
+- Powers follow §3 after their identities ($p^{0} = 1$, $p^{1} = p$): an infinite base over a
+  finite exponent multiplies out (as a bound when the exponent is a capacity), a finite base
+  over an infinite exponent $c\omega + n$ is $\omega^{c}\cdot b^{n}$, and an infinite base over an infinite
+  exponent is $\varepsilon_0$.
+- The $\omega^n$ tier is coarse: it reports no exponent, so `(String, String)` and
+  `(String, String, String)` both read `ωⁿ`.
 - A definition over its own type parameters has no single size. Where the algebra builds its
   size from sums, products and powers of their sizes (fields, tuples, functions, `Option`,
   `Either`, `Set`, `Map`, sealed families), the row prints that formula, $\lvert A\rvert$ standing for the

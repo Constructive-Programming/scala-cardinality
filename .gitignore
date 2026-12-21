@@ -4,6 +4,8 @@
 target/
 /project/project/
 
+.envrc
+
 # Tooling / IDE metadata
 .bloop/
 .bsp/

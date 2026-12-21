@@ -254,8 +254,8 @@ object Size {
 
 }
 
-/** The finite component of a `Size`: the third coordinate of `a·ε₀ + b·ω + n`. Counts up to 127 are
-  * exact (`Exact`); above that only a width is kept (`Capacity`), and `Lossy` stands in for
+/** The finite component of a `Size`: the last coordinate of `a·ε₀ + b·ωⁿ + c·ω + n`. Counts up to
+  * 127 are exact (`Exact`); above that only a width is kept (`Capacity`), and `Lossy` stands in for
   * floating point. The capacity-like algebra lives here once: two exact counts combine exactly,
   * every other combination rounds up (a sum by `max(bits) + 1`), not associatively — the finite
   * coordinate is an estimate.
