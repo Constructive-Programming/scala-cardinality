@@ -171,7 +171,10 @@ object Inhabitation {
 
     /** A value space the estimate read: the capacity `≤2^32` for an `Int`, `ω` for a sealed family,
       * `ε₀` for a function space. The size's own rendering, bound and not proof — an exact count
-      * still renders as `Finite`.
+      * still renders as `Finite`. What is known: more than 127 values, since every count to 127 is
+      * an exact coefficient (`FinitePart.exact`) and the algebra keeps zero and one exact; and a
+      * space with no infinite tier is a finite count. An infinite tier is not proof of an infinite
+      * count: `Size.pow` reads a finite power whose exponent is too wide to raise as `ω`.
       */
     case Bounded(size: Size)
     case Unresolved(reasons: List[String])
@@ -210,11 +213,14 @@ object Inhabitation {
       case Estimate(c, _)          => c.tier
     }
 
-    /** Whether the solver's count is known to be at least `n`; an estimate's bound is not. */
+    /** Whether the count is known to be at least `n`: the solver's count, or a bounded space's
+      * floor (more than 127 values, `Bounded`); an estimate's guess is not.
+      */
     def atLeast(n: BigInt): Boolean = this match {
-      case Finite(value)                               => value >= n
-      case Symbolic(_) | Infinite(_)                   => true
-      case Bounded(_) | Unresolved(_) | Estimate(_, _) => false
+      case Finite(value)                  => value >= n
+      case Symbolic(_) | Infinite(_)      => true
+      case Bounded(_)                     => n <= 128
+      case Unresolved(_) | Estimate(_, _) => false
     }
 
   }

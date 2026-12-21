@@ -21,7 +21,8 @@ import Inhabitation.{Binding, Count, Shape}
   *   - `c(0̄) ≥ 1` and `c(k̄)` infinite for some `k̄ ≠ 0̄`: the same weakening keeps every longer
   *     length along `i` infinite, so the family is a product of infinitely many infinite factors,
   *     an infinite base over an infinite exponent: `ε₀` (docs/plans/omega-polynomials.md);
-  *   - a variant `?` leaves the tier open between those two: `?`;
+  *   - a variant `?`, or one only the capacity algebra reads at an infinite tier (a finite count
+  *     too wide to raise reads so too), leaves the tier open between those two: `?`;
   *   - otherwise `?`. Two answers at length 0 alone decide nothing: an element type with no
   *     instance (`A => Nothing` beside an `a: A`) makes every longer environment absurd. Each
   *     length has an answer and the lengths choose apart, so `c(0̄)` is a lower bound (`Floor`).
@@ -37,6 +38,10 @@ private[cardinality] object SequenceElimination {
     "a lower bound, the count at length 0, every longer length's answers left undecided"
 
   private val Lengths = 0 to 2
+
+  private val OpenTier =
+    "sequence elimination: a longer length's count is read only by the capacity algebra, at an " +
+      "infinite tier that may stand for a finite count (ω or ε₀)"
 
   def count(
       rest: List[Binding],
@@ -63,6 +68,10 @@ private[cardinality] object SequenceElimination {
           longer
             .collectFirst { case unresolved: Count.Unresolved => unresolved }
             .orElse(longer.collectFirst { case _: Count.Infinite => Count.Epsilon })
+            // A bounded space at an infinite tier may be a finite count too wide to raise.
+            .orElse(longer.collectFirst {
+              case c if !c.isFinite => Count.Unresolved(List(OpenTier))
+            })
             .orElse(Option.when(longer.exists(_.atLeast(2)))(Count.Countable))
             // Estimate: every longer length has an answer (the empty one, weakened) and lengths
             // choose apart, so the count is at least the empty sequences' (`Floor`).

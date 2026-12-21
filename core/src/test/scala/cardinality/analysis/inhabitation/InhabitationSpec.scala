@@ -149,6 +149,21 @@ class InhabitationSpec extends Specification {
       Countable.render mustEqual "ω"
       Unresolved(List("reason")).render mustEqual "?"
     }
+
+    // Every count to 127 is an exact coefficient and the algebra keeps zero and one exact, so a
+    // bounded space holds more than 127 values (128 for a Byte's ≤2^8 at the least); its infinite
+    // tier is not proof of infinity, so it is finite only without one. `x: A, s: A => A` give ω As,
+    // an Option[A] per Int, (ω + 1)^(2^32): past `Natural`, settled by the capacity algebra.
+    "know a bounded space's floor and nothing of its tier" in {
+      val byte = Bounded(cardinality.capacity.ByteSize)
+      val settled = count(List(x, fn("s", List(a), a)), Function(List(int), Sum(List(unit, a))))
+      (byte.atLeast(128) must beTrue)
+        .and(byte.atLeast(129) must beFalse)
+        .and(byte.isFinite must beTrue)
+        .and(settled must beLike { case Bounded(space) => space.hasInfinite must beTrue })
+        .and(settled.atLeast(2) must beTrue)
+        .and(settled.isFinite must beFalse)
+    }
   }
   "The rule graph" should {
     // `f_i: (A_i, A_i) => A_(i+1)` from `x: A_0`: one `A_40`, f_39(…, …) all the way down, 1. The

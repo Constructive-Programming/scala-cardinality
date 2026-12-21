@@ -32,6 +32,7 @@ class SequenceEliminationSpec extends Specification {
       two answers only at length 0 decide nothing                   $absurdLonger
       an element type with no instance makes longer lengths absurd  $absurdElement
       one answer at every length counted                            $unique
+      a longer length read only by the capacity algebra            $boundedLonger
       a callable's sequence result                                  $callableResult
       a closed sequence a callable returns                          $closedCallableResult
       a sequence inside a supplied sum                              $insideSum
@@ -172,6 +173,17 @@ class SequenceEliminationSpec extends Specification {
     refused(entry(code, "T.pairAlias"), unique)
       .and(refused(entry(code, "T.boxAlias"), unique))
       .and(entry(code, "T.noSeq") === Count.Finite(1))
+  }
+
+  // `f[A](xs: List[A], s: A => A, n: Int): Option[A]`. Length 0: no A exists (s needs one), so
+  // the only answer is None at every Int: c(0) = 1. Length 1 (x): the As are x, s(x), s(s(x)), …
+  // (ω), an Option[A] ω + 1, one per Int: c(1) = (ω + 1)^(2^32), infinite, so the count is ε₀.
+  // The solver reads c(1) only through the capacity algebra (a `Bounded` space at the ωⁿ tier),
+  // whose infinite tier a finite power too wide to raise also takes (`Size.pow`), so ω and ε₀ stay
+  // open: `?`, with that reason. It was refused as "goal unique up to length 2", which is false.
+  def boundedLonger = {
+    val code = "object E { def f[A](xs: List[A], s: A => A, n: Int): Option[A] = ??? }"
+    refused(entry(code, "E.f"), "read only by the capacity algebra, at an infinite tier")
   }
 
   // None at length 0 of all three; None or Some(e) once any one holds an element: ω, at the budget.
