@@ -74,17 +74,11 @@ private[cardinality] object TopTypes {
     case _                     => false
   }
 
-  /** Whether a shape holds a top read in an output, at ω. */
-  def unbounded(shape: Shape): Boolean =
-    Shape.exists(shape) {
-      case Shape.Ground(name, Card.Omega) => top(name)
-      case _                              => false
-    }
-
-  /** The shape with every top read in an output as `Unit`, one value: what a body that observes
-    * nothing of it may do with it.
+  /** An argument's shape: an output top in it, which the body cannot observe, is `()` (v1.md §2).
     */
-  def observed(shape: Shape): Shape = shape match {
+  def argument(shape: Shape): Shape = observed(polarized(shape, false))
+
+  private def observed(shape: Shape): Shape = shape match {
     case Shape.Ground(name, Card.Omega) if top(name) => Shape.Product(Nil)
     case other                                       => values(other)(observed)
   }

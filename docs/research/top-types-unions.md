@@ -56,7 +56,7 @@ is read on its own, innermost first.
    elements, a `Map`'s keys and values — the function a set or a map is tabulated as is no arrow of
    the program (`TopTypes.keyed`). `Option[Any]` is 1 + 1 = 2 as an input and 1 + ω = ω as an
    output. A source class applied to a top reads its fields, each arrow in them on its own
-   (`final case class Fn[A](f: Boolean => A)`: `Fn[Any]` holds an output top, ω). A rigid
+   (`final case class Fn[A](f: Boolean => A)`: `Fn[Any]` holds an output top: ω as a result, one value as an argument, rule 6). A rigid
    constructor's arguments are keys, not values, and are not read.
 5. **Set elements and map keys.** In an input, the code receiving a `Set[Any]` cannot tell its
    elements apart, so only its size could tell two sets apart, and the type fixes no size: a value
@@ -65,14 +65,18 @@ is read on its own, innermost first.
    size, so every input `Set[Any]` is 2, and an input `Map[Any, Boolean]` 3 (no key, or the one key
    with either value). In an output or a `val`, a `Set[Any]` is 2^ω = ω and a `Map[Any, Boolean]`
    3^ω = ω.
-6. **Arguments before the method.** A method's count is its result's choices over its argument
-   spaces. Where an argument's space holds a top in an output — a supplied function returning a
-   top, ω values — the choices are counted with that top as one value, which the body cannot
-   observe, and two or more choices over such a space are ω; one stays 1, none 0
-   (`Inhabitation.count`). `def h(g: Unit => Any): Boolean` is ω; `def loop[A](a: A, f: Any => A,
-   g: A => Any): A` is ω (two choices, `a` and `f(())`, over g's ω space); `def u[A](f: Any => A,
-   g: A => Any): A` is 1 (one choice, `f(())`). No count is refused because a top-typed position
-   cannot be enumerated.
+6. **Arguments before the method.** A method's count is its result's choices. Where an argument
+   holds a top in an output — a supplied function returning a top, ω values for the code that
+   builds it — the body observes nothing of that top, so the argument carries it as one value,
+   `()`, and nothing is raised to an ω argument space (owner ruling 2026-12-21, which settles
+   audit finding ANA-5): an argument whose only content is such a top is one value, as a field
+   nothing reads and an input `Set[Any]`'s elements are (`Inhabitation.count`, `TopTypes.observed`;
+   a constructor's parameters alike, `Constructors`). `def h(g: Unit => Any): Boolean` is 2 and
+   `…: String` ω; `def loop[A](a: A, f: Any => A, g: A => Any): A` is 2 (`a` and `f(())`);
+   `def k[A](a: A, g: A => Any): Boolean` is 2; `def u[A](f: Any => A, g: A => Any): A` is 1
+   (`f(())`). A type parameter is no top: `def loop[A, X](a: A, f: X => A, g: A => X): A` stays ω,
+   since g carries `a`'s `X` to f. No count is refused because a top-typed position cannot be
+   enumerated.
 7. **`AnyRef` / `Object` and `Matchable` are `Any`**, everywhere: on the method side, on the stored
    side (Rule S) and in unions (Rule U: `T | AnyRef` is `AnyRef`, `T & AnyRef` is `T`). Boxing
    refuses nothing. `AnyVal` keeps its reading: a top on the method side (this rule), unmodelled on
@@ -90,10 +94,11 @@ A shadowed `Any` (an alias, a binder, an import, an inherited member) keeps the 
 declaration's reading. A top behind a source alias (`type Top = Any`) is read through the alias:
 the method side places it as above, the stored-value side reads it as ω (Rule S).
 
-**Boundary.** ω over an argument space holding an output top is the rule's extensional reading: a
-body that cannot observe the top has only its choices (2 for `h`, 2^(2^32) for a `conv(i: Int):
-Boolean` beside a `def other: Any` capability, `ReentrySpec.literalSearch`), so the count is a tier
-above the parametric count, never below it.
+**Boundary.** An argument's output top is read by what the body can observe of it, nothing: the
+count is the parametric one (2 for `h`, 2^(2^32) for a `conv(i: Int): Boolean` beside a
+`def other: Any` capability, `ReentrySpec.literalSearch`). The extensional reading, the choices
+raised to the ω values such an argument may be (ω for `h`, ε₀ for a String result), was the rule
+until the owner's ruling of 2026-12-21; it counted functions the body cannot tell apart.
 
 ## Rule T: a top type in an input carries nothing
 
@@ -206,8 +211,8 @@ A slot is an input, so for a top type or `Null` the two views disagree by design
 the position's type is rewritten into its implementation reading — every top to `()`, `Null` to
 `Nothing`, `Null` alternatives dropped — and a union or intersection left over is not handed to the
 estimate (its sum is only a bound) but to the method side. The estimate is never handed a top. A
-top in a function's output in the slot is ω, the method side's own tier, which stands without the
-estimate (`final case class K(f: Unit => Any, b: Boolean)` is ω). The rewritten type is a new tree with no position of its own, so the estimate
+top in a function's output in the slot is one the constructor cannot observe, one value like any
+argument's (rule 6): `final case class K(f: Unit => Any, b: Boolean)` is 2. The rewritten type is a new tree with no position of its own, so the estimate
 reads it in the scope of the slot it was rebuilt from — where the constructor is written
 ([stored-value-names.md](stored-value-names.md)): in `object O { final case class Red(); final case
 class Box(f: (Any, Red)) }`, `Red` is `O`'s one value, whatever the package declares. A position
@@ -323,9 +328,10 @@ family, any other may.
 | `def call[R](f: Any => R): R` | 1 | f's `Any` is f's input: `f(())` |
 | `def callTwo[R](f: Any => R, g: Any => R): R` | 2 | `f(())`, `g(())` |
 | `def m[R](consume: Function1[?, R]): R` / `Function1[Any, R]` | 0 / 1 | uncallable / `consume(())` |
-| `def loop[A](a: A, f: Any => A, g: A => Any): A` | ω | `a`, `f(())`: 2 choices over g's ω space |
+| `def loop[A](a: A, f: Any => A, g: A => Any): A` | 2 | `a`, `f(())`; g carries nothing |
 | `def u[A](f: Any => A, g: A => Any): A` | 1 | one choice, `f(())` |
-| `def h(g: Unit => Any): Boolean` | ω | 2 choices over g's ω space |
+| `def h(g: Unit => Any): Boolean` / `: String` | 2 / ω | g carries nothing: the result's choices |
+| `def k[A](a: A, g: A => Any): Boolean` | 2 | g carries nothing |
 | `def oi(o: Option[Any]): Boolean` / `def oo(b: Boolean): Option[Any]` | 4 / ω | 2 inputs: 2^2 / 1 + ω |
 | `def si(s: Set[Any]): Boolean` | 4 | empty or not: 2^2 |
 | `def so(b: Boolean): Set[Any]`, `val sv: Set[Any]` | ω | 2^ω |
@@ -341,7 +347,7 @@ family, any other may.
 | `case class AnyBox(x: Any)` (constructor row) | 1 | rule K |
 | `final class Walk(val cur: Any, val n: Int)`: constructor row / type | 2^32 / ω | rule K / rule S |
 | `final case class TC(f: Any => Boolean)` (constructor row) | 2 | f's `Any` is f's input: 2^1 |
-| `final case class K(f: Unit => Any, b: Boolean)` (constructor row) | ω | f's output top |
+| `final case class K(f: Unit => Any, b: Boolean)` (constructor row) | 2 | f carries nothing: 1 · 2 |
 | `type Top = Any; final case class TA(x: Top)`: constructor row / type | 1 / ω | rule K / rule S |
 | `def out(r: Red, b: Blue): Red \| Blue` (`Red(level: Boolean)`, `Blue()`, final) | 9 | 3 results per value of `r.level` |
 | `def in(u: Red \| Blue): Boolean` | 8 | 3 input values |

@@ -798,8 +798,8 @@ class TastyFrontEndSpec extends Specification {
   // A constructor's positions are value spaces: `Pt` is 2 × 2; `Walk` is 1 × 2^32, a top type in
   // an input being one value, `AnyVal` too (`Vals`), also behind an alias (`Aliased`); `Txt` is ω; `Fun` the tier of functions over
   // strings, and a list of them ε₀, a list over an infinite element (`Fns`; both sides read ω
-  // before the ωⁿ tier); a top in an
-  // output is ω (`Out`); the type `Null` is empty on the method side (`Nul`). `Via` names a Byte
+  // before the ωⁿ tier); a top in a
+  // parameter's own output is one the body cannot observe, one value (`Out`, it was ω); the type `Null` is empty on the method side (`Nul`). `Via` names a Byte
   // through a value's path: 2^8, where the old reading reports the estimate's bound, `≤2^8`. A
   // type parameter's slot is the shape model's: `Pair` builds (x, x), (x, y), (y, x) or (y, y).
   // `Holds`'s `Open` has no member: one value on both sides (`OpenRecords`). The two algebras read a
@@ -821,7 +821,7 @@ class TastyFrontEndSpec extends Specification {
       "Fns" -> "ε₀",
       "Rest" -> "ω",
       "Anything" -> "1",
-      "Out" -> "ω",
+      "Out" -> "1",
       "Nul" -> "0",
       "Via" -> "2^8",
       "Holds" -> "1",

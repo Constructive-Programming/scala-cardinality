@@ -353,37 +353,15 @@ object Inhabitation {
   ): Count =
     try
       inspect("solver preparation")
-      val placed = bindings.map(b => b.copy(shape = TopTypes.polarized(b.shape, false)))
-      // Arguments before the method (v1.md §2): an argument space holding a top in an output — a
-      // top a supplied function returns — is ω values. The body observes nothing of such a top, so
-      // the result's choices are counted with it as one value, and over ω arguments two or more
-      // choices are ω; one stays 1, none 0.
-      if (placed.exists(b => TopTypes.unbounded(b.shape)))
-        overUnbounded(
-          count(
-            placed.map(b => b.copy(shape = TopTypes.observed(b.shape))),
-            result,
-            maxStates,
-            inspect,
-            maxDepth
-          )
-        )
-      else
-        solved(placed, result, maxStates, inspect, maxDepth)
+      // Arguments before the method (v1.md §2): an output top in an argument is one value, so the
+      // count is the result's choices.
+      val placed = bindings.map(b => b.copy(shape = TopTypes.argument(b.shape)))
+      solved(placed, result, maxStates, inspect, maxDepth)
     catch {
       case error: Limit            => Unresolved(List(error.getMessage))
       case error: Unsupported      => Unresolved(List(error.getMessage))
       case error: Natural.Exceeded => Unresolved(List(error.getMessage))
     }
-
-  // The result's choices over ω arguments: a function from them, `choices ^ ω` — ω for a finite
-  // number of choices, ε₀ for an infinite one (finite programs).
-  private def overUnbounded(choices: Count): Count = choices match {
-    case Finite(n) if n <= 1                         => choices
-    case Unresolved(_) | Bounded(_) | Estimate(_, _) => choices
-    case Finite(_) | Symbolic(_)                     => Countable
-    case Infinite(_)                                 => Epsilon
-  }
 
   private def solved(
       bindings: List[Binding],

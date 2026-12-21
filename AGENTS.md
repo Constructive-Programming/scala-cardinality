@@ -47,8 +47,9 @@ Further idealizations stand beside it (v1.md §2):
   input is one value, in its output ω. Nothing flips through nesting: `f: Any => A` has a
   one-valued input, `g: A => Any` an ω output. `Option` values, `Set` elements, `Map` keys and
   values and sequence elements take the place they sit in; an input `Set[Any]` is 2 (its size is
-  unknown), an output one ω. Arguments come before the method: when an argument's space holds an
-  output top, two or more result choices are ω, one stays 1, none 0. A top result is not
+  unknown), an output one ω. Arguments come before the method: an argument whose only content is
+  an output top the body cannot observe is one value (`g: Unit => Any` is 1, so
+  `def h(g: Unit => Any): Boolean` is 2), constructor parameters included. A top result is not
   one-valued. `AnyRef` / `Object` / `Matchable` are `Any` everywhere (unions and `&` included);
   `AnyVal` keeps its reading. `A <:< Any` carries nothing. On the stored-value side `Any`,
   `AnyRef` / `Object` and `Matchable` are ω. Never refuse because a top-typed position cannot be

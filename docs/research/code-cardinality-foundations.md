@@ -1987,9 +1987,10 @@ an input are `1` (D12's argument: the code receiving it observes nothing of it) 
 `Set`'s elements, a `Map`'s keys and values — take its place (`TopTypes.keyed`): `Option[Any]` is 2
 as an input and ω as an output. A `Set[Any]` in an input is 2 values (its size is the only thing
 that could tell two apart, and the type fixes none; a size known a priori determines the set), ω in
-an output or a `val`; a `Map`'s keys alike. Arguments are read before the method: where an
-argument's space holds an output top, the result's choices are counted with it as one value and two
-or more of them are ω, one stays 1, none 0 (`Inhabitation.count`); no count is refused for a
+an output or a `val`; a `Map`'s keys alike. Arguments are read before the method: an output top in
+an argument is one the body observes nothing of, so the argument carries it as one value and the
+count is the result's choices (`Inhabitation.count`, a constructor's parameters alike; owner ruling
+2026-12-21, which replaced "two or more choices over such an argument are ω"); no count is refused for a
 top-typed position the solver cannot enumerate. A top result is not one-valued (rule O does not
 apply). `AnyRef` / `Object` and `Matchable` are read exactly as `Any` everywhere — on the method
 side, on the stored side, and in unions and intersections (`T | AnyRef` is `AnyRef`, `T & AnyRef`
@@ -2004,17 +2005,17 @@ side's: `final class Walk(val cur: Any, val n: Int)` is 2^32 as a constructor an
 repeated parameter is a possibly empty list (`first[A](xs: A*): A` is 0). The solver's `Card` has no ε₀ tier any more: it was added only for tops.
 
 **Evidence.** **Executable**: `TopTypesUnionSpec.polarity` (`r(b: Boolean): Any` ω), `.anyOut`,
-`.consumer` (`call[R](f: Any => R): R` 1), `.twoConsumers` (2), `.feed` (1), `.loop` (ω; `h(g: Unit
-=> Any): Boolean` ω), `.unseeded` (1), `.existential`, `.structural`, `.otherTops`, `.containers`,
+`.consumer` (`call[R](f: Any => R): R` 1), `.twoConsumers` (2), `.feed` (1), `.loop` (2; `h(g: Unit
+=> Any): Boolean` 2, `: String` ω), `.unseeded` (1), `.existential`, `.structural`, `.otherTops`, `.containers`,
 `.equalsOverride`, `.inlineTop`, `.referenceTops`, `.evidence`, `.topLike`, `.walkCtor`, `.walkType`,
-`.outputSlot`, `.aliasSingletonCtor`, `.repeated`, `.mergingCtor`, `.nullCtor` (4), `.aliasedTopCtor` (`TC(f: Any => Boolean)` 2);
-`ReentrySpec.literalSearch` (`V.conv` ω over a `def other: Any` capability); `StdlibModelSpec.keyed`
+`.outputSlot` (`K(f: Unit => Any, b: Boolean)` 2), `.aliasSingletonCtor`, `.repeated`, `.mergingCtor`, `.nullCtor` (4), `.aliasedTopCtor` (`TC(f: Any => Boolean)` 2);
+`ReentrySpec.literalSearch` (`V.conv` 2^(2^32) beside a `def other: Any` capability); `StdlibModelSpec.keyed`
 (`Set[Any]` and `Map[Any, Boolean]` as input and output); `ReportSpec` (`Anything(x: Any)` and
 `Elements(xs: Array[Any])` ω); `StoredValueSoundnessSpec.containers`.
 
-**Boundary.** The output tier is a decision, not a derivation. Over an argument space holding an
-output top it is the extensional reading of the rule, above the parametric count a body that cannot
-observe the top would have (2 for `h`).
+**Boundary.** The output tier is a decision, not a derivation. In an argument it is read by what
+the body can observe of the top, nothing: the parametric count (2 for `h`), not the extensional
+choices raised to ω arguments the rule used before the 2026-12-21 ruling.
 
 ## D39. The supplied sources are the whole program (closed world)
 

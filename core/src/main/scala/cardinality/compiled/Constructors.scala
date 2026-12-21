@@ -188,7 +188,8 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
         case shaped => shaped.flatMap(valued)
       }
 
-    private def position = shapes.of(tpe, env).map(TopTypes.polarized(_, false))
+    // A constructor is a method: its parameter is an argument (`TopTypes.argument`).
+    private def position = shapes.of(tpe, env).map(TopTypes.argument)
 
     private def recursive(reason: String) =
       reason.startsWith(Shapes.Recursive) && Constructors.estimable(tpe)
@@ -368,11 +369,7 @@ private[compiled] object Constructors {
   // A closed position's value space, against the estimate's `size` where it gave one.
   private def closed(name: String, shape: Shape, size: Option[Size]): Position =
     Spaces.counted(shape) match {
-      case Left(reason) => Unresolved(List(reason))
-      // A top in an output (`f: Unit => Any`) is ω here and one value in the estimate, which
-      // reads every top as an input: the two are not compared, and the tier is the shape's.
-      case Right(space) if !space.isFinite && TopTypes.unbounded(shape) =>
-        Estimated(Spaces.estimate(shape))
+      case Left(reason)                                          => Unresolved(List(reason))
       case Right(space) if size.exists(!agrees(space, shape, _)) =>
         Unresolved(size.toList.map(Spaces.disagreement(name, space, _)))
       case Right(space) if !space.isFinite => Estimated(size.getOrElse(Spaces.estimate(shape)))

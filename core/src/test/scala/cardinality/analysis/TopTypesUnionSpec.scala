@@ -2,7 +2,7 @@ package cardinality.analysis
 
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
-import cardinality.capacity.{BooleanSize, EffectiveOmega}
+import cardinality.capacity.EffectiveOmega
 import cardinality.reporting.Report
 import org.specs2.Specification
 
@@ -21,7 +21,7 @@ class TopTypesUnionSpec extends Specification {
       a consumer of Any takes one argument                          $consumer
       two consumers of Any give one result each                     $twoConsumers
       an Any consumer fed a value is still f(())                    $feed
-      a cycle through Any is ω over g's ω results                   $loop
+      an argument whose only content is an output top is one value $loop
       Any is always inhabited, so f(()) seeds a result               $unseeded
       structural results over Any are ω                            $structural
       the other top names are ω too                                  $otherTops
@@ -78,7 +78,7 @@ class TopTypesUnionSpec extends Specification {
       an Any slot beside an Int is the Int's space                   $walkCtor
       the type Walk stores ω, its constructor row 2^32               $walkType
       a class parameter counts as its fields as parameters would $classParams
-      a slot holding a top in an output is ω                         $outputSlot
+      a slot holding a top in an output is one value                 $outputSlot
       an Any array beside them is a countable length                 $walkResCtor
       Null is empty and a union slot is its sum                      $nullCtor
       a top behind an alias is read on the method side               $aliasedTopCtor
@@ -196,19 +196,20 @@ class TopTypesUnionSpec extends Specification {
 
   def feed = count("def feed[A, R](a: A, f: Any => R): R = f(a)", "feed") === Count.Finite(1)
 
-  // Arguments before the method: f's Any is its input (1), g's is its output (ω), so g's space is
-  // ω. The result's choices, with g's top read as one value the body cannot observe, are a and
-  // f(()): 2, and two or more choices over an ω argument space are ω (it was ε₀). An opaque X gives
-  // ω too. The same holds with no cycle: a Boolean over a `g: Unit => Any` is 2 choices over ω
-  // arguments, ω, and so over a `g: A => Any` beside an `a: A`.
+  // Arguments before the method (owner ruling 2026-12-21): f's Any is its input (1), g's its output,
+  // a top the body cannot observe, so g is one value and the count is the result's choices. loop:
+  // a and f(()) (f(g(a)) is f(()) again), 2 (it was ω). h: Boolean's 2 choices, 2 (it was ω); a
+  // String result, ω choices, ω (it was ε₀ under the old exponent). k: 2. An opaque X is no top: g
+  // carries a's X, so a, f(g(a)), f(g(f(g(a)))), … are distinct, ω (unchanged).
   def loop =
-    (count("def loop[A](a: A, f: Any => A, g: A => Any): A = a", "loop") === Count.Countable)
-      .and(count("def h(g: Unit => Any): Boolean = true", "h") === Count.Countable)
-      .and(count("def k[A](a: A, g: A => Any): Boolean = true", "k") === Count.Countable)
+    (count("def loop[A](a: A, f: Any => A, g: A => Any): A = a", "loop") === Count.Finite(2))
+      .and(count("def h(g: Unit => Any): Boolean = true", "h") === Count.Finite(2))
+      .and(count("def h(g: Unit => Any): String = \"\"", "h") === Count.Countable)
+      .and(count("def k[A](a: A, g: A => Any): Boolean = true", "k") === Count.Finite(2))
       .and(count("def loop[A, X](a: A, f: X => A, g: A => X): A = a", "loop") === Count.Countable)
 
-  // Any is always inhabited: f(()) is the one choice, and one choice stays 1 over g's ω space —
-  // not the 0 an uninhabited X gives (it was refused).
+  // Any is always inhabited: f(()) is the one choice, and g, one value, adds none — not the 0 an
+  // uninhabited X gives (it was refused).
   def unseeded =
     (count("def u[A](f: Any => A, g: A => Any): A = f(())", "u") === Count.Finite(1))
       .and(count("def u[A, X](f: X => A, g: A => X): A = ???", "u") === Count.Finite(0))
@@ -579,11 +580,10 @@ class TopTypesUnionSpec extends Specification {
       .and(stored("type S = Set[Any]", "S") === Some("ω"))
   }
 
-  // f: Unit => Any returns a top: ω functions, so K is ω · 2 = 2ω; the estimate, asked of the slot
-  // with its tops read as `()`, would say 1, so the method side's tier stands.
+  // A constructor is a method (owner ruling 2026-12-21): f: Unit => Any returns a top its body
+  // cannot observe, one value, so K is 1 · 2 = 2 (it was the bound 2ω).
   def outputSlot =
-    count("final case class K(f: Unit => Any, b: Boolean)", "K.<init>") ===
-      Count.Bounded(EffectiveOmega * BooleanSize)
+    count("final case class K(f: Unit => Any, b: Boolean)", "K.<init>") === Count.Finite(2)
 
   def walkResCtor = {
     val walk = count(
