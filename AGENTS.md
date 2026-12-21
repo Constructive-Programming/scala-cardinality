@@ -90,8 +90,15 @@ subclass, override or implementation exists outside them.
   overrides), each its result raised to its parameters (`compiled.OpenRecords`, user decision
   2026-12-09). A trait with no members holds one value. Never report such a reference as "open
   to implementations"; what the reading does not take yet is a specific reason.
-- Two templates share an instance only when one extends the other or a supplied template extends
-  both.
+- A supplied instance is of two templates only when one extends the other or a supplied template
+  extends both. That decides which record member may be the measured declaration (`Reentry`).
+- An intersection of open templates is not limited to supplied instances (owner ruling
+  2026-12-21, register D44). Where every part is a trait or abstract class that is not sealed, the
+  counted body may implement them all at once: `V & W` holds any tuple of the members of all its
+  parts, a member they share counted once (`OpenRecords`). `trait A { def a: Boolean }`,
+  `trait B { def b: Boolean }`: `A & B` is 4 values, `(a, b)`, and `def pick(x: A & B): A` is
+  2^4 = 16. Two unrelated abstract classes still meet in no value; a closed part keeps the
+  classes of the program below every part.
 - The closed world settles which templates exist. It does not settle a name the analyzer cannot
   resolve. An unresolved identity, an alias it does not follow or a scope it does not enumerate
   keeps its refusal.

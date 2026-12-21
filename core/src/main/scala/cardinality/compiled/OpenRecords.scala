@@ -18,31 +18,84 @@ import tastyquery.Types.*
   * constructor holds (a trait's or an abstract class's parameters), an abstract type member no
   * refinement fixes (each value picks its own: `∃X`), a member hidden at a use site, an inline or
   * polymorphic member, and overriders the classes read do not settle.
+  *
+  * The open templates of an intersection (`World.meet`) are read the same way at once (owner ruling
+  * 2026-12-21, register D44): a new body may implement them all, so a value is any tuple of the
+  * members of all of them, a member they share counted once (`merged`). What keeps one from being
+  * read keeps the intersection from being read, for the same reason.
   */
 private[compiled] object OpenRecords {
 
-  /** What a value of the class holds: the product of its varying members, each read by `read` where
-    * it is written (its owner) with the abstract type members a refinement fixes (`fixed`, by name)
+  /** What a value of the classes holds, one class or the open templates of an intersection: the
+    * product of their varying members, each once (`merged`), each read by `read` where it is
+    * written (its owner) with the abstract type members a refinement fixes (`fixed`, by name)
     * bound, a method as its result raised to its parameters. What the reading does not take yet is
     * a reason.
     */
-  def held(world: World, c: ClassSymbol, fixed: Map[String, Held] = Map.empty)(
+  def held(world: World, classes: List[ClassSymbol], fixed: Map[String, Held] = Map.empty)(
       read: (Type, Symbol, Map[Symbol, Held]) => Either[String, Held]
   )(using Context): Either[String, Held] = {
-    val bound: Map[Symbol, Held] = (c :: World.ancestors(c))
+    val bound: Map[Symbol, Held] = classes
+      .flatMap(c => c :: World.ancestors(c))
       .flatMap(_.declarations)
       .collect {
         case t: TypeMemberSymbol if fixed.contains(t.name.toString) => t -> fixed(t.name.toString)
       }
       .toMap
-    members(world, c, fixed.keySet) match {
-      case Left(why)     => Right(Held(EffectiveOmega, List(Unbound.Refusal(why))))
-      case Right(varied) =>
+    merged(world, classes, fixed.keySet) match {
+      case Left(why)          => Right(Held(EffectiveOmega, List(Unbound.Refusal(why))))
+      case Right((varied, _)) =>
         Traversals
           .sequence(varied.map(m => space(m, read(_, m.symbol.owner, bound))))
           .map(Algebra.product)
     }
   }
+
+  /** Why the method side does not read the open templates of an intersection as the product of
+    * their records (`Relations.intersection`), if it does not: what keeps a part or the merge from
+    * being read (`merged`), or a varying member two parts share, which that product would count
+    * twice (not read on the method side yet).
+    */
+  def shared(world: World, classes: List[ClassSymbol])(using Context): Option[String] =
+    merged(world, classes, Set.empty) match {
+      case Left(why)        => Some(why)
+      case Right((_, Nil))  => None
+      case Right((_, both)) =>
+        Some(s"an intersection whose open templates share a member: ${both.mkString(", ")}")
+    }
+
+  // The varying members of the classes, and the names of those two or more of them share. A name
+  // that is a member of several of them is one member where each has one of that name, varying,
+  // of one signature as each sees it (a member a common parent declares, or two abstract ones
+  // alike), and none where none varies and they see the same members; any other is a reason.
+  private def merged(world: World, classes: List[ClassSymbol], fixed: Set[String])(using
+      Context
+  ): Either[String, (List[Member], List[String])] =
+    Traversals.sequence(classes.map(members(world, _, fixed))).flatMap { read =>
+      val names = read.flatMap(_._1.map(_.name.toString).distinct)
+      def named(name: String) = read.map { (seen, varying) =>
+        (seen.filter(_.name.toString == name), varying.filter(_.symbol.name.toString == name))
+      }
+      val apart = names.diff(names.distinct).distinct.map { name =>
+        val (seen, varying) = named(name).filter(_._1.nonEmpty).unzip
+        if (varying.forall(_.isEmpty) && seen.map(_.toSet).distinct.sizeIs == 1) Right(None)
+        else if (
+          seen.forall(_.sizeIs == 1) && varying.forall(_.sizeIs == 1) &&
+          varying.flatten.forall(same(varying.head.head, _))
+        ) Right(Some(name))
+        else Left(s"an intersection whose parts declare a member apart: $name")
+      }
+      Traversals.sequence(apart).map(_.flatten).map { both =>
+        val all = read.flatMap(_._2)
+        val once = both.flatMap(name => all.find(_.symbol.name.toString == name))
+        (all.filterNot(m => both.contains(m.symbol.name.toString)) ++ once, both)
+      }
+    }
+
+  // Whether two members are one signature: their parameters and their results the same types.
+  private def same(a: Member, b: Member)(using Context): Boolean =
+    a.result.isSameType(b.result) && a.parameters.map(_.size) == b.parameters.map(_.size) &&
+      a.parameters.toList.flatten.lazyZip(b.parameters.toList.flatten).forall(_.isSameType(_))
 
   // A member's space: a value's type, or a method's result raised to its parameters.
   private def space(m: Member, at: Type => Either[String, Held]): Either[String, Held] =
@@ -85,9 +138,10 @@ private[compiled] object OpenRecords {
   /** A member that varies, as the class sees it: its parameters (none for a value) and result. */
   final private case class Member(symbol: TermSymbol, parameters: Option[List[Type]], result: Type)
 
+  // The members of a class that observe a value, and those of them that vary, read.
   private def members(world: World, c: ClassSymbol, fixed: Set[String])(using
       Context
-  ): Either[String, List[Member]] = {
+  ): Either[String, (List[TermSymbol], List[Member])] = {
     val line = c :: World.ancestors(c)
     def refused(left: Boolean, what: => String) =
       Either.cond(!left, (), s"open class $what: ${c.displayFullName}")
@@ -108,9 +162,10 @@ private[compiled] object OpenRecords {
         }
         .map(name => s"open class with an abstract type member: ${c.name}.$name")
         .toLeft(())
-      varying <- Traversals.sequence(terms(line, c).map(varies(world, c, _)))
+      seen = terms(line, c)
+      varying <- Traversals.sequence(seen.map(varies(world, c, _)))
       read <- Traversals.sequence(varying.flatten.map(signature(c, _)))
-    } yield read
+    } yield (seen, read)
   }
 
   // A member a subclass supplies: an abstract one, or a concrete one a supplied template overrides.

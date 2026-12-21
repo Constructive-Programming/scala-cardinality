@@ -2031,10 +2031,13 @@ with a `final` written on every concrete class no supplied template extends (an 
 template overrides; every rule about final classes and members then applies (D19's derived
 concrete code, final records, closed sealed leaves, fixed receivers). A member a supplied template
 does override varies across receivers, so it stays a free capability, as an abstract member is
-(C5), and its possible re-entry stays a view (C6). Two templates share an instance only where one
-extends the other or a supplied template extends both. Abstract members stay capabilities (plan
-§2), and a goal of an abstract template is still any tuple of them: the counted body is the one
-new piece of code, and it may implement an abstract template, never override concrete code.
+(C5), and its possible re-entry stays a view (C6). A supplied instance is of two templates only
+where one extends the other or a supplied template extends both: that settles which record member
+may be the measured declaration (C6). It does not bound an intersection of open templates, which
+the counted body may implement at once (D44, owner ruling 2026-12-21). Abstract members stay
+capabilities (plan §2), and a goal of an abstract template is still any tuple of them: the counted
+body is the one new piece of code, and it may implement an abstract template, never override
+concrete code.
 
 **Derivation.** Every receiver and every input is an instance of a supplied class. A member no
 supplied class overrides runs its own body on all of them, so a call of it computes from the
@@ -2329,6 +2332,43 @@ site, constructor parameters (state), a self type, a parent the reading does not
 cannot settle. A polymorphic member over the row's parameters has an implementation count that
 depends on the instantiation's types, not their sizes, so no formula exists for it (owner decision,
 2026-12-09: not pursued).
+
+**Intersections of open templates** (owner ruling 2026-12-21: "tuple of both traits' members and
+fix the documentation"). Where every part of an intersection is an open template (a trait or an
+abstract class, not sealed, its subclasses all read), its value is any tuple of the members a
+subclass supplies of all the parts, a member they share counted once, on both sides: stored
+capacity, and an input or a result on the method side (`World.meet` answers `Met.Record`,
+`OpenRecords.held` reads it). It replaces two readings: the reason `an intersection a class outside
+the program may implement`, and an empty meet for parts no supplied template extends both of.
+
+*Derivation.* The counted body may implement an open template (D39), so it may implement two at
+once: one new class extending `V` and `W` gives every tuple of their members a value, whether or
+not a supplied template extends both. A value is observed through its members (above), so two
+values agreeing on every member of every part are one. A member both parts inherit from one parent
+is one member of that class, and two abstract members of one name and one signature are one member
+a subclass implements once. So `trait A { def a: Boolean }; trait B { def b: Boolean }`: `A & B` is
+`(a, b)`, 4; `def pick(x: A & B): A` is 2^4 = 16 (with `Int` members as many as `def f(a: Int,
+b: Int): Int`), and `def mk(c: Boolean): A & B` is 4^2 = 16.
+
+*Evidence.* `StoredValueSoundnessSpec.openIntersections`: `V & W`, no members, 1; `A & Bb` 4; `V2 &
+W2`, which `X` extends, 1; `V3 & W3`, whose `v` `X3` overrides, 2; `V4 & W4`, `b` inherited by both
+from `Base` beside `c`, 4; two abstract `s` alike, 2; a trait beside an abstract class 4; `GP[Boolean]
+& GQ[Unit]` 2; two unrelated abstract classes 0. `SingletonIntersectionMethodSpec.unsupported`:
+`pick` 16 and `(2^32)^(2^64)`, `mk` 16.
+
+*Boundary.* A closed part (final, sealed, an unextended concrete class) keeps the closed world's
+meet: the program's concrete classes below every part, none where two parts share no instance. Two
+abstract classes neither of which extends the other have no common subclass: no value. Each of these
+is a reason: a concrete class something extends beside an open template; a sealed part with an open
+class below it; parts whose subclasses are not all read (two JDK interfaces); two parts reaching one
+class with other type arguments; a name two parts declare apart (other types, an overload, or
+concrete in one and abstract in the other); whatever keeps one part from being read alone (above);
+and a part reached again inside its own reading. The method side reads the product of the parts'
+capability records, and refuses where two parts share a varying member, which that product would
+count twice (`an intersection whose open templates share a member`); the stored side counts it once.
+A union of two open templates is not settled by this ruling: its alternatives are still read as
+told apart where no supplied instance is of both (`ClosedProgram.mixes`), which this ruling may
+contradict, and is the owner's to decide.
 
 ## D45. A generic stored row is a formula in its parameters' sizes
 

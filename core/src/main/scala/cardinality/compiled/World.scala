@@ -109,18 +109,23 @@ final private[compiled] class World(
   /** Whether an instance may be of both classes (`ClosedProgram.mixes`). */
   def mixes(left: ClassSymbol, right: ClassSymbol): Boolean = closed.mixes(left, right)
 
-  /** The values of an intersection, each part one no other lies below, as the types of the classes
-    * whose instances they are (AGENTS.md, the closed world). A class that is neither final nor
-    * sealed may be extended beside the program (an open template, which a new body may implement),
-    * so the meet is read only where some part is closed: not open, nor any class below it, all of
-    * them known. Then none where two parts share no instance (`mixes`), otherwise the concrete
-    * classes among that part and those below it that extend every part's class, are ever built
-    * (D26) and lie below every part as written (its arguments and refinements), each an object or a
-    * final class, its own type that of all its instances. A part that names no class, parts that
-    * are all open, and a concrete class that extends every part's class but is extended, generic,
-    * not nested in objects alone or not proven below every part as written are a `Left`.
+  /** The values of an intersection, each part one no other lies below (AGENTS.md, the closed
+    * world). Where some part is closed (final or sealed, as is every class below it, all of them
+    * known), they are the types of the classes whose instances they are: none where two parts share
+    * no instance (`mixes`), otherwise the concrete classes among that part and those below it that
+    * extend every part's class, are ever built (D26) and lie below every part as written (its
+    * arguments and refinements), each an object or a final class, its own type that of all its
+    * instances. Where every part is an open template (a trait or an abstract class, not sealed, its
+    * subclasses all read), the counted body may implement them all at once: a value is any tuple of
+    * the members of all the parts (`Met.Record`, read by `OpenRecords`; owner ruling 2026-12-21,
+    * register D44), unless the parts' superclasses are unrelated (two abstract classes no class
+    * extends both of), which leaves none. A part that names no class, a sealed part with an open
+    * class below it, an open part with subclasses not all read, a concrete class something extends
+    * beside an open template, two parts reaching one class with other arguments, and a concrete
+    * class that extends every part's class but is extended, generic, not nested in objects alone or
+    * not proven below every part as written are a `Left`.
     */
-  def meet(parts: List[Type]): Either[String, List[Type]] = {
+  def meet(parts: List[Type]): Either[String, World.Met] = {
     val classes = parts.flatMap(World.instanceClass)
     lazy val shown = parts.map(_.showBasic).mkString(" & ")
     def open(k: ClassSymbol) = !finalClass(k) && k.openLevel != Modifiers.OpenLevel.Sealed
@@ -128,16 +133,33 @@ final private[compiled] class World(
       .filterNot(open)
       .flatMap(k => below(k).filterNot(_.exists(open)).map(k :: _))
       .headOption
+    // The superclasses of the parts (a trait's is the first class it extends): no class extends
+    // two that are unrelated.
+    lazy val apart = classes
+      .flatMap(_.linearization.find(!_.isTrait))
+      .combinations(2)
+      .exists(pair => !pair.head.isSubClass(pair.last) && !pair.last.isSubClass(pair.head))
     if (classes.sizeIs < parts.size) Left(s"an intersection with a part that is no class: $shown")
     else
       closedBelow match {
-        case None => Left(s"an intersection a class outside the program may implement: $shown")
         case Some(_) if classes.combinations(2).exists(pair => !mixes(pair.head, pair.last)) =>
-          Right(Nil)
+          Right(World.Met.Classes(Nil))
         case Some(listed) =>
           val concrete =
             listed.filter(k => !k.isTrait && !k.isAbstractClass && classes.forall(k.isSubClass))
-          Traversals.sequence(concrete.map(own(_, parts, shown))).map(_.flatten)
+          Traversals
+            .sequence(concrete.map(own(_, parts, shown)))
+            .map(t => World.Met.Classes(t.flatten))
+        case None if !classes.forall(open) =>
+          Left(s"an intersection of a sealed class with an open class below it: $shown")
+        case None if !classes.forall(below(_).nonEmpty) =>
+          Left(s"an intersection of classes whose subclasses are not all read: $shown")
+        case None if classes.exists(k => !k.isTrait && !k.isAbstractClass) =>
+          Left(s"an intersection of a class something extends and an open template: $shown")
+        case None if apart                              => Right(World.Met.Classes(Nil))
+        case None if World.reachedApart(parts, classes) =>
+          Left(s"an intersection reaching one class with other arguments: $shown")
+        case None => Right(World.Met.Record(classes))
       }
   }
 
@@ -168,6 +190,29 @@ final private[compiled] class World(
 }
 
 private[compiled] object World {
+
+  /** The values of an intersection (`World.meet`): the types of the classes whose instances they
+    * are, or any tuple of the members of its parts, each an open template (`OpenRecords`).
+    */
+  enum Met {
+    case Classes(types: List[Type])
+    case Record(parts: List[ClassSymbol])
+  }
+
+  // Whether two parts reach one class (a part itself, or a class both extend) with other type
+  // arguments, or through types that are not compared.
+  private def reachedApart(parts: List[Type], classes: List[ClassSymbol])(using Context) =
+    parts.zip(classes).combinations(2).exists { pair =>
+      val List((l, lc), (r, rc)) = pair: @unchecked
+      lc.linearization.filter(rc.linearization.contains).filterNot(universal).exists { k =>
+        scala.util
+          .Try((l.baseType(k), r.baseType(k)) match {
+            case (Some(left), Some(right)) => !left.isSameType(right)
+            case _                         => true
+          })
+          .getOrElse(true)
+      }
+    }
 
   /** Whether `this` is of the class's own type: its self type, if any, is a supertype of the class
     * (an untyped alias `self =>` records the class's own). A self type that cannot be compared is

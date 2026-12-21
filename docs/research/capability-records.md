@@ -235,7 +235,10 @@ Each of those positions is evaluated only if the compiler inserts no code that d
 
 A record member of the declaration's name and arity is a possible view whenever one instance may be
 of both templates: one extends the other, or (the closed world, register D39) a supplied template
-extends both — never two templates no supplied class mixes.
+extends both — never two templates no supplied class mixes. This asks about supplied instances
+only. A value of an intersection of open templates is wider (owner ruling 2026-12-21, register
+D44): the counted body may implement both parts at once. Whether that makes such a member a
+possible view too is not decided; this reading still asks `ClosedProgram.mixes`.
 
 **C7 — irrelevant members (exact case).** A member every application of which builds Unit is
 irrelevant to every count (Unit has its one construction whatever the environment holds), so its

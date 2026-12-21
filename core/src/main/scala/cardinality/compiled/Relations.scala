@@ -9,8 +9,8 @@ import tastyquery.Symbols.*
 import tastyquery.Types.*
 
 /** How types and classes relate where a reading needs it (`Shapes`): a union read as a tagged sum,
-  * an intersection as its narrowest part, and a capability record's member that may be the measured
-  * definition itself.
+  * an intersection as its narrowest part or the meet of its parts, and a capability record's member
+  * that may be the measured definition itself.
   */
 final private[compiled] class Relations(world: World, of: Relations.Read)(using Context) {
   import Relations.{arity, maximal, runtimeClass, top}
@@ -53,8 +53,10 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
   // `x.type` for an `x: A`); `Singleton` keeps only a singleton or the empty type; distinct static
   // objects or enum value cases share no value. Classes are met in the closed world (`World.meet`):
   // the sum of the classes whose instances are of every part, none where two parts share no
-  // instance. Any other meet is refused. Each part kept is read first, so that what a part needs is
-  // the row's reason.
+  // instance; open templates, which the counted body may implement at once, the tuple of all
+  // their members (owner ruling 2026-12-21), read here as the product of the parts' records where
+  // no member is in two parts (`OpenRecords.shared`). Any other meet is refused. Each part kept is
+  // read first, so that what a part needs is the row's reason.
   def intersection(written: List[Type], env: Env): Either[Unread, Shape] =
     rigidMeet(written, env).getOrElse(classMeet(written, env))
 
@@ -79,12 +81,18 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
       values.forall(World.inObjects)
     Relations
       .narrowed(narrowest)(of(_, env)) { several =>
-        Traversals.sequence(several.map(of(_, env))).flatMap { _ =>
+        Traversals.sequence(several.map(of(_, env))).flatMap { read =>
           if (apart) Right(Shape.Sum(Nil))
           else
-            // An object is one value, as a family's object case is (`Sums`).
+            // An object is one value, as a family's object case is (`Sums`). Open templates are
+            // the tuple of their records, where no member is in two of them (`OpenRecords`).
             Relations
-              .met(world, several)(of(_, env), Shape.Product(Nil), Refused(_))
+              .met(world, several)(of(_, env), Shape.Product(Nil), Refused(_)) { classes =>
+                OpenRecords
+                  .shared(world, classes)
+                  .map(Refused(_))
+                  .toLeft(Shape.Product(read))
+              }
               .map {
                 case List(single) => single
                 case several      => Shape.Sum(several)
@@ -186,17 +194,21 @@ private[compiled] object Relations {
     case more        => several(more)
   }
 
-  /** The values of each class an intersection's parts meet in (`World.meet`), an object `one`. */
+  /** The values of each class an intersection's parts meet in (`World.meet`), an object `one`; or,
+    * where its parts are open templates, the one tuple of all their members (`record`).
+    */
   def met[E, A](world: World, parts: List[Type])(
       read: Type => Either[E, A],
       one: A,
       refused: String => E
-  ): Either[E, List[A]] =
-    world.meet(parts).left.map(refused).flatMap { leaves =>
-      Traversals.sequence(leaves.map {
-        case _: TermRef => Right(one)
-        case leaf       => read(leaf)
-      })
+  )(record: List[ClassSymbol] => Either[E, A]): Either[E, List[A]] =
+    world.meet(parts).left.map(refused).flatMap {
+      case World.Met.Record(classes) => record(classes).map(List(_))
+      case World.Met.Classes(leaves) =>
+        Traversals.sequence(leaves.map {
+          case _: TermRef => Right(one)
+          case leaf       => read(leaf)
+        })
     }
 
   /** Whether a type is `Any` or reads as it (`AnyRef`, which is `Object`, and `Matchable`;

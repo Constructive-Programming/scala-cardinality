@@ -22,7 +22,7 @@ class SingletonIntersectionMethodSpec extends Specification {
       refine a stable path by its own type binder                    $binder
       keep distinct module intersections empty                      $disjoint
       reject uncertain stable-value overlap                         $overlap
-      reject unrelated trait and structural intersections           $unsupported
+      tuple open traits' members; reject structural intersections  $unsupported
       preserve module member environment diagnostics                $members
       reject inaccessible paths and alias leaks                     ${Pending.rejectedFixture(
       access
@@ -93,8 +93,26 @@ class SingletonIntersectionMethodSpec extends Specification {
   def overlap =
     unknown("def pick[A](x: A, y: A): x.type & y.type = ???")
 
+  // Owner ruling 2026-12-21 (register D44): `A & B`, two open traits nothing supplied extends
+  // both of, is not empty. A new body may implement both at once, so a value is any tuple of the
+  // members of both: `(a, b)`. `pick` builds an `A`, a tuple `(a)`, from that input, as many ways as
+  // `def f(a: Int, b: Int): Int` has bodies, (2^32)^(2^64). With Boolean members it is 2^(2·2) = 16,
+  // and `mk` builds the tuple `(a, b)` (4 values) from a Boolean, 4^2 = 16. It was `?`, refused as
+  // an intersection "a class outside the program may implement".
   def unsupported =
-    unknown("trait A { def a: Int }\ntrait B { def b: Int }\ndef pick(x: A & B): A = x")
+    (entry("trait A { def a: Int }\ntrait B { def b: Int }\ndef pick(x: A & B): A = x").count ===
+      entry("def f(a: Int, b: Int): Int = a", "f").count)
+      .and(
+        entry(
+          "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef pick(x: A & B): A = x"
+        ).count === Count.Finite(16)
+      )
+      .and(
+        entry(
+          "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef mk(c: Boolean): A & B = ???",
+          "mk"
+        ).count === Count.Finite(16)
+      )
       .and(unknown("def pick[A](x: A): (A, A) & A = ???"))
       .and(unknown("def pick(): String & Singleton = ???"))
 

@@ -131,7 +131,10 @@ else.
     `(b, m)`.
 - Abstract members stay free capabilities. A value of a trait may still be built by the method
   being counted, which implements its abstract members.
-- Two traits share an instance only if a supplied template extends both.
+- A supplied instance is of two traits only if a supplied template extends both. An intersection
+  of open traits is wider: the method being counted may implement both at once, so `A & B` holds
+  any tuple of the members of both (`trait A { def a: Boolean }`, `trait B { def b: Boolean }`:
+  `A & B` is 4 values, `(a, b)`).
 - The closed world settles which templates exist. It does not settle a name the calculator cannot
   resolve, so an unresolved override identity still gives `?`.
 

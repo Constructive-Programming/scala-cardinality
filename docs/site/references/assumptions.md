@@ -50,8 +50,12 @@ subclass, override or implementation exists outside them.
   `final` there.
 - Abstract members stay free capabilities: a value of a trait may still be built by the
   method being counted, which implements its abstract members.
-- Two templates share an instance only when one extends the other or a supplied template
-  extends both.
+- A supplied instance is of two templates only when one extends the other or a supplied
+  template extends both. That settles which member of a record may be the measured declaration.
+- An intersection of open templates (traits or abstract classes, not sealed) is any tuple of the
+  members of all its parts, a shared member counted once: the method being counted may implement
+  them all at once. With `trait A { def a: Boolean }` and `trait B { def b: Boolean }`, `A & B` is
+  4 values, `(a, b)`. Two unrelated abstract classes meet in no value.
 - The closed world settles which templates exist, not which names resolve. An unresolved
   identity, an alias the calculator does not follow, or a scope it does not enumerate
   keeps its `?`.

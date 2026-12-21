@@ -27,9 +27,10 @@ import tastyquery.Types.*
   *     store, whatever it extends; an enum is the sum of its cases and a sealed family of its
   *     subtypes; an alias is what its right-hand side stores; a top-level value is one value where
   *     its declared type is known to have one.
-  *   - A base type is its table's size; tuples multiply, unions add, an intersection is its smaller
-  *     side, a function is codomain ^ domain; the standard collections follow `standard`; a literal
-  *     or singleton type is one value, a refinement the type it refines.
+  *   - A base type is its table's size; tuples multiply, unions add, an intersection is the classes
+  *     whose instances are of every part or the tuple of its open templates' members, a function is
+  *     codomain ^ domain; the standard collections follow `standard`; a literal or singleton type
+  *     is one value, a refinement the type it refines.
   *   - A type is read where it is written: a class's fields at the class, the body of an alias of
   *     an object or a package at the alias, an alias's arguments where they are. So an opaque type
   *     is its representation inside its scope and one value outside it (rule F), wherever the
@@ -391,14 +392,17 @@ final private[compiled] class Stored(world: World)(using Context) {
     case _: ConstantType         => Right(Held(UnitSize))
     case _: (TermRef | ThisType) => Right(Held(UnitSize, undecided = true))
     // A union adds its sides, once where both are one type. An intersection is its narrowest part,
-    // or the classes of the closed world whose instances are of every part (`World.meet`).
+    // the sum of the classes of the closed world whose instances are of every part, or, where every
+    // part is an open template, any tuple of the members of all of them (`World.meet`).
     case or: OrType =>
       if (or.first.isSameType(or.second)) of(or.first, env)
       else both(or.first, or.second, env)(_ + _)
     case and: AndType =>
       Relations.narrowed(Relations.narrowest(Relations.conjuncts(and)))(of(_, env)) { several =>
         // An object is one value that is built (`World.meet`), as a family's object case is.
-        Relations.met(world, several)(of(_, env), Held(UnitSize), identity).map(Algebra.sum)
+        Relations
+          .met(world, several)(of(_, env), Held(UnitSize), identity)(record(several, _, env))
+          .map(Algebra.sum)
       }
     case refined: RefinedType        => refinement(refined, env)
     case World.Named(ref, arguments) => named(ref, arguments, env)
@@ -470,6 +474,38 @@ final private[compiled] class Stored(world: World)(using Context) {
           } yield held
         }
   }
+
+  // The open templates an intersection meets in (`World.meet`): any tuple of the members of all of
+  // them (`OpenRecords`), each read where it is written, every part's type parameters bound to the
+  // arguments it is named with. A part read again inside the reading of one is refused.
+  private def record(parts: List[Type], classes: List[ClassSymbol], env: Env) =
+    for {
+      _ <- classes
+        .find(env.visiting)
+        .map(c => s"an intersection that reaches its own open template: ${c.displayFullName}")
+        .toLeft(())
+      _ <- classes
+        .find(c => env.isValue && !world.ofModule(c))
+        .map(c => s"a value of a class of a dependency: ${c.displayFullName}")
+        .toLeft(())
+      types <- Traversals.sequence(parts.zip(classes).map { (part, c) =>
+        part.dealias match {
+          case World.Named(_, arguments) if arguments.sizeIs == c.typeParams.size =>
+            World.proper(arguments).map(c.typeParams.zip(_))
+          case other => Left(s"a type: ${other.showBasic}")
+        }
+      })
+      sizes <- each(types.flatten.map(_._2), env)
+      inside = env.copy(
+        binders = types.flatten.map(_._1).zip(sizes).toMap,
+        visiting = env.visiting ++ classes,
+        input = false,
+        written = types.flatten.map((p, t) => p -> (t, env)).toMap
+      )
+      held <- OpenRecords.held(world, classes)((tpe, owner, members) =>
+        of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
+      )
+    } yield held
 
   private def both(left: Type, right: Type, env: Env)(f: (Size, Size) => Size) =
     for {
@@ -688,7 +724,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       else if (Shapes.isFamily(c)) familyOnce(tree, inside)
       // Each member read where it is written, with the type members a refinement fixes bound.
       else if (c.isAbstractClass)
-        OpenRecords.held(world, c, fixed)((tpe, owner, members) =>
+        OpenRecords.held(world, List(c), fixed)((tpe, owner, members) =>
           of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
         )
       else constructed(tree, inside)

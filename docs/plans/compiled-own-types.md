@@ -36,7 +36,10 @@ abstract type member reached through a path read as open, and the leftovers belo
   subclasses in its file`); 7 are f1's (cats-eo `S & B`: `an intersection with a part that is no
   class`, and six blocker-summary lines that move with f1's two new blocker names); 2 are both
   (cats-core `catsInstancesForId` and an `ArrowChoice & CommutativeArrow` reason: f1's `an
-  intersection a class outside the program may implement`, in c1's spelling).
+  intersection a class outside the program may implement`, in c1's spelling). That reason is
+  gone since owner ruling 2026-12-21 (register D44): an intersection of open templates is the
+  tuple of all their members, and what it still refuses names why (`an intersection of classes
+  whose subclasses are not all read` for parts like these, whose subclasses are not all read).
   The follow-ups, against the reports at `a50aa41`: the split renders all six byte-identical; the
   path members change reasons and tallies only, no row, count or size (`ROWS` identical): cats-core
   13 rows `depends on its instantiation (member Type)` -> `open to implementations

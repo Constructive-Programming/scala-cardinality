@@ -35,10 +35,10 @@ import tastyquery.Types.*
   *
   * A literal type is its one constant, and a written `p.type` the one value p (`singleton`). A
   * union is the tagged sum of its alternatives where their values are told apart
-  * (`Relations.union`), an intersection its narrowest part (`Relations.intersection`), a match type
-  * what the compiler reduces it to, on the arguments a class was named with (`Env.written`), or a
-  * stuck projection's atom (`matchType`). Paths, refinements and the polymorphic identity are read
-  * by `PathTypes`.
+  * (`Relations.union`), an intersection the meet of its parts (`Relations.intersection`), a match
+  * type what the compiler reduces it to, on the arguments a class was named with (`Env.written`),
+  * or a stuck projection's atom (`matchType`). Paths, refinements and the polymorphic identity are
+  * read by `PathTypes`.
   *
   * A type that reaches itself and an enum's class case as a type are refused (`recursive type not
   * read`, `enum case type not read`). What the reading does not cover yet stays `Uncovered`, each
