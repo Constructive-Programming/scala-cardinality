@@ -26,10 +26,10 @@ import tastyquery.Types.*
   * instance; an abstract subtype that is no sealed level, whose values are the supplied classes
   * below it (the closed world); a restricted field or constructor (rule B); a subtype something
   * extends, case class or not; a plain class with no parameter (`class L` and `class L()` are one
-  * tree); an enum case with several parameter clauses; a subtype reached twice; an abstract member
-  * of the empty type that takes parameters; a sum whose cases the classpath does not list; a
-  * subtype without a tree; and a subtype that instantiates its parent otherwise than `Sums.carried`
-  * reads.
+  * tree); an enum case with several parameter clauses; a subtype two levels name at other
+  * arguments; an abstract member of the empty type that takes parameters; a sum whose cases the
+  * classpath does not list; a subtype without a tree; and a subtype that instantiates its parent
+  * otherwise than `Sums.carried` reads.
   */
 final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) {
   import Shapes.Env
@@ -43,13 +43,11 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
   def of(tree: ClassDef, arguments: List[Shape], env: Env): Either[Unread, Shape] = {
     val level = new Level(tree, arguments, env)
     (if (tree.symbol.isEnum) level.enumCases else level.familyCases).flatMap { cases =>
-      val subtypes = cases.map(_._1)
-      // A subtype under two sealed levels is one case, and would be summed once per level.
-      subtypes.diff(subtypes.distinct).headOption match {
-        case Some(twice) =>
-          Left(Uncovered(s"a sealed subtype reached twice: ${twice.displayFullName}"))
-        case None => Right(Shape.Sum(cases.map((_, fields) => Shape.Product(fields))))
-      }
+      // A subtype under two sealed levels is one case, which each of them reads.
+      Sums
+        .apart(cases.map(_._1))
+        .map(twice => Uncovered(s"a sealed subtype reached twice: ${twice.displayFullName}"))
+        .toLeft(Shape.Sum(cases.distinctBy(_._1).map((_, fields) => Shape.Product(fields))))
     }
   }
 
@@ -353,6 +351,17 @@ private[compiled] object Sums {
     case cls: ClassSymbol if cls != parent && Shapes.isFamily(cls) => leaves(cls)
     case leaf                                                      => List(leaf)
   }
+
+  /** Of the cases a family's levels reach, one reached twice that is no single case: each level may
+    * give the family its own arguments (`World.reachesTwice`). Any other holds the same values
+    * under each of its levels, so it counts once.
+    */
+  def apart(reached: List[Symbol])(using Context): Option[Symbol] =
+    reached.diff(reached.distinct).find {
+      case c: ClassSymbol => World.reachesTwice(c)
+      case v: TermSymbol  => v.moduleClass.exists(World.reachesTwice)
+      case _              => true
+    }
 
   /** How a subtype stands for its parent applied to `arguments`, by its clause: what each of its
     * own type parameters stands for, the argument of the parent's slot that carries it.

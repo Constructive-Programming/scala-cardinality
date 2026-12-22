@@ -33,7 +33,7 @@ class StoredValueSoundnessSpec extends Specification {
       unpinned, pinned or bounded subtype parameters               $notUniform
       a bound reads alike only beside its parent                   $boundScope
       a subtype through an alias                                   $aliasedSubtype
-      an anonymous instance, or a subtype reached twice            $aliasesAndOverlap
+      an anonymous instance is refused, a subtype reached twice one $aliasesAndOverlap
       a subtype through a renamed import                           $renamedParent
       a parent name an object rebinds names another type          $rebinding
       a subtype varies as the slot it binds, or is refused        $slotVariance
@@ -486,9 +486,8 @@ class StoredValueSoundnessSpec extends Specification {
   def aliasedSubtype =
     (refused(alias) === "3").and(constructor("Use.<init>", "A.scala" -> alias) === Count.Finite(3))
 
-  // `new WA {}` is an instance the sum does not spell; `Both` reaches `D` through `D1` and `D2`: a
-  // summand counted twice. Each is refused; the TASTy front end gives the reason
-  // `not read from compiled classes yet`.
+  // `new WA {}` is an instance the sum does not spell: refused. `Both` reaches `D` through `D1` and
+  // `D2`: one case, its `b`, 2.
   def aliasesAndOverlap = {
     val anonymous =
       "sealed trait W\ntype WA = W\ncase object Y extends W\nobject M { val w: W = new WA {} }\nfinal case class Use(w: W)"
@@ -496,7 +495,7 @@ class StoredValueSoundnessSpec extends Specification {
       .and(
         refused(
           "sealed trait D\nsealed trait D1 extends D\nsealed trait D2 extends D\nfinal case class Both(b: Boolean) extends D1 with D2\nfinal case class Use(d: D)"
-        ) === uncovered("a subtype reached twice: Both")
+        ) === "2"
       )
   }
 

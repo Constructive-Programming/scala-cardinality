@@ -295,6 +295,22 @@ private[compiled] object World {
     c.linearization.drop(1).filterNot(universal)
   }
 
+  /** Whether a class, or one it extends, reaches one parent through two of its parents with other
+    * type arguments, or through parents that do not read. Reached again with the same ones, it is
+    * one parent (a class linearizes it once).
+    */
+  def reachesTwice(c: ClassSymbol)(using Context): Boolean = {
+    val above = ancestors(c)
+    scala.util
+      .Try((c :: above).exists { k =>
+        above.exists { ancestor =>
+          val bases = k.parents.flatMap(_.baseType(ancestor))
+          bases.exists(!_.isSameType(bases.head))
+        }
+      })
+      .getOrElse(true)
+  }
+
   /** Whether a symbol is declared under the package `root`, or under a package inside it. */
   def under(symbol: Symbol, root: String): Boolean = owners(symbol).exists { around =>
     around.isPackage &&

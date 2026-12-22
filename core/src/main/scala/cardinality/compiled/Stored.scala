@@ -255,7 +255,12 @@ final private[compiled] class Stored(world: World)(using Context) {
   // on. A subtype whose construction always throws is never built and adds nothing (register
   // D26), and so is every subtype of a family whose own does. Every other form is a `Left` below.
   // (`Sums` reads the same families for the method side, with its own refusals.)
-  private def family(tree: ClassDef, env: Env): Either[String, Held] = {
+  private def family(tree: ClassDef, env: Env): Either[String, Held] =
+    eachCase(tree)(subtype(tree.symbol, env)).map(Algebra.sum)
+
+  private def eachCase[A](tree: ClassDef)(
+      read: (ClassSymbol | TermSymbol) => Either[String, A]
+  ): Either[String, List[A]] = {
     val parent = tree.symbol
     val name = parent.displayFullName
     val children = Sums.ownCases(parent).filterNot(_ == parent)
@@ -271,8 +276,8 @@ final private[compiled] class Stored(world: World)(using Context) {
     else if (unread) Left(s"a family with an anonymous instance: $name")
     else if (unlisted)
       Left(s"a family whose subtypes are not listed: $name")
-    else if (world.unbuilt(parent)) Right(Held(NothingSize))
-    else Traversals.sequence(children.map(subtype(parent, env))).map(Algebra.sum)
+    else if (world.unbuilt(parent)) Right(Nil)
+    else Traversals.each(children)(read)
   }
 
   private def subtype(parent: ClassSymbol, env: Env)(
@@ -295,6 +300,17 @@ final private[compiled] class Stored(world: World)(using Context) {
   }
 
   private def classCase(parent: ClassSymbol, env: Env, cls: ClassSymbol): Either[String, Held] =
+    builtCase(parent, env, cls)(Held(NothingSize)) { (below, bound, inside) =>
+      env.system.fold(
+        if (Shapes.isFamily(cls)) family(below, inside) else constructed(below, inside)
+      )(variable(cls, bound))
+    }
+
+  // What `read` says of a class under `parent`, from its tree, its arguments and where its fields
+  // are read; `none` where it is never built.
+  private def builtCase[A](parent: ClassSymbol, env: Env, cls: ClassSymbol)(none: A)(
+      read: (ClassDef, List[Held], Env) => Either[String, A]
+  ): Either[String, A] =
     for {
       below <- World.tree(cls)
       bound <- passed(parent, env, "a subtype")(cls)
@@ -308,13 +324,8 @@ final private[compiled] class Stored(world: World)(using Context) {
           .toMap
       )
       held <-
-        if (world.unbuilt(cls)) Right(Held(NothingSize))
-        else
-          subtypeRefusal(cls, env).toLeft(()).flatMap { _ =>
-            env.system.fold(
-              if (Shapes.isFamily(cls)) family(below, inside) else constructed(below, inside)
-            )(variable(cls, bound))
-          }
+        if (world.unbuilt(cls)) Right(none)
+        else subtypeRefusal(cls, env).toLeft(()).flatMap(_ => read(below, bound, inside))
     } yield held
 
   // Why a subtype that is built is not read: one reached again outside a system, or what
@@ -334,15 +345,29 @@ final private[compiled] class Stored(world: World)(using Context) {
         Row(None, List(Unbound.Refusal(why)))
     }
 
-  // A family read from its top, left where a subtype is under two of its levels: it is one case,
-  // and would be counted once per level.
+  // A family read from its top. A subtype under two of its levels is one case: the family is then
+  // the sum of its distinct cases, read through its levels, which are no sums of their own there.
   private def familyOnce(tree: ClassDef, env: Env): Either[String, Held] = {
     val reached = Sums.leaves(tree.symbol)
-    reached.diff(reached.distinct).headOption match {
-      case Some(twice) => Left(s"a subtype reached twice: ${twice.displayFullName}")
-      case None        => family(tree, env)
-    }
+    if (reached.distinct == reached) family(tree, env)
+    else
+      Sums
+        .apart(reached)
+        .map(twice => s"a subtype reached twice: ${twice.displayFullName}")
+        .toLeft(())
+        .flatMap(_ => leaves(tree, env))
+        .map(found => Algebra.sum(found.distinctBy(_._1).map(_._2)))
   }
+
+  // Each case a family counts (`Sums.leaves`), with what it stores.
+  private def leaves(tree: ClassDef, env: Env): Either[String, List[(Symbol, Held)]] =
+    eachCase(tree) {
+      case level: ClassSymbol if Shapes.isFamily(level) =>
+        builtCase(tree.symbol, env, level)(List.empty[(Symbol, Held)])((below, _, inside) =>
+          leaves(below, inside)
+        )
+      case leaf => subtype(tree.symbol, env)(leaf).map(held => List(leaf -> held))
+    }.map(_.flatten)
 
   // An alias row is what its right-hand side stores, read where the alias is written: an opaque
   // one shows its representation. The parameters of `type F[X] = …` are the row's reasons.
@@ -518,7 +543,7 @@ final private[compiled] class Stored(world: World)(using Context) {
     } yield l.zip(r)(f)
 
   private def each(types: List[Type], env: Env): Either[String, List[Held]] =
-    Traversals.sequence(types.map(of(_, env)))
+    Traversals.each(types)(of(_, env))
 
   private def named(
       ref: TypeRef,

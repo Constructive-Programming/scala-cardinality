@@ -13,6 +13,7 @@ class ExpansionsSpec extends Specification {
     is read again where another class is being read       $cut
     logs its estimates again                              $logged
     spares the paths between mutually recursive classes  $mutual
+    and so where the module declares them                $declared
   """
 
   private def counts(code: String): Map[String, Count] =
@@ -47,19 +48,29 @@ class ExpansionsSpec extends Specification {
 
   // Eleven classes of a dependency, each holding every other: about 11! paths, and 2^11 sets of
   // classes being read. The first path back reaches `C0` from its first field's first field.
-  def mutual = {
-    val names = List.tabulate(11)(i => s"C$i")
-    val classes = names.map { name =>
+  def mutual = Compiled
+    .reportOver(Nil, Compiled.dependency("lib", classes(11)), "U.scala" -> use)
+    .methods
+    .map(_.count) === List(recursive)
+
+  // The stored side reads ten of them too: it stops at the first path back, and solves a system.
+  def declared = Compiled
+    .report("E.scala" -> classes(10), "U.scala" -> use)
+    .methods
+    .find(_.name.endsWith("f"))
+    .map(_.count) must beSome(recursive)
+
+  private val use = "package u\ndef f(c: e.C0): Boolean = ???"
+  private val recursive: Count = Count.Unresolved(List("recursive type not read: e.C0"))
+
+  // `size` classes, each holding every other.
+  private def classes(size: Int): String = {
+    val names = List.tabulate(size)(i => s"C$i")
+    val declared = names.map { name =>
       val fields = names.filter(_ != name).map(other => s"${other.toLowerCase}: Option[$other]")
       s"final case class $name(${fields.mkString(", ")})"
     }
-    val report = Compiled.reportOver(
-      Nil,
-      Compiled.dependency("lib", s"package e\n${classes.mkString("\n")}"),
-      "U.scala" -> "package u\ndef f(c: e.C0): Boolean = ???"
-    )
-    report.methods.map(_.count) ===
-      List(Count.Unresolved(List("recursive type not read: e.C0")))
+    s"package e\n${declared.mkString("\n")}"
   }
 
 }

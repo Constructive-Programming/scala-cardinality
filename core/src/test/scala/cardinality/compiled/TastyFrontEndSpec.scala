@@ -574,7 +574,7 @@ class TastyFrontEndSpec extends Specification {
   //   - A case that pins its parent's parameter to a type holds values of `Index[Int]` only; one
   //     that passes a parameter to two slots equates them; `Any` in a covariant slot is no bottom
   //     pin; a case with a bounded parameter is no case at other types.
-  //   - A case under two sealed levels would be summed twice. An enum's value case under a family
+  //   - A case under two sealed levels is one case: `Diamond` is `Both`'s 2. An enum's value case under a family
   //     is the enum's to read first (the enum itself reads it: `mixed` is one of 2). A case with a private constructor
   //     is rule B's to read. A case class's private field is read through the public `_1` the
   //     compiler gives it, which its extractor selects too (`veiledOne` and `fldOne` compile
@@ -604,7 +604,7 @@ class TastyFrontEndSpec extends Specification {
       "inv" -> "Finite(2)",
       "whole" -> slots,
       "small" -> slots,
-      "diamond" -> "a sealed subtype reached twice",
+      "diamond" -> "Finite(2)",
       "under" -> "an enum case under a sealed family",
       "rst" -> "a restricted constructor",
       "fld" -> "Finite(2)",
@@ -750,6 +750,9 @@ class TastyFrontEndSpec extends Specification {
       "Loose" -> sized("2"),
       "Prot" -> sized("2"),
       "Impl" -> sized("2"),
+      // One object each: under two levels, or under the family and its level both.
+      "Twice2" -> sized("1"),
+      "Dbl" -> sized("1"),
       "Outer" -> sized("2"),
       "OuterF" -> sized("2"),
       "Lvl2" -> sized("2"),
@@ -766,8 +769,7 @@ class TastyFrontEndSpec extends Specification {
   }
 
   // Uncovered on the stored side, each for its own reason: a sealed family with a subtype
-  // something extends (`Wide2`), or with a case under two of its levels (`Twice2`; `Dbl`, whose
-  // clause names the family and its level both), or with an enum's value case under a sealed level
+  // something extends (`Wide2`), or with an enum's value case under a sealed level
   // (`Deep`) or behind a reference (`HasMixed`); a class's alias read as its prefix sees it from
   // inside an opaque type's scope, where what it names was written elsewhere; a private
   // constructor (rule B); an enum case that pins its enum's parameter to a type; a refinement
@@ -776,8 +778,6 @@ class TastyFrontEndSpec extends Specification {
   private def unstored = {
     val expected = List(
       "Wide2" -> "a family with a subtype something extends",
-      "Twice2" -> "a subtype reached twice",
-      "Dbl" -> "a subtype reached twice",
       "Deep" -> "an enum case under a sealed family",
       "HasMixed" -> "an enum case under a sealed family",
       "Scope.Held" -> "an alias of a class beside an opaque type's scope",

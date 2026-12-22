@@ -625,7 +625,8 @@ The current API and representation have important limits:
   is one value (v1.md §2, opaque types): `U(id: p.Ids.Id)` is 1. Forward
   references and recursion within a single compilation unit are resolved: the stored side solves
   the definitions as a system of equations by Kleene iteration from the empty type (§8), and
-  abstract traits and sealed classes are folded from their concrete subtypes in the same unit.
+  abstract traits and sealed classes are folded from their concrete subtypes in the same unit, a
+  subtype under two of a family's sealed levels counted once.
   Cycles through recognized continuations — holes (`=> X`, `=> Option[X]`, `() => X`), strict
   `Option[X]` fields, and function fields `D => X` with inhabited `D` — also take the greatest fixed
   point: a cycle adds its per-lap label space raised to $\omega$ under the §4 finite-program reading

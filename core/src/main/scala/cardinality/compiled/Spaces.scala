@@ -250,7 +250,8 @@ final private[compiled] class Spaces(world: World)(using Context) {
   private def closedCase(cls: ClassSymbol): Boolean =
     cls.isCaseClass && !cls.isAbstractClass && !world.extended(cls)
 
-  // A sealed family's or enum's cases at the family's arguments.
+  // A sealed family's or enum's cases at the family's arguments. Where a subtype is under two of the
+  // family's levels, each case is less what those before it hold, so that they share no value.
   private def cases(tpe: Type, cls: ClassSymbol): Option[List[Space]] = {
     val arguments = tpe.dealias match {
       case applied: AppliedType =>
@@ -264,7 +265,7 @@ final private[compiled] class Spaces(world: World)(using Context) {
     }
     arguments.flatMap { args =>
       Traversals
-        .sequence(cls.sealedChildren.map {
+        .sequence(Sums.ownCases(cls).map {
           case value: TermSymbol if value.isModuleVal || value.isEnumCase => Right(Value(value))
           case child: ClassSymbol                                         =>
             Sums
@@ -276,6 +277,14 @@ final private[compiled] class Spaces(world: World)(using Context) {
           case _ => Left(())
         })
         .toOption
+        .flatMap { parts =>
+          val reached = Sums.leaves(cls)
+          if (reached.distinct == reached) Some(parts)
+          else
+            parts.foldLeft(Option(List.empty[Space]))((sofar, part) =>
+              sofar.flatMap(kept => minus(part, Union(kept)).map(rest => kept :+ rest))
+            )
+        }
     }
   }
 

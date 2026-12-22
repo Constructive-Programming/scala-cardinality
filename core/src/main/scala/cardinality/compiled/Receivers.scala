@@ -185,19 +185,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   private def free(c: ClassSymbol, member: TermSymbol): Boolean =
     member.isParamAccessor && member.owner != c && !passed(c, member.owner.asClass)
 
-  // Whether the template, or a class it extends, reaches one parent through two of its parents
-  // with other type arguments, or through parents that do not read. Reached again with the same
-  // ones, it is one parent (a class linearizes it once).
-  private def reachesTwice(c: ClassSymbol): Boolean = {
-    val ancestors = World.ancestors(c)
-    Try((c :: ancestors).exists { k =>
-      ancestors.exists { ancestor =>
-        val bases = k.parents.flatMap(_.baseType(ancestor))
-        bases.exists(!_.isSameType(bases.head))
-      }
-    }).getOrElse(true)
-  }
-
   // The member `c` has where `member` is declared: the first one along its linearization that
   // matches it, unless that one is abstract and a concrete one matches in a parent it does not
   // extend (mixed in beside it), which implements it. An abstract declaration in a class that
@@ -242,7 +229,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     if (fixed(c)) Right(Nil)
     // A parent two of its parents extend with other type arguments is read once by the
     // linearization: not read yet.
-    else if (reachesTwice(c))
+    else if (World.reachesTwice(c))
       Left(
         s"an enclosing class that reaches a parent through two parents with other type arguments: ${c.name}"
       )
@@ -408,7 +395,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       )
       // A parent class given arguments, or keeping Java state, holds what each instance chooses.
       _ <- unread(
-        reachesTwice(c) || World.ancestors(c).exists { k =>
+        World.reachesTwice(c) || World.ancestors(c).exists { k =>
           !k.isTrait && (k.sourceLanguage == SourceLanguage.Java || k.declarations.exists {
             case t: TermSymbol =>
               World.isConstructor(t) && t.paramSymss.exists(_.left.exists(_.nonEmpty))

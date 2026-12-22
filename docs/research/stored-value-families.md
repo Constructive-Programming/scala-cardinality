@@ -156,7 +156,10 @@ clause spells (`StoredValueSoundnessSpec`: through an alias `|W| = 3`, through a
 of: `a family nested in a class or a body`, `a family with an anonymous instance`, `a family
 whose subtypes are not listed`, `a family with a given instance`, `a family with an inner or
 local subtype`, `a subtype that does not pass its own parameters on` (a pinned, bottom-pinned or
-otherwise bounded slot), `a subtype reached twice`, `an enum case under a sealed family`, `an enum
+otherwise bounded slot), `a subtype reached twice` (one two levels hold is one case, counted
+once, on both sides; refused only where the class reaches a parent at two different argument
+lists, `C[X] extends P1[X] with P2[X]` a `P[X, Nothing]` and a `P[Nothing, X]`:
+`DiamondFamiliesSpec`), `an enum case under a sealed family`, `an enum
 under a sealed family`, `a family with an abstract subtype` and `a family with a subtype something
 extends`. Only a family an enum's case extends keeps `sealed family not summed: P (an enum case
 extends it: C)`.
