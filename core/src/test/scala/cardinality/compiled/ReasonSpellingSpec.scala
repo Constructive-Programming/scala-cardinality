@@ -42,7 +42,10 @@ class ReasonSpellingSpec extends Specification {
       "d.01_intro$package$.f" -> "d.f",
       "my-file$package$.x" -> "x",
       "O$.this.T" -> "T",
-      "p.scala.Int" -> "p.scala.Int"
+      "p.scala.Int" -> "p.scala.Int",
+      // Adjacent matches, whose context character the match before them ends on.
+      "scala.Function2[scala.Int,scala.Long]" -> "Function2[Int,Long]",
+      "p.a$package.b$package.x" -> "p.x"
     ).map((compiled, written) => Source.spelled(compiled) === written).reduce(_.and(_))
 
   def selection =

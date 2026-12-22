@@ -264,9 +264,11 @@ The build has these modules:
 - `sbt1-plugin` — the same plugin for sbt 1 (Scala 2.12), tested by scripted on a real sbt 1
   (`sbt sbt1Plugin/scripted`).
 - `mill-plugin` — `mill-cardinality`, a Mill module trait, tested with Mill's testkit.
-- `core-native` — experimental: `core` as a Scala Native binary, written for the scalameta front
-  end. It does not compile against the TASTy front end, which is tasty-query's, and tasty-query has
-  no Scala Native build; it is kept as it was until it has one. Not published or gated.
+- `core-native` — experimental: `core` as a Scala Native binary (`sbt coreNative/nativeLink`;
+  `NATIVE_RELEASE=1` for an optimized one). tasty-query has no Scala Native build, so the module
+  compiles tasty-query's published sources jar itself. The binary holds no JDK: it reads the JDK's
+  classes from directories the command line names (`--jdk`, made once with `jimage extract`); its
+  `NativeMain` says how to run it. Not aggregated, published, tested or gated in CI.
 - `plugin-loader` and `plugin-sbt` — sources compiled into the plugins, not modules: the loader all
   three reach `core` through, and the keys and report logic the two sbt plugins share.
 

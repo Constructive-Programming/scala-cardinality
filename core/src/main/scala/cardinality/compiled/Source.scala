@@ -1,5 +1,8 @@
 package cardinality.compiled
 
+import scala.annotation.tailrec
+import scala.util.matching.Regex
+
 import tastyquery.SourcePosition
 import tastyquery.Trees.*
 
@@ -124,17 +127,29 @@ private[compiled] object Source {
     * `&` and `|` infix (`Int & String`, not `scala.&[scala.Int, scala.Predef.String]`).
     */
   def spelled(reason: String): String = {
-    val plain = Plain.foldLeft(reason)((text, rule) => rule._1.replaceAllIn(text, rule._2))
+    val plain = Plain.foldLeft(reason) {
+      case (text, (rule, replacement, repeated)) =>
+        if (repeated) settled(text, rule, replacement) else rule.replaceAllIn(text, replacement)
+    }
     infix(plain)
   }
 
+  // No lookaround (Scala Native's regular expressions have none): a context character is matched
+  // and put back. A rule whose leading context may be the end of the match before it runs until
+  // nothing changes, which finds the matches that context hid.
   private val Plain = List(
-    """(?<![^\s(\[,.])[^\s.\[\](),]+\$package\$?\.""".r -> "",
-    """\b\w+\$?\.this\.""".r -> "",
-    """(\w)\$(?=[.\[\],)\s]|$)""".r -> "$1",
-    """(^|[\s(\[,])\.(?=[A-Za-z_])""".r -> "$1",
-    """(?<![\w.$])(?:scala\.Predef|scala|java\.lang)\.([A-Z]\w*)\b(?![.\w])""".r -> "$1"
+    ("""(^|[\s(\[,.])[^\s.\[\](),]+\$package\$?\.""".r, "$1", true),
+    ("""\b\w+\$?\.this\.""".r, "", false),
+    ("""(\w)\$([.\[\],)\s]|$)""".r, "$1$2", false),
+    ("""(^|[\s(\[,])\.([A-Za-z_])""".r, "$1$2", false),
+    ("""(^|[^\w.$])(?:scala\.Predef|scala|java\.lang)\.([A-Z]\w*)\b([^.\w]|$)""".r, "$1$2$3", true)
   )
+
+  @tailrec
+  private def settled(text: String, rule: Regex, replacement: String): String = {
+    val again = rule.replaceAllIn(text, replacement)
+    if (again == text) text else settled(again, rule, replacement)
+  }
 
   // `scala.&[A, B]` and `scala.|[A, B]` as `A & B` and `A | B`, each side spelled first.
   private def infix(text: String): String = {

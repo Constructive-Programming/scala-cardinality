@@ -49,7 +49,7 @@ lazy val core = project
       "dev.constructive" %% "cats-eo-schemes" % "1.3.0",
       // Compiled classes (TASTy); 1.10.0 is built on Scala 3.10.0 and reads TASTy up to 28.10, so
       // code compiled by Scala 3.0 through 3.10.
-      "ch.epfl.scala" %% "tasty-query" % "1.10.0",
+      "ch.epfl.scala" %% "tasty-query" % tastyQueryVersion,
       "org.typelevel" %% "cats-core" % "2.13.0",
       "org.specs2" %% "specs2-core" % "4.23.0" % Test,
       "org.specs2" %% "specs2-cats" % "4.23.0" % Test,
@@ -85,16 +85,16 @@ lazy val core = project
     coverageMinimumStmtTotal := 90
   )
 
-// Experimental: `core` as a Scala Native binary (`sbt coreNative/nativeLink`), written for the
-// scalameta front end: the same sources minus the TASTy reader, with a stand-in for `TastyStubs`,
-// a SHA-256 `MessageDigest` (absent from Scala Native's Java library) and a main. It does not
-// compile against the TASTy front end, which is all tasty-query: tasty-query publishes JVM and
-// Scala.js builds only (1.10.0), and a native binary holds no JDK to read. Kept as it was, until
-// tasty-query has a Native build. Not aggregated: nothing here is published, tested or gated.
+// Experimental: `core` as a Scala Native binary. Build it with `sbt coreNative/nativeLink`; run it
+// as `NativeMain`'s scaladoc says. The same sources as `core`, linked with `tastyQueryNative`, and a
+// main. A native binary holds no JDK: the JDK's classes are read from a directory or jar the command
+// line names (`--jdk`). Not aggregated: nothing here is published, tested or gated in CI.
 lazy val coreNative = (project in file("core-native"))
   .enablePlugins(ScalaNativePlugin)
+  .dependsOn(tastyQueryNative)
   .settings(
     name := "scala-cardinality-native",
+    scalaVersion := coreScalaVersion,
     // NATIVE_RELEASE=1 builds the optimized binary (minutes); the default debug build links fast.
     nativeConfig ~= { config =>
       if (sys.env.contains("NATIVE_RELEASE"))
@@ -106,19 +106,57 @@ lazy val coreNative = (project in file("core-native"))
     publish / skip := true,
     coverageEnabled := false,
     Compile / unmanagedSourceDirectories += (core / Compile / scalaSource).value,
-    Compile / unmanagedSources := (Compile / unmanagedSources).value.filterNot { source =>
-      val path = source.toString.replace('\\', '/')
-      path.contains("/core/src/main/scala/cardinality/tasty/") && !path.endsWith("/StubFile.scala")
-    },
+    // core-native's own stand-in replaces the one file of core that uses reflection.
+    Compile / unmanagedSources := (Compile / unmanagedSources).value.filterNot(
+      _.toString
+        .replace('\\', '/')
+        .endsWith("/core/src/main/scala/tastyquery/DeclaredVariance.scala")
+    ),
     libraryDependencies ++= Seq(
       "dev.constructive" %% "cats-eo" % "1.3.0",
       "dev.constructive" %% "cats-eo-generics" % "1.3.0",
       "dev.constructive" %% "cats-eo-schemes" % "1.3.0",
-      "org.scalameta" %% "scalameta" % "4.17.4",
-      // scalameta's Native artifact leaves out the fastparse it shades on the JVM.
-      "com.lihaoyi" %% "fastparse" % "3.1.1",
       "org.typelevel" %% "cats-core" % "2.13.0"
     )
+  )
+
+// tasty-query publishes JVM and Scala.js builds only: `coreNative` compiles it for Scala Native
+// from its published sources jar (Apache-2.0), the version `core` uses, unpacked into the managed
+// sources. Its own code, with its own compiler options; not aggregated or published.
+lazy val TastyQuerySources = config("tasty-query-sources").hide
+
+lazy val tastyQueryNative = (project in file("core-native/tasty-query"))
+  .enablePlugins(ScalaNativePlugin)
+  .settings(
+    name := "tasty-query-native",
+    scalaVersion := coreScalaVersion,
+    publish / skip := true,
+    coverageEnabled := false,
+    semanticdbEnabled := false,
+    ivyConfigurations += TastyQuerySources,
+    libraryDependencies +=
+      ("ch.epfl.scala" % "tasty-query_3" % tastyQueryVersion % TastyQuerySources)
+        .classifier("sources")
+        .intransitive(),
+    // tasty-query's own main options: its code is written for explicit nulls.
+    scalacOptions := Seq("-encoding", "UTF-8", "-feature", "-Yexplicit-nulls"),
+    Compile / sourceGenerators += Def.task {
+      val jars = update.value.select(configurationFilter(TastyQuerySources.name))
+      val out = (Compile / sourceManaged).value / "tasty-query"
+      IO.delete(out)
+      val sources = jars.flatMap(jar => IO.unzip(jar, out, "*.scala"))
+      // The one change to its sources: `Symbol.flags` is protected, and core reads a variance flag
+      // (core-native's `DeclaredVariance`) without the reflection core uses on the JVM.
+      val symbols = out / "tastyquery" / "Symbols.scala"
+      val protectedFlags = "protected final def flags: FlagSet"
+      val text = IO.read(symbols)
+      require(text.contains(protectedFlags), s"$symbols: no `$protectedFlags`")
+      IO.write(
+        symbols,
+        text.replace(protectedFlags, "protected[tastyquery] final def flags: FlagSet")
+      )
+      sources: Seq[File]
+    }.taskValue
   )
 
 // Measurement over a frozen corpus (bench/README.md). Not aggregated by `root`: it runs on demand,
@@ -253,6 +291,9 @@ lazy val millVersion = "1.3.1"
 
 // `core`'s Scala: tasty-query's (above). The plugins stay on their tools' Scala.
 lazy val coreScalaVersion = "3.10.1"
+
+// tasty-query's version: `core`'s dependency, and the sources `tastyQueryNative` compiles.
+lazy val tastyQueryVersion = "1.10.0"
 
 // ----------------------------------------------------------------
 // Compiler options

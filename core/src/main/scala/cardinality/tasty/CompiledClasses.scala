@@ -120,11 +120,16 @@ object CompiledClasses {
   }
 
   /** The JDK's own classes, which the compiled signatures refer to (`java.lang.Object`, …): every
-    * module of the running JDK, `java.base` first.
+    * module of the running JDK, `java.base` first. Where the `cardinality.jdk` property names
+    * directories or jars of them (path-separated), those instead: a native binary holds no JDK.
     */
   private def jdkModules: List[Path] = {
-    val modules = FileSystems.getFileSystem(URI.create("jrt:/")).getPath("modules")
-    val all = Files.list(modules).toArray.toList.collect { case p: Path => p }
+    val all = sys.props.get("cardinality.jdk") match {
+      case Some(paths) => paths.split(java.io.File.pathSeparator).toList.map(Path.of(_))
+      case None        =>
+        val modules = FileSystems.getFileSystem(URI.create("jrt:/")).getPath("modules")
+        Files.list(modules).toArray.toList.collect { case p: Path => p }
+    }
     all.sortBy(p => (p.getFileName.toString != Base, p.getFileName.toString))
   }
 

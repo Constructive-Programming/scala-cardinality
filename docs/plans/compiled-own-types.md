@@ -60,6 +60,10 @@ weak map were in deleted code, and are dropped. core-native does not compile aga
 front end, because tasty-query has no Scala Native build; it is kept unaggregated, as main had it.
 No tasty-query API change was needed.
 
+Note (2026-12-22): core-native compiles and links again (`sbt coreNative/nativeLink`). It compiles
+tasty-query's published sources jar for Native (`tastyQueryNative`) and reads the JDK's classes
+from directories its command line names. It is still unaggregated, untested and outside CI.
+
 - Tests: 2,062 examples, 0 failures, 370 pending (SkillSpec went with the branch's seed task;
   EntrySpec has 2). Gates: `scalafmtCheckAll`, `scalafmtSbtCheck`, `scalafixAll --check`,
   `core/testFull`, `plugin/scripted` (6 of 6), `sbt1Plugin/scripted` (3 of 3), `millPlugin/testFull`,
