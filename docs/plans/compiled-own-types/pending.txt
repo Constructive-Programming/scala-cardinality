@@ -29,7 +29,6 @@
 (c) known loss | CapabilitySpec | abstract type members and self types
 (c) known loss | CapabilitySpec | an unbounded record witness opens per value
 (c) known loss | CapabilitySpec | hidden state of a trait's parameterized parent
-(c) known loss | CapabilitySpec | so does one of an open class whose subclass is never built (X6)
 (c) known loss | CapabilitySpec | trait parameters, extension and pattern members; a var's value
 (c) known loss | CardinalitySpec | and its row says so, not the placeholder ω
 (c) known loss | ConstructionSpec | a method of an enum that has no value is the empty function
@@ -51,6 +50,7 @@
 (c) known loss | DependencyRowsSpec | a JDK module other than java.base is read where a source names it
 (c) known loss | DependencyRowsSpec | a class of it has a count where the module alone refuses
 (c) known loss | DependencyRowsSpec | a class's state and a sealed interface's subclasses are not read
+(c) known loss | EmptyFieldSpec | empties an open class whose subclass is never built (X6)
 (c) known loss | EnvironmentCompletenessSpec | a member of the scope hides an enclosing method's parameter
 (c) known loss | EnvironmentCompletenessSpec | a path through a value is never read as an object
 (c) known loss | EnvironmentCompletenessSpec | an object with a parent outside the sources refuses the name

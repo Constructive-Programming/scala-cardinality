@@ -23,7 +23,7 @@ private[compiled] object Algebra {
   // values are a modelled type's counts as that type, as the method side reads it
   // (`StdlibModel.counted`, registers D36 and D37).
   def standard(name: String, sizes: List[Held], input: Boolean): Either[String, Held] = {
-    val modelled = StdlibModel.counted(name).getOrElse(name)
+    val modelled = StdlibModel.counted.getOrElse(name, name)
     nullary(modelled, sizes, input).map(Right(_)).getOrElse(applied(modelled, sizes))
   }
 

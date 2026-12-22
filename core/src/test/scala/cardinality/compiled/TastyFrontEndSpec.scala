@@ -692,12 +692,8 @@ class TastyFrontEndSpec extends Specification {
   //     A case under a sealed trait that extends a sealed class is the trait's: `Lvl2` is 1 + 1.
   //     An enum's value case that extends a family makes the row the old estimate's refusal,
   //     whatever its other cases hold: `Mixed` has no size and that reason alone.
-  //   - A top-level value is one value, the empty tuple, a built `Pt` (`made`) and a `Boolean &
-  //     Matchable`, which is `Boolean` (`meet`), too. One of a type read as 0 is undecided.
   private def stored = {
-    def sized(size: String) = (Some(size), Nil)
-    def unbound(reason: String, size: String = "ω") = (Some(size), List(reason))
-    val expected = List[(String, (Option[String], List[String]))](
+    val expected = List[(String, Stored)](
       "Pt" -> sized("4"),
       "Wide" -> sized("24"),
       "Gen" -> unbound("param:A"),
@@ -759,16 +755,25 @@ class TastyFrontEndSpec extends Specification {
       "OuterF" -> sized("2"),
       "Lvl2" -> sized("2"),
       "Mixed" ->
-        (None, List("refusal:sealed family not summed: Mixed (an enum case extends it: M1)")),
-      "top" -> sized("1"),
-      "made" -> sized("1"),
-      "empty" -> sized("1"),
-      "none" ->
-        unbound("refusal:value not decided: Function1[Nothing, Boolean]", "1"),
-      "meet" -> sized("1")
+        (None, List("refusal:sealed family not summed: Mixed (an enum case extends it: M1)"))
     )
-    expected.map((name, _) => name -> row(name)) === expected
+    (expected ++ values).map((name, _) => name -> row(name)) === expected ++ values
   }
+
+  // A row's size and its reasons.
+  private type Stored = (Option[String], List[String])
+  private def sized(size: String): Stored = (Some(size), Nil)
+  private def unbound(reason: String, size: String = "ω"): Stored = (Some(size), List(reason))
+
+  // A top-level value is one value, the empty tuple, a built `Pt` (`made`) and a `Boolean &
+  // Matchable`, which is `Boolean` (`meet`), too. One of a type read as 0 is undecided.
+  private def values = List[(String, Stored)](
+    "top" -> sized("1"),
+    "made" -> sized("1"),
+    "empty" -> sized("1"),
+    "none" -> unbound("refusal:value not decided: Function1[Nothing, Boolean]", "1"),
+    "meet" -> sized("1")
+  )
 
   // Uncovered on the stored side, each for its own reason: a sealed family with a subtype
   // something extends (`Wide2`), or with an enum's value case under a sealed level

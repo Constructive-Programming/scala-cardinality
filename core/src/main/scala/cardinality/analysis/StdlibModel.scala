@@ -298,13 +298,12 @@ private[cardinality] object StdlibModel {
   /** The entry of a fully qualified name. */
   def entry(name: String): Option[Entry] = byName.get(name)
 
-  /** The declaration the stored-value algebra models whose values an entry's are (registers D36,
-    * D37): a sequence's `List`, a finite map's or set's immutable one, a box's scalar, `Optional`'s
-    * `Option`. One table for both sides; each name keeps its own identity as a type argument.
+  /** By an entry's name, the declaration the stored-value algebra models whose values are its own
+    * (registers D36, D37): a sequence's `List`, a finite map's or set's immutable one, a box's
+    * scalar, `Optional`'s `Option`. One table for both sides; each name keeps its own identity as a
+    * type argument.
     */
-  def counted(name: String): Option[String] = Counted.get(name)
-
-  private val Counted: Map[String, String] =
+  val counted: Map[String, String] =
     entries.collect {
       case Entry(fqn, _, Sequence(_), _)           => fqn -> "scala.collection.immutable.List"
       case Entry(fqn, List(_, _), Tabulated(_), _) => fqn -> finiteMap

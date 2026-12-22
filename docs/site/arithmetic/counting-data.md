@@ -678,9 +678,9 @@ it separates implemented rules from executable **targets**:
 | Recursive types (eager) with a base constructor | Asserted: the Kleene sup with degree tracked (§8) — $\omega$, $\omega^n$ or $\varepsilon_0$ — and an $\varepsilon_0$ payload never demoted |
 | Lazy (coinductive) recursion through recognized continuations — holes, strict `Option[X]` fields, inhabited function fields `D => X`, sealed-parent pass-throughs | Asserted: each cycle adds its per-lap label space raised to $\omega$, then lazy-type completion normalizes the combined total ($\nu X.\, X = 1$, conaturals $= \omega$, endless $\nu X.\, (2\cdot X) = \omega$, `LazyList[String]` $= \varepsilon_0$); a cycle's label space counts its choices, not its holes ($\nu X.\, X\cdot X = 1$; a second hole holds any value of its node, so Boolean-labelled binary trees are $\varepsilon_0$), an empty label space stays $0$, and a chain of consumers sees the settled value |
 | Coiteration blocked by a strict self argument (`x: X`) or a mention nested past the recognized forms (tuples, `Set[X]`, function domains, `Either`) | Totals keep the least-fixed-point value; rows on a blocked cycle a by-name or function field closes are `?` (`lazy cycle not completed`), never the under-count |
-| Unions of open templates | Asserted as the plain sum, by convention (`StoredValueSoundnessSpec`) |
+| Unions of open templates | Asserted as the plain sum, by convention (`OpenTemplatesSpec`) |
 | Other union overlap beyond identical types | Pending: needs overlap and subtyping information |
-| Intersections: narrowest part, the classes below every part, the tuple of open templates' members | Asserted (`StoredValueSoundnessSpec`); a meet it cannot decide is `?` with its reason |
+| Intersections: narrowest part, the classes below every part, the tuple of open templates' members | Asserted (`StoredValueSoundnessSpec`, `OpenTemplatesSpec`); a meet it cannot decide is `?` with its reason |
 | Functions from countably infinite domains | Asserted at $\omega^{c}$ into a finite codomain over a domain $c\omega + n$, and $\varepsilon_0$ into an infinite one (§3, §4) |
 | Containers, rank-N and higher-kinded types, counts under extra laws | Targets with nothing behind them yet |
 

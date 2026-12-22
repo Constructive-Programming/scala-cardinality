@@ -82,18 +82,19 @@ private[compiled] object OpenRecords {
       val apart = names.diff(names.distinct).distinct.map { name =>
         val (seen, varying) = named(name).filter(_._1.nonEmpty).unzip
         if (varying.forall(_.isEmpty) && seen.map(_.toSet).distinct.sizeIs == 1) Right(None)
-        else if (
-          seen.forall(_.sizeIs == 1) && varying.forall(_.sizeIs == 1) &&
-          varying.flatten.forall(same(varying.head.head, _))
-        ) Right(Some(name))
+        else if (seen.forall(_.sizeIs == 1) && once(varying)) Right(Some(name))
         else Left(s"an intersection whose parts declare a member apart: $name")
       }
       Traversals.sequence(apart).map(_.flatten).map { both =>
         val all = read.flatMap(_._2)
-        val once = both.flatMap(name => all.find(_.symbol.name.toString == name))
-        (all.filterNot(m => both.contains(m.symbol.name.toString)) ++ once, both)
+        val shared = both.flatMap(name => all.find(_.symbol.name.toString == name))
+        (all.filterNot(m => both.contains(m.symbol.name.toString)) ++ shared, both)
       }
     }
+
+  // Whether each class has one of the members, all of one signature.
+  private def once(varying: List[List[Member]])(using Context): Boolean =
+    varying.forall(_.sizeIs == 1) && varying.flatten.forall(same(varying.head.head, _))
 
   // Whether two members are one signature: their parameters and their results the same types.
   private def same(a: Member, b: Member)(using Context): Boolean =

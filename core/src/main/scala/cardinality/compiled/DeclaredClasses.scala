@@ -5,6 +5,7 @@ import cardinality.analysis.inhabitation.{Card, ClosedSpaces}
 import cardinality.types.Traversals
 import tastyquery.Contexts.{defn, Context}
 import tastyquery.Modifiers.OpenLevel
+import tastyquery.Names.TermName
 import tastyquery.Symbols.*
 import tastyquery.Trees.*
 
@@ -119,13 +120,7 @@ final private[compiled] class DeclaredClasses(
     for {
       _ <- refused(c.openLevel == OpenLevel.Sealed, "of a sealed class")
       _ <- refused(!World.ownSelf(c), "with a self type")
-      _ <- Either.cond(
-        !relations.clash(c, env) || !Fallbacks.clash(s"${c.displayFullName}.${env.site.name}"),
-        (),
-        Refused(
-          s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
-        )
-      )
+      _ <- clashRefusal(c, env)
       // A concrete case class open to extension (closed world: a supplied subclass): not read
       // yet.
       _ <- refused(
@@ -139,6 +134,17 @@ final private[compiled] class DeclaredClasses(
         "of a class something extends that is never built"
       )
     } yield ()
+  }
+
+  private def clashRefusal(c: ClassSymbol, env: Env): Either[Unread, Unit] = {
+    val member = s"${c.displayFullName}.${env.site.name}"
+    Either.cond(
+      !relations.clash(c, env) || !Fallbacks.clash(member),
+      (),
+      Refused(
+        s"capability record member may be the measured declaration on its receiver: $member"
+      )
+    )
   }
 
   // The record read from the measured member `site`.
@@ -163,17 +169,21 @@ final private[compiled] class DeclaredClasses(
   // public part alone (`Fallbacks`).
   private def hidden(template: ClassDef, site: TermSymbol, read: Env): Boolean = {
     val c = template.symbol
-    val fieldNames = template.rhs.body.collect {
-      case v: ValDef
-          if v.symbol.isParamAccessor && (v.symbol.isPublic || World.observable(v.symbol, site)) =>
-        v.name
-    }.toSet
+    val fieldNames = shown(template, site)
     val quiet = unread(template, site, read)
     !Shapes.parameters(template.rhs.constr).forall { p =>
       fieldNames(p.name) || fixed(c) && observers.exposed(template, p.symbol, site, read) ||
       quiet.get(p.name.toString).exists(_.nonEmpty)
     } && Fallbacks.noField(c.displayFullName)
   }
+
+  // The constructor parameters of a class that are fields the site may read.
+  private def shown(template: ClassDef, site: TermSymbol): Set[TermName] =
+    template.rhs.body.collect {
+      case v: ValDef
+          if v.symbol.isParamAccessor && (v.symbol.isPublic || World.observable(v.symbol, site)) =>
+        v.name
+    }.toSet
 
   /** The constructor parameters of a class that nothing at the site reads (`Factories.observed`),
     * by name, each with its space where that is closed: values that differ only there are not told
@@ -190,9 +200,7 @@ final private[compiled] class DeclaredClasses(
     val around = World.owners(site).toSet
     if (around(c) || c.companionClass.exists(around)) Map.empty
     else {
-      val clauses = template.rhs.constr.paramLists.flatMap(_.left.toOption)
-      val cased = if (c.isCaseClass) clauses.headOption.toList.flatten else Nil
-      val seen = (cased ++ factories.observed(template, site)).map(_.symbol).toSet
+      val seen = (cased(template) ++ factories.observed(template, site)).map(_.symbol).toSet
       Shapes
         .parameters(template.rhs.constr)
         .collect {
@@ -202,6 +210,12 @@ final private[compiled] class DeclaredClasses(
         .toMap
     }
   }
+
+  // A case class's first clause.
+  private def cased(template: ClassDef): List[ValDef] =
+    if (template.symbol.isCaseClass)
+      template.rhs.constr.paramLists.flatMap(_.left.toOption).headOption.toList.flatten
+    else Nil
 
   /** What a class's constructor parameters hold, each one nothing at the site reads as one value.
     */
@@ -217,12 +231,14 @@ final private[compiled] class DeclaredClasses(
   private def plainCase(tree: ClassDef): Boolean =
     tree.symbol.isCaseClass && !tree.symbol.isAbstractClass && bare(tree) &&
       tree.rhs.constr.paramLists.count(_.isLeft) == 1 &&
-      tree.rhs.body.forall {
-        case v: ValDef    => v.symbol.isParamAccessor && v.symbol.isPublic
-        case d: DefDef    => d.symbol.isSynthetic || World.isConstructor(d.symbol)
-        case _: TypeParam => true
-        case _            => false
-      }
+      tree.rhs.body.forall(plainMember)
+
+  private def plainMember(member: Tree): Boolean = member match {
+    case v: ValDef    => v.symbol.isParamAccessor && v.symbol.isPublic
+    case d: DefDef    => d.symbol.isSynthetic || World.isConstructor(d.symbol)
+    case _: TypeParam => true
+    case _            => false
+  }
 
   // A trait or plain class whose only members are types: no observation tells two of its values
   // apart, and it has a value where each abstract member can be given a type (one bound at most).
@@ -230,11 +246,13 @@ final private[compiled] class DeclaredClasses(
     val c = tree.symbol
     c.openLevel != OpenLevel.Sealed && !c.isCaseClass && bare(tree) &&
     Shapes.parameters(tree.rhs.constr).isEmpty && World.ownSelf(c) && !finalAbstract(c) &&
-    tree.rhs.body.forall {
-      case member: TypeMember => givable(member.symbol)
-      case _: TypeParam       => true
-      case _                  => false
-    }
+    tree.rhs.body.forall(typeMember)
+  }
+
+  private def typeMember(member: Tree): Boolean = member match {
+    case declared: TypeMember => givable(declared.symbol)
+    case _: TypeParam         => true
+    case _                    => false
   }
 
   // A class written `final abstract`.

@@ -72,10 +72,6 @@ class CapabilitySpec extends Specification {
       a field no member observes injectively                        ${Pending.knownLoss(
       unexposedField
     )}
-      a field of an empty type nothing reads empties the class      $unwitnessed
-      so does one of an open class whose subclass is never built (X6) ${Pending.knownLoss(
-      unwitnessedOpen
-    )}
       a `final abstract` class has no value                         $noInstance
       abstract type members and self types                          ${Pending.knownLoss(
       existentials
@@ -433,21 +429,6 @@ class CapabilitySpec extends Specification {
     refused(found("U.unexposed"), "final class field not observable injectively: Unexposed.secret")
       .and(refused(found("U.narrow"), "final class field not observable injectively: Narrow.read"))
   }
-
-  // No CNothing exists (its constructor takes a Nothing): reading its empty record would give 2,
-  // the true count is 1 (vacuous, crosscheck X6). With no subclass (the closed world) CNothing is
-  // final and nothing at U reads n: n is one value only where Nothing has one, and it has none, so
-  // CNothing is empty and `nothing` the one function from it, 1 (owner ruling 2026-12-21).
-  private val nothingCode =
-    "class CNothing(n: Nothing)\nobject U { def nothing(c: CNothing): Boolean = true }"
-
-  def unwitnessed = one(nothingCode)("U.nothing") === Count.Finite(1)
-
-  // Sub extends CNothing and passes it `???`: Sub is never built (D26), so no value of CNothing
-  // exists either, and `nothing` is 1 again; the reading refuses a class something extends that is
-  // never built.
-  def unwitnessedOpen =
-    one(nothingCode + "\nclass Sub extends CNothing(???)")("U.nothing") === Count.Finite(1)
 
   // A `final abstract` class is neither instantiated nor extended: Never has no value, so a
   // method returning one has no implementation — 0.

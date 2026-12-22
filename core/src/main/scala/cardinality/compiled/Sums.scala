@@ -132,21 +132,22 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
           .fold(Right(Nil))(Shapes.tree(_).map(List(_)))
           .flatMap(summand(value, _))
       case cls: ClassSymbol =>
-        Shapes.tree(cls).flatMap { below =>
-          // An enum under a sealed family, and a trait or abstract class whose subclasses are not
-          // all known, are not read yet.
-          if (cls.isEnum) Left(Uncovered(s"an enum under a sealed family: ${cls.displayFullName}"))
-          else if (Sums.isLevel(world, cls))
-            instantiated(cls).flatMap(new Level(below, _, passed(cls)).familyCases)
-          else if (Sums.isChildless(world, cls))
-            instantiated(cls)
-              .flatMap(classes.declared(cls, _, passed(cls)))
-              .map(record => List(cls -> List(record)))
-          else if (cls.isAbstractClass)
-            Left(Uncovered(s"a sealed family with an abstract subtype: ${cls.displayFullName}"))
-          else summand(cls, List(below))
-        }
+        Shapes.tree(cls).flatMap(classCases(cls, _))
     }
+
+    // An enum under a sealed family, and a trait or abstract class whose subclasses are not all
+    // known, are not read yet.
+    private def classCases(cls: ClassSymbol, below: ClassDef): Cases =
+      if (cls.isEnum) Left(Uncovered(s"an enum under a sealed family: ${cls.displayFullName}"))
+      else if (Sums.isLevel(world, cls))
+        instantiated(cls).flatMap(new Level(below, _, passed(cls)).familyCases)
+      else if (Sums.isChildless(world, cls))
+        instantiated(cls)
+          .flatMap(classes.declared(cls, _, passed(cls)))
+          .map(record => List(cls -> List(record)))
+      else if (cls.isAbstractClass)
+        Left(Uncovered(s"a sealed family with an abstract subtype: ${cls.displayFullName}"))
+      else summand(cls, List(below))
 
     // The fields of one case: an object or a value case has none, a class its parameters.
     private def caseFields(child: ClassSymbol | TermSymbol): Either[Unread, List[Shape]] =
@@ -330,7 +331,10 @@ private[compiled] object Sums {
 
   // The classes that extend a trait or abstract class that is not sealed, where all are known.
   private def openBelow(world: World, c: ClassSymbol): Option[List[ClassSymbol]] =
-    if (c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c)) world.below(c) else None
+    if (isOpen(c)) world.below(c) else None
+
+  private def isOpen(c: ClassSymbol): Boolean =
+    c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c)
 
   /** The direct subtypes of a level: those the compiler lists for a sealed one, those the program
     * supplies for another.

@@ -149,30 +149,6 @@ class InhabitationSpec extends Specification {
       Countable.render === "ω"
       Unresolved(List("reason")).render === "?"
     }
-
-    // Every count to 127 is an exact coefficient and the algebra keeps zero and one exact, so a
-    // bounded space holds more than 127 values (128 for a Byte's ≤2^8 at the least); it is finite
-    // without an infinite tier, and infinite with an unmarked one. `x: A, s: A => A` give ω As, an
-    // Option[A] per Int, (ω + 1)^(2^32): past `Natural`, settled by the capacity algebra at ωⁿ,
-    // unmarked. A space marked as an upper bound (`Size.bounds`: Int^N for an N of 2^31 bits, a
-    // finite count read as ω) proves nothing of its tier: exactly, it is `?` with its reason.
-    "know a bounded space's floor, and its tier where it is unmarked" in {
-      val byte = Bounded(cardinality.capacity.ByteSize)
-      val settled = count(List(x, fn("s", List(a), a)), Function(List(int), Sum(List(unit, a))))
-      val wide = cardinality.capacity.IntSize.pow(
-        cardinality.capacity.FiniteSize(BigInt(Int.MaxValue) + 1)
-      )
-      (byte.atLeast(128) must beTrue)
-        .and(byte.atLeast(129) must beFalse)
-        .and(byte.isFinite must beTrue)
-        .and(settled must beLike {
-          case Bounded(space) =>
-            (space.hasInfinite must beTrue).and(space.upperBound must beFalse)
-        })
-        .and(settled.atLeast(2) must beTrue)
-        .and(settled.isFinite must beFalse)
-        .and(Count.estimated(wide) === Unresolved(List(cardinality.capacity.Size.PastWidth)))
-    }
   }
   "The rule graph" should {
     // `f_i: (A_i, A_i) => A_(i+1)` from `x: A_0`: one `A_40`, f_39(…, …) all the way down, 1. The

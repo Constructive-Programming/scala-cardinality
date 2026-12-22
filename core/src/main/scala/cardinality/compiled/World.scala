@@ -128,40 +128,51 @@ final private[compiled] class World(
   def meet(parts: List[Type]): Either[String, World.Met] = {
     val classes = parts.flatMap(World.instanceClass)
     lazy val shown = parts.map(_.showBasic).mkString(" & ")
-    def open(k: ClassSymbol) = !finalClass(k) && k.openLevel != Modifiers.OpenLevel.Sealed
     lazy val closedBelow = classes
       .filterNot(open)
       .flatMap(k => below(k).filterNot(_.exists(open)).map(k :: _))
       .headOption
-    // The superclasses of the parts (a trait's is the first class it extends): no class extends
-    // two that are unrelated.
-    lazy val apart = classes
-      .flatMap(_.linearization.find(!_.isTrait))
-      .combinations(2)
-      .exists(pair => !pair.head.isSubClass(pair.last) && !pair.last.isSubClass(pair.head))
     if (classes.sizeIs < parts.size) Left(s"an intersection with a part that is no class: $shown")
-    else
-      closedBelow match {
-        case Some(_) if classes.combinations(2).exists(pair => !mixes(pair.head, pair.last)) =>
-          Right(World.Met.Classes(Nil))
-        case Some(listed) =>
-          val concrete =
-            listed.filter(k => !k.isTrait && !k.isAbstractClass && classes.forall(k.isSubClass))
-          Traversals
-            .sequence(concrete.map(own(_, parts, shown)))
-            .map(t => World.Met.Classes(t.flatten))
-        case None if !classes.forall(open) =>
-          Left(s"an intersection of a sealed class with an open class below it: $shown")
-        case None if !classes.forall(below(_).nonEmpty) =>
-          Left(s"an intersection of classes whose subclasses are not all read: $shown")
-        case None if classes.exists(k => !k.isTrait && !k.isAbstractClass) =>
-          Left(s"an intersection of a class something extends and an open template: $shown")
-        case None if apart                              => Right(World.Met.Classes(Nil))
-        case None if World.reachedApart(parts, classes) =>
-          Left(s"an intersection reaching one class with other arguments: $shown")
-        case None => Right(World.Met.Record(classes))
-      }
+    else closedBelow.fold(openMeet(parts, classes, shown))(closedMeet(parts, classes, _, shown))
   }
+
+  private def open(k: ClassSymbol): Boolean =
+    !finalClass(k) && k.openLevel != Modifiers.OpenLevel.Sealed
+
+  // The meet where one part is closed: `listed` is its class and every class below it.
+  private def closedMeet(
+      parts: List[Type],
+      classes: List[ClassSymbol],
+      listed: List[ClassSymbol],
+      shown: => String
+  ): Either[String, World.Met] =
+    if (classes.combinations(2).exists(pair => !mixes(pair.head, pair.last)))
+      Right(World.Met.Classes(Nil))
+    else
+      Traversals
+        .sequence(
+          listed
+            .filter(k => World.concrete(k) && classes.forall(k.isSubClass))
+            .map(own(_, parts, shown))
+        )
+        .map(t => World.Met.Classes(t.flatten))
+
+  // The meet where no part is closed.
+  private def openMeet(
+      parts: List[Type],
+      classes: List[ClassSymbol],
+      shown: => String
+  ): Either[String, World.Met] =
+    if (!classes.forall(open))
+      Left(s"an intersection of a sealed class with an open class below it: $shown")
+    else if (!classes.forall(below(_).nonEmpty))
+      Left(s"an intersection of classes whose subclasses are not all read: $shown")
+    else if (classes.exists(World.concrete))
+      Left(s"an intersection of a class something extends and an open template: $shown")
+    else if (World.unrelated(classes)) Right(World.Met.Classes(Nil))
+    else if (World.reachedApart(parts, classes))
+      Left(s"an intersection reaching one class with other arguments: $shown")
+    else Right(World.Met.Record(classes))
 
   // The type of a concrete class's instances in the meet of `parts`, none if it is never built.
   private def own(
@@ -198,6 +209,16 @@ private[compiled] object World {
     case Classes(types: List[Type])
     case Record(parts: List[ClassSymbol])
   }
+
+  private def concrete(k: ClassSymbol): Boolean = !k.isTrait && !k.isAbstractClass
+
+  // Whether two superclasses of the classes (a trait's is the first class it extends) are
+  // unrelated: no class extends both.
+  private def unrelated(classes: List[ClassSymbol])(using Context): Boolean =
+    classes
+      .flatMap(_.linearization.find(!_.isTrait))
+      .combinations(2)
+      .exists(pair => !pair.head.isSubClass(pair.last) && !pair.last.isSubClass(pair.head))
 
   // Whether two parts reach one class (a part itself, or a class both extend) with other type
   // arguments, or through types that are not compared.
