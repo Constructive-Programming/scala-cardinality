@@ -34,7 +34,7 @@ private[cardinality] object CardinalityTool {
   // The jars of `scala-cardinality_3` at `version`, resolved apart from the project: with its
   // repositories, but neither its Scala version (sbt forces a project's own onto the Scala library
   // of what it resolves) nor its own modules, which would evict whatever the project itself builds
-  // (cats-eo, in cats-eo's build).
+  // (eo, in eo's build).
   private def jars(project: CoursierConfiguration, version: String, target: File, log: Logger) =
     CoursierDependencyResolution(
       project.withAutoScalaLibrary(false).withInterProjectDependencies(Vector.empty)

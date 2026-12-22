@@ -5,7 +5,7 @@ import scala.annotation.tailrec
 import dev.constructive.eo.optics.Plated
 
 /** Searches over every sub-term (`Plated.universe`) without building the universe first: a
-  * pre-order walk over each node's children vector, so `select` makes one pass, in the order
+  * pre-order walk over each node's children, so `select` makes one pass, in the order
   * `Plated.universe(s).flatMap(f)` gives.
   */
 private[cardinality] object Universe {
@@ -17,18 +17,10 @@ private[cardinality] object Universe {
       case Nil    => ()
       case h :: t =>
         f(h).foreach(found += _)
-        loop(push(h, t))
+        loop(P.childrenView(h).toList ::: t)
     }
     loop(s :: Nil)
     found.result()
-  }
-
-  // The node's children ahead of the rest of the stack, first child on top.
-  private def push[S](node: S, rest: List[S])(using P: Plated[S]): List[S] = {
-    val kids = P.childrenVec(node)
-    @tailrec def down(i: Int, acc: List[S]): List[S] =
-      if (i < 0) acc else down(i - 1, kids(i) :: acc)
-    down(kids.length - 1, rest)
   }
 
 }

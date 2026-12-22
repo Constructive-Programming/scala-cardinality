@@ -21,7 +21,7 @@ developers := List(
 // artifacts here, `sonaRelease` uploads and releases them (SONATYPE_USERNAME / SONATYPE_PASSWORD).
 publishTo := localStaging.value
 
-// The Scala sbt 2.x itself runs on (sbt 2.1.4's metabuild is 3.9.0, matching cats-eo 1.3.0).
+// The Scala sbt 2.x itself runs on (sbt 2.1.4's metabuild is 3.9.0, matching eo 2.1.1).
 // The sbt 2 plugin must be binary-loadable inside sbt, and Scala 3 binary compatibility is backward
 // only. `core` no longer has to follow: the plugins load it apart (`loaderSettings` below).
 scalaVersion := "3.9.0"
@@ -44,9 +44,9 @@ lazy val core = project
     scalaVersion := coreScalaVersion,
     description := "Counts the values of Scala types and the implementations of Scala signatures",
     libraryDependencies ++= Seq(
-      "dev.constructive" %% "cats-eo" % "1.3.0",
-      "dev.constructive" %% "cats-eo-generics" % "1.3.0",
-      "dev.constructive" %% "cats-eo-schemes" % "1.3.0",
+      "dev.constructive" %% "eo" % "2.1.1",
+      "dev.constructive" %% "eo-generics" % "2.1.1",
+      "dev.constructive" %% "eo-schemes" % "2.1.1",
       // Compiled classes (TASTy); 1.10.0 is built on Scala 3.10.0 and reads TASTy up to 28.10, so
       // code compiled by Scala 3.0 through 3.10.
       "ch.epfl.scala" %% "tasty-query" % tastyQueryVersion,
@@ -112,9 +112,9 @@ lazy val coreNative = (project in file("core-native"))
         .endsWith("/core/src/main/scala/tastyquery/DeclaredVariance.scala")
     ),
     libraryDependencies ++= Seq(
-      "dev.constructive" %% "cats-eo" % "1.3.0",
-      "dev.constructive" %% "cats-eo-generics" % "1.3.0",
-      "dev.constructive" %% "cats-eo-schemes" % "1.3.0",
+      "dev.constructive" %% "eo" % "2.1.1",
+      "dev.constructive" %% "eo-generics" % "2.1.1",
+      "dev.constructive" %% "eo-schemes" % "2.1.1",
       "org.typelevel" %% "cats-core" % "2.13.0"
     )
   )

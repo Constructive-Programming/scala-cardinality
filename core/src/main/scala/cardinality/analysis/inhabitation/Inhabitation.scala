@@ -4,7 +4,6 @@ import cardinality.analysis.Estimates
 import cardinality.analysis.resolution.TopTypes
 import cardinality.capacity.Size
 import cardinality.types.Traversals
-import dev.constructive.eo.data.PSVec
 import dev.constructive.eo.generics.prism
 import dev.constructive.eo.optics.{Getter, Plated}
 import dev.constructive.eo.schemes.Schemes
@@ -79,7 +78,8 @@ object Inhabitation {
     /** The intersection of abstract types `parts`, in one order whatever the written one. */
     def meet(parts: List[Shape]): Shape = Applied(Meet, parts.distinct.sortBy(_.toString))
 
-    given platedShape: Plated[Shape] = cardinality.types.Traversals.plated {
+    // A node's children, and the same node over new ones.
+    private val parts: Shape => (List[Shape], List[Shape] => Shape) = {
       case Singleton(id, Some(u))       => List(u) -> (kids => Singleton(id, Some(kids.head)))
       case Product(fields)              => fields -> Product.apply
       case Sum(alternatives)            => alternatives -> Sum.apply
@@ -94,14 +94,16 @@ object Inhabitation {
       case leaf                 => Nil -> (_ => leaf)
     }
 
+    given platedShape: Plated[Shape] = cardinality.types.Traversals.plated(parts)
+
     /** A rigid binder applied to its arguments' keys. */
     def rigid(binder: String, keys: List[Shape]): Shape = Applied(Head.Rigid(binder), keys)
 
     def cata[A](alg: (Shape, Iterable[A]) => A): Getter[Shape, A] =
-      Schemes.cata[Shape, A]((node, kids) => alg(node, kids.toList))
+      Schemes.untyped.cata[Shape, A]((node, kids) => alg(node, kids.toList))
 
     def rebuild[A](node: Shape, kids: Iterable[A])(f: A => Shape): Shape =
-      platedShape.rebuild(node, PSVec.from(kids.iterator.map(f)))
+      parts(node)._2(kids.iterator.map(f).toList)
 
     def children(shape: Shape): List[Shape] = shape match {
       case Singleton(_, Some(u))      => List(u)
