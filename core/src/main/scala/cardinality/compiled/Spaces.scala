@@ -265,20 +265,24 @@ final private[compiled] class Spaces(world: World)(using Context) {
     }
     arguments.flatMap { args =>
       Traversals
-        .sequence(Sums.ownCases(cls).map {
-          case value: TermSymbol if value.isModuleVal || value.isEnumCase => Right(Value(value))
-          case child: ClassSymbol                                         =>
+        .sequence(Sums.ownCases(world, cls).map {
+          case value: TermSymbol if value.isModuleVal || value.isEnumCase =>
+            Right(List(Value(value)))
+          case child: ClassSymbol =>
             Sums
               .carried(child, cls, args)
-              .map(own =>
-                Whole(if (own.isEmpty) child.staticRef else child.staticRef.appliedTo(own))
+              .map(own => if (own.isEmpty) child.staticRef else child.staticRef.appliedTo(own))
+              // A level that is not sealed is its cases here, and an open class by itself.
+              .flatMap(part =>
+                if (Sums.isOpenLevel(world, child)) cases(part, child) else Some(List(Whole(part)))
               )
               .toRight(())
           case _ => Left(())
         })
         .toOption
+        .map(_.flatten)
         .flatMap { parts =>
-          val reached = Sums.leaves(cls)
+          val reached = Sums.leaves(world, cls)
           if (reached.distinct == reached) Some(parts)
           else
             parts.foldLeft(Option(List.empty[Space]))((sofar, part) =>

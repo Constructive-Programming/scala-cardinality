@@ -263,7 +263,7 @@ final private[compiled] class Stored(world: World)(using Context) {
   ): Either[String, List[A]] = {
     val parent = tree.symbol
     val name = parent.displayFullName
-    val children = Sums.ownCases(parent).filterNot(_ == parent)
+    val children = Sums.ownCases(world, parent).filterNot(_ == parent)
     // A family a class declares is one per instance of that class. An anonymous instance lists
     // the family itself; none listed for a family something extends means the classpath lacks the
     // annotation that lists them.
@@ -301,9 +301,12 @@ final private[compiled] class Stored(world: World)(using Context) {
 
   private def classCase(parent: ClassSymbol, env: Env, cls: ClassSymbol): Either[String, Held] =
     builtCase(parent, env, cls)(Held(NothingSize)) { (below, bound, inside) =>
-      env.system.fold(
-        if (Shapes.isFamily(cls)) family(below, inside) else constructed(below, inside)
-      )(variable(cls, bound))
+      // A system's variable for a level that is not sealed is the open class it is elsewhere.
+      if (Sums.isOpenLevel(world, cls)) family(below, inside)
+      else
+        env.system.fold(
+          if (Shapes.isFamily(cls)) family(below, inside) else constructed(below, inside)
+        )(variable(cls, bound))
     }
 
   // What `read` says of a class under `parent`, from its tree, its arguments and where its fields
@@ -338,7 +341,7 @@ final private[compiled] class Stored(world: World)(using Context) {
   // refusal, whatever the other cases hold. (A reference to such a family, and a family
   // that has one under a sealed level, is a `Left` of `family`.)
   private def strayed(parent: ClassSymbol): Option[Row] =
-    Sums.ownCases(parent).collectFirst {
+    Sums.ownCases(world, parent).collectFirst {
       case stray: TermSymbol if stray.isEnumCase =>
         val why =
           s"sealed family not summed: ${parent.name} (an enum case extends it: ${stray.name})"
@@ -348,7 +351,7 @@ final private[compiled] class Stored(world: World)(using Context) {
   // A family read from its top. A subtype under two of its levels is one case: the family is then
   // the sum of its distinct cases, read through its levels, which are no sums of their own there.
   private def familyOnce(tree: ClassDef, env: Env): Either[String, Held] = {
-    val reached = Sums.leaves(tree.symbol)
+    val reached = Sums.leaves(world, tree.symbol)
     if (reached.distinct == reached) family(tree, env)
     else
       Sums
@@ -362,7 +365,7 @@ final private[compiled] class Stored(world: World)(using Context) {
   // Each case a family counts (`Sums.leaves`), with what it stores.
   private def leaves(tree: ClassDef, env: Env): Either[String, List[(Symbol, Held)]] =
     eachCase(tree) {
-      case level: ClassSymbol if Shapes.isFamily(level) =>
+      case level: ClassSymbol if Sums.isLevel(world, level) =>
         builtCase(tree.symbol, env, level)(List.empty[(Symbol, Held)])((below, _, inside) =>
           leaves(below, inside)
         )

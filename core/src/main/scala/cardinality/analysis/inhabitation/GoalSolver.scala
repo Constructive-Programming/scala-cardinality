@@ -3,7 +3,6 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
-import dev.constructive.eo.optics.Getter
 
 import Inhabitation.{Binder, Binding, Count, Head, Shape}
 import Shape.*
@@ -38,6 +37,10 @@ final private[inhabitation] class GoalSolver(
   private val instanceNumbers = mutable.Map.empty[Shape, Int]
   // What a context supplies its polymorphic paths (PB5), read once per context.
   private val supplies = mutable.Map.empty[List[Shape], PolymorphicMembers.Supply]
+  // What each shape met reads as on its own, read once: a closed one's value space (`closedSplit`)
+  // and how deep each type constructor nests in one.
+  private val spaces = mutable.Map.empty[Shape, Option[Card]]
+  private val nestings = mutable.Map.empty[Shape, Map[Head, Int]]
   private var witnessNumber = 0
   private var work = 0
   private var depth = 0
@@ -139,7 +142,11 @@ final private[inhabitation] class GoalSolver(
     val cut =
       if (depth >= maxDepth) Some(DepthBudgetCut)
       else
-        Option.when(nests(target).exists((head, n) => n > largest.getOrElse(head, 0) + 1))(DepthCut)
+        Option.when(
+          nestings
+            .getOrElseUpdate(target, nests(target))
+            .exists((head, n) => n > largest.getOrElse(head, 0) + 1)
+        )(DepthCut)
     if (cut.exists(Estimates.fallback(_)(()).nonEmpty)) {
       nodes += Nil
       cuts += nodes.size - 1
@@ -238,7 +245,7 @@ final private[inhabitation] class GoalSolver(
 
   // Refuses each path an instance of another opens afterwards (PB5).
   private def refuseReopened(env: List[Value], context: PolymorphicMembers.Supply): Unit = {
-    val origins = env.flatMap(_.path.inits.collect {
+    lazy val origins = env.flatMap(_.path.inits.collect {
       case init :+ s"instance:$index:$_" =>
         (init, index.toInt)
     })
@@ -255,9 +262,7 @@ final private[inhabitation] class GoalSolver(
   private def polymorphicPaths(env: List[Value]): List[(List[String], Int, Poly, Producer)] =
     live(env).flatMap {
       case Value(path, poly: Poly, _) =>
-        producerPaths
-          .get(poly.body)(Nil)
-          .zipWithIndex
+        producerPaths(poly.body).zipWithIndex
           .map((producer, index) => (path, index, poly, producer))
       case _ => Nil
     }
@@ -385,8 +390,7 @@ final private[inhabitation] class GoalSolver(
   // Whether some instantiation of a polymorphic input builds `shape`: its paths that mention no
   // binder are ordinary producers, which the planner reads as such.
   private def builds(poly: Poly, shape: Shape, env: List[Shape]): Boolean =
-    producerPaths
-      .get(poly.body)(Nil)
+    producerPaths(poly.body)
       .exists(producer =>
         supplied(poly, producer, supply(env)).isEmpty && (PolymorphicMembers
           .offer(poly.binders, producer, shape) match {
@@ -444,11 +448,16 @@ final private[inhabitation] class GoalSolver(
   // combination of their values, so the one memoised branch is raised to their joint space. An
   // empty closed value (a function into Nothing from an inhabited domain) makes the context absurd.
   private def closedSplit(env: List[Value], target: Shape): Option[Rule] = {
-    val (closed, open) =
-      env.partition(value => value.reading != Reading.Spent && ClosedSpaces.closed(value.shape))
+    def space(value: Value) =
+      if (value.reading == Reading.Spent) None
+      else
+        spaces.getOrElseUpdate(
+          value.shape,
+          Option.when(ClosedSpaces.closed(value.shape))(ClosedSpaces.space(value.shape))
+        )
+    val (closed, open) = env.partition(space(_).nonEmpty)
     Option.when(closed.nonEmpty) {
-      val exponent =
-        closed.map(value => ClosedSpaces.space(value.shape)).foldLeft(Card.one)(_ * _)
+      val exponent = closed.flatMap(space).foldLeft(Card.one)(_ * _)
       if (exponent.isZero) Rule(Nil) else Rule(List(goal(open, target)), exponent = exponent)
     }
   }
@@ -496,7 +505,7 @@ final private[inhabitation] class GoalSolver(
   ): List[Rule] = {
     import recorded.{env, target}
     val shapes = live(env).map(_.shape)
-    producerPaths.get(poly.body)(Nil).zipWithIndex.flatMap { (producer, index) =>
+    producerPaths(poly.body).zipWithIndex.flatMap { (producer, index) =>
       val fixing = PolymorphicMembers.supplied(poly.binders, producer, supply(shapes))
       PolymorphicMembers.offer(poly.binders, producer, target) match {
         case _ if fixing.exists(_.isRight)        => Nil
@@ -714,14 +723,14 @@ private[inhabitation] object GoalSolver {
   // Why each eliminable producer path a goal does not saturate keeps a reason.
   type Refusals = Map[NeutralSaturation.Callee, String]
 
-  val producerPaths: Getter[Shape, List[Shape] => List[Producer]] =
-    Shape.cata[List[Shape] => List[Producer]] { (node, kids) =>
-      node match {
-        case Function(parameters, _) => args => kids.last(args ++ parameters)
-        case Product(_)              => args => kids.flatMap(_(args)).toList
-        case output                  => args => List(Producer(args, output))
-      }
-    }
+  /** Each producer a value is eliminated to, by its curried parameters and its products' fields.
+    * The parameters themselves, which may be large, are not read.
+    */
+  def producerPaths(shape: Shape, above: List[Shape] = Nil): List[Producer] = shape match {
+    case Function(parameters, result) => producerPaths(result, above ++ parameters)
+    case Product(fields)              => fields.flatMap(producerPaths(_, above))
+    case output                       => List(Producer(above, output))
+  }
 
   // What every rule reads: a marker of an eliminated neutral is no value.
   def live(env: List[Value]): List[Value] = env.filterNot(_.reading == Reading.Spent)
@@ -729,9 +738,9 @@ private[inhabitation] object GoalSolver {
   // A value's producer paths, each with who it is: the one key saturation and application share. A
   // polymorphic member's paths that mention none of its binders are ordinary producers (PB0).
   def callees(value: Value): List[(NeutralSaturation.Callee, Producer)] = value.shape match {
-    case function: Function  => indexed(value.path, producerPaths.get(function)(Nil))
+    case function: Function  => indexed(value.path, producerPaths(function))
     case Poly(binders, body) =>
-      indexed(value.path, producerPaths.get(body)(Nil)).filter((_, producer) =>
+      indexed(value.path, producerPaths(body)).filter((_, producer) =>
         PolymorphicMembers.monomorphic(binders, producer)
       )
     case _ => Nil

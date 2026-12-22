@@ -52,6 +52,13 @@ object Inhabitation {
     // their member, so they are never captured (`PolymorphicMembers`).
     case Poly(binders: List[Binder], body: Shape)
 
+    // The solver looks deep shapes up again and again: each keeps its hash.
+    override lazy val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
+
+    /** Whether a proof is anywhere in it. */
+    lazy val holdsEvidence: Boolean =
+      this.isInstanceOf[Shape.Evidence] || Shape.children(this).exists(_.holdsEvidence)
+
   }
 
   /** A supplied member's own type parameter, named by its member's identity and its own name: the

@@ -69,7 +69,10 @@ private[cardinality] object EvidenceAnalysis {
       subtypes = new SubtypeClosure(proofs, equality)
       _ <- SupportedInteractions.consistent(subtypes)
     } yield Context(
-      shape => equality.settle(shape).flatMap(discharged.get(_)(equality, subtypes)),
+      // Without a proof nothing is rewritten, and only a proof a shape asks for is judged.
+      shape =>
+        if (proofs.isEmpty && !shape.holdsEvidence) Right(shape)
+        else equality.settle(shape).flatMap(discharged.get(_)(equality, subtypes)),
       subtypes.views,
       subtypes.lowers,
       SupportedInteractions.validate(_, _, _, subtypes)

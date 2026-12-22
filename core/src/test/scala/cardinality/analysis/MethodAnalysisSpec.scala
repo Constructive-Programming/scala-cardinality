@@ -459,8 +459,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
   }
 
   def sealedOpenIntermediate = {
-    // An abstract subtype that is no sealed level holds the values of the supplied classes below
-    // it (the closed world); that reading is not taken yet, so the count stays `?` (not read yet).
+    // An abstract subtype that is not sealed holds the values of the supplied classes below it
+    // (`OpenLevelsSpec`). Here there is none, which is not read yet: `?`.
     val code =
       """sealed trait Tree
          |abstract class Branch extends Tree

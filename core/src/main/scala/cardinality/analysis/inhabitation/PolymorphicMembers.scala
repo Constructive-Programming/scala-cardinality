@@ -133,7 +133,7 @@ private[cardinality] object PolymorphicMembers {
     }
 
   private def free(shape: Shape, bound: Set[String]): Boolean =
-    !Shape.exists(shape) {
+    bound.isEmpty || !Shape.exists(shape) {
       case Atom(id) => bound(id)
       case _        => false
     }
@@ -196,8 +196,8 @@ private[cardinality] object PolymorphicMembers {
     * never searches (PB2's boundary).
     */
   def uncovered(poly: Poly, supply: Supply): Option[String] =
-    GoalSolver.producerPaths
-      .get(poly.body)(Nil)
+    GoalSolver
+      .producerPaths(poly.body)
       .flatMap { producer =>
         poly.binders.find(b => producer.output == Atom(b.id)).flatMap { binder =>
           supplied(poly.binders, producer, supply) match {
@@ -287,9 +287,9 @@ private[cardinality] object PolymorphicMembers {
 
   // Every producer path of a context value, with the binders it is polymorphic in.
   private def pathsOf(shape: Shape): List[(Set[String], Producer)] = shape match {
-    case f: Function         => GoalSolver.producerPaths.get(f)(Nil).map(Set.empty -> _)
+    case f: Function         => GoalSolver.producerPaths(f).map(Set.empty -> _)
     case Poly(binders, body) =>
-      GoalSolver.producerPaths.get(body)(Nil).map(binders.map(_.id).toSet -> _)
+      GoalSolver.producerPaths(body).map(binders.map(_.id).toSet -> _)
     case _ => Nil
   }
 

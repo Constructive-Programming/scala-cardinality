@@ -590,7 +590,7 @@ class TastyFrontEndSpec extends Specification {
   //     inherited from an open trait, which leaves `Heir` no value, is not read yet.
   //   - `no(n: Nothing)` has a total body.
   //   - In the closed world an enum under a sealed family, a given instance, an abstract subtype
-  //     that is no sealed level and a subtype something extends hold the supplied classes' values:
+  //     that nothing extends and a subtype something extends hold the supplied classes' values:
   //     no case lies outside the program, so each is a family this reading does not take yet (they
   //     were the model's refusals, worded as an open world; still `?`, no count changes).
   //   - `P1` and `P2` have one shape and are two types: no evidence equates them.

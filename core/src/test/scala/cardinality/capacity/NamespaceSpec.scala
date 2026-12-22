@@ -690,7 +690,8 @@ class NamespaceSpec extends Specification {
   // through its slots (`Opt[X]` = |X|: a function of the instantiation). An abstract subtype that
   // is not sealed is a reference to an open trait (closed world): any tuple of its members, and Mid
   // has none, so it holds one value, apart from K: O2 = 1 + 1 = 2, never the dash an open
-  // abstraction reads. Today the front end does not read a family with an abstract subtype.
+  // abstraction reads. Today the front end reads such a subtype only where a supplied class extends
+  // it (`OpenLevelsSpec`).
   def unsummedFamily = {
     val found = rows(
       "sealed trait A\nsealed trait B extends A\nfinal case class C(b: Boolean) extends B\nsealed trait Opt[X]\nfinal case class Som[X](x: X) extends Opt[X]\nsealed trait O2\ntrait Mid extends O2\ncase object K extends O2"
