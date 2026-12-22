@@ -87,7 +87,7 @@ private[cardinality] object TopTypes {
   def named(name: String): Boolean = classes(name)
 
   /** A goal with exactly one value has exactly one implementation, whatever the environment holds:
-    * an empty environment admits the unique absurd answer, any other only that value.
+    * an absurd environment admits the unique absurd answer, any other only that value.
     */
   def terminalGoal(shape: Shape): Boolean = shape match {
     case Shape.Singleton(_, _)                             => true

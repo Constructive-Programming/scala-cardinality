@@ -83,8 +83,8 @@ final private[inhabitation] class GoalSolver(
   // PB2's boundary: a polymorphic input whose result is a bare binder may be instantiated at a
   // compound type whose value is then applied, projected or cased (`run[(B, B)](swap, (b1, b2))._1`
   // is b1 for even numerals and b2 for odd ones), a term no goal-fixed instantiation represents.
-  // Such terms neither lower ω nor make a context proved absurd consistent; any other count is
-  // refused.
+  // Such terms do not make a context proved absurd consistent; any other count is refused, an
+  // infinite one included.
   private def covered(count: Count, vacuous: Boolean): Count = {
     val reasons = memo.keys.toList.flatMap { (env, _) =>
       val shapes = live(env).map(_.shape)
@@ -345,7 +345,9 @@ final private[inhabitation] class GoalSolver(
   private def spentPath(neutral: NeutralSaturation.Neutral): List[String] =
     "spent" :: neutralPath(neutral).tail
 
-  // A goal with one construction whatever the context holds needs no case analysis.
+  // A goal with one construction whatever the context holds needs no case analysis. An existential
+  // goal needs none either: it is refused (`resultBoundary`), or each package choice is a goal of
+  // its own, which saturates.
   private def saturation(recorded: Recorded): NeutralSaturation.Plan =
     recorded.target match {
       case Product(Nil) | _: Singleton | _: Existential => NeutralSaturation.Plan.empty

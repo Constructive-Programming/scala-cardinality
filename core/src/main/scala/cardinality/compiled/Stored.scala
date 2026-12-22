@@ -801,14 +801,14 @@ final private[compiled] class Stored(world: World)(using Context) {
       Env(Map.empty, k.cls, isValue = like.isValue, observer = like.observer, system = Some(values))
     )
 
-  // The classes a system reads from `k` on, each with its equation read over empty values. A class
-  // read with ever new type arguments (`N[A](n: Option[N[(A, A)]])`) would not end: one read with
-  // more argument lists than `Equations.Instantiations` is refused, whatever order meets them.
   // The classes a system reads from what `root` reads.
   private def discover(like: Env, root: Held): Found =
     ordered(root.refs)
       .foldLeft(Right(Map.empty): Found)((acc, k) => acc.flatMap(discovered(like)(k, _)))
 
+  // The classes a system reads from `k` on, each with its equation read over empty values. A class
+  // read with ever new type arguments (`N[A](n: Option[N[(A, A)]])`) would not end: one read with
+  // more argument lists than `Equations.Instantiations` is refused, whatever order meets them.
   private def discovered(like: Env)(k: Instance, found: Map[Instance, Held]): Found =
     if (found.contains(k)) Right(found)
     else if (found.keys.count(_.cls == k.cls) >= Equations.Instantiations)

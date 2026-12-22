@@ -97,7 +97,8 @@ private[cardinality] object RepeatedArguments {
   private def contains(shape: Shape): Boolean =
     Shape.exists(shape)(Shape.repeatedPrism.getOption(_).nonEmpty)
 
-  // A sequence whose elements hold a type parameter: the one the solver cannot split.
+  // A sequence whose elements are not a closed space (a type parameter, a non-literal singleton,
+  // evidence, an existential, a polymorphic or rigid shape): the one the solver cannot split.
   private def opaque(shape: Shape): Boolean = shape match {
     case sequence: Repeated => !ClosedSpaces.closed(sequence)
     case _                  => false

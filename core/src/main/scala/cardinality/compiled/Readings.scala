@@ -168,10 +168,6 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
     } yield count
   }
 
-  // A `transparent inline` result is refused first (rule X: callers see the expansion's type).
-  // A goal with one value has one implementation whatever the environment holds (v1.md §2), so
-  // the result is read next, before what an inline body does (a one-valued goal settles it);
-  // else the count is the solver's over the parameters and what the receivers hold.
   // Estimate for a `transparent inline` result (rule X): the declared result, which holds every
   // expansion's, an upper bound (docs/plans/estimates.md).
   private def declaredBound(why: String): Boolean = !Estimates.refuses(
@@ -179,6 +175,10 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       why.split("declared ").last
   )
 
+  // A `transparent inline` result is refused first (rule X: callers see the expansion's type).
+  // A goal with one value has one implementation whatever the environment holds (v1.md §2), so
+  // the result is read next, before what an inline body does (a one-valued goal settles it);
+  // else the count is the solver's over the parameters and what the receivers hold.
   private def counted(
       tree: ValOrDefDef,
       around: List[ClassDef],
@@ -547,7 +547,6 @@ private[compiled] object Readings {
     case _ => shape
   }
 
-  /** A row's count, an estimate where a fallback reading was logged; a refusal stays one. */
   /** A row's reading with estimates on, marked where one applied. An estimate of no implementation
     * from upper bounds alone is the count. Otherwise a 0 would say no implementation exists, which
     * what the reading left out may supply: the row is `~1`, one implementation accepted, as a
@@ -663,9 +662,7 @@ private[compiled] object Readings {
     * an extension method count as the methods they are (S5); a given instance is a class.
     */
   def later(symbol: TermSymbol)(using Context): Either[String, Unit] =
-    if (World.isConstructor(symbol)) Left("a secondary constructor")
-    else if (contextual(symbol) && instance(symbol)) Left("a given instance")
-    else Right(())
+    Either.cond(!(contextual(symbol) && instance(symbol)), (), "a given instance")
 
   // A given instance's value or method: it builds the class the compiler names like it.
   private def instance(symbol: TermSymbol)(using Context): Boolean =

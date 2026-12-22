@@ -61,8 +61,7 @@ private[compiled] object Capabilities {
         val declared = PolymorphicMembers.Declared(
           name,
           lower = proper && !bounds.low.isSameType(defn.NothingType),
-          upper = proper && !bounds.high.isSameType(defn.AnyType),
-          view = false
+          upper = proper && !bounds.high.isSameType(defn.AnyType)
         )
         val id = Binder(method.displayFullName, name).id
         (symbol, if (proper) Shape.Atom(id) else Shape.Constructor(id), declared)

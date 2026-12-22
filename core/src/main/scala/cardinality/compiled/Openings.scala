@@ -11,9 +11,9 @@ import tastyquery.Types.*
   */
 private[compiled] object Openings {
 
-  /** Whether an implementation of a member of this type is args a value that may hold a record: one
-    * of a value parameter's (`carrier`), or one an abstract member of its result's class (a
-    * function's `apply` included) is args, which the implementation builds; one not read may.
+  /** Whether an implementation of a member of this type is given a value that may hold a record:
+    * one of a value parameter's (`carrier`), or one an abstract member of its result's class (a
+    * function's `apply` included) is given, which the implementation builds; one not read may.
     * `args` holds the type arguments of the class whose member is read.
     */
   def opens(

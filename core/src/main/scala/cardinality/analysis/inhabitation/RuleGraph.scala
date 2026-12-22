@@ -3,7 +3,7 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
-import cardinality.capacity.{FinitePart, Kleene, Size, UnitSize}
+import cardinality.capacity.{FinitePart, Kleene, Size, Tiers, UnitSize}
 
 import Inhabitation.Count
 
@@ -133,7 +133,7 @@ final private[inhabitation] class Live(
   private def unfolded[V, C](root: Int)(count: (Rule, Int => V) => V)(using
       carrier: Kleene.Carrier[V, C]
   ): Option[V] = {
-    val zero = carrier.of(IndexedSeq.fill(4)(carrier.coefficients.zero), 2)
+    val zero = carrier.of(IndexedSeq.fill(Tiers.Count)(carrier.coefficients.zero), Tiers.MinPower)
     val nodes = mutable.LinkedHashSet(root)
     walk(root, Walk(Step.Cycle, rules))(nodes ++= _.children)
     val successors = nodes.iterator.map(id => id -> rules(id).flatMap(_.children).toSet).toMap
@@ -286,8 +286,8 @@ private[inhabitation] object Live {
     case Saturation extends Step("solver saturation")
   }
 
-  /** A walk's step and the rules it walks a goal through (the ω-saturation walk keeps the vouched
-    * ones).
+  /** A walk's step and the rules it walks a goal through (`unbounded`, which asks whether a cycle
+    * is surely at least ω, keeps the vouched ones).
     */
   final case class Walk(step: Step, rulesOf: Int => List[Rule])
 

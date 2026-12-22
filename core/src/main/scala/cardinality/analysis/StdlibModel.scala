@@ -34,7 +34,7 @@ import Inhabitation.Shape
   * `String` is; so is an arbitrary-precision number (`BigInt`, `BigDecimal`): countably many finite
   * values, each a literal of a total equality. An unmodelled entry is a class or interface whose
   * members the model does not hold (`Product`, `java.lang.CharSequence`). The table answers for a
-  * declaration's fully qualified name (Scala 3.9.0).
+  * declaration's fully qualified name (Scala 3.10.1).
   */
 private[cardinality] object StdlibModel {
 
@@ -126,7 +126,7 @@ private[cardinality] object StdlibModel {
   private def unmodelled(fqn: String): Entry = Entry(fqn, Nil, Unmodelled, "")
 
   // The declarations outside the model's own whose values are a sequence, a finite map or set, or
-  // a scalar the model already reads (JDK 25 and scala-library 3.9.0).
+  // a scalar the model already reads (JDK 25 and scala-library 3.10.1).
   private object Equivalent {
 
     val sequences: List[String] = List(
@@ -235,7 +235,7 @@ private[cardinality] object StdlibModel {
     "scala.deriving.Mirror.SumOf" -> 1
   )
 
-  // The `scala.quoted` types and their arity (scala3-library 3.9.0).
+  // The `scala.quoted` types and their arity (scala-library 3.10.1).
   private val Quoted: List[(String, Int)] =
     List("Expr" -> 1, "ExprMap" -> 0, "FromExpr" -> 1, "Quotes" -> 0, "ToExpr" -> 1, "Type" -> 1)
 
@@ -365,10 +365,10 @@ private[cardinality] object StdlibModel {
     // tabulates is no arrow of the program, so their tops take the container's place.
     case Tabulated(shape) => Right(shape(args.map(TopTypes.keyed)))
     case Transparent      => Right(Shape.Ground(entry.fqn, Card.Omega))
-    // `new Array[E](0)` needs a `ClassTag[E]`, which Scala 3.9.0 synthesizes for every element type
-    // but a type parameter, an abstract type member or a singleton of one — `Nothing`, `Null`, an
-    // object, a singleton of a class type, an opaque type and `F[A]` included (fixtures) — so only
-    // a rigid element is refused. The reading has no polarity: an input array is refused too.
+    // `new Array[E](0)` needs a `ClassTag[E]`, which Scala 3.10.1 synthesizes for every element
+    // type but a type parameter, an abstract type member or a singleton of one — `Nothing`, `Null`,
+    // an object, a singleton of a class type, an opaque type and `F[A]` included (fixtures) — so
+    // only a rigid element is refused. The reading has no polarity: an input array is refused too.
     case Sequence(tagged) if tagged && rigid(args.head) =>
       Left(
         s"Array of an abstract element type is not read: ${entry.fqn} " +

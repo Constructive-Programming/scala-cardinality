@@ -32,7 +32,10 @@ import tastyquery.Types.{AppliedType, ByNameType, Type, TypeRef}
   *     its slot is left to the shape model, which counts the values the caller supplies
   *     (`Pair[A](x: A, y: A)` has four), and for a class in a class those the instance around it
   *     holds, on which it is built (`Receivers`). A position mixing type parameters with ground
-  *     values has no agreed reading and is refused.
+  *     values is read field by field (`split`, ruling 2026-12-08): a product by its fields, a
+  *     closed field as its value space, an open one (a function or an application included) left to
+  *     the shape model, and a sequence of such elements as a list of any length (`sequence`); a sum
+  *     is estimated as an upper bound, and any other form is refused.
   *   - A singleton or evidence beside values, with no type parameter, is a value space: beside a
   *     top the method side's, a singleton its one value; else the estimate's size.
   *   - A secondary constructor's row is a method from its parameters to the primary's arguments

@@ -64,8 +64,9 @@ final private[compiled] class Evidence(world: World)(using Context) {
   // one must be of a different class, read by its declaration or final (any other class is not
   // read yet) and not `Null`, neither class extending the other; or of its class over
   // distinct rigid parameters (`unrelated`); or one is an unbounded rigid type parameter and the
-  // other a distinct one or a class type neither top nor bottom (only those relate to every such
-  // parameter in a body: distinct atoms are unrelated). A context function
+  // other a distinct one or a class type neither top, bottom nor `Singleton` and not a context
+  // function's (only those relate to every such parameter in a body: distinct atoms are
+  // unrelated). A context function
   // also answers searches for its result: not told apart. A binder is declared by no site, so it
   // is never ambiguous. Otherwise it is not read yet. A refusal of the model is reported first,
   // ahead of any verdict not read yet.
@@ -171,8 +172,9 @@ private object Evidence {
   // The staged types that carry nothing under the estimate `StdlibModel.Staged`.
   val Staged: Set[String] = Set("scala.quoted.Type", "scala.quoted.Quotes")
 
-  // The classes every unbounded type parameter may relate to: the tops, and `Null` and `Nothing`
-  // below them.
+  // The classes every unbounded type parameter may relate to: the tops, `Null` and `Nothing` below
+  // them, and `Singleton`, a marker every singleton type parameter may relate to. `nominal` also
+  // excludes a context function's class, which answers searches for its result.
   private val Unordered = Set(
     "scala.Any",
     "java.lang.Object",

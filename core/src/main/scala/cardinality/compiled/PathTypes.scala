@@ -134,7 +134,9 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
     * one each: `∃W. Packed[W, R]`. The solver opens an input package per value and refuses to build
     * one as a result (as `ExistentialInputs` does). Read where each wildcard and the parameter it
     * stands for are unbounded and take types: a bound would give the witness proofs, which are not
-    * read. None otherwise (`World.proper` refuses the wildcard).
+    * read. Or, as a guess (`Receivers.Shared`), where the wildcard is an invariant `F[_]` with
+    * rigid bounds, read as one rigid constructor every value shares (`packed`). None otherwise
+    * (`World.proper` refuses the wildcard).
     */
   def existential(
       ref: TypeRef,
@@ -200,7 +202,7 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
           closed <- PolymorphicMembers
             .close(
               s"poly:$index",
-              names.map(PolymorphicMembers.Declared(_, lower = false, upper = false, view = false)),
+              names.map(PolymorphicMembers.Declared(_, lower = false, upper = false)),
               Shape.Function(inputs, output)
             )
             .left
