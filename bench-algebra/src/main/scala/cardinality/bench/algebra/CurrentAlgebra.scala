@@ -2,10 +2,9 @@ package cardinality.bench.algebra
 
 import cardinality.capacity.*
 
-/** Existing coarse Size semantics: performance baseline, not an exact polynomial contender. Its
-  * multiplication collapses `2·ω` to `ω`, so `w^3` and `2·w^2` both become `ω` — the degree and
-  * coefficient information the ωⁿ tier exists to carry — but its power rules already encode the
-  * model's exponent conventions, so `w^w` reaches ε₀.
+/** The analyzer's own carrier, `Size`: the four tiers of `ModelAlgebra`, with coefficients exact up
+  * to 127 and rounded bit capacities above. `Verify` holds it to the same projections and
+  * comparison signs as the other backends; `project` is the renderer reports use.
   */
 final class CurrentAlgebra extends Algebra {
   type Value = Size

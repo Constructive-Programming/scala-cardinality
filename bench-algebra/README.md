@@ -38,11 +38,10 @@ Construction (binomial, product, sum, parametrized by n) is timed as context: th
 rules build these expressions before comparing or projecting them.
 
 All polynomial workloads use nonnegative integer coefficients and a formal symbol `w`, not
-built-in Infinity. `Size` uses its existing ω marker and existing coarse arithmetic; its
-multiplication collapses `2·ω` to `ω`, so `w^3` and `2·w^2` both become `ω` — the degree and
-coefficient information the ωⁿ tier exists to carry — and its timings are an approximation
-baseline, not a performance win over equivalent work. Its power rules do encode the model's
-exponent conventions, so `w^w` already reaches `ε₀`.
+built-in Infinity. `current` is the analyzer's own `Size`, which now carries the ωⁿ tier this
+evaluation argued for: the model carrier's arithmetic, with coefficients exact up to 127 and
+rounded bit capacities above. The saved timings in `results/` were taken before that, when
+`Size` had no ωⁿ tier.
 
 ## The twelve-case corpus
 
@@ -118,8 +117,9 @@ or another benchmark concurrently with JMH.
 projections and the seven comparison signs by hand from the shapes, the beyond-polynomial
 model values from the tier rules. A backend may refuse a case it cannot decide, but it must
 not answer wrong; violations are recorded as `SILENT WRONG ANSWER` in
-`results/correctness.txt`. `Verify` also checks that operands are not mutated, records
-`Size`'s documented coarse semantics, and confirms that `Natural` keeps `2^65537` compact.
+`results/correctness.txt`, and the run stops if the model carrier or `Size` gives one or refuses.
+`Verify` also checks that operands are not mutated, and records how compactly `Natural` keeps
+`2^65537`.
 
 `Verify self` also runs this library on the shared algebra and adapters. The TASTy front end
 reads their compiled classes against the run's classpath (core, Symja and Rings), so every

@@ -3,7 +3,7 @@
 Times are microseconds/op; allocation is bytes/op. ± is JMH's reported
 99.9% confidence interval half-width, not standard deviation.
 
-Current Size is a coarse baseline and does not produce exact polynomials.
+Current Size was measured before it had the ωⁿ tier: a coarse baseline, not exact polynomials.
 
 | Run | Operation | Backend | n | µs/op | ± | B/op |
 | --- | --- | --- | ---: | ---: | ---: | ---: |

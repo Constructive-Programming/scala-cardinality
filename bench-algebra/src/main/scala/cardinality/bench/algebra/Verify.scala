@@ -1,7 +1,6 @@
 package cardinality.bench.algebra
 
 import cardinality.analysis.inhabitation.Natural
-import cardinality.capacity.*
 import cardinality.reporting.Report
 import cardinality.tasty.CompiledClasses
 import java.io.File
@@ -20,24 +19,31 @@ object Verify {
   // The eight polynomial cases, projected by hand:
   //   w+w -> 2w;  w+1;  w·w;  (1+w)^2 = w^2+2w+1;  (1+w)^3 = w^3+3w^2+3w+1 (P sums 1+3);
   //   2(1+w) = 2w+2;  w^2+w;  (1+w)(2+w) = w^2+3w+2.
-  private def expectedProjection(name: String): String = name match {
-    case "eitherStrings"    => "0 P + 2 w + 0"
-    case "optionString"     => "0 P + 1 w + 1"
-    case "pairStrings"      => "1 P + 0 w + 0"
-    case "pairOptions"      => "1 P + 2 w + 1"
-    case "tripleOptions"    => "4 P + 3 w + 1"
-    case "booleanOption"    => "0 P + 2 w + 2"
-    case "eitherStringPair" => "1 P + 1 w + 0"
-    case "optionEither"     => "1 P + 3 w + 2"
-    case other              => throw new IllegalArgumentException(other)
+  private def polynomial(name: String): (Int, Int, Int) = name match {
+    case "eitherStrings"    => (0, 2, 0)
+    case "optionString"     => (0, 1, 1)
+    case "pairStrings"      => (1, 0, 0)
+    case "pairOptions"      => (1, 2, 1)
+    case "tripleOptions"    => (4, 3, 1)
+    case "booleanOption"    => (0, 2, 2)
+    case "eitherStringPair" => (1, 1, 0)
+    case "optionEither"     => (1, 3, 2)
+    // Beyond the polynomials: w^(2^32) is a single degree-2^32 term, one ωⁿ unit.
+    case "intToString" => (1, 0, 0)
+    case other         => throw new IllegalArgumentException(other)
   }
 
-  // The model's own projection for the beyond-polynomial cases: w^(2^32) is a single
-  // degree-2^32 term, one ωⁿ unit; w^(1+w), w^(w^2+w) and w^w reach ε₀.
-  private def modelProjection(name: String): String = name match {
-    case "intToString"                                      => "1 P + 0 w + 0"
+  // The same coordinates in each backend's rendering: `Size` drops zero terms and unit coefficients.
+  private def expectedProjection(backend: String, name: String): String = name match {
+    // w^(1+w), w^(w^2+w) and w^w reach ε₀.
     case "optionDomain" | "eitherDomain" | "stringToString" => "ε₀"
-    case other => throw new IllegalArgumentException(other)
+    case _                                                  =>
+      val (power, omega, finite) = polynomial(name)
+      if (backend == "current")
+        List(power -> "ωⁿ", omega -> "ω", finite -> "")
+          .collect { case (n, tier) if n != 0 => if (n == 1 && tier.nonEmpty) tier else s"$n$tier" }
+          .mkString(" + ")
+      else s"$power P + $omega w + $finite"
   }
 
   // Comparison signs by hand: 2w < w^2; w^2 < w^2+2w+1; degree 2 below degree 3;
@@ -58,8 +64,9 @@ object Verify {
       val expr = Cases.corpusExpr(a)(name)
       try {
         val got = a.project(expr)
-        if (got == modelProjection(name)) s"$backend $name: projects to $got"
-        else s"$backend $name: SILENT WRONG ANSWER $got, the model says ${modelProjection(name)}"
+        val want = expectedProjection(backend, name)
+        if (got == want) s"$backend $name: projects to $got"
+        else s"$backend $name: SILENT WRONG ANSWER $got, the model says $want"
       } catch { case _: Exception => s"$backend $name: projection refused" }
     } catch { case _: Exception => s"$backend $name: construction refused" }
 
@@ -68,13 +75,13 @@ object Verify {
     val _ = Files.createDirectories(out)
     val lines = Vector.newBuilder[String]
     val silentWrong = Vector.newBuilder[String]
-    for (name <- List("symja", "rings", "model")) {
+    for (name <- List("symja", "rings", "model", "current")) {
       val a = Algebra.named(name)
       for (caseName <- Cases.polynomial) {
         val got = a.project(Cases.corpusExpr(a)(caseName))
         require(
-          got == expectedProjection(caseName),
-          s"$name $caseName: got $got, want ${expectedProjection(caseName)}"
+          got == expectedProjection(name, caseName),
+          s"$name $caseName: got $got, want ${expectedProjection(name, caseName)}"
         )
       }
       for (pair <- Cases.corpusPairs) {
@@ -84,6 +91,8 @@ object Verify {
       for (caseName <- Cases.beyond) {
         val outcome = beyondOutcome(a, caseName, name)
         lines += outcome
+        // The four-tier carriers hold every case: neither may refuse one or answer it wrong.
+        require(Set("symja", "rings")(name) || outcome.contains("projects to"), outcome)
         if (outcome.contains("SILENT WRONG")) silentWrong += outcome
       }
       val p = Cases.corpusExpr(a)("pairOptions")
@@ -121,23 +130,6 @@ object Verify {
       )
     }
     lines += "model beyond signs: intToString = pairStrings (the tier collapse); every beyond case outranks w^2 or equals it by tier, and stays below itself + 1"
-    val current = new CurrentAlgebra
-    require(current.multiply(current.omega, current.omega) == EffectiveOmega)
-    require(current.project(Cases.corpusExpr(current)("pairStrings")) == "ω")
-    require(
-      current.project(Cases.corpusExpr(current)("intToString")) == "ω",
-      "the huge finite power is where current lacks the ωⁿ tier"
-    )
-    for (caseName <- List("optionDomain", "eitherDomain", "stringToString"))
-      require(current.project(Cases.corpusExpr(current)(caseName)) == "ε₀", caseName)
-    lines += s"current corpus projections: ${Cases.corpus
-        .map(name => s"$name=${current.project(Cases.corpusExpr(current)(name))}")
-        .mkString(", ")}"
-    lines += s"current corpus signs: ${Cases.corpusPairs
-        .map(pair =>
-          s"$pair=${current.compare(Cases.corpusLeft(current)(pair), Cases.corpusRight(current)(pair))}"
-        )
-        .mkString(", ")}; exact wants - - - - - + 0"
     val enormous = Natural(2) ^ Natural(65537)
     lines += s"Natural 2^65537: ${enormous.render}; nodes=${enormous.nodes}"
     val report = lines.result().mkString("\n") + "\n"
