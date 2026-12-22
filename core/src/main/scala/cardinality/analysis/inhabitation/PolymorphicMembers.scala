@@ -245,11 +245,14 @@ private[cardinality] object PolymorphicMembers {
             fix <- agreeing(sofar, next)
           } yield fix
         }
-        Right(fixes.distinct.map { fix =>
-          val instance = at(fix)
-          val callable = Function(producer.parameters.map(instance), instance(producer.output))
-          if (rest.isEmpty) callable else Poly(rest, callable)
-        })
+        fixes
+          .flatMap(unread(bound, producer, _))
+          .headOption
+          .toLeft(fixes.distinct.map { fix =>
+            val instance = at(fix)
+            val callable = Function(producer.parameters.map(instance), instance(producer.output))
+            if (rest.isEmpty) callable else Poly(rest, callable)
+          })
       }
     }
   }
@@ -329,9 +332,38 @@ private[cardinality] object PolymorphicMembers {
       bound.find(b => !fixed.contains(b.id)) match {
         case Some(free)                          => Offer.Refused(undetermined(free))
         case None if eliminated(instance.output) => Offer.Refused(quotient(bound.head))
-        case None => Offer.Instantiated(instance, quotient(bound.head))
+        case None                                =>
+          unread(bound, producer, fixed)
+            .fold(Offer.Instantiated(instance, quotient(bound.head)))(Offer.Refused(_))
       }
     }
+
+  // A type argument is matched as a key, the name of a type (`F[Boolean]`), and a declared type's
+  // key holds none of its values: a path that takes or gives a value of a binder so fixed
+  // (`pure[A](a: A): F[A]` for a goal `F[Boolean]`) is not read at that instantiation.
+  private def unread(
+      bound: List[Binder],
+      producer: Producer,
+      fixed: Map[String, Shape]
+  ): Option[String] =
+    bound
+      .find { binder =>
+        fixed.get(binder.id).exists(named) &&
+        (producer.output :: producer.parameters).exists(valued(_, binder.id))
+      }
+      .map(reason(_, "a declared type's values are not read from its key for"))
+
+  private def named(key: Shape): Boolean = key match {
+    case Applied(head: Head.Nominal, _) => head != Shape.Meet
+    case _                              => false
+  }
+
+  // Whether a binder stands for values in a type, outside an application's arguments.
+  private def valued(shape: Shape, id: String): Boolean = shape match {
+    case Atom(`id`) => true
+    case _: Applied => false
+    case other      => Shape.children(other).exists(valued(_, id))
+  }
 
   private def mentioned(binders: List[Binder], producer: Producer): List[Binder] =
     binders.filter(b => (producer.output :: producer.parameters).exists(occurs(_, b)))

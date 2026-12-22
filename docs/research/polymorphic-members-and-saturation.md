@@ -70,6 +70,13 @@ boundary for its bare-binder result, since every instantiation of it is enumerat
 whose applied parameters any value matches is applied at no type and builds nothing
 (`ForgetfulApplicative.pure` beside `map`, with no `F` value: 0).
 
+An argument under a type constructor is a key, the name of a type. An atom's key is the type itself,
+but a declared type's (`Boolean` in `F[Boolean]`, `(A, B)`, `Option[A]`) holds none of its values.
+Where the goal (PB2) or a supplied value (PB5) fixes a binder at such a key and the path takes or
+gives a value of the binder (`pure[A](a: A): F[A]` for a goal `F[Boolean]`), the path is refused:
+`polymorphic capability binder: A (a declared type's values are not read from its key for C.m)`.
+A path that holds the binder under a type constructor alone is read.
+
 The set is open, and the path keeps a refusal, when a producer that can be applied builds a value of
 one of those applied types at a type it chooses itself: one of its own binders (`make[X, A](a: A):
 F[X, A]`, or `map`'s `F[X, B]` once an `F` value exists) or a witness each call opens afresh.
@@ -215,7 +222,8 @@ finite (register D2).
 
 - Non-reducible polymorphic members whose naive count exceeds 1, members whose binders neither the
   goal nor a supplied applied value fixes, members whose applied arguments an open producer builds
-  (PB5), bounded and view-bounded binders (reasons above).
+  (PB5), members instantiated at a declared type whose values they take or give, bounded and
+  view-bounded binders (reasons above).
 - A higher-kinded member binder no longer refuses the record: it is read as the rigid constructor
   `TypeOperators.rigid` binds (`register D34`), the member's type applying it uninterpreted — the
   way a method's own higher-kinded binder reads. A member whose *result* instantiates its own

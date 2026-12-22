@@ -19,6 +19,7 @@ class EnvironmentBinderSpec extends Specification {
       a member no supplied value can be applied to builds nothing         $pure
       an instance's result supplies the next instantiation                $nested
       an open producer of the argument type keeps the refusal            $open
+      a declared type's key gives none of its values                     $declaredKeys
   """
 
   private lazy val found: Map[String, Count] =
@@ -112,5 +113,50 @@ class EnvironmentBinderSpec extends Specification {
             "builds an argument of binders.Accessor.get)"
         )
     }
+
+  // The key of `F[Boolean]` names Boolean and holds none of its values.
+  // - `lift`: pure at Boolean gives an F[Boolean] for each Boolean built from `a`, 2^2 = 4, as the
+  //   monomorphic `lifted` reads: `lift` was 0, `pure` asked for a value of the key.
+  // - `tag`: pure at (A, A) gives 1, pure((a, a)): 0 before.
+  // - `flag`: get(fa) is a Boolean, 2^2 = 4: 2 before.
+  // - `keyed`: pure at F's own argument A, an atom that is its values' type too: 1.
+  // - `mapped`: map at A = Boolean, whose f is `_ => b`, the one B: 1, not read either.
+  def declaredKeys: Result = {
+    val counts = cardinality.Compiled
+      .analyze(
+        List(
+          cardinality.Compiled.Input(
+            "Keys.scala",
+            """trait Mk[F[_]] { def pure[A](a: A): F[A] }
+              |trait MkB[F[_]] { def pure(a: Boolean): F[Boolean] }
+              |trait Get[F[_]] { def get[A](fa: F[A]): A }
+              |trait Fun[F[_]] { def map[A, B](fa: F[A], f: A => B): F[B] }
+              |object K {
+              |  def lift[F[_]](a: Boolean, m: Mk[F]): F[Boolean] = m.pure(a)
+              |  def lifted[F[_]](a: Boolean, m: MkB[F]): F[Boolean] = m.pure(a)
+              |  def tag[F[_], A](a: A, m: Mk[F]): F[(A, A)] = m.pure((a, a))
+              |  def flag[F[_]](fa: F[Boolean], g: Get[F]): Boolean = g.get(fa)
+              |  def keyed[F[_], A](a: A, m: Mk[F]): F[A] = m.pure(a)
+              |  def mapped[F[_], B](fa: F[Boolean], b: B, m: Fun[F]): F[B] = m.map(fa, _ => b)
+              |}
+              |""".stripMargin
+          )
+        )
+      )
+      .map(entry => entry.name -> entry.count)
+      .toMap
+    def unread(member: String) = Count.Unresolved(
+      List(
+        "polymorphic capability binder: A (a declared type's values are not read from its key " +
+          s"for $member)"
+      )
+    )
+    (counts("K.lift") === unread("Mk.pure"))
+      .and(counts("K.lifted") === Count.Finite(4))
+      .and(counts("K.tag") === unread("Mk.pure"))
+      .and(counts("K.flag") must beAnInstanceOf[Count.Unresolved])
+      .and(counts("K.keyed") === Count.Finite(1))
+      .and(counts("K.mapped") must beAnInstanceOf[Count.Unresolved])
+  }
 
 }

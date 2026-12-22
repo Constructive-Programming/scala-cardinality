@@ -424,7 +424,7 @@ class EstimatesSpec extends Specification {
   // The cap stays wherever no model is found. Each context holds `x, y: A`, its pair `(A, A)` read
   // at a depth budget of 2, which cuts the absurdity goal and leaves the 4 pairs (`depthCut`):
   // - `extract: ∀X. F[X] => X` with `fa: F[Nothing]`: `extract(fa)` is a `Nothing`, the context is
-  //   absurd. Reading every application true, `extract` at a false X is false; reading an
+  //   absurd, and `extract` is not read at the key `Nothing`, whose values a key does not say. Reading every application true, `extract` at a false X is false; reading an
   //   application by its arguments, the key `Nothing` is nominal, its truth not its arguments':
   //   no model, capped at 1.
   // - `n: A => Nothing`: absurd, `n(x)`; A true makes `n` false, A false makes `x` false: capped.
@@ -450,8 +450,12 @@ class EstimatesSpec extends Specification {
         count(List(Binding("x", a), Binding("y", a)) ++ extra, pair, maxDepth = 2)
       )
     )
+    val unread =
+      "a lower bound, instantiations not searched for left out: polymorphic capability " +
+        "binder: X (a declared type's values are not read from its key for extract)"
     val capped = Count.Finite(1) -> List(budget, hidden)
-    (solve(extract, Binding("fa", f(nothing))) === capped)
+    (solve(extract, Binding("fa", f(nothing))) === (Count
+      .Finite(1) -> List(budget, hidden, unread)))
       .and(solve(Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))) === capped)
       .and(solve(Binding("p", Shape.Poly(List(p), Shape.Atom(p.id)))) === capped)
       .and(solve(extract, Binding("fa", f(a))) === (Count.Finite(4) -> List(budget)))
