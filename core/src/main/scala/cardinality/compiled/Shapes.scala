@@ -606,8 +606,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   /** The constructor parameters of a class that nothing at the site reads (`Factories.observed`),
     * by name, each with its space where that is closed: values that differ only there are not told
     * apart, so each is one value, whichever constructor builds the class, and one of an empty type
-    * leaves the class no value (owner ruling 2026-12-21). A case class's fields are none of them:
-    * its public `_1`, `_2`, … and its extractor read each one wherever the class is. Nor is one
+    * leaves the class no value (owner ruling 2026-12-21). A case class's first clause is none of
+    * them: its public `_1`, `_2`, … and its extractor read it wherever the class is. Nor is one
     * passed to a parent's constructor, whose members may show it. Nor is any where the site is in
     * the class or its companion: TASTy pickles a `private` member read on `this` alone as an
     * explicit `private[this]` one, and a new body there may still select it on another value
@@ -616,9 +616,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   def unread(template: ClassDef, site: Symbol, read: Env): Map[String, Option[Card]] = {
     val c = template.symbol
     val around = World.owners(site).toSet
-    if (c.isCaseClass || around(c) || c.companionClass.exists(around)) Map.empty
+    if (around(c) || c.companionClass.exists(around)) Map.empty
     else {
-      val seen = factories.observed(template, site).map(_.symbol).toSet
+      val clauses = template.rhs.constr.paramLists.flatMap(_.left.toOption)
+      val cased = if (c.isCaseClass) clauses.headOption.toList.flatten else Nil
+      val seen = (cased ++ factories.observed(template, site)).map(_.symbol).toSet
       Shapes
         .parameters(template.rhs.constr)
         .collect {

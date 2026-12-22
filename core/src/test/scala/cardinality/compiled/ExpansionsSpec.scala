@@ -14,6 +14,7 @@ class ExpansionsSpec extends Specification {
     logs its estimates again                              $logged
     spares the paths between mutually recursive classes  $mutual
     and so where the module declares them                $declared
+    is refused past a number of classes                  $limit
   """
 
   private def counts(code: String): Map[String, Count] =
@@ -59,6 +60,15 @@ class ExpansionsSpec extends Specification {
     .methods
     .find(_.name.endsWith("f"))
     .map(_.count) must beSome(recursive)
+
+  // With estimates on no path back refuses: each set of the ten classes being read has its own
+  // reading, and `C0` reaches 10! paths. The reading stops there and gives no number.
+  def limit = Estimates.estimating(
+    counts(s"${classes(10)}\nobject U { def f(c: C0): Boolean = ??? }")
+  )("e.U.f") must beLike {
+    case Count.Unresolved(List(reason)) =>
+      reason must startWith("a class whose reading takes more than 2000 others: e.C")
+  }
 
   private val use = "package u\ndef f(c: e.C0): Boolean = ???"
   private val recursive: Count = Count.Unresolved(List("recursive type not read: e.C0"))

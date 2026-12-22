@@ -549,20 +549,21 @@ class TastyFrontEndSpec extends Specification {
   // the counting model: each is its `?`, with the model's reason. So is a capability record with a
   // private constructor and no factory (rule B; `record` and `curried`, whose fields are public, are
   // read: `RecordsSpec`), and a family with a case its
-  // file does not enumerate whole: an object nested in a class, a class with two parameter lists.
+  // file does not enumerate whole: an object nested in a class. `Cls2`'s two lists are both its
+  // fields: `cls` is one of its 2·2 values, 4.
   private def refusals = {
     val expected = List(
       "loop" -> "recursive type not read",
       "anon" -> "sealed family has local or anonymous subclasses in its file",
       "sm" -> "enum case type not read",
       "inn" -> "sealed subtype is an inner or local class",
-      "cls" -> "sealed subtype shape unreadable",
       // Rule B has no reading for a record with neither a public constructor nor a factory: the
       // model's own `?`, no longer under the not-read-yet prefix (still `?`, no count changes).
       "shut" -> "a capability record with no constructor or factory the site may call"
     )
     (reasons(false, expected.map(_._1)) === expected.map(_._2))
       .and(count("types.Use.hidden") === Count.Finite(1))
+      .and(count("types.Use.cls") === Count.Finite(4))
       .and(count("types.Knot.none") must beLike {
         case Count.Unresolved(List(reason)) => reason must startWith("recursive type not read")
       })

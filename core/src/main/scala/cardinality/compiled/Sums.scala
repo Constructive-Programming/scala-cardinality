@@ -11,12 +11,12 @@ import tastyquery.Types.*
 
 /** Enums and sealed families as the method side reads them (v1.md §2): the sum of their cases, each
   * the product of its fields. An object or a value case is one value; a class case, a case class or
-  * a class nothing extends is its one parameter list, each field public; a sealed intermediate is
-  * its own cases.
+  * a class nothing extends is the parameters of all its lists, each field public or read by nothing
+  * at the site; a sealed intermediate is its own cases.
   *
   * A sum with one missing branch is a wrong sum, so a case the model does not read refuses the
-  * whole: an anonymous instance, an inner or local subtype, a class with several parameter clauses,
-  * a parameter that is no member.
+  * whole: an anonymous instance, an inner or local subtype, a parameter that is no member and that
+  * a member reads.
   *
   * A case whose construction always throws is never built and adds no summand (register D26), and
   * so is every case of a level whose own construction does.
@@ -26,10 +26,9 @@ import tastyquery.Types.*
   * instance; an abstract subtype that is no sealed level, whose values are the supplied classes
   * below it (the closed world); a restricted field or constructor (rule B); a subtype something
   * extends, case class or not; a plain class with no parameter (`class L` and `class L()` are one
-  * tree); an enum case with several parameter clauses; a subtype two levels name at other
-  * arguments; an abstract member of the empty type that takes parameters; a sum whose cases the
-  * classpath does not list; a subtype without a tree; and a subtype that instantiates its parent
-  * otherwise than `Sums.carried` reads.
+  * tree); a subtype two levels name at other arguments; an abstract member of the empty type that
+  * takes parameters; a sum whose cases the classpath does not list; a subtype without a tree; and a
+  * subtype that instantiates its parent otherwise than `Sums.carried` reads.
   */
 final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) {
   import Shapes.Env
@@ -144,7 +143,7 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
         }
     }
 
-    // The fields of one case: an object or a value case has none, a class its one parameter list.
+    // The fields of one case: an object or a value case has none, a class its parameters.
     private def caseFields(child: ClassSymbol | TermSymbol): Either[Unread, List[Shape]] =
       child match {
         case value: TermSymbol =>
@@ -152,7 +151,7 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
           instantiated(value)
         case cls: ClassSymbol =>
           Shapes.tree(cls).flatMap { below =>
-            shapeRefusal(cls, below)
+            shapeRefusal(cls)
               .orElse(accessRefusal(cls, below))
               .toLeft(())
               .flatMap(_ => instantiated(cls))
@@ -171,19 +170,12 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
           }
       }
 
-    // Why a class case's shape is not read: a class something extends, or several parameter
-    // clauses.
-    private def shapeRefusal(cls: ClassSymbol, below: ClassDef): Option[Unread] = {
-      val clauses = below.rhs.constr.paramLists.count(_.isLeft)
-      val name = cls.displayFullName
-      val extended = world.extended(cls)
-      // Its values are its own and those of the supplied classes below it: not read yet.
-      if (extended) Some(Uncovered(s"a sealed subtype something extends: $name"))
-      // An enum's case is read by the enum's rule, which has no such refusal.
-      else if (clauses != 1 && cls.isEnum)
-        Some(Uncovered(s"an enum case with several parameter clauses: $name"))
-      else Option.when(clauses != 1)(Refused(s"sealed subtype shape unreadable: ${cls.name}"))
-    }
+    // Why a class case's shape is not read: a class something extends, whose values are its own and
+    // those of the supplied classes below it.
+    private def shapeRefusal(cls: ClassSymbol): Option[Unread] =
+      Option.when(world.extended(cls))(
+        Uncovered(s"a sealed subtype something extends: ${cls.displayFullName}")
+      )
 
     // Why the site may not build or observe every value of a class case.
     private def accessRefusal(cls: ClassSymbol, below: ClassDef): Option[Unread] = {

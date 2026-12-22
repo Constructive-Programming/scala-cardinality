@@ -53,6 +53,10 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   is a contradiction, a bug in one of the readings: the row is `?`, `estimates contradict: a lower
   bound … above an upper bound …` (`EstimateRangeSpec`). Upper and lower fallbacks in one row are
   so a range, not a refusal.
+- A class whose reading takes more than 2000 others (`Expansions`, `ExpansionsSpec.limit`) is `?`,
+  `a class whose reading takes more than 2000 others: …`. With a recursive occurrence read as one
+  value, mutually recursive classes have a different reading for nearly each set of them being
+  read, exponentially many: tasty-query's symbols, types and trees are such a cluster.
 - `Estimates.exact` suspends fallbacks where a caller has its own reading of a refusal (a
   constructor's recursive position takes the stored estimate).
 - The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`
