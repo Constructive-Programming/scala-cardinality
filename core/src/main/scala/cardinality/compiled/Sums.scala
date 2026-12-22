@@ -31,7 +31,7 @@ import tastyquery.Types.*
   * classpath does not list; a subtype without a tree; and a subtype that instantiates its parent
   * otherwise than `Sums.carried` reads.
   */
-final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) {
+final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using Context) {
   import Shapes.Env
   import Unread.{Refused, Uncovered}
 
@@ -140,7 +140,7 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
             instantiated(cls).flatMap(new Level(below, _, passed(cls)).familyCases)
           else if (Sums.isChildless(world, cls))
             instantiated(cls)
-              .flatMap(shapes.declared(cls, _, passed(cls)))
+              .flatMap(classes.declared(cls, _, passed(cls)))
               .map(record => List(cls -> List(record)))
           else if (cls.isAbstractClass)
             Left(Uncovered(s"a sealed family with an abstract subtype: ${cls.displayFullName}"))
@@ -165,7 +165,7 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
                 val witnesses = cls.typeParams.zip(read).collect {
                   case (p, Shape.Atom(id)) if id == Sums.witness(p) => id
                 }
-                shapes
+                classes
                   .fields(below, read, passed(cls))
                   .map(fields =>
                     if (witnesses.isEmpty) fields
@@ -185,8 +185,8 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
     // Why the site may not build or observe every value of a class case.
     private def accessRefusal(cls: ClassSymbol, below: ClassDef): Option[Unread] = {
       val name = cls.displayFullName
-      // A parameter nothing at the site reads is one value, however hidden (`Shapes.unread`).
-      val quiet = shapes.unread(below, env.site, env)
+      // A parameter nothing at the site reads is one value, however hidden (`DeclaredClasses.unread`).
+      val quiet = classes.unread(below, env.site, env)
       val accessors = below.rhs.body.collect {
         // One the site observes (a case field its `_N` shows: `World.observable`) is no refusal.
         case v: ValDef

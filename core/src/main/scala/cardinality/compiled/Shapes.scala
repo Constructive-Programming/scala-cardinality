@@ -1,7 +1,7 @@
 package cardinality.compiled
 
+import cardinality.analysis.inhabitation.Card
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
-import cardinality.analysis.inhabitation.{Card, ClosedSpaces}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
 import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
@@ -15,7 +15,7 @@ import tastyquery.Types.*
   * design and status"). A class the standard model holds is read by it, under its fully qualified
   * name (the compiler bound it, decision D3). A class of the module, and one of a dependency with
   * TASTy outside the standard library and the JDK (`World.readByDeclaration`; its bodies are not
-  * read), is read by its declaration (v1.md §2):
+  * read), is read by its declaration (`DeclaredClasses`; v1.md §2):
   *
   *   - a case class whose one parameter list is its whole product (no written parent, no member but
   *     a secondary constructor, no restricted field or constructor) is the product of its fields;
@@ -48,10 +48,13 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   import Shapes.Env
   import Unread.{Refused, Uncovered}
 
-  private val sums = new Sums(world, this)
   private val relations = new Relations(world, of)
   private val paths = new PathTypes(of)
   private val expansions = new Expansions(Inhabited(world), () => closures.size + paths.named)
+
+  /** The classes read by their declaration. */
+  val classes = new DeclaredClasses(world, this, relations, expansions, receivers)
+  import classes.declared
 
   /** The shape of `tpe` read from `env`'s site, its type parameters bound as `env` says. */
   // A value `preceding` (built before the measured declaration, capabilities C6a) is the one a
@@ -453,181 +456,6 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       }
   }
 
-  // ---- classes of the module ----------------------------------------------------------------
-
-  def declared(c: ClassSymbol, arguments: List[Shape], env: Env): Either[Unread, Shape] =
-    Shapes.tree(c).flatMap { tree =>
-      if (!World.inObjects(c) && !nestedReadable(tree, env))
-        Left(Uncovered(s"a class nested in a class or a body: ${c.displayFullName}"))
-      else if (expansions.visiting(c, env)) expansions.recursive(c)
-      else if (c.typeParams.sizeIs != arguments.size)
-        Left(Uncovered(s"a type constructor: ${c.displayFullName}"))
-      else if (c.isEnum && c.isCaseClass)
-        Left(Refused(s"enum case type not read: ${c.displayFullName}"))
-      else expansions.once(c, arguments, env)(byKind(tree, arguments, _))
-    }
-
-  private def byKind(tree: ClassDef, arguments: List[Shape], inside: Env) =
-    if (tree.symbol.isEnum || Shapes.isFamily(tree.symbol)) sums.of(tree, arguments, inside)
-    else if (typesOnly(tree)) Right(Shape.Product(Nil))
-    else if (plainCase(tree)) fields(tree, arguments, inside).map(Shape.Product(_))
-    else record(tree, arguments, inside)
-
-  // A member of a class nested in a class or a body may read what is around it. A class whose
-  // members are types alone reads nothing of it, nor does a plain case class (its members are its
-  // public fields) where no field's type names a symbol of a class around it or that class's
-  // `this` (a type parameter, a type member, inherited or not, a path through the instance): such
-  // a type means another thing on each instance around, which the class's prefix names.
-  private def nestedReadable(tree: ClassDef, env: Env): Boolean = {
-    val c = tree.symbol
-    val classes = World.owners(c.owner).collect { case k: ClassSymbol if !k.isModuleClass => k }
-    def around(symbol: Symbol) = {
-      val chain = World.owners(symbol)
-      !chain.contains(c) && chain.exists(classes.contains)
-    }
-    def namesNothingAround = Shapes
-      .parameters(tree.rhs.constr)
-      .forall(p => World.mentioned(p.tpt.toType, around).isEmpty)
-    val plain = typesOnly(tree) || (plainCase(tree) && namesNothingAround)
-    plain && !classes.exists(unbuildable(_, env))
-  }
-
-  // An instance of a nested class needs one of each class around it: one never built (D26),
-  // written `final abstract`, or final with nothing the site may call to build it (rule B) leaves
-  // it.
-  private def unbuildable(k: ClassSymbol, env: Env): Boolean =
-    Shapes.finalAbstract(k) || world.unbuilt(k, Some(env.site)) || unconstructible(k, env)
-
-  private def unconstructible(k: ClassSymbol, env: Env): Boolean =
-    !k.isTrait && !k.isAbstractClass && !world.extended(k) && Shapes
-      .tree(k)
-      .forall(t =>
-        !World.callable(t.rhs.constr.symbol, env.site) && factories.builders(t, env.site).isEmpty
-      )
-
-  // A capability record: a class or trait with members, named by a type (v1.md §2). A trait,
-  // abstract class or class something extends is any implementation of the members a subclass
-  // supplies: its value is the tuple of its fields, each a public one, and of what those members
-  // supply, own or inherited (a concrete one something overrides varies across instances), read as
-  // a receiver reads them (`Receivers.record`). A concrete class nothing extends is final,
-  // and rule B reads it: where the site may call its primary constructor, its value is the tuple
-  // of its fields, each one the site observes as itself (`exposed`), from which every member
-  // computes; where it may not, it is one of what the site may call to build one (`Factories`). A
-  // template whose construction always throws, or a class written `final abstract`, has no value
-  // at all: the empty sum (register D26: no value is built). A member that may be the measured
-  // definition on another receiver is refused (`Relations.clash`). Left for later steps, each
-  // named: a sealed class, a self type narrower than the class, a field
-  // the site does not observe as itself, a restricted constructor of a class something may extend,
-  // a case class something extends, and what `Receivers.record` and `Factories` leave.
-  private def record(template: ClassDef, bound: List[Shape], env: Env): Either[Unread, Shape] = {
-    val c = template.symbol
-    // A template whose construction always throws, its own or an ancestor's of the module, or a
-    // class written `final abstract`, has no value: the empty sum.
-    if (Shapes.finalAbstract(c) || world.unbuilt(c, Some(env.site))) Right(Shape.Sum(Nil))
-    else
-      for {
-        _ <- recordRefusal(c, env)
-        site <- Shapes.siteMember(env.site, c.displayFullName)
-        // What a member of the value returns may be built after it, the receiver among them: only
-        // the value itself is `preceding`.
-        read = Shapes.bind(template, bound, env).copy(preceding = false)
-        shape <- recordAt(template, site, read)
-      } yield shape
-  }
-
-  // A class written `final`, or a concrete one nothing extends.
-  private def fixed(c: ClassSymbol): Boolean =
-    !c.isTrait && !c.isAbstractClass && (Shapes.isFinal(c) || !world.extended(c))
-
-  private def recordRefusal(c: ClassSymbol, env: Env): Either[Unread, Unit] = {
-    val refused = Shapes.unread(c.displayFullName)
-    for {
-      _ <- refused(c.openLevel == OpenLevel.Sealed, "of a sealed class")
-      _ <- refused(!World.ownSelf(c), "with a self type")
-      _ <- Either.cond(
-        !relations.clash(c, env) || !Fallbacks.clash(s"${c.displayFullName}.${env.site.name}"),
-        (),
-        Refused(
-          s"capability record member may be the measured declaration on its receiver: ${c.displayFullName}.${env.site.name}"
-        )
-      )
-      // A concrete case class open to extension (closed world: a supplied subclass): not read
-      // yet.
-      _ <- refused(
-        c.isCaseClass && !c.isAbstractClass && !fixed(c),
-        "of a case class something extends"
-      )
-      // A subclass that is never built has no instance (D26), so what it overrides does not vary
-      // across the instances of the class, trait or abstract class: not read yet.
-      _ <- refused(
-        !fixed(c) && world.unbuiltBelow(c),
-        "of a class something extends that is never built"
-      )
-    } yield ()
-  }
-
-  // The record read from the measured member `site`.
-  private def recordAt(template: ClassDef, site: TermSymbol, read: Env): Either[Unread, Shape] = {
-    val (c, name) = (template.symbol, template.symbol.displayFullName)
-    val refused = Shapes.unread(name)
-    val public = World.callable(template.rhs.constr.symbol, site)
-    for {
-      _ <- refused(!fixed(c) && !public, "with a restricted constructor")
-      _ <- refused(public && hidden(template, site, read), Shapes.NoField)
-      // A final class no constructor callable from the site builds is one of what the site may
-      // call to build one, over the fields it observes (rule B).
-      shape <-
-        if (fixed(c) && !public)
-          factories.record(template, site, read, this)(receivers.record(template, site, read))
-        else receivers.record(template, site, read)
-    } yield shape
-  }
-
-  // Whether a constructor parameter is no public field, nor in a fixed class one the site
-  // observes as itself, nor one nothing there reads of a closed space, where no estimate reads the
-  // public part alone (`Fallbacks`).
-  private def hidden(template: ClassDef, site: TermSymbol, read: Env): Boolean = {
-    val c = template.symbol
-    val fieldNames = template.rhs.body.collect {
-      case v: ValDef
-          if v.symbol.isParamAccessor && (v.symbol.isPublic || World.observable(v.symbol, site)) =>
-        v.name
-    }.toSet
-    val quiet = unread(template, site, read)
-    !Shapes.parameters(template.rhs.constr).forall { p =>
-      fieldNames(p.name) || fixed(c) && observers.exposed(template, p.symbol, site, read) ||
-      quiet.get(p.name.toString).exists(_.nonEmpty)
-    } && Fallbacks.noField(c.displayFullName)
-  }
-
-  /** The constructor parameters of a class that nothing at the site reads (`Factories.observed`),
-    * by name, each with its space where that is closed: values that differ only there are not told
-    * apart, so each is one value, whichever constructor builds the class, and one of an empty type
-    * leaves the class no value (owner ruling 2026-12-21). A case class's first clause is none of
-    * them: its public `_1`, `_2`, … and its extractor read it wherever the class is. Nor is one
-    * passed to a parent's constructor, whose members may show it. Nor is any where the site is in
-    * the class or its companion: TASTy pickles a `private` member read on `this` alone as an
-    * explicit `private[this]` one, and a new body there may still select it on another value
-    * (`World.selectable`).
-    */
-  def unread(template: ClassDef, site: Symbol, read: Env): Map[String, Option[Card]] = {
-    val c = template.symbol
-    val around = World.owners(site).toSet
-    if (around(c) || c.companionClass.exists(around)) Map.empty
-    else {
-      val clauses = template.rhs.constr.paramLists.flatMap(_.left.toOption)
-      val cased = if (c.isCaseClass) clauses.headOption.toList.flatten else Nil
-      val seen = (cased ++ factories.observed(template, site)).map(_.symbol).toSet
-      Shapes
-        .parameters(template.rhs.constr)
-        .collect {
-          case p if !seen(p.symbol) && !factories.passed(template)(p) =>
-            p.name.toString -> of(p.tpt.toType, read).toOption.flatMap(ClosedSpaces.count)
-        }
-        .toMap
-    }
-  }
-
   /** A class of the module as the receiver of a member written in it: its type parameters are the
     * atoms `env` binds them to.
     */
@@ -690,48 +518,12 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   def inputs(parameters: List[ValDef], env: Env): Either[Unread, List[Shape]] =
     Traversals.sequence(parameters.map(parameter => of(parameter.tpt.toType, env)))
 
-  def fields(tree: ClassDef, arguments: List[Shape], env: Env): Either[Unread, List[Shape]] = {
-    val inside = Shapes.bind(tree, arguments, env)
-    val quiet = unread(tree, env.site, inside)
-    Traversals.sequence(Shapes.parameters(tree.rhs.constr).map { p =>
-      // A parameter nothing at the site reads is one value, or none (`unread`).
-      quiet.get(p.name.toString).flatten.fold(of(p.tpt.toType, inside))(Shapes.unseen)
-    })
-  }
-
-  private def plainCase(tree: ClassDef): Boolean =
-    tree.symbol.isCaseClass && !tree.symbol.isAbstractClass && Shapes.bare(tree) &&
-      tree.rhs.constr.paramLists.count(_.isLeft) == 1 &&
-      tree.rhs.body.forall {
-        case v: ValDef    => v.symbol.isParamAccessor && v.symbol.isPublic
-        case d: DefDef    => d.symbol.isSynthetic || World.isConstructor(d.symbol)
-        case _: TypeParam => true
-        case _            => false
-      }
-
-  private lazy val factories = new Factories(world)
-
-  private lazy val observers = new Observers(of, factories.observed(_, _))
-
-  // A trait or plain class whose only members are types: no observation tells two of its values
-  // apart, and it has a value where each abstract member can be given a type (one bound at most).
-  private def typesOnly(tree: ClassDef): Boolean = {
-    val c = tree.symbol
-    c.openLevel != OpenLevel.Sealed && !c.isCaseClass && Shapes.bare(tree) &&
-    Shapes.parameters(tree.rhs.constr).isEmpty && World.ownSelf(c) && !Shapes.finalAbstract(c) &&
-    tree.rhs.body.forall {
-      case member: TypeMember => Shapes.givable(member.symbol)
-      case _: TypeParam       => true
-      case _                  => false
-    }
-  }
-
 }
 
 private[compiled] object Shapes {
 
-  /** A constructor parameter nothing at the site reads (`Shapes.unread`): one value, or none where
-    * its space is empty.
+  /** A constructor parameter nothing at the site reads (`DeclaredClasses.unread`): one value, or
+    * none where its space is empty.
     */
   def unseen(space: Card): Either[Unread, Shape] =
     Right(if (space.isZero) Shape.Sum(Nil) else Shape.Product(Nil))
@@ -851,17 +643,6 @@ private[compiled] object Shapes {
   /** A class written `final`: the closed world's finality is `World.extended`'s to say. */
   def isFinal(c: ClassSymbol): Boolean = c.openLevel == OpenLevel.Final
 
-  // A class written `final abstract`.
-  private def finalAbstract(c: ClassSymbol): Boolean = isFinal(c) && c.isAbstractClass
-
-  // A type member that can be given a type: an alias, or an abstract one with one bound at most.
-  private def givable(member: TypeMemberSymbol)(using Context): Boolean = member.typeDef match {
-    case TypeMemberDefinition.AbstractType(bounds) =>
-      bounds.low.isSameType(defn.NothingType) || bounds.high.isSameType(defn.AnyType)
-    case _: TypeMemberDefinition.TypeAlias => true
-    case _                                 => false
-  }
-
   private def static(named: Symbol): Boolean = named match {
     case member: TypeMemberSymbol => World.inObjects(member) && member.isOpaqueTypeAlias
     case _                        => World.inObjects(named)
@@ -890,7 +671,7 @@ private[compiled] object Shapes {
       }
 
   /** The measured member a record of `name` is read for, or why a site that is none leaves it. */
-  private def siteMember(site: Symbol, name: String): Either[Unread, TermSymbol] = site match {
+  def siteMember(site: Symbol, name: String): Either[Unread, TermSymbol] = site match {
     case site: TermSymbol => Right(site)
     case _ => Left(Unread.Uncovered(s"a capability record read outside a member: $name"))
   }
@@ -902,7 +683,7 @@ private[compiled] object Shapes {
   }
 
   /** A record of `name` left where it has `what` (`left`). */
-  private def unread(name: String)(left: Boolean, what: String): Either[Unread, Unit] =
+  def unread(name: String)(left: Boolean, what: String): Either[Unread, Unit] =
     Either.cond(!left, (), Unread.Uncovered(s"a capability record $what: $name"))
 
   /** The unbounded type parameter `ref` names where it is held rigid: a method's, or a class's own
@@ -917,18 +698,6 @@ private[compiled] object Shapes {
           }) =>
         p
     }
-
-  // `env` with a class's type parameters, and its constructor's copies of them, bound to
-  // `arguments`.
-  private def bind(tree: ClassDef, arguments: List[Shape], env: Env): Env = {
-    val copies = typeParameters(tree.rhs.constr)
-    val bound = (copies.zip(arguments) ++ tree.symbol.typeParams.zip(arguments)).toMap
-    env.copy(
-      binders = env.binders ++ bound,
-      written = env.written ++ copied(copies, tree.symbol, env.written),
-      unread = env.unread ++ copied(copies, tree.symbol, env.unread)
-    )
-  }
 
   /** What a class's type parameters hold (the arguments it was named with, `Env.written`, or what
     * they are bound to), for the constructor's copies of them, which its parameter types name.
@@ -987,9 +756,6 @@ private[compiled] object Shapes {
 
   /** A class's tree, or what it needs that is not read. */
   def tree(c: ClassSymbol): Either[Unread, ClassDef] = World.tree(c).left.map(Unread.Uncovered(_))
-
-  // A class written without a parent whose constructor is public.
-  private def bare(tree: ClassDef): Boolean = parentless(tree) && tree.rhs.constr.symbol.isPublic
 
   // A template written without a parent: the compiler's own parents have no extent.
   def parentless(tree: ClassDef): Boolean = tree.rhs.parents.forall(_.pos.isZeroExtent)

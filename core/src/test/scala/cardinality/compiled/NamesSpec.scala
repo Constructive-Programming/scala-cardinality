@@ -3,9 +3,9 @@ package cardinality.compiled
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
-/** A capability record's member named like the measured definition (`Shapes.record`): it may be the
-  * definition itself only on a value that is an instance of the definition's class too, and only
-  * with the definition's arity. Every expected count is derived in its example's comment.
+/** A capability record's member named like the measured definition (`DeclaredClasses.record`): it
+  * may be the definition itself only on a value that is an instance of the definition's class too,
+  * and only with the definition's arity. Every expected count is derived in its example's comment.
   */
 class NamesSpec extends Specification {
 

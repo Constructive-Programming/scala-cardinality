@@ -664,9 +664,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     val capabilities = supplies(template, measured, value).filter(member => kept(member.symbol))
     for {
       _ <- if (evidenceFound) Right(()) else Readings.plainInputs(parameters)
-      // A parameter nothing at the measured site reads is one value, or none (`Shapes.unread`);
+      // A parameter nothing at the measured site reads is one value, or none (`DeclaredClasses.unread`);
       // the receiver's own are read on `this` by the body measured in it.
-      quiet = if (receiving) Map.empty else shapes.unread(template, measured, env)
+      quiet = if (receiving) Map.empty else shapes.classes.unread(template, measured, env)
       fields <- Traversals.sequence(parameters.map { p =>
         quiet
           .get(p.name.toString)
