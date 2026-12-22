@@ -3,7 +3,7 @@ package cardinality.compiled
 import cardinality.capacity.{Blocked, NothingSize, Size, Store}
 import tastyquery.Symbols.ClassSymbol
 
-/** The system of equations the stored side solves where a definition reaches itself (`Stored`,
+/** The system of equations the stored side solves where a definition reaches itself (`Systems`,
   * `Fixpoint`): its variables, one per class of the module with its type parameters bound, and the
   * values they hold so far.
   */
@@ -49,8 +49,8 @@ private[compiled] object Equations {
       Right(Held(values.value(key), refs = Set(key)))
     }
 
-  // A reading inside a system after `Stored.discovered` has read every equation over empty values:
-  // what a reading may refuse does not depend on the values, and `Stored.system` reads every
+  // A reading inside a system after `Systems.discovered` has read every equation over empty values:
+  // what a reading may refuse does not depend on the values, and `Systems.system` reads every
   // equation again over the solved ones, so a refusal cannot first appear here.
   def settled[A, B](read: Either[String, A], none: B)(f: A => B): B =
     read.fold(_ => none, f)
