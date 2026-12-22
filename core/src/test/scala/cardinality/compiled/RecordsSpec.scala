@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.Pending
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
@@ -14,6 +15,7 @@ class RecordsSpec extends Specification {
     an abstract member is what any implementation supplies       $open
     a final class is the tuple of its public fields               $fixed
     what a record inherits, and a member something overrides      $inherited
+    a type a path names is the witness its package carries        ${Pending.knownLoss(path)}
     an inherited member with type parameters of its own           $polymorphic
     a record this step does not read is uncovered                 $later
   """
@@ -246,8 +248,8 @@ class RecordsSpec extends Specification {
   // so `typing` is a Boolean computed from `b`, 2^2; `Pack` is ∃T. (x: T, same: (T, T) => Boolean),
   // whose one observation is `same(x, x)`, so `pack` is one of 2^2. Each value carries its own
   // witness: `q.same` takes no `p.x`, so `two` sees `p.same(p.x, p.x)` and `q.same(q.x, q.x)`, one
-  // of 2^(2 × 2). A type a path names (`p.T`) is not read. A goal of a package needs a
-  // witness chosen, which the solver refuses (`packOut`), as the old front end does.
+  // of 2^(2 × 2). A goal of a package needs a witness chosen, which the solver refuses
+  // (`packOut`), as the old front end did.
   private def inherited =
     (count("grown") must_== Count.Finite(16))
       .and(count("derived") must_== Count.Finite(4))
@@ -264,7 +266,6 @@ class RecordsSpec extends Specification {
       .and(count("typing") must_== Count.Finite(4))
       .and(count("pack") must_== Count.Finite(4))
       .and(count("two") must_== Count.Finite(16))
-      .and(count("path") must beLike { case Count.Unresolved(_) => ok })
       .and(count("packOut") must beLike {
         case Count.Unresolved(List(why)) =>
           why must startWith("existential wildcard result construction")
@@ -358,5 +359,10 @@ class RecordsSpec extends Specification {
       )
     )
   }
+
+  // A type a path names is the witness of the package its value carries: `path(p: Pack): p.T`
+  // has one `p.T` to return, `p.x` (`p.same` answers a Boolean), so 1. The front end does not read
+  // the type `p.T` yet.
+  private def path = count("path") must_== Count.Finite(1)
 
 }

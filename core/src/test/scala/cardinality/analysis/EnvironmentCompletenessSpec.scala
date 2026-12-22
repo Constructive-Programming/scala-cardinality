@@ -5,11 +5,11 @@ import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 import org.specs2.matcher.MatchResult
 
-/** Environment completeness: concrete code outside the target, mutable state, names exports and
-  * imports bind and by-name parameters (inferred results: `InferredResultsSpec`). Every fixture is
-  * valid Scala 3.9.0 except where a name outside the sources (`foreign`, `ext`, `Ext`) is the
-  * point, and `Both`, a double definition kept as a refusal; each expected number is derived in the
-  * comment beside it.
+/** Environment completeness: concrete code outside the target, variables, names exports and imports
+  * bind and by-name parameters (inferred results: `InferredResultsSpec`). Every fixture is valid
+  * Scala 3.9.0 except where a name outside the sources (`foreign`, `ext`, `Ext`) is the point, and
+  * `Both`, a double definition kept as a refusal; each expected number is derived in the comment
+  * beside it.
   */
 class EnvironmentCompletenessSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
@@ -52,7 +52,7 @@ class EnvironmentCompletenessSpec extends Specification with InventoryFixtures {
       an object with a parent outside the sources refuses the name   ${Pending.knownLoss(
       unsuppliedThroughImport
     )}
-    Mutable state
+    Variables
       a var holds the value it was given                             $variables
       a var implements an inherited declaration in any template      $variableImplementations
       an abstract var is a declared slot                             $abstractVariable

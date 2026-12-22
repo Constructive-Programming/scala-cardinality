@@ -28,7 +28,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       an implicit parent's member is typed by the parent             $implicitParents
       a dependent, extension or context-bound override               $overrideRefusals
       a call of a declared method with explicit type arguments       $calls
-      a call needing inference reads the inferred result             $callRefusals
+      a call needing inference reads the inferred result             $callInference
       a source that does not compile refuses its untyped members     ${Pending.rejectedFixture(
       callBindings
     )}
@@ -79,9 +79,6 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       .and(found("O.f").render === "ω")
   }
 
-  // `Ext` may declare `f`; Scala intersects every base class's declaration, so one `F` reads (`Int =>
-  // Boolean`'s `apply`, `BooleanSupplier`'s `getAsBoolean`) leaves the result unknown too (true
-  // counts 2^(2^32) and 2, which only the intersection gives).
   // Scala matches parameter types too: `D.g(Boolean)` overloads `Q.g(Int)` and is a Boolean =>
   // Boolean (4); `C.f(String)` overloads `P.f(Int)`: Boolean predicates on a String (ω). A
   // private member is not inherited: `E.h` is a Boolean (2). scalac types each by its body.
@@ -174,7 +171,10 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       |trait P3 { def getAsBoolean(): Any }
       |final class G extends P3 with java.util.function.BooleanSupplier { def getAsBoolean() = true }
       |""".stripMargin)
-    // `Ext` is not supplied, so the source does not compile: no untyped member has a type.
+    // `Ext` is not supplied, so the source does not compile: no untyped member has a type. `Ext`
+    // may declare `f`; Scala intersects every base class's declaration, so one `F` reads (`Int =>
+    // Boolean`'s `apply`, `BooleanSupplier`'s `getAsBoolean`) leaves the result unknown too (true
+    // counts 2^(2^32) and 2, which only the intersection gives).
     val reason =
       "inferred result type not resolved: written without a type, in a source not compiled"
     refused(found("Q.f"), reason)
@@ -202,7 +202,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
   // scalac infers each: `id(x)` an A (x: 1); `curried[A](x)` an `A => A` (y => x or y => y: 2);
   // `Ov.h` the `Int` overload; `C.h` the inherited `Base.g`'s `Int`, which outranks the package's
   // `g` of another file (2^32 each).
-  def callRefusals = {
+  def callInference = {
     val found = counts(
       "a.scala" -> ("package p\ndef id[A](x: A): A = x\ndef curried[A](x: A)(y: A): A = x\n" +
         "def call[A](x: A) = id(x)\ndef call5[A](x: A) = curried[A](x)\n" +

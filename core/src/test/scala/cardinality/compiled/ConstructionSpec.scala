@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.Pending
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.compiled.TastyFrontEndSpec.subject
 import org.specs2.Specification
@@ -15,8 +16,14 @@ class ConstructionSpec extends Specification {
     a pattern definition binds, and one that throws builds nothing $patterns
   A constructor is a method
     a secondary one chooses the primary constructor's arguments    $secondary
+    a secondary one may build its own class's argument            ${Pending.knownLoss(
+      secondaryRecursive
+    )}
     a singleton beside values is one value of a position          $singletons
     an open position over a type parameter is the shape model's   $open
+    a method of an enum that has no value is the empty function    ${Pending.knownLoss(
+      emptyEnum
+    )}
     an eta-expanded constructor argument is the constructor       $eta
   A class whose constructor is restricted stores what its public builders build
     each at most min(its parameters, the fields others may read)  $restricted
@@ -113,8 +120,7 @@ class ConstructionSpec extends Specification {
   // `Two`: a Boolean from `u`, 2; from two Booleans, 2^4 = 16. `Gen[A]`, whose primary is
   // private: `(A, Boolean)` from `(u, a)`, `a` the one `A` and any Boolean, 2. `Lazy`: a by-name
   // argument is its Boolean, a repeated one a sequence of them, 2 · ω = 2ω. `In` is built on an instance of
-  // `Outer`, whose `o` it may pass: a Boolean from `u` and `o`, 2^2 = 4. `Rec`'s argument is its
-  // own class, which the method side refuses: no estimate stands for a secondary constructor.
+  // `Outer`, whose `o` it may pass: a Boolean from `u` and `o`, 2^2 = 4.
   // `OA.In()` may pass only the instance's `a`: 1. `OB.In(x)` calls a primary without
   // parameters: 1. A lower bound is a proof (`Boolean <:< A`): `Low(u, b)` passes an A built from `b`,
   // one of the 2^2 functions of it, 4; `OL.In(x)` passes `x`, `a`, `true` or `false`, 4, and
@@ -134,7 +140,11 @@ class ConstructionSpec extends Specification {
       )
       .and(counts("ctor.Low.<init>").last must_== Count.Finite(4))
       .and(counts("ctor.OL.In.<init>") must_== List(4, 3).map(Count.Finite(_)))
-      .and(counts("ctor.Rec.<init>").last must beLike { case Count.Unresolved(_) => ok })
+
+  // `Rec(val r: Option[Rec])`'s secondary constructor chooses an `Option[Rec]` from `u: Unit`. A
+  // `Rec` is its public field, which its public primary builds from any `Option[Rec]`: μX. 1 + X,
+  // ω, and so is `Option[Rec]` (1 + ω). From one `u`: ω. The front end refuses the recursive type.
+  private def secondaryRecursive = counts("ctor.Rec.<init>").last must_== Count.Countable
 
   // A tuple holding a singleton beside values, no type parameter: `(Sing.type, Boolean)` is the
   // estimate's 1 · 2; beside a top, `(Any, Sing.type)` is read on the method side, the top one
@@ -183,14 +193,15 @@ class ConstructionSpec extends Specification {
   // A position over a type parameter whose shape is open is the shape model's alone, whatever the
   // stored estimate says of its class: `Wrap` stores the sequence of `A`s it is given, any of
   // infinitely many built from the input's at every nonempty length, ε₀; `Ev` stores the evidence it is given, of which there
-  // is one at most, 1 (the old front end's counts).
-  // `Rose`'s companion always throws, so its value case `Leaf` is never built, and `Node` has no
-  // base case: no `Rose` exists, and `name` is the one function from none, 1, never the ω an
-  // inhabited receiver would leave; the empty sum is not read: `?`.
+  // is one at most, 1.
   private def open =
     (count("ctor.Wrap.<init>") must_== Count.Epsilon)
-      .and(count("ctor.Rose.name").toString must contain("an enclosing sum not read"))
       .and(count("ctor.Ev.<init>") must_== Count.Finite(1))
+
+  // `Rose`'s companion always throws, so its value case `Leaf` is never built, and `Node` has no
+  // base case: no `Rose` exists, and `name` is the one function from none, 1, never the ω an
+  // inhabited receiver would leave. The front end does not read the empty sum yet.
+  private def emptyEnum = count("ctor.Rose.name") must_== Count.Finite(1)
 
   // A class's constructor argument written as its eta-expansion (`[G[_]] =>> HAp[G]`, which the
   // compiler also writes for a bare `HAp`) is the constructor: `HFT`'s stored `ok` is 2 whatever

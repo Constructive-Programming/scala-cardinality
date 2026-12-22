@@ -81,9 +81,10 @@ class ConversionClosureSpec extends Specification with InventoryFixtures {
     "calls inline method lib.Far.toS, which uses scala.compiletime.codeOf"
   )
 
-  // `n + y` on an untyped local (a qualifier whose own implicit scope is not read): an inline
-  // extension + in Far's companion may answer when no member accepts the arguments, and reads its
-  // call site. Unreached, firstE counts as its `def` twin (every Int => Int, 2^(2^37)).
+  // `n + y` on a local scalac types an Int: an inline extension + in Far's companion would answer
+  // only where no member accepts the arguments, and would read its call site. Nothing the body
+  // reaches names `Far`, so the extension is no candidate: firstE counts as its `def` twin (every
+  // Int => Int, 2^(2^37)).
   private val extLib = "lib.scala" -> """package lib
     |final class Far
     |object Far {

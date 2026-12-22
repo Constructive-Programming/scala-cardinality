@@ -61,7 +61,6 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
       secondaryBody
     )}
       the primary's arguments: by-name, repeated, none, evidence      $primaryArguments
-    Identities
   """
 
   def givenAliases = {

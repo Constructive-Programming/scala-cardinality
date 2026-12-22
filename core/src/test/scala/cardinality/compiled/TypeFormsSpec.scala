@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.Pending
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
@@ -16,11 +17,17 @@ class TypeFormsSpec extends Specification {
     a match on a named tuple is not reduced                 $namedStuck
     another opaque type of the library is one value (rule F) $libraryOpaque
     a wildcard argument is the witness of an input package  $wildcards
-    a bounded wildcard, or one returned, is no number       $wildcardsRefused
+    a bounded wildcard is the witness of an input package   ${Pending.knownLoss(
+      wildcardsBounded
+    )}
+    a wildcard returned is no number                        $wildcardsRefused
     a class bound every lower bound is an instance of       $classBounds
     a class bound a lower bound is no instance of           $classBoundsUnread
     a constructor's bounded type parameter gives its proofs $boundedConstructors
     a constructor of constructors is a rigid head          $nestedKinds
+    a lambda of another body or order is a rigid head       ${Pending.knownLoss(
+      nestedKindsOther
+    )}
     an export's alias, a fixed projection, a lambda applied $aliases
     a sealed case's invariant parameter in a variant slot   $variance
   """
@@ -179,8 +186,18 @@ class TypeFormsSpec extends Specification {
       .get
       .count
 
-  private def unresolved(names: String*) =
-    names.map(count).must(contain(beLike[Count] { case Count.Unresolved(_) => ok }).forall)
+  // Each row refused with the one reason that starts with its expected text.
+  private def unresolved(rows: (String, String)*) =
+    rows
+      .map((name, reason) =>
+        (name -> count(name)) must beLike {
+          case (_, Count.Unresolved(List(why))) =>
+            why must startWith(reason)
+        }
+      )
+      .reduce(_ and _)
+
+  private val Unread = "not read from compiled classes yet: "
 
   private def size(name: String): Option[String] =
     rows.sources
@@ -203,8 +220,10 @@ class TypeFormsSpec extends Specification {
     )).and(size("Flags") must_== Some("4"))
 
   // Scala reduces no case of `Fst` on a named tuple (it is no tuple to a match type), though its
-  // fields are ground: the row is no number, never the projection's Boolean.
-  private def namedStuck = unresolved("N.stuck")
+  // fields are ground: never the projection's Boolean. The front end refuses the type it does not
+  // reduce; the model's count, 0, is pending in `SyntaxFeaturesSpec.namedStuck`.
+  private def namedStuck =
+    unresolved("N.stuck" -> s"${Unread}a type: (scala.NamedTuple.NamedTuple[")
 
   // `IArray` is an opaque alias of the standard library the standard model does not hold, and no
   // site of the module is inside `scala`'s scope, so `IArray[Int]` is one value on both sides
@@ -227,16 +246,25 @@ class TypeFormsSpec extends Specification {
       )
       .and(count("W.steps") must_== Count.Countable)
 
-  // A bounded wildcard, and one for a bounded parameter (whose witness has `on` to read), are not
-  // read; a package built as a result is refused by the solver.
-  private def wildcardsRefused = unresolved("W.bounded", "W.boundedParameter", "W.result")
+  // A bounded wildcard is the witness of an input package as an unbounded one is. `W.bounded`'s
+  // `Option[? <: A]` is None or Some of a value nothing consumes (no other input takes an A): 2,
+  // and a Boolean of it one of 2^2 = 4. `W.boundedParameter`'s `Flagged[?]` holds an `a` whose
+  // witness lies below the open `Flag1`: its one observation is `a.on`, 2 (`OpenRecords`), and a
+  // Boolean of it one of 2^2 = 4. The front end does not read a wildcard type argument yet.
+  private def wildcardsBounded =
+    List("W.bounded", "W.boundedParameter").map(count) must_== List.fill(2)(Count.Finite(4))
+
+  // A package built as a result needs a witness chosen, which the solver refuses (as
+  // `RecordsSpec`'s `packOut`).
+  private def wildcardsRefused =
+    unresolved("W.result" -> "existential wildcard result construction and repackaging")
 
   // A lower bound that is an instance of the class bound leaves it a no-op (the old
   // `BinderBoundsSpec`): x, On or Off, 3 (`ok`, `obj`, `matchable`); x, true or false, 3
   // (`boolVal`); `Sub` has no case, x alone, 1; `Explicit` x or E1, 2. A trait extending a
   // universal trait is no universal trait (only one written `extends Any` is): `U1` is an `AnyRef`
-  // (3.9.0 accepts `summon[U1 <:< AnyRef]` and `universal[U1](U1a)`), x or U1a, 2; the old front
-  // end refuses it.
+  // (Scala accepts `summon[U1 <:< AnyRef]` and `universal[U1](U1a)`), x or U1a, 2; the old front
+  // end refused it.
   private def classBounds =
     List(
       "K.ok",
@@ -250,9 +278,13 @@ class TypeFormsSpec extends Specification {
       .map(count) must_== List(3, 3, 3, 3, 1, 2, 2).map(Count.Finite(_))
 
   // `Flag` is no `AnyVal`, `Boolean` no `AnyRef`, and `Flag` lies below `A <: AnyVal` through
-  // `B`: Scala rejects every call (E057), and no row is a number.
-  private def classBoundsUnread =
-    unresolved("K.anyval", "K.anyref", "K.cross")
+  // `B`: Scala rejects every call (E057). The front end does not read a lower bound beside a class
+  // bound it is no instance of: each row is refused on it. The model's count, 1 in a vacuous
+  // context, is pending in `BinderBoundsSpec` (`classBounds`, `reachedClassBounds`).
+  private def classBoundsUnread = {
+    val reason = s"${Unread}a structural lower bound beside a class bound"
+    unresolved(List("K.anyval", "K.anyref", "K.cross").map(_ -> reason)*)
+  }
 
   // A constructor builds its fields from its arguments; a bound converts a value up, never down
   // (the old `StoredValueSoundnessSpec` rows): `C1`, `Holder2`, `D1` and `O2.C` have their one
@@ -263,12 +295,18 @@ class TypeFormsSpec extends Specification {
 
   // `G` is `[y] =>> G[y]`, `Option` is `[y] =>> Option[y]` and `Either` is `[a, b] =>> Either[a,
   // b]` (the old `HigherKindedBindingSpec`): `eta`, `named` and `same` have x, 1 each. `traverse`
-  // has no G[F[X, B]]: its evidence `C[G]` is a rigid application nothing eliminates, 0. A lambda
-  // of another body or order (`other`, `swapped`) is no number yet.
+  // has no G[F[X, B]]: its evidence `C[G]` is a rigid application nothing eliminates, 0.
   private def nestedKinds =
-    (List("T.eta", "T.named", "T.same", "FT.traverse").map(count) must_== List(1, 1, 1, 0).map(
+    List("T.eta", "T.named", "T.same", "FT.traverse").map(count) must_== List(1, 1, 1, 0).map(
       Count.Finite(_)
-    )).and(unresolved("T.other", "T.swapped"))
+    )
+
+  // A lambda of another body (`[y] =>> Either[Unit, y]` is no `Option`) or order (`[a, b] =>>
+  // Either[b, a]` is no `Either`) is another argument of the rigid `F`: nothing turns the
+  // `F[Option]` or `F[Either]` given into it, so `other` and `swapped` have no body, 0 each. The
+  // front end does not read the lambda yet.
+  private def nestedKindsOther =
+    List("T.other", "T.swapped").map(count) must_== List.fill(2)(Count.Finite(0))
 
   // `Option` is `Types.Option = (A, A)` through each export (the old
   // `EnvironmentCompletenessSpec`): x._1 or x._2, 2 each. A projection of a member a refinement
@@ -297,11 +335,18 @@ class TypeFormsSpec extends Specification {
   // whose arguments are not `Function1`'s in order), `VTop` (an invariant sealed level below,
   // whose case takes A left of an arrow), `VIn` (A in an invariant slot of `VRef`), `VConA` (a
   // field `A` beside a contravariant slot holds values of supertypes of Boolean), `VLam` (A left
-  // of an arrow inside a type lambda argument).
+  // of an arrow inside a type lambda argument). The front end refuses each on the case named.
   private def variance = {
     val read = List("Co" -> 5, "Twice" -> 16, "Con" -> 4, "W" -> 2, "Q" -> 4, "Bare" -> 2)
     (read.map((n, _) => count(s"VU$n.<init>")) must_== read.map((_, c) => Count.Finite(c)))
-      .and(unresolved(List("Fn", "Al", "Top", "In", "ConA", "Lam").map(n => s"VU$n.<init>")*))
+      .and(unresolved(refused.map((n, kase) => s"VU$n.<init>" -> s"$Subtype: tf.$kase")*))
   }
+
+  private val Subtype =
+    s"${Unread}a sealed subtype that does not pass its own parameters to its parent"
+
+  private val refused =
+    List("Fn" -> "VFnK", "Al" -> "VAlK", "Top" -> "VMid", "In" -> "VInK", "ConA" -> "VConAK")
+      .appended("Lam" -> "VLamK")
 
 }

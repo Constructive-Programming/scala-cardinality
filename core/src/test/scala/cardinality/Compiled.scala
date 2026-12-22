@@ -320,8 +320,8 @@ object Compiled {
       .map("%02x".format(_))
       .mkString
 
-  // A compile the compiler does not finish (a fixture of 70 aliases and a partial alias application
-  // keeps 3.9.0's typer busy) counts as rejected: the fixture is read as written.
+  // A compile that does not finish within `Limit` counts as rejected: the fixture is read as
+  // written.
   private val Limit = 60000L
 
   // `body` on a daemon thread: its answer (false where it threw), none where it is still running

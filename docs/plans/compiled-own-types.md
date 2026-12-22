@@ -19,10 +19,10 @@ abstract type member reached through a path read as open, and the leftovers belo
   scala3-compiler are Test dependencies only.
 - Tests (`core/testFull`): 2,062 examples, 0 failures, 368 pending (526 at `b53f9bf`): (c) known
   loss 306, rejected fixture 54, uncompiled support 6, and 2 of `ArticleCardinalitySpec`'s own
-  targets; [pending.txt](compiled-own-types/pending.txt) lists the 261 `Pending.*` examples
-  (`PendingInventorySpec` checks it). The leftover cleanup re-pinned the two (a) examples (`ReportHygieneSpec`: the refinement layouts now
-  agree on a count, not on an old refusal; operator names compare as a set, not in the old row
-  order) and removed the empty (b) and count-differs classes.
+  targets; [pending.txt](compiled-own-types/pending.txt) lists the 267 `Pending.*` examples
+  (`PendingInventorySpec` checks it). The leftover cleanup re-pinned the two (a) examples
+  (`ReportHygieneSpec`: the refinement layouts now agree on a count, not on an old refusal;
+  operator names compare as a set, not in the old row order) and removed the empty (b) and count-differs classes.
 - Gates: `core/testFull`, `plugin/scripted` (5 of 5), `millPlugin/test`, `scalafmtCheckAll`,
   `scalafixAll --check`, `scripts/check-file-metrics.sh`, CPD (25 tokens) and `coverageAll`
   (core 94.45% statements, 90.20% branches; floor 90%) pass. scalac's coverage phase skips a

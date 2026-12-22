@@ -653,11 +653,12 @@ class TastyFrontEndSpec extends Specification {
   //     shared state and a case's other parent no matter.
   //   - A tuple multiplies, 2 × 3. `Fn` is a function of its parameter; a constructor alias is a
   //     dash. A union adds, 2 + 1, once where both sides are one type, 2; an intersection is its
-  //     narrowest part (`Matchable` is `Any`), 2. A list of strings is ω and one of functions over them ε₀; a function
-  //     from `Nothing` is the algebra's 0. `Option` adds one, 3; a map is (1 + 1)^2 = 4 and so is
-  //     a partial function; a set is 2^3 = 8; `Either` is 2 + 1; an array of nothing is the empty
-  //     one; a literal type is one value. `Rec` is R = 1 + R: from 0, 1, then 2, and a cycle that
-  //     keeps growing widens to its tier, ω (`Fixpoint`).
+  //     narrowest part (`Matchable` is `Any`), 2. A list of strings is ε₀, and so is a list of
+  //     functions over them; a function from `Nothing` is the algebra's 0. `Option` adds one, 3;
+  //     a map is (1 + 1)^2 = 4 and so is a partial function; a set is 2^3 = 8; `Either` is
+  //     2 + 1; an array of nothing is the empty one; a literal type is one value. `Rec` is
+  //     R = 1 + R: from 0, 1, then 2, and a cycle that keeps growing widens to its tier, ω
+  //     (`Fixpoint`).
   //   - An opaque alias's row shows its representation, 2, and a class outside its scope stores
   //     one value of it (rule F). A type is read where it is written: `Scope.Wrap` stores its
   //     Boolean and `Scope.Al` is that Boolean too, 2 × 2 in `SeesWrap`. `Scope.T` named outside
@@ -857,8 +858,7 @@ class TastyFrontEndSpec extends Specification {
   }
 
   // An array of a type parameter the definition holds none of is refused by the standard model for
-  // good (building one needs a `ClassTag`): a `?` of the front end's own, which the gate compares,
-  // not a row to come.
+  // good (building one needs a `ClassTag`): a `?` of the front end's own, not a row to come.
   private def refused = count("demo.Refused.arr") must beLike {
     case Count.Unresolved(List(reason)) =>
       (reason must contain("Array")).and(reason must not(startWith(TastyFrontEnd.Uncovered)))

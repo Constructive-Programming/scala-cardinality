@@ -47,7 +47,6 @@ class GroundTypesSpec extends Specification {
     Boundary
       a ground-result callable on an atom is split by its literals $groundCallable
       a closed Int callable is never ω                             $closedCallable
-      a var reads as the value it was initialized with             $mutable
       an export binds a ground name; a given import binds none     $exported
       a source alias still shadows the builtin                     $sourceShadow
       a literal type is one constant of its ground type            $literalType
@@ -230,7 +229,9 @@ class GroundTypesSpec extends Specification {
       s"package $name\nfinal case class Inner(b: Byte)\nfinal case class Outer(x: Long, i: Inner)\n" +
         "final case class C(n: String)\nfinal case class O(id: Long, c: C)"
     val rows = all("a.scala" -> pkg("ka"), "b.scala" -> pkg("kb"))
-    // |Long|·|Inner| = 2^64 · 2^8, not 2^64 · (2^8)^(2^8); |Long|·|C| is the capacity 2^64 times ω.
+    // |Long|·|Inner| = 2^64 · 2^8, not 2^64 · (2^8)^(2^8). |Long|·|C| is 2^64·ω; the row reads the
+    // infinite position through the estimate, which gives `Long` its capacity, the bound ≤2^64
+    // (v1.md §2): it prints ≤2^64·ω.
     (rows.filter(_.name.endsWith(".Outer.<init>")).map(_.count).distinct === List(
       Count.Finite(BigInt(2).pow(72))
     )).and(
@@ -243,6 +244,8 @@ class GroundTypesSpec extends Specification {
     count("case class F(f: (Int => Int) => Int)", "F.<init>") ===
       Count.Symbolic(pow(2, pow(2, N(two37 + 5))))
 
+  // `String => String` is ε₀. `Name`'s |String|·|Int| is 2^32·ω; through the estimate `Int` is its
+  // capacity, the bound ≤2^32 (v1.md §2): the row prints ≤2^32·ω.
   def infinitePosition =
     (count("case class Reducer(run: String => String)", "Reducer.<init>").render === "ε₀")
       .and(count("case class Name(n: String, k: Int)", "Name.<init>").render === "≤2^32·ω")
@@ -295,13 +298,6 @@ class GroundTypesSpec extends Specification {
     count("def f(g: Int => Int, x: Int): Int = g(x)") ===
       Count.Symbolic(pow(2, pow(2, N(two37 + 37))))
 
-  // The model excludes mutation, so `n` is the 0 it holds: `get` has no Int input and may return
-  // any of the 2^32 values, as `def get: Int` alone may.
-  def mutable =
-    count("class C { var n: Int = 0; def get: Int = n }", "C.get") === Count.Finite(
-      BigInt(2).pow(32)
-    )
-
   // `export foo.Int` defines `Int` as an alias of a declaration the sources do not supply, `?` (an
   // unsupplied declaration, v1.md §2), worded by the package the classpath does not hold; a given
   // selector brings the given instance `""` (a fixed value, no input) and no type name.
@@ -338,8 +334,9 @@ class GroundTypesSpec extends Specification {
       "Higher-order application is unsupported"
     )
 
-  // `fs` empty: only x (1); one f: x, f(x), f(f(x)), … — ω. Every length has 2^32 Int constants,
-  // so c(0) ≥ 2 and c(1) ≥ 2: ω (finite programs bound it by ℵ₀).
+  // `fs` empty: only x (1); one f: x, f(x), f(f(x)), … — ω; and so for every length n ≥ 1,
+  // c(n) = ω. The method is a choice for every length: Π_n c(n) = ω^ω = ε₀. `xs: A*` into an
+  // Int: every length has 2^32 Int constants, so c(0) ≥ 2 and c(1) ≥ 2: (2^32)^ω = ω.
   def repeatedAtoms =
     (count("def f[A](x: A)(fs: (A => A)*): A = x") === Count.Epsilon)
       .and(count("def f[A](xs: A*): Int = 0") === Count.Countable)

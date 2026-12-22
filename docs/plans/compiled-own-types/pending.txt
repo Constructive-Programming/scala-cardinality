@@ -34,6 +34,8 @@
 (c) known loss | CardinalitySpec | and its row says so, not the placeholder ω
 (c) known loss | CardinalitySpec | sealed parent with abstract child
 (c) known loss | CardinalitySpec | sealed parent without concrete subtypes
+(c) known loss | ConstructionSpec | a method of an enum that has no value is the empty function
+(c) known loss | ConstructionSpec | a secondary one may build its own class's argument
 (c) known loss | ContextBindersSpec | a deeper binder of the same type hides the outer one
 (c) known loss | ContextBindersSpec | a nested using, given or own binder hides the outer one
 (c) known loss | ContextBindersSpec | a parameter an extends clause substitutes is the compiler's
@@ -81,6 +83,7 @@
 (c) known loss | InlineMethodsSpec | an import inside the body that the body applies nothing from
 (c) known loss | InlineScopesSpec | a qualified this names its own template
 (c) known loss | KindedIdentitySpec | overloads that differ only in a binder's kind stay apart
+(c) known loss | MethodAnalysisSpec | do not project a second constructor parameter list
 (c) known loss | MethodMatchProjectionSpec | do not confuse a case-class product with a tuple
 (c) known loss | MethodMatchProjectionSpec | do not guess fixed-pattern identity or skip an unknown case
 (c) known loss | MethodMatchProjectionSpec | do not skip a nested pattern on an abstract component
@@ -107,6 +110,7 @@
 (c) known loss | PolymorphicMemberSpec | records of unrelated traits are distinct evidence
 (c) known loss | PureCodeSpec | an open subclass's overridable members are reasons
 (c) known loss | ReceiverConstructorsSpec | a hidden leaf built inside a family-typed factory is its space
+(c) known loss | RecordsSpec | a type a path names is the witness its package carries
 (c) known loss | ReentrySpec | a creator application or `copy` builds as `new` does
 (c) known loss | ReentrySpec | a literal searches only where its type is not the result type
 (c) known loss | ReentrySpec | a receiver's subclass with code of its own may run any member
@@ -173,6 +177,8 @@
 (c) known loss | TopTypesUnionSpec | a self type outside the sources
 (c) known loss | TransparentInlineSpec | a closed transparent result is still narrowed at the call site
 (c) known loss | TransparentInlineSpec | a transparent result of an open class may be a subclass
+(c) known loss | TypeFormsSpec | a bounded wildcard is the witness of an input package
+(c) known loss | TypeFormsSpec | a lambda of another body or order is a rigid head
 (c) known loss | TypeMemberBoundarySpec | a member scrutinee is spelled by its path
 (c) known loss | TypeMemberBoundarySpec | a nested class's fields are what a member builds
 (c) known loss | TypeMemberBoundarySpec | a parent's private alias is that parent's own

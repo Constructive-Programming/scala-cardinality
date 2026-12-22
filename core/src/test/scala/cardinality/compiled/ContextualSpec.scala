@@ -146,7 +146,7 @@ class ContextualSpec extends Specification {
   // given `g`, the alias given `Two.k` is an `Option[Boolean]` (3 values) computed from `g`'s Boolean: 3^2.
   // An abstract given with a `using` clause is a function of it: `Fed.feed` is one of the 2^2
   // functions Boolean => Boolean, so `Fed.get`, a Boolean computed from it, is one of 2^4 = 16.
-  // (The old front end reads `feed` as a Boolean and says 2^2 = 4, though it reads the same
+  // (The old front end read `feed` as a Boolean and said 2^2 = 4, though it read the same
   // member written `implicit def` as the function: a correction.)
   private def deferred =
     (count("Later.other") must_== Count.Finite(4))
@@ -159,7 +159,7 @@ class ContextualSpec extends Specification {
   // returns `x` or `y`, and `choose` returns `x` or the A its `Option[A]` may hold, 2. A class's
   // abstract extension method is a method of its instance, which a body in the class may call on
   // any Boolean: `Exts.get` is a Boolean computed from `tag`, one of the 2^2 functions, 2^4 = 16.
-  // (The old front end leaves `tag` out and says 2: a correction.)
+  // (The old front end left `tag` out and said 2: a correction.)
   private def extensions =
     (count(".flip") must_== Count.Finite(4))
       .and(count(".or") must_== Count.Finite(2))

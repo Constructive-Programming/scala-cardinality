@@ -61,7 +61,7 @@ class GroundEnvironmentSpec extends Specification {
       floating point positions count equals classes exactly          $floats
       an enclosing template's parameters are captures                $outerCaptures
       a singleton beside a value takes the estimate's reading        $singletonPositions
-      a symbolic value space agrees only with a wide estimate        $symbolicDisagreement
+      a symbolic value space agrees with the estimate's tier         $symbolicAgreement
     Anonymous evidence
       two anonymous evidences of one ground type are unreachable     $anonymousGround
     Pinned limits
@@ -629,7 +629,8 @@ class GroundEnvironmentSpec extends Specification {
       "f.scala" -> "package xx\nimport yy.Inner\ndef f(i: Inner): Boolean = true"
     )
     // Both readings follow the import to `y.Inner(s: String)`, ω, over package `x`'s `Inner`
-    // (2^8): an explicit import outranks another file's package member.
+    // (2^8): an explicit import outranks another file's package member. `Outer`'s row reads the
+    // closed position through the estimate, whose bound is that ω.
     (rows("x.f") === Count.Countable)
       .and(rows("x.Outer.<init>") === Count.Bounded(EffectiveOmega))
       .and(rows("xx.f") === Count.Finite(4))
@@ -690,8 +691,10 @@ class GroundEnvironmentSpec extends Specification {
       .and(rows("OuterB.InnerB.<init>") === Count.Finite(9))
   }
 
-  // Each `W` position is read in its own package, as the estimate binds `C`: |Inner.type|·|C| (2^8 —
-  // a capacity —, 2). The shape model would count the functions of the position instead. A position
+  // Each `W` position is read in its own package, as the estimate binds `C`: |Inner.type|·|C|. In
+  // `kg` the estimate gives `Byte` its capacity, the bound ≤2^8 (v1.md §2), of exactly the 256
+  // values `V` counts; in `kb`, 2. The shape model would count the functions of the position
+  // instead. A position
   // that names an unsupplied `Missing` is `?` (an unsupplied declaration, v1.md §2), as the
   // classpath words it.
   def singletonPositions = {
@@ -717,14 +720,13 @@ class GroundEnvironmentSpec extends Specification {
       )
   }
 
-  // Both readings take `O.Inner` as the object's member, a symbolic value space the estimate saturates
-  // at an infinite tier: they agree. Both read `q.X` through the parameter `q: Other` (`X = Byte`,
-  // 2^8), not the object `q` (a symbolic space): they agree, at the estimate's 2^8. Where the method
-  // side reads `Int` as the member `O` inherits (`Char => Boolean`, 2^(2^16)) and the estimate as the
-  // builtin (2^32), the symbolic space is wider than any literal: they cannot be one type. A path
-  // through `a.b`'s `val x: Foo` is no longer read through package `a`'s object: 2^8, as scalac,
-  // exact.
-  def symbolicDisagreement =
+  // Both readings take `O.Inner` as the object's member, a symbolic value space the estimate
+  // saturates at an infinite tier: they agree. Both read `q.X` through the parameter `q: Other`
+  // (`X = Byte`, 2^8), not the object `q` (a symbolic space): they agree, at the estimate's 2^8.
+  // Both read `Int` as the member `O` inherits (`Char => Boolean`, 2^(2^16), register D29), never
+  // the builtin. A path through `a.b`'s `val x: Foo` is no longer read through package `a`'s
+  // object: 2^8, as scalac, exact.
+  def symbolicAgreement =
     (count(
       "final case class Inner(b: Byte)\nobject O { final case class Inner(f: (Int => Int) => Int) }\n" +
         "final case class Outer(i: O.Inner)",

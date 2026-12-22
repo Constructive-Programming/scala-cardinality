@@ -13,7 +13,7 @@ class CorrectionsSpec extends Specification {
   def is = s2"""
   A count earlier readings got wrong
     a hidden field module code outside the class reads is observed $outside
-    a member private to the instance is read on `this` alone       $local
+    a field private to its class is refused at a site inside it    $local
     a concrete class nothing extends is final, written open or not $open
     an enum whose construction throws has no value on either side  $thrown
     a class never built stores nothing, nor does a class inside it $unbuilt
@@ -148,15 +148,20 @@ class CorrectionsSpec extends Specification {
       .and(counts("out.Use.xb", Count.Finite(4)))
       .and(size("fix.Comp") must_== Some(TinySize(4)))
       // `PO.obs.f(k)` runs the private `Impl.f`, which reads `b`: through the public `Obs.f` the
-      // site reaches it, so `Ko` is 2 × 2 and `ko` one of 2^4 (the old front end misses it, 2^2).
+      // site reaches it, so `Ko` is 2 × 2 and `ko` one of 2^4 (the old front end missed it, 2^2).
       .and(next("out.Use.ko") must_== Count.Finite(16))
 
   // TASTy pickles an explicit `private[this]` member and a `private` one the compiler found read on
-  // `this` alone the same. `PT.m` may not select `o.x` (its receiver's `a`, 2^2), `PV.m` may
-  // (2^(2 × 2)): neither argument is read, and so the old front end reads them.
+  // `this` alone the same, so a site inside the class cannot tell whether it may select `o.x`
+  // (`PT`'s may not, `PV`'s may). Rule B keeps a field `?` where the site is in its class or its
+  // companion (v1.md §2): `PT.m` and `PV.m` are refused, on the parameter that is no public field.
   private def local =
-    unread(next("fix.PT.m"), "a parameter that is no public field")
-      .and(unread(next("fix.PV.m"), "a parameter that is no public field"))
+    (next("fix.PT.m") must_== Count.Unresolved(List(s"$Record: fix.PT")))
+      .and(next("fix.PV.m") must_== Count.Unresolved(List(s"$Record: fix.PV")))
+
+  private val Record =
+    "not read from compiled classes yet: a capability record with a parameter that is no " +
+      "public field"
 
   // A concrete class nothing extends is final, written `open` or not: `OpJ` reads its parent
   // compiled from Java as `ClJ` does, and `m` is one of the 2^2 functions of `x`.
@@ -203,10 +208,10 @@ class CorrectionsSpec extends Specification {
       )
 
   // `DRSub` is never built, so its override of `m` never runs: on every `DR`, `m` is `true`, and
-  // `g` is one of the 2^2 functions of `x` (the old front end lets `m` vary: 2^(2 × 2)). `DMLive`
+  // `g` is one of the 2^2 functions of `x` (the old front end let `m` vary: 2^(2 × 2)). `DMLive`
   // is built and overrides `m`, which varies: `DM.g` is one of 2^(2 × 2). A record of a trait or
   // abstract class something never built extends is not read yet (`DT`, `DA`, which the old front
-  // end counts with `m` varying, 2^(2 × 2)). `LLX` is built but for `LL.x`'s initializer, which is
+  // end counted with `m` varying, 2^(2 × 2)). `LLX` is built but for `LL.x`'s initializer, which is
   // the choice being counted: `m` varies, and `x` is an Int computed from it, (2^32)^(2^2) = 2^128.
   private def dormant =
     (next("fix.DR.g") must_== Count.Finite(4))

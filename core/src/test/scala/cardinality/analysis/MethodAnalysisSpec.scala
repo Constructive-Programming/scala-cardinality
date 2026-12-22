@@ -33,7 +33,9 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       stop type-resolution cycles with an unresolved diagnostic   ${Pending.rejectedFixture(
       recursive
     )}
-      do not project a second constructor parameter list          $hiddenField
+      do not project a second constructor parameter list          ${Pending.knownLoss(
+      hiddenField
+    )}
       do not construct through a private constructor              $privateConstructor
       read an abstract case class as the record of its members    $abstractCase
       count a module's concrete producers as no implementation    $concreteProducers
@@ -80,9 +82,11 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
 
   def constructorSpaces = {
     // A constructor's count is the product of its parameters' value spaces: an `Int` is exactly
-    // 2^32 values, a sealed family the sum of its cases, and a `=>` hole countable. A parameter
-    // neither reading can take whole keeps the shape model's diagnostic instead of a number
-    // resting on an unknown name.
+    // 2^32 values, a sealed family the sum of its cases. `Nat` is μX. 1 + X, ω: the row reads the
+    // recursive position through the estimate (a recursive position takes the estimate's size,
+    // `TastyFrontEndSpec.constructors`), whose bound is that ω. A parameter neither reading can
+    // take whole keeps the shape model's diagnostic instead of a number resting on an unknown
+    // name.
     val holder = entry("case class Holder[A](value: A, count: Int)", "Holder.<init>")
     val succ = entry(
       "sealed trait Nat\ncase object Zero extends Nat\ncase class Succ(n: Nat) extends Nat",
@@ -144,7 +148,11 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     ).count === Count.Finite(3)
 
   def hiddenField =
-    // The second parameter list is not part of the product, so `extract` has no accessible field.
+    // The second parameter list is not part of the product, so `extract` has no accessible field:
+    // `Hidden` is a final case class (closed world) whose public primary builds it, and `secret`
+    // is no member nothing reads, one value (rule B). A `Hidden[A]` gives no A: `extract` has no
+    // body, 0, as the reviewed `CanGet.get`. The front end refuses on the parameter that is no
+    // public field.
     cardinality.Compiled
       .analyze(
         inputs(
@@ -154,11 +162,12 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       )
       .find(_.name == "extract")
       .get
-      .count must beLike { case Count.Unresolved(_) => ok }
+      .count === Count.Finite(0)
 
   def privateConstructor =
     // The private constructor stays internal to the class, so an outside caller has no way to
-    // build one: `make` has no construction available and must not claim a number.
+    // build one: `make` has no construction available and must not claim a number (rule B: no
+    // constructor or factory the site may call).
     cardinality.Compiled
       .analyze(
         inputs(
@@ -168,7 +177,9 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       )
       .find(_.name == "make")
       .get
-      .count must beLike { case Count.Unresolved(_) => ok }
+      .count === Count.Unresolved(
+      List("a capability record with no constructor or factory the site may call: Secret")
+    )
 
   // The class's own rows count as any abstract class's: its constructor builds nothing from no
   // parameters (1), and its declared `value` has no `A` to delegate to (0). A Holder is no product
@@ -406,8 +417,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     // The mirror pattern eo's carriers use: the child's binder pins the parent's slot by the
     // same name, and `Nothing` pins a covariant slot bottom-up — `Missing` belongs to every
     // `Opt[A]`. The family resolves; an `A` has no producer, which is the reviewed `CanGet.get`
-    // zero. Sum-domain branching stays deferred exactly as it does for enums — the sealed
-    // family and its enum twin answer alike.
+    // zero: splitting on the case leaves the `Missing` branch with no A. The sealed family and
+    // its enum twin answer alike.
     val code =
       """sealed trait Opt[+A]
          |case class Have[A](value: A) extends Opt[A]
@@ -596,10 +607,19 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
         cardinality.Compiled.withheld("class Unknown[A]"),
       "choose"
     )
-    // Outside `Hidden`, `Id[A]` is one value (rule F): no `A` to return.
+    // Outside `Hidden`, `Id[A]` is one value (rule F): no `A` to return. `Ordering` is a class of
+    // a dependency the front end does not read yet; `Unknown` is not supplied (v1.md §2).
     (representation.count === Count.Finite(0))
-      .and(context.count must beLike { case Count.Unresolved(_) => ok })
-      .and(capability.count must beLike { case Count.Unresolved(_) => ok })
+      .and(
+        context.count === Count.Unresolved(
+          List("not read from compiled classes yet: a class of a dependency: scala.math.Ordering")
+        )
+      )
+      .and(
+        capability.count === Count.Unresolved(
+          List("not read from compiled classes yet: a member the classpath does not hold: Unknown")
+        )
+      )
   }
 
   def recursive =
