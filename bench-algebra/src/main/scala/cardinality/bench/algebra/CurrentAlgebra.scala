@@ -9,7 +9,7 @@ import cardinality.capacity.*
   */
 final class CurrentAlgebra extends Algebra {
   type Value = Size
-  def number(n: Int): Size = Size(0, 0, FinitePart.exact(BigInt(n)))
+  def number(n: Int): Size = Size.finite(FinitePart.exact(BigInt(n)))
   def omega: Size = EffectiveOmega
   def add(a: Size, b: Size): Size = a + b
   def multiply(a: Size, b: Size): Size = a * b

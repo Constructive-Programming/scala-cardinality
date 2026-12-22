@@ -1,6 +1,6 @@
 # Symbolic algebra evaluation
 
-Isolated, unpublished sbt/JMH project comparing Symja 3.2.0, Rings 2.5.5, a hand-rolled
+Isolated, unpublished sbt/JMH project comparing Symja 3.2.0, Rings 2.5.8, a hand-rolled
 four-coordinate model carrier (the design issue #39 plans), and this checkout's cardinality
 `Size`/`Natural` baselines.
 It is not aggregated by the root project and does not add dependencies to core. See
