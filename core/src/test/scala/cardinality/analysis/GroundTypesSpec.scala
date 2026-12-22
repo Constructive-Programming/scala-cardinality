@@ -48,7 +48,7 @@ class GroundTypesSpec extends Specification {
       a ground-result callable on an atom is split by its literals $groundCallable
       a closed Int callable is never ω                             $closedCallable
       a var reads as the value it was initialized with             $mutable
-      an export binds a ground name; a given import binds none     ${Pending.knownLoss(exported)}
+      an export binds a ground name; a given import binds none     $exported
       a source alias still shadows the builtin                     $sourceShadow
       a literal type is one constant of its ground type            $literalType
       higher-order use of a ground domain stays unresolved         $higherOrder
@@ -302,7 +302,8 @@ class GroundTypesSpec extends Specification {
       BigInt(2).pow(32)
     )
 
-  // `export foo.Int` defines `Int` as an alias of a declaration the sources do not supply; a given
+  // `export foo.Int` defines `Int` as an alias of a declaration the sources do not supply, `?` (an
+  // unsupplied declaration, v1.md §2), worded by the package the classpath does not hold; a given
   // selector brings the given instance `""` (a fixed value, no input) and no type name.
   def exported =
     unresolvedOn(
@@ -311,14 +312,14 @@ class GroundTypesSpec extends Specification {
           "package foo\nclass Int"
         )
       ),
-      "declaration not supplied: foo.Int"
+      "a member the classpath does not hold: foo"
     )
       .and(
-        // A given selector binds no type name: String => String over transparent countable data,
-        // ω as for the plain signature.
+        // A given selector binds no type name: f is the plain String => String, ω^ω = ε₀
+        // (docs/plans/omega-polynomials.md).
         count(
           "object foo { given String = \"\" }\nimport foo.given String\ndef f(x: String): String = x"
-        ) === Count.Countable
+        ) === Count.Epsilon
       )
 
   def sourceShadow =

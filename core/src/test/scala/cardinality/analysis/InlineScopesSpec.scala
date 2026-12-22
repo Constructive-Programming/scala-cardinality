@@ -15,13 +15,9 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
 
   def is = s2"""
     Definitions inside an inline body are read where they are written
-      a local method's using clause, context bound and default         ${Pending.knownLoss(
-      localClauses
-    )}
+      a local method's using clause, context bound and default         $localClauses
       a local method or given read like a supplied one                  $localPassing
-      this in an anonymous class, a local class, a local given          ${Pending.knownLoss(
-      nestedThis
-    )}
+      this in an anonymous class, a local class, a local given          $nestedThis
       a qualified this names its own template                           ${Pending.knownLoss(
       qualifiedThis
     )}
@@ -31,12 +27,8 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
     )}
       a local type that hides an outer one is the local one            $localTypes
     Applications are read to their last clause
-      a clause a callee does not take applies its result's apply        ${Pending.knownLoss(
-      furtherClauses
-    )}
-      library and Predef results applied again                          ${Pending.knownLoss(
-      libraryClauses
-    )}
+      a clause a callee does not take applies its result's apply        $furtherClauses
+      library and Predef results applied again                          $libraryClauses
       clauses a callee takes are its own                                $ownClauses
     Runtime classes, alias chains and verdicts
       classOf of an array of a type variable reifies the variable       ${Pending.knownLoss(
@@ -73,7 +65,10 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
   // true, then false; viaDefault 5, then 9 under `given Int = 9` — the given implicit search fills
   // at the local call, and the default evaluated there, are expanded at each call site. The def
   // twin pickD prints true at both. The `Has[Boolean]` given `bound` leaves to search is declared
-  // here and not in the shared prelude, whose other fixture has no use for it.
+  // here and not in the shared prelude, whose other fixture has no use for it. The compiler
+  // resolves each given where the inline body is written, so each refusal names the inline callee
+  // it reaches, its summonFrom an inline match in the compiled tree: the anonymous givens by their
+  // lines (`Gs.<given@4>`, `Hs.<given@10>`) and `Gs.fromGiven`.
   def localClauses = {
     val found = rows(flagGiven + """object Hs {
       |  inline given Has[Boolean] = summonFrom {
@@ -100,9 +95,9 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |    read
       |  }
       |}""".stripMargin)
-    refused(found("U.pick"), "inline method: leaves a given of read to implicit search")
-      .and(refused(found("U.bound"), "inline method: leaves a given of read to implicit search"))
-      .and(refused(found("U.viaDefault"), "calls inline method fromGiven, which uses"))
+    refused(found("U.pick"), "calls inline method Gs.<given@4>, which uses inline match")
+      .and(refused(found("U.bound"), "calls inline method Hs.<given@10>, which uses inline match"))
+      .and(refused(found("U.viaDefault"), "calls inline method Gs.fromGiven, which uses"))
       .and(refused(found("U.viaDefault.h"), "definition inside an inline method: viaDefault"))
       .and(found("U.pickD") === Count.Finite(4))
   }
@@ -151,7 +146,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  }
       |  inline def plainAnon(x: Int): Int = runPlain(new Plain { def k: Int = this.base + x })
       |}""".stripMargin)
-    val expands = "calls inline method h, which uses scala.compiletime.summonFrom"
+    val expands = "calls inline method Mid.h, which uses inline match"
     refused(found("U.anon"), expands)
       .and(refused(found("U.local"), expands))
       .and(refused(found("U.viaGiven"), expands))
@@ -238,25 +233,25 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |    mk(x)
       |  }
       |}""".stripMargin)
-    val expands = "calls inline method apply, which uses scala.compiletime.summonFrom"
+    val expands = "calls inline method Fn.apply, which uses inline match"
     refused(found("U.viaDef"), expands)
       .and(refused(found("U.viaCurried"), expands))
       .and(refused(found("U.viaVal"), expands))
       .and(refused(found("U.viaLocal"), expands))
   }
 
-  // Fixture clauses: viaGet, viaOrElse and viaIdentity print 5, then 9. A library member's or
-  // Predef function's result is not read, so the apply a further clause selects is refused.
+  // Fixture clauses: viaGet, viaOrElse and viaIdentity print 5, then 9. The compiled tree types each
+  // result a Fn, so the apply a further clause selects is Fn's inline one: refused, naming it.
   def libraryClauses = {
     val found = rows(fn + """object U {
       |  inline def viaGet(x: Int): Int = Some(new Fn).get(x)
       |  inline def viaOrElse(o: Option[Fn], x: Int): Int = o.getOrElse(new Fn)(x)
       |  inline def viaIdentity(x: Int): Int = identity(new Fn)(x)
       |}""".stripMargin)
-    val unread = "selects apply on a value whose type is not read: the result of"
-    refused(found("U.viaGet"), s"$unread get on Some")
-      .and(refused(found("U.viaOrElse"), s"$unread getOrElse on scala.Option"))
-      .and(refused(found("U.viaIdentity"), s"$unread identity"))
+    val expands = "calls inline method Fn.apply, which uses inline match"
+    refused(found("U.viaGet"), expands)
+      .and(refused(found("U.viaOrElse"), expands))
+      .and(refused(found("U.viaIdentity"), expands))
   }
 
   // A function result's apply is Function1's, both clauses of a curried method are its own, and

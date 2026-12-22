@@ -60,9 +60,7 @@ class GroundEnvironmentSpec extends Specification {
       a representation budget breach names its limit                 $budget
       floating point positions count equals classes exactly          $floats
       an enclosing template's parameters are captures                $outerCaptures
-      a singleton beside a value takes the estimate's reading        ${Pending.knownLoss(
-      singletonPositions
-    )}
+      a singleton beside a value takes the estimate's reading        $singletonPositions
       a symbolic value space agrees only with a wide estimate        $symbolicDisagreement
     Anonymous evidence
       two anonymous evidences of one ground type are unreachable     $anonymousGround
@@ -694,7 +692,8 @@ class GroundEnvironmentSpec extends Specification {
 
   // Each `W` position is read in its own package, as the estimate binds `C`: |Inner.type|·|C| (2^8 —
   // a capacity —, 2). The shape model would count the functions of the position instead. A position
-  // the estimate declines (an unsupplied `Missing`) is `?` with the estimate's reason.
+  // that names an unsupplied `Missing` is `?` (an unsupplied declaration, v1.md §2), as the
+  // classpath words it.
   def singletonPositions = {
     val rows = counts(
       "kg.scala" ->
@@ -712,7 +711,7 @@ class GroundEnvironmentSpec extends Specification {
         rows("kg.M.<init>") ===
           Count.Unresolved(
             List(
-              s"declaration not supplied: Missing (${"not declared in the sources or stdlib-model/1"})"
+              "not read from compiled classes yet: a member the classpath does not hold: Missing"
             )
           )
       )

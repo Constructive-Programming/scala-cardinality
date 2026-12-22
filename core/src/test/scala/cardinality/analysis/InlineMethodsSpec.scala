@@ -18,19 +18,13 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       forwarding, choosing and comparing bodies                      $plainBodies
       an inline parameter read as a value, twice, or passed on       $inlineParameters
       an inline extension and an inline method calling one           $inlineCalls
-      inline vals and inline givens named in the body                ${Pending.knownLoss(
-      inlineValues
-    )}
+      inline vals and inline givens named in the body                $inlineValues
       definitions nested in a passing inline method                  $nestedPassing
       library members, extractors, named arguments, overriding       $libraryAndSyntax
     Compile-time operations refuse, wherever they hide
       scala.compiletime renamed, qualified, aliased or relative      $compileTimeNames
-      a passing-looking method calling a failing one                 ${Pending.knownLoss(
-      transitive
-    )}
-      an inline parameter inspected by a callee                      ${Pending.knownLoss(
-      inspectedParameter
-    )}
+      a passing-looking method calling a failing one                 $transitive
+      an inline parameter inspected by a callee                      $inspectedParameter
       a runtime type test on a type the expansion instantiates       $typeTests
       a given the compiler resolved, summon, valueOf                 $searches
       an abstract inline declaration and its implementation          $abstractInline
@@ -61,7 +55,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       a conversion local to another method is found nowhere else     $conversionScope
       an exported or a local conversion the body does not apply      $conversionVisibility
     Verdicts and reasons
-      a cycle of inline calls is decided as one                      ${Pending.knownLoss(cycles)}
+      a cycle of inline calls is decided as one                      $cycles
       reasons quote what they name                                   $reasonPhrases
   """
 
@@ -114,7 +108,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
 
   // useLimit: every Int => Boolean, 2^(2^32); viaGiven names the passing inline given gv (an Int:
   // 2^32); viaBad names one whose summonFrom reads the call site (fixture a6 r: 0, and 4 under a
-  // given "abcd").
+  // given "abcd"), refused as the compiled tree holds it, an inline match.
   def inlineValues = {
     val found = rows("""import scala.compiletime.summonFrom
       |object Pos {
@@ -132,7 +126,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       .and(
         refused(
           found("Pos.viaBad"),
-          "calls inline method bad, which uses scala.compiletime.summonFrom"
+          "calls inline method Pos.bad, which uses inline match"
         )
       )
   }
@@ -193,7 +187,8 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       .and(refused(found("Neg.relative"), uses))
   }
 
-  // Fixture a6 r: wrapper[Int](1) is 1, and 7 under a call-site `given Int = 7`.
+  // Fixture a6 r: wrapper[Int](1) is 1, and 7 under a call-site `given Int = 7`: refused, naming
+  // Neg.leaf and its summonFrom as the compiled tree holds it, an inline match.
   def transitive = {
     val found = rows("""import scala.compiletime.summonFrom
       |object Neg {
@@ -202,7 +197,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |}""".stripMargin)
     refused(
       found("Neg.wrapper"),
-      "calls inline method leaf, which uses scala.compiletime.summonFrom"
+      "calls inline method Neg.leaf, which uses inline match"
     )
   }
 
@@ -215,8 +210,10 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def matches(inline x: Int): Int = inline x match { case 1 => 10; case _ => 20 }
       |  inline def viaMatch(y: Int): Int = matches(y)
       |}""".stripMargin)
-    refused(found("Neg.passes"), "calls inline method inspects, which uses inline if")
-      .and(refused(found("Neg.viaMatch"), "calls inline method matches, which uses inline match"))
+    refused(found("Neg.passes"), "calls inline method Neg.inspects, which uses inline if")
+      .and(
+        refused(found("Neg.viaMatch"), "calls inline method Neg.matches, which uses inline match")
+      )
   }
 
   // Fixture a6 b1: isA[String](1) is false where the method `isAd[String](1)` is true — Scala
@@ -659,7 +656,8 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
   }
 
   // ping and pong call each other and nothing else: every Int => Int each; tick and tock call each
-  // other, and tock's summonFrom refuses both, whichever is read first.
+  // other, and tock's summonFrom (an inline match in the compiled tree) refuses both, whichever is
+  // read first.
   def cycles = {
     val found = rows("""import scala.compiletime.summonFrom
       |object Cy {
@@ -673,10 +671,10 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       .and(
         refused(
           found("Cy.tick"),
-          "calls inline method tock, which uses scala.compiletime.summonFrom"
+          "calls inline method Cy.tock, which uses inline match"
         )
       )
-      .and(refused(found("Cy.tock"), "uses scala.compiletime.summonFrom"))
+      .and(refused(found("Cy.tock"), "inline method: uses inline match"))
   }
 
   // Fixture a6-quality leak: f's `c` is the companion `Foo`, whose `apply` builds a `Foo` (2^32

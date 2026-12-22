@@ -190,9 +190,11 @@ class TypeMemberBoundarySpec extends Specification {
   }
 
   // A trait with no term member has the empty record: h — 1 (the result is one value), k — the 4
-  // functions of b. Every template a parameter, parent, self type or constructor modifier may give
-  // a term member — or no instance at all (`CNothing(n: Nothing)`, CROSSCHECK X6) — keeps the
-  // abstract-representation reason.
+  // functions of b. CNothing's and Abs's field is of the empty Nothing, so neither class has a value
+  // (ruling 1, CROSSCHECK X6; Abs's subclasses pass a Nothing too): nothing and abs are functions
+  // from an empty domain, 1 each. Priv's constructor is private and no factory builds it: rule B's
+  // refusal. A Selfy's self type is not visible through `c: Selfy`, so its record is empty, one
+  // value: selfy is a Boolean, 2.
   def typesOnly = {
     val found = entries("""
       trait T
@@ -214,27 +216,23 @@ class TypeMemberBoundarySpec extends Specification {
         type X
       def selfy(c: Selfy): Boolean = ???
     """)
-    // Each keeps the capability record's own reason (CNothing has no instance — X6 — and its
-    // hidden parameter is what the record cannot witness; nothing extends it, so it is final in the
-    // closed world; Priv is final too, and no factory builds it: rule B). Sub's unbounded X opens as
-    // the witness
+    // Sub's unbounded X opens as the witness
     // of the package each value carries: the record's observable content is `b`'s Int, and sub's
     // implementations are the functions from it to Boolean — 2^(2^32); the witness is unobservable
     // and adds nothing.
-    val reasons = List(
-      "final class field not observable injectively: CNothing.n",
-      "open class with hidden constructor state: Abs.n",
-      "receiver has no public constructor: Priv",
-      "self type not resolved: Base"
-    )
-    val open = List("nothing", "abs", "priv", "selfy")
-      .zip(reasons)
-      .map((name, reason) => found(name) === Count.Unresolved(List(reason)))
     (found("h") === Count.Finite(1))
       .and(found("k") === Count.Finite(4))
       .and(found("sub") === Count.Symbolic(pow(2, BigInt("4294967296"))))
       .and(found("CNothing.<init>") === Count.Finite(0))
-      .and(open.reduce(_ and _))
+      .and(found("nothing") === Count.Finite(1))
+      .and(found("abs") === Count.Finite(1))
+      .and(
+        refused(
+          found("priv"),
+          "a capability record with no constructor or factory the site may call: Priv"
+        )
+      )
+      .and(found("selfy") === Count.Finite(2))
   }
 
   def projection =

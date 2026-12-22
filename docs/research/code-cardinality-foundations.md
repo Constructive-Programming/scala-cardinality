@@ -1456,9 +1456,11 @@ a value the scope has; a pattern that may add a type equation (a constructor, ty
 pattern with a type parameter of an enclosing method or class in scope) refuses every count but a
 one-valued result's; a context-function literal's parameters are contextual parameters of its
 scope and bind its clause once (the definition's result does not wrap the literal again).
-Inherited concrete code reading a parent's constructor parameter no public field exposes is
-refused unless the template passes the argument itself and no member, field or import of its body
-rebinds a name the argument reads (`open class with hidden constructor state: P.h`). An `inline
+Inherited concrete code reading a parent's constructor parameter no public field exposes holds the
+argument the template passed. Where a member, field or import of the template's body rebinds a name
+the argument reads, that argument is one more value. The model counts it (owner ruling 2026-12-21).
+The TASTy reading refuses it for now (`a capture a nearer scope binds again, held by other code:
+a`). An `inline
 given` alias is read by D27 as an inline method, and a row in a scope of an inline method's body
 shares that method's verdict (counted when it passes, refused as `definition inside an inline
 method` when it does not). Local block values and local nullary given aliases, singleton enum

@@ -632,8 +632,9 @@ class CapabilitySpec extends Specification {
       .and(found("Ovl2.other") === Count.Symbolic(pow(2, pow(2, BigInt(2).pow(32) + 3))))
   }
 
-  // U's instances pass P any p: a free Boolean beside b — functions of (b, p), 16 (it read 4). A
-  // hidden parameter observed only through a final member is refused.
+  // U's instances pass P any p: a free Boolean beside b — functions of (b, p), 16 (it read 4). V's
+  // instances pass H any x (rule B: H's public primary builds every field value), which the final
+  // get reads injectively (ruling 1 leaves it read): get is a free Boolean beside b, 16 too.
   def parentState = {
     val found = one("""
       class P(val p: Boolean)
@@ -642,7 +643,7 @@ class CapabilitySpec extends Specification {
       trait V extends H { def target(b: Boolean): Boolean }
     """)
     (found("U.target") === Count.Finite(16))
-      .and(refused(found("V.target"), "open class with hidden constructor state: H.x"))
+      .and(found("V.target") === Count.Finite(16))
   }
 
   // A `private[v7]` constructor is reached by every file of v7: X overrides m — functions of (b, m),
@@ -667,8 +668,9 @@ class CapabilitySpec extends Specification {
   // R passes P its argument. A subclass could override the field (scalac 3.9.0 only warns, and the
   // override is what `p` reads), but in the closed world none does: p is true, and R.target ranges
   // over b — 4; with RO overriding it, p is a free Boolean — functions of (b, p), 16. C's own `val
-  // x` overrides P2's x: one Boolean, 16 (it read 2^8, x twice). T's `val p` override hides the
-  // argument Q's p would hold: refused.
+  // x` overrides P2's x: one Boolean, 16 (it read 2^8, x twice). T's `val q` override, which
+  // nothing overrides again, is the constant true, and the argument Q's q would hold is read by
+  // nothing at the site: one value (ruling 1). T.target ranges over b, 4.
   def parentField = {
     val found = one("""
       class P(val p: Boolean)
@@ -686,7 +688,7 @@ class CapabilitySpec extends Specification {
     (found("R.target") === Count.Finite(4))
       .and(overridden("R.target") === Count.Finite(16))
       .and(found("C.target") === Count.Finite(16))
-      .and(refused(found("T.target"), "open class with hidden constructor state: Q.q"))
+      .and(found("T.target") === Count.Finite(4))
   }
 
   // In the closed world no template overrides p: an R's p is the true it passes, so g is true or
@@ -803,9 +805,9 @@ class CapabilitySpec extends Specification {
       object Use { def g(t: T): Boolean = t.p }
     """)("Use.g") === Count.Finite(4)
 
-  // Trait parameters, an extension member and a pattern-defined member of an open receiver (DestrO
-  // overrides p) are
-  // observations this reading does not take apart: each refused with its reason. An abstract `var`
+  // An extension member is an observation this reading does not take apart (capability-records.md,
+  // Limits): refused with its reason. A pattern-defined member of an open receiver is read: DestrO
+  // overrides p, so p is a free A beside a, and q is a's copy: pick is a or p, 2. An abstract `var`
   // is its getter (D-pure: the model has no mutation, the setter is an effect): Mut is (v, x), and
   // an A is t.v or t.x — 2.
   def unreadMembers = {
@@ -826,10 +828,17 @@ class CapabilitySpec extends Specification {
     // A `val` trait parameter is a public field: the record is the pair (seed, x), both A, so the
     // goal returns one of the two A-members - two implementations (the projections).
     (found("U.tp") === Count.Finite(2))
-      .and(refused(found("U.pl"), "open class with hidden constructor state: Plain.hidden"))
+      // Plain's `hidden` is read by nothing: one value (ruling 1), so a Plain[A] is its x, and pl
+      // has the one implementation t.x.
+      .and(found("U.pl") === Count.Finite(1))
       .and(found("U.mut") === Count.Finite(2))
-      .and(refused(found("U.ext"), "capability record with an extension member not read: Ext"))
-      .and(refused(found("Destr.pick"), "destructured member of an open receiver not read: Destr"))
+      .and(
+        refused(
+          found("U.ext"),
+          "an extension method among the members of a capability record: twice"
+        )
+      )
+      .and(found("Destr.pick") === Count.Finite(2))
   }
 
   // y's result is inferred, and y is open (Inf2O overrides it): its type is unknown. Rec's records nest without end.
@@ -845,8 +854,9 @@ class CapabilitySpec extends Specification {
       .and(refused(found("U.rec"), "recursive type not read: Rec"))
   }
 
-  // Only the final get observes H's hidden x: refused (the true count is 4: t.get, !t.get, true,
-  // false), never 2.
+  // Only the final get observes H's x, and injectively: an instance of T passes H any x (rule B, H's
+  // public primary), and one of T2 passes PT any x, so get is a free Boolean on each — 4 (t.get,
+  // !t.get, true, false), never 2.
   def parentHidden = {
     val found = one("""
       class H(x: Boolean) { final def get: Boolean = x }
@@ -855,8 +865,7 @@ class CapabilitySpec extends Specification {
       trait T2 extends PT
       object Use { def f(t: T): Boolean = t.get; def f2(t: T2): Boolean = t.get }
     """)
-    refused(found("Use.f"), "open class with hidden constructor state: H.x")
-      .and(refused(found("Use.f2"), "open class with hidden constructor state: PT.x"))
+    (found("Use.f") === Count.Finite(4)).and(found("Use.f2") === Count.Finite(4))
   }
 
   // L(R) = R, B, C, A (R extends C with B): B's final m overrides A's, although a breadth-first walk

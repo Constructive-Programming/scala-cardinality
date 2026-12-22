@@ -269,18 +269,20 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     |  def plain[A](a: A, b: A): Hide[A] = new Hide[A](a) { def seed: A = peek }
     |}""".stripMargin
 
-  // `peek` returns h, the argument the template passed: where a member hides a name the argument
-  // reads, the body cannot write the argument again, so `peek` is one more value (shadowed: a or b,
-  // 2, never 1; applied: f(true), never 0) — refused. Where nothing hides it, `peek` is `a`: a or b,
-  // 2.
+  // `peek` returns h, the argument the template passed, read injectively. Where a member hides a
+  // name the argument reads, the body cannot write the argument again, so `peek` is one more value:
+  // shadowed's seed and a are the outer a (peek) or b, 2, never 1; named's Impl the same, 2;
+  // applied's seed is f(true) alone (the member f hides the outer f), 1, never 0. Where nothing
+  // hides it, `peek` is `a`: a or b, 2.
   def hiddenState = {
     val found = rows(hidden)
-    val reason = "open class with hidden constructor state: Hide.h"
-    refused(found("Hidden.shadowed.<new#1>.seed"), reason)
-      .and(refused(found("Hidden.shadowed.<new#1>.a"), reason))
-      .and(refused(found("Hidden.named.Impl.seed"), reason))
-      .and(refused(found("Hidden.applied.<new#1>.seed"), reason))
-      .and(found("Hidden.plain.<new#1>.seed").render === "2")
+    List(
+      "Hidden.shadowed.<new#1>.seed" -> "2",
+      "Hidden.shadowed.<new#1>.a" -> "2",
+      "Hidden.named.Impl.seed" -> "2",
+      "Hidden.applied.<new#1>.seed" -> "1",
+      "Hidden.plain.<new#1>.seed" -> "2"
+    ).map((row, count) => found(row).render === count).reduce(_ and _)
   }
 
   private lazy val passed = rows(

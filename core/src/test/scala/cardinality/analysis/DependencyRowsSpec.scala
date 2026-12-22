@@ -25,7 +25,7 @@ class DependencyRowsSpec extends Specification {
   def is = s2"""
     A Scala 3 dependency
       counts as its source does, or refuses                           $parity
-      supplies what the module alone cannot name                      ${Pending.knownLoss(supplied)}
+      supplies what the module alone cannot name                      $supplied
       is no row of the module                                         $noRows
       a compiled inline body is read: its caller counts               $inlineBody
       an inline override in it is expanded where a receiver may be it $inlineOverride
@@ -36,9 +36,7 @@ class DependencyRowsSpec extends Specification {
       a class's state and a sealed interface's subclasses are not read ${Pending.knownLoss(
       javaHidden
     )}
-      nothing of it is read without it                                ${Pending.knownLoss(
-      javaAlone
-    )}
+      nothing of it is read without it                                $javaAlone
       `Object` is `Any`; a wildcard is read, a raw type is not        ${Pending.knownLoss(
       javaSignatures
     )}
@@ -51,7 +49,6 @@ class DependencyRowsSpec extends Specification {
       a JDK module other than java.base is read where a source names it ${Pending.knownLoss(
       jdkModule
     )}
-      with no classpath at all a JDK module is not read              ${Pending.knownLoss(jdkUnread)}
   """
 
   private def counts(report: Report): Map[String, Count] =
@@ -134,10 +131,13 @@ class DependencyRowsSpec extends Specification {
   }
 
   // The module compiles against the dependency either way; read without it the names are not
-  // declared anywhere the analysis reads.
+  // declared anywhere the analysis reads: an unsupplied declaration, `?` (v1.md §2), worded by the
+  // package the classpath does not hold.
   def supplied =
     List("endo", "pair", "mkPair", "light", "suit", "flag", "show", "built", "fed")
-      .map(name => refused(counts(alone)(s"t.$name"), "declaration not supplied"))
+      .map(name =>
+        refused(counts(alone)(s"t.$name"), "a member the classpath does not hold: tastyfixtures")
+      )
       .reduce(_ and _)
 
   // A dependency is environment: the rows are the module's own, as read without it.
@@ -249,11 +249,15 @@ class DependencyRowsSpec extends Specification {
       .and(refused(throughJava("j.box"), "hidden constructor state"))
       .and(refused(throughJava("j.shape"), "hidden constructor state"))
 
-  // Every row of the Java module refuses without the dependency, for the class it cannot name: none
-  // of the counts above is the module's own.
+  // Every row of the Java module refuses without the dependency, for the package it cannot name (an
+  // unsupplied declaration, `?`): none of the counts above is the module's own.
   def javaAlone =
     (aloneJava.keySet === throughJava.keySet)
-      .and(aloneJava.values.map(refused(_, "declaration not supplied")).reduce(_ and _))
+      .and(
+        aloneJava.values
+          .map(refused(_, "a member the classpath does not hold: javafixtures"))
+          .reduce(_ and _)
+      )
 
   // AnyFn's one method is `Object apply(Object)`, and Java's Object is Any: an Any => Any, whose
   // input is one value and whose output is ω (v1.md §2, a top type by its place): ω ways to build
@@ -295,8 +299,8 @@ class DependencyRowsSpec extends Specification {
       .and(throughScala2("s.out") === Count.Finite(2))
       .and(throughScala2("s.drop") === Count.Finite(1))
       .and(unsupplied("s.drop") === Count.Finite(1))
-      .and(refused(unsupplied("s.mkOut"), "declaration not supplied"))
-      .and(refused(unsupplied("s.out"), "declaration not supplied"))
+      .and(refused(unsupplied("s.mkOut"), "a member the classpath does not hold"))
+      .and(refused(unsupplied("s.out"), "a member the classpath does not hold"))
   }
 
   // `AbsolutePath` is a sealed case class whose one child is anonymous (`new AbsolutePath(p) {}`),
@@ -357,8 +361,8 @@ class DependencyRowsSpec extends Specification {
   }
 
   // `java.sql.ClientInfoStatus` is a Java enum of four constants: 2^4 = 16 predicates. `java.awt`'s
-  // `List` (java.desktop) is its rooted declaration, a class whose state is not read, and no
-  // `declaration not supplied`.
+  // `List` (java.desktop) is its rooted declaration, a class whose state is not read, never a member
+  // the classpath does not hold.
   def jdkModule = {
     val read = counts(Compiled.reportOver(Nil, jdkUse))
     (read("j.status") === Count.Finite(16))
@@ -368,14 +372,5 @@ class DependencyRowsSpec extends Specification {
   private val jdkUse = "j/J.scala" ->
     ("package j\nimport java.sql.*\ndef status(s: ClientInfoStatus): Boolean = ???\n" +
       "object A { import java.awt.*; def list(l: List): Boolean = ??? }\n")
-
-  // A report with no dependency classpath at all reads neither module. A build always passes one,
-  // and the compiled front end always has the JDK to read: this reading is the scalameta front
-  // end's alone.
-  def jdkUnread = {
-    val unread = counts(Compiled.report(jdkUse))
-    refused(unread("j.status"), "declaration not supplied")
-      .and(refused(unread("j.A.list"), "declaration not supplied: java.awt.List"))
-  }
 
 }

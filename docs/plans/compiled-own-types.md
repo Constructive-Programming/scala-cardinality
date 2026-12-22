@@ -19,7 +19,7 @@ abstract type member reached through a path read as open, and the leftovers belo
   scala3-compiler are Test dependencies only.
 - Tests (`core/testFull`): 2,062 examples, 0 failures, 368 pending (526 at `b53f9bf`): (c) known
   loss 306, rejected fixture 54, uncompiled support 6, and 2 of `ArticleCardinalitySpec`'s own
-  targets; [pending.txt](compiled-own-types/pending.txt) lists the 359 `Pending.*` examples. The
+  targets; [pending.txt](compiled-own-types/pending.txt) lists the 344 `Pending.*` examples. The
   leftover cleanup re-pinned the two (a) examples (`ReportHygieneSpec`: the refinement layouts now
   agree on a count, not on an old refusal; operator names compare as a set, not in the old row
   order) and removed the empty (b) and count-differs classes.

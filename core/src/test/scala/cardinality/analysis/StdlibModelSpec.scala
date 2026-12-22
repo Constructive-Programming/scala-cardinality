@@ -74,9 +74,6 @@ class StdlibModelSpec extends Specification {
       an unsupplied wildcard rebinds no model name                  $wildcardRefusal
       a supplied namespace answers instead                          $wildcardSupplied
       a JDK wildcard reads List by its rooted name                   $javaWildcard
-      a JDK class outside java.base is refused with no classpath     ${Pending.knownLoss(
-      javaAwtUnread
-    )}
       listed stdlib namespaces shadow no model name                 ${Pending.knownLoss(
       listedNamespaces
     )}
@@ -686,14 +683,6 @@ class StdlibModelSpec extends Specification {
       .and(count(code, "W.k") === Count.Finite(0))
       .and(count(code, "W.j") === Count.Finite(1))
   }
-
-  // `java.awt.List` is a component the model does not read: with no dependency classpath it is
-  // refused by its rooted name. A build always passes a classpath, and the compiled front end
-  // always has the JDK to read (`DependencyRowsSpec.jdkModule`): this reading is the scalameta
-  // front end's alone.
-  def javaAwtUnread = refused(count(awtUse, "A.l"), "declaration not supplied: java.awt.List")
-
-  private val awtUse = "import java.awt.*\nobject A { def l(a: List): Boolean = ??? }"
 
   // scala.quoted, scala.jdk.CollectionConverters and quotes.reflect declare no model spelling
   // (Scala 3.9.0 fixtures: `summon[Option[Int] =:= scala.Option[Int]]` and the like compile under

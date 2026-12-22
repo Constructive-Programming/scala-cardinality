@@ -93,10 +93,11 @@ something else inside it: in `new Hide[A](a) { val a: A = b; def seed: A = peek 
 hides the outer `a`, so `peek` is one more value (`seed` is a or b, 2) and a reading without it
 would say 1. So where a level's own code reads such a parameter and the template does not pass it
 directly with arguments whose names (other than its own constructor parameters) no member or
-field of the template or of its levels, and no import of its body, rebinds, every row of the
-template is refused: `open class with hidden constructor state: Hide.h`. This applies to any
-template, named final classes too (`final class Impl extends Hide[A](a) { val a: A = b; … }`), and
-an intermediate level passing a parent's argument is not followed.
+field of the template or of its levels, and no import of its body, rebinds, the model still counts
+`peek` as the one more value it is (shadowed `seed` 2, `applied` 1), and the TASTy reading does not
+take it yet. It refuses such a row as `a capture a nearer scope binds again, held by other code: a`
+(`DefinitionInventorySpec.hiddenState`, pending). This applies to any template, named final classes
+too (`final class Impl extends Hide[A](a) { val a: A = b; … }`).
 
 A member that holds a hidden capture keeps it in the environment. In `def mk(n: Boolean): P = new
 P(n) { override def m(b: Boolean): Boolean = !b }` with `class P(val n: Boolean)`, the inherited
@@ -226,8 +227,8 @@ two secondaries are two scopes. Ordinals move only when the definition around th
 - A pattern that may refine a type parameter in scope: `pattern of an enclosing case clause may
   refine a type: case TInt()` on every count but a one-valued result's; a pattern whose class pins
   no argument (`case Some(_)`) is refused as well.
-- Parent state the template's members may not reach: `open class with hidden constructor state:
-  P.h`.
+- Parent state the template's members may not reach, which the model counts and the TASTy
+  reading does not take yet: `a capture a nearer scope binds again, held by other code: a`.
 - An anonymous class nested in a method of an open template whose parent declares a member of the
   same name as one of its own: `inherited override identity not resolved: m` (the outer template's
   declaration is another member, a reading this does not yet settle); an anonymous given whose

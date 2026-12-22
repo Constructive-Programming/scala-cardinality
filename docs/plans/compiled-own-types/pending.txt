@@ -52,18 +52,15 @@
 (c) known loss | DependencyRowsSpec | a JDK module other than java.base is read where a source names it
 (c) known loss | DependencyRowsSpec | a class of it has a count where the module alone refuses
 (c) known loss | DependencyRowsSpec | a class's state and a sealed interface's subclasses are not read
-(c) known loss | DependencyRowsSpec | nothing of it is read without it
-(c) known loss | DependencyRowsSpec | supplies what the module alone cannot name
-(c) known loss | DependencyRowsSpec | with no classpath at all a JDK module is not read
 (c) known loss | EnvironmentCompletenessSpec | a member of the scope hides an enclosing method's parameter
 (c) known loss | EnvironmentCompletenessSpec | a path through a value is never read as an object
 (c) known loss | EnvironmentCompletenessSpec | an object with a parent outside the sources refuses the name
+(c) known loss | EnvironmentSoundnessSpec | an enum case pinned to one instantiation adds no value
 (c) known loss | EnvironmentSoundnessSpec | keep a capture a final implementation reads past a shadow
 (c) known loss | EnvironmentSoundnessSpec | read a parent that is an inherited member class
 (c) known loss | EnvironmentSoundnessSpec | refuse a name an unsupplied parent may declare
 (c) known loss | EnvironmentSoundnessSpec | refuse a parent reached with two instantiations
 (c) known loss | EnvironmentSoundnessSpec | refuse a self type this reading does not enumerate
-(c) known loss | EnvironmentSoundnessSpec | refuse an enum case pinned to one instantiation
 (c) known loss | EnvironmentSoundnessSpec | refuse an inherited given as an overlap, not an ambiguity
 (c) known loss | EnvironmentSoundnessSpec | refuse evidence a later given of the block shadows
 (c) known loss | EnvironmentSoundnessSpec | refuse evidence a named import or an export may beat
@@ -75,8 +72,6 @@
 (c) known loss | GeneralInfixApplicationSpec | reports missing external effect dependencies rather than syntax
 (c) known loss | GroundEnvironmentSpec | a member reading the receiver is refused
 (c) known loss | GroundEnvironmentSpec | a self type's members shadow the builtin
-(c) known loss | GroundEnvironmentSpec | a singleton beside a value takes the estimate's reading
-(c) known loss | GroundTypesSpec | an export binds a ground name; a given import binds none
 (c) known loss | HigherKindedBindingSpec | a bounded binder's evidence is not provably unrelated
 (c) known loss | HigherKindedBindingSpec | a foreign callee reports only itself
 (c) known loss | HigherKindedBindingSpec | a foreign evidence names the foreign type
@@ -94,25 +89,16 @@
 (c) known loss | InferredResultsSpec | a dependent, extension or context-bound override
 (c) known loss | InferredResultsSpec | an instance of a class outside the sources is read as written
 (c) known loss | InlineMethodsSpec | a conversion is read by its type, wherever it may be found
-(c) known loss | InlineMethodsSpec | a cycle of inline calls is decided as one
 (c) known loss | InlineMethodsSpec | a member that does not apply falls back to an extension
-(c) known loss | InlineMethodsSpec | a passing-looking method calling a failing one
 (c) known loss | InlineMethodsSpec | an extension on its own type parameter may answer anything
-(c) known loss | InlineMethodsSpec | an inline parameter inspected by a callee
 (c) known loss | InlineMethodsSpec | implicit search through extensions, context functions, eta
-(c) known loss | InlineMethodsSpec | inline vals and inline givens named in the body
 (c) known loss | InlineMethodsSpec | names the reading cannot resolve
-(c) known loss | InlineScopesSpec | a clause a callee does not take applies its result's apply
 (c) known loss | InlineScopesSpec | a conversion behind any number of aliases is found
 (c) known loss | InlineScopesSpec | a listed namespace's wildcard binds its own terms only
-(c) known loss | InlineScopesSpec | a local method's using clause, context bound and default
 (c) known loss | InlineScopesSpec | a qualified this names its own template
 (c) known loss | InlineScopesSpec | classOf of an array of a type variable reifies the variable
-(c) known loss | InlineScopesSpec | library and Predef results applied again
-(c) known loss | InlineScopesSpec | this in an anonymous class, a local class, a local given
 (c) known loss | KindedIdentitySpec | overloads that differ only in a binder's kind stay apart
 (c) known loss | MethodAnalysisSpec | bind a renamed import, not the name it leaves behind
-(c) known loss | MethodAnalysisSpec | deny the builtin a type import shadows
 (c) known loss | MethodFeatureIntegrationSpec | avoid capture by user binders resembling internal tokens
 (c) known loss | MethodFeatureIntegrationSpec | substitute free outer types inside polymorphic bodies
 (c) known loss | MethodMatchProjectionSpec | do not confuse a case-class product with a tuple
@@ -184,7 +170,6 @@
 (c) known loss | ReportSpec | unresolved names are the reason
 (c) known loss | SingletonIntersectionMethodSpec | normalize stable alias identity
 (c) known loss | SingletonIntersectionMethodSpec | reject forward references; a missing path is terminal
-(c) known loss | StdlibModelSpec | a JDK class outside java.base is refused with no classpath
 (c) known loss | StdlibModelSpec | a constructor chooses only its parameters
 (c) known loss | StdlibModelSpec | a fixed receiver's parents are implemented
 (c) known loss | StdlibModelSpec | a listed namespace counts only through the library's head

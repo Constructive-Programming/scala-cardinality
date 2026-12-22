@@ -208,17 +208,16 @@ class TypeMemberScopeSpec extends Specification {
       "abstract type member X of Below is fixed: the constructor of Base is private"
     )
 
-  // Any file may extend Open and pick X (a second file `class Elsewhere extends Open { type X =
-  // Boolean }` compiles beside it): X is not fixed by S's cases. Only the open case's reason is true.
+  // Open is an open case of S: no supplied class fixes its X, and the counted body may implement
+  // it (the closed world), so an S is a record whose unbounded X opens as the witness each value
+  // carries (as `TypeMemberBoundarySpec.typesOnly`'s Sub). h is parametric in p.X: x or y, 2.
   def openFamily =
     entries("""
       sealed trait S:
         type X
       trait Open extends S
       def h(p: S, x: p.X, y: p.X): p.X = ???
-    """)("h") === refusal(
-      "not read from compiled classes yet: a sealed family with an abstract subtype: Open"
-    )
+""")("h") === Count.Finite(2)
 
   // A sealed base's cases, a private constructor and a higher-kinded refined member are refused at
   // the refinement; so is a refinement of a template only its own scope may extend.

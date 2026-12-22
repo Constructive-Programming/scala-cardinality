@@ -74,7 +74,7 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
     Templates and families
       read a `var` as the value it holds                           $varParameter
       refuse a self type this reading does not enumerate           ${Pending.knownLoss(selfType)}
-      refuse an enum case pinned to one instantiation              ${Pending.knownLoss(enumPin)}
+      an enum case pinned to one instantiation adds no value       ${Pending.knownLoss(enumPin)}
       read enum cases that bind or bottom-pin the parameters       $enumBinds
       read enum cases that take parameters through `extends`       $enumBindsByExtends
       refuse a sealed family with anonymous instances              $sealedAnonymous
@@ -610,22 +610,16 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
   }
 
   // `I2: G2[Unit]` is no value of `G2[A]` for an abstract A, so the enum is not the sum of all its
-  // cases at every instantiation — as the sealed twin says. `Lc(a: A)` takes its own A (Scala
-  // gives the case the enum's parameter its fields mention) and pins the enum's to Int.
+  // cases at every instantiation. `Lc(a: A)` takes its own A (Scala gives the case the enum's
+  // parameter its fields mention) and pins the enum's to Int. A parametric body has no test of A
+  // (v1.md §2), so a `G2[A]` from an `a: A` is `S2(a)` alone, and an `L[A]` is `Ln(a)` alone: 1 each,
+  // never the 2 of a sum over every case. The front end refuses both today (`a sealed subtype that
+  // does not pass its own parameters to its parent`).
   def enumPin = {
     val found = counts("Gadt.scala" -> """enum G2[A] { case I2 extends G2[Unit]; case S2(a: A) }
       |enum L[A] { case Lc(a: A) extends L[Int]; case Ln(a: A) }
       |object Use { def g2[A](a: A): G2[A] = ???; def l[A](a: A): L[A] = ??? }""".stripMargin)
-    refused(
-      found("Use.g2"),
-      "sealed subtype leaves a parameter of its parent unpinned: I2 (Unit, of G2)"
-    )
-      .and(
-        refused(
-          found("Use.l"),
-          "sealed subtype leaves a parameter of its parent unpinned: Lc (Int, of L)"
-        )
-      )
+    (found("Use.g2") === Count.Finite(1)).and(found("Use.l") === Count.Finite(1))
   }
 
   // `Sw[X, Y](x: X, y: Y) extends P[Y, X]` is `P[A, B]` with x: B, y: A: only `Sw(b, a)`, 1.

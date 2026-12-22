@@ -55,9 +55,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     )}
       bind the types a wildcard import opens                     $wildcardImport
       bind a companion wildcard across files                     $companionImport
-      deny the builtin a type import shadows                     ${Pending.knownLoss(
-      importedBuiltin
-    )}
+      deny the builtin a type import shadows                     $importedBuiltin
       bind names inside a transparent alias at its use site       $aliasImportPosition
       read the import the compiler binds, wherever it is written  $importOrder
       keep a nested module's binders in scope                     $nestedModule
@@ -534,7 +532,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
 
   def importedBuiltin = {
     // Unreadable but bound: the import names the builtin's slot and its target lives outside
-    // the sources, so the model's own `Option` must not answer for it. Without the clause the
+    // the sources (an unsupplied declaration, `?`, worded by the package the classpath does not
+    // hold), so the model's own `Option` must not answer for it. Without the clause the
     // same result type reads as the builtin sum, inhabited by `None` alone.
     val plain = entry("def none[A]: Option[A] = ???", "none").count
     val imported = cardinality.Compiled
@@ -551,7 +550,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       imported must beLike {
         case Count.Unresolved(reasons) =>
           reasons.exists(
-            _.contains("declaration not supplied: io.circe.Option (named import Option)")
+            _.contains("a member the classpath does not hold: io")
           ) must beTrue
       }
     }
