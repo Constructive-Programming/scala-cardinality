@@ -34,15 +34,20 @@ private[cardinality] object EvidenceAnalysis {
       )
 
   /** A structural bound whose values the solver can eliminate and build: no path, proof, package or
-    * constructor inside it.
+    * constructor inside it, and no sequence but one a member takes or gives.
     */
   def closed(shape: Shape): Boolean =
-    !Shape.exists(shape) {
-      case _: Singleton | _: Evidence | _: Existential => true
-      case _: Poly                                     => true
-      case _: Constructor | _: Repeated                => true
-      case _                                           => false
+    !sequenced(shape) && !Shape.exists(shape) {
+      case _: Singleton | _: Evidence | _: Existential | _: Constructor => true
+      case _                                                            => false
     }
+
+  // Whether a shape's own data holds a sequence.
+  private def sequenced(shape: Shape): Boolean = shape match {
+    case _: Repeated              => true
+    case _: Function | _: Applied => false
+    case other                    => Shape.children(other).exists(sequenced)
+  }
 
   /** A shape a proof may relate by identity: a free atom or a rigid application. */
   def endpoint(shape: Shape): Boolean = shape match {

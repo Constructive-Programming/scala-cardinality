@@ -50,6 +50,8 @@ class BinderBoundsSpec extends Specification {
       structural bounds meeting through evidence                    $meetingBounds
       structural bounds no type satisfies                           $inconsistentBounds
       an upper bound to an open trait                               $openBound
+      a bound to a record with a polymorphic member                 $polymorphicBound
+      a bound to a record whose members take or give sequences      $sequenceBound
   """
 
   private def entries(code: String, path: String = "Bounds.scala"): Map[String, Count] =
@@ -408,5 +410,85 @@ class BinderBoundsSpec extends Specification {
   def openBound =
     count("trait Open { def get: Int }\nobject V { def f[A <: Open](a: A): A = a }", "V.f") ===
       Count.Finite(1)
+
+  // A record's polymorphic member is read through the bound as beside the record itself.
+  // - `out`: tc.get(self), the one A: 1. `flag`: from tc.on alone, 2^2 = 4. `given`, the same
+  //   method over the record: 4.
+  // - `own`: tc is the one T: 1. `none`: nothing builds a T: 0.
+  // - `pick`: Pick is its two selections, beside a Boolean: 2^(2 * 2) = 16.
+  // - `above`: a T is built as a Pick, 2 for each of b's values: 2^2 = 4.
+  // - `void`: Void's member builds every type, so no x exists: 1.
+  // - `twice`: x and y may be one value: refused, as for a closed bound (`sharedCase`).
+  def polymorphicBound = {
+    val counts = entries("""
+      trait Sel[F[_]] { def on: Boolean; def get[A](fa: F[A]): A }
+      trait Pick { def pick[A](x: A, y: A): A }
+      trait Void { def any[A]: A }
+      trait Ops[F[_], A] {
+        type T <: Sel[F]
+        val self: F[A]
+        val tc: T
+        def out: A = ???
+        def flag: Boolean = ???
+        def own: T = ???
+      }
+      object U {
+        def `given`[F[_], A](self: F[A], tc: Sel[F]): Boolean = ???
+        def none[T <: Pick](b: Boolean): T = ???
+        def pick[T <: Pick](x: T, b: Boolean): Boolean = ???
+        def above[T >: Pick](b: Boolean): T = ???
+        def void[T <: Void](x: T): Boolean = ???
+        def twice[T <: Pick](x: T, y: T): T = ???
+      }
+    """)
+    (counts("Ops.out") === Count.Finite(1))
+      .and(counts("Ops.flag") === Count.Finite(4))
+      .and(counts("Ops.own") === Count.Finite(1))
+      .and(counts("U.given") === Count.Finite(4))
+      .and(counts("U.none") === Count.Finite(0))
+      .and(counts("U.pick") === Count.Finite(16))
+      .and(counts("U.above") === Count.Finite(4))
+      .and(counts("U.void") === Count.Finite(1))
+      .and(
+        refused(
+          counts,
+          "U.twice",
+          "unsupported subtype evidence interaction: values a bound views as a structural type " +
+            "may be the same case"
+        )
+      )
+  }
+
+  // A value of `T <: R` where no T is asked for is its view, so each method counts as over R
+  // itself, refusals and their reasons included. `one` builds an A from any list of them, and there
+  // is no A but its results: one([]), one([one([])]), … are ω answers for the goal A, and nothing
+  // else than Boolean's own 2 for Boolean.
+  def sequenceBound = {
+    val members = List(
+      "def one(xs: List[A]): A",
+      "def all(fa: F[A]): List[A]",
+      "def test(xs: List[A]): Boolean",
+      "def make[X](xs: List[X]): F[X]",
+      "def list[X](fa: F[X]): List[X]",
+      "def flags(b: Boolean): List[Boolean]"
+    )
+    val goals = List("Boolean", "A", "F[A]", "List[A]")
+    val counts = entries(members.zipWithIndex.map { (member, i) =>
+      val methods = goals.zipWithIndex.map((goal, j) =>
+        s"""  def over$j[F[_], A](self: F[A], r: R$i[F, A]): $goal = ???
+           |  def below$j[F[_], A, T <: R$i[F, A]](self: F[A], r: T): $goal = ???
+           |""".stripMargin
+      )
+      s"trait R$i[F[_], A] { $member }\nobject O$i {\n${methods.mkString}}\n"
+    }.mkString)
+    val pairs = for {
+      i <- members.indices
+      j <- goals.indices
+    } yield (s"O$i.over$j", s"O$i.below$j")
+    (pairs.map((_, below) => counts(below)) === pairs.map((over, _) => counts(over)))
+      .and(counts("O0.below0") === Count.Finite(2))
+      .and(counts("O0.below1") === Count.Countable)
+      .and(counts("O3.below3") === Count.Finite(1))
+  }
 
 }

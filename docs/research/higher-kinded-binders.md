@@ -76,7 +76,8 @@ not parsed, so it borrows its binder's place).
 available, never values (`summon[A <:< U]` compiles; a proof's only behaviour is the upcast).
 *Phase B1*: a bound to a binder or a rigid application is a directed view between nominal
 endpoints, a cycle of them an equality (`A >: B <: B` is `A = B`). *Phase B2*: a bound to a
-closed structural type — a sealed family, a case or final class, an enum, a builtin — views each
+closed structural type — a sealed family, a case or final class, an enum, a builtin, a record of
+members, polymorphic ones and ones over sequences included (`type T <: Foldable[F]`) — views each
 of the binder's values as the bound for elimination only (upper), or builds the binder's goal as
 the bound (lower: split-and-rebuild already reaches the bound's values, so nothing is counted
 twice). The fields a view is flattened into are values of their own, read through their own bounds
@@ -127,7 +128,7 @@ either, so the meeting is refused.
 | variance on a rigid hole (`F[+_]`) | `variant higher-kinded parameter requires subtyping between applications` |
 | bound on a higher-kinded binder or a hole | `bounded higher-kinded parameter requires its bound's capabilities` |
 | upper bound to an open trait or abstract class | `upper bound requires capability analysis` |
-| bound to a type the solver cannot eliminate (paths, proofs, packages) | `bound to a structural type requires coercion analysis` |
+| bound to a type the solver cannot eliminate (paths, proofs, packages, a sequence as its data) | `bound to a structural type requires coercion analysis` |
 | foreign bound or evidence type | the foreign name's own reason |
 | a bound whose structure holds its binder again (`A <: P[A]`, `[B <: Option[A], A <: B]`) | `recursive bound not read` |
 | the same through a subtype proof (`using A <:< B`, `B <: P[A]`) | `… a structural view holds a value of its own type` |

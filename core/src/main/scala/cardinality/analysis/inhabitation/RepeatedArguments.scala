@@ -163,6 +163,8 @@ private[cardinality] object RepeatedArguments {
       // A package the program builds holds sequences it builds too: the solver reads the package
       // (`ExistentialInputs.resultBoundary`), and its body's sequences are introduced as any are.
       case Existential(_, body) if !read => unsplit(body, read)
+      // A binder's bound reads a value as its upper type, or builds one from its lower type.
+      case Evidence(lower, upper, false) => unsplit(Function(List(lower), upper), read)
       case _: Existential | _: Evidence  =>
         Option
           .when(Shape.exists(shape)(opaque))("a sequence under an existential or a proof")
@@ -190,8 +192,13 @@ private[cardinality] object RepeatedArguments {
       )
     case Sum(alternatives) =>
       Sum(alternatives.map(a => ignoring(if (read) blank(a) else a, read)))
-    case Existential(bound, body) => Existential(bound, ignoring(body, read))
-    case other                    => below(other)(ignoring(_, read))
+    case Existential(bound, body)      => Existential(bound, ignoring(body, read))
+    case Evidence(lower, upper, false) =>
+      ignoring(Function(List(lower), upper), read) match {
+        case Function(List(from), to) => Evidence(from, to, false)
+        case _                        => shape
+      }
+    case other => below(other)(ignoring(_, read))
   }
 
   private def blank(shape: Shape): Shape = shape match {
@@ -200,7 +207,7 @@ private[cardinality] object RepeatedArguments {
     case other                                  => below(other)(blank)
   }
 
-  // `f` on the children of a shape that is no existential or proof, whose sequences stay refused.
+  // `f` on the children of a shape that is no existential or proof, each read on its own.
   private def below(shape: Shape)(f: Shape => Shape): Shape = shape match {
     case _: Existential | _: Evidence => shape
     case other                        => Shape.rebuild(other, Shape.children(other))(f)
