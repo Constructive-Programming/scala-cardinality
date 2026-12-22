@@ -3,16 +3,13 @@
 # The site itself is built by `sbt siteRender` (see the "Documentation site" job in
 # ci.yml, which renders it on every pull request). This workflow adds the deployment:
 #
-#   - pull request   → deployment on branch `<head branch>`, plus a sticky comment on the
+#   - pull request   → preview deployment on branch `<head branch>`, plus a sticky comment on the
 #                      PR with its URL
-#   - push to `main` → deployment on branch `main`
-#   - tag push `v*`  → deployment on branch `<tag>` (`v0.1.0`, ...)
+#   - push to `main` → production deployment (branch `main`)
+#   - tag push `v*`  → preview deployment on branch `<tag>` (`v0.1.0`, ...)
 #
-# Cloudflare Pages, not this workflow, decides which of these is production: a deployment
-# whose branch is the Pages project's production branch (chosen when the project is created,
-# changed in its settings) replaces production, and every other one is a preview under its
-# branch alias. If that branch is `main`, each push to `main` is production and a tag is a
-# preview.
+# `main` is the production branch of the Cloudflare Pages project (owner ruling 2026-12-22): set it
+# there when the project is created. A deployment on any other branch is a preview under its alias.
 #
 # Mirrors the sister project `eo` (same wrangler action, same comment, same trigger
 # set). The one addition is the guard below: secrets cannot be read in an `if:`

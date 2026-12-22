@@ -249,9 +249,9 @@ CI renders the site on every pull request (`ci.yml`, "Documentation site" job, a
 `docs-site`), and [deploy-site.yml](.github/workflows/deploy-site.yml) publishes it to
 Cloudflare Pages once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets exist
 together with the `scala-cardinality-docs` Pages project. Until then that workflow skips with a
-notice. It deploys every pull request, push to `main` and `v*` tag under its branch or tag name
-(`--branch`); the Pages project's production branch decides which of those is production, and
-the others are previews.
+notice. A push to `main` deploys to production; a pull request and a `v*` tag each deploy a
+preview under the branch or tag name (`--branch`). The Pages project's production branch must be
+`main`.
 
 The build has these modules:
 
