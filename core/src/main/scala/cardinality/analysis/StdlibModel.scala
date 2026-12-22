@@ -38,6 +38,9 @@ import Inhabitation.Shape
   */
 private[cardinality] object StdlibModel {
 
+  /** A declaration's fully qualified name, as the table spells it: text outside the model. */
+  opaque type Fqn <: String = String
+
   /** How the model reads an entry. */
   enum Reading {
 
@@ -79,22 +82,21 @@ private[cardinality] object StdlibModel {
     * values have spelled over those parameters (the body of the type lambda an unapplied spelling
     * denotes; empty for an entry the model does not read).
     */
-  final case class Entry(fqn: String, parameters: List[String], reading: Reading, body: String) {
+  final case class Entry(fqn: Fqn, parameters: List[String], reading: Reading, body: String) {
 
     /** The type constructor an unapplied spelling denotes. */
     def lambda: String = parameters.mkString("[", ", ", s"] =>> $body")
   }
 
-  private def numbered(prefix: String, count: Int): List[String] =
-    (1 to count).map(i => s"$prefix$i").toList
+  private def numbered(count: Int): List[String] = (1 to count).map(i => s"T$i").toList
 
   private def tuple(n: Int): Entry = {
-    val parameters = numbered("T", n)
+    val parameters = numbered(n)
     Entry(s"scala.Tuple$n", parameters, Structural(Shape.Product(_)), parameters.mkString(" × "))
   }
 
   private def function(n: Int): Entry = {
-    val parameters = numbered("T", n) :+ "R"
+    val parameters = numbered(n) :+ "R"
     val domain = parameters.init.mkString("(", ", ", ")")
     Entry(
       s"scala.Function$n",
@@ -105,11 +107,11 @@ private[cardinality] object StdlibModel {
   }
 
   // An optional value: none, or one of its argument.
-  private def optional(fqn: String): Entry =
+  private def optional(fqn: Fqn): Entry =
     Entry(fqn, List("A"), Structural(types => Shape.Sum(Shape.Product(Nil) :: types)), "1 + A")
 
   // A case class whose values are one of its arguments: `Left[A, B]` holds an `A`.
-  private def wrapper(fqn: String, parameters: List[String], field: Int): Entry =
+  private def wrapper(fqn: Fqn, parameters: List[String], field: Int): Entry =
     Entry(
       fqn,
       parameters,
@@ -117,19 +119,19 @@ private[cardinality] object StdlibModel {
       parameters(field)
     )
 
-  private def sequence(fqn: String): Entry =
+  private def sequence(fqn: Fqn): Entry =
     Entry(fqn, List("E"), Sequence(fqn == "scala.Array"), "Σₙ Eⁿ")
 
-  private def excluded(reason: Exclusion)(fqn: String, arity: Int): Entry =
-    Entry(fqn, numbered("T", arity), Excluded(reason), "")
+  private def excluded(reason: Exclusion)(fqn: Fqn, arity: Int): Entry =
+    Entry(fqn, numbered(arity), Excluded(reason), "")
 
-  private def unmodelled(fqn: String): Entry = Entry(fqn, Nil, Unmodelled, "")
+  private def unmodelled(fqn: Fqn): Entry = Entry(fqn, Nil, Unmodelled, "")
 
   // The declarations outside the model's own whose values are a sequence, a finite map or set, or
   // a scalar the model already reads (JDK 25 and scala-library 3.10.1).
   private object Equivalent {
 
-    val sequences: List[String] = List(
+    val sequences: List[Fqn] = List(
       "scala.collection.Seq",
       "scala.collection.IndexedSeq",
       "scala.collection.Iterable",
@@ -149,7 +151,7 @@ private[cardinality] object StdlibModel {
       "java.util.stream.Stream"
     )
 
-    val maps: List[String] = List(
+    val maps: List[Fqn] = List(
       "scala.collection.Map",
       "scala.collection.mutable.Map",
       "scala.collection.concurrent.Map",
@@ -161,7 +163,7 @@ private[cardinality] object StdlibModel {
       "java.util.concurrent.ConcurrentHashMap"
     )
 
-    val sets: List[String] = List(
+    val sets: List[Fqn] = List(
       "scala.collection.Set",
       "scala.collection.mutable.Set",
       "java.util.Set",
@@ -170,7 +172,7 @@ private[cardinality] object StdlibModel {
       "java.util.TreeSet"
     )
 
-    val boxed: List[(String, String)] = List(
+    val boxed: List[(Fqn, String)] = List(
       "java.lang.Boolean" -> "Boolean",
       "java.lang.Byte" -> "Byte",
       "java.lang.Short" -> "Short",
@@ -187,7 +189,7 @@ private[cardinality] object StdlibModel {
   private val finiteSet = "scala.collection.immutable.Set"
 
   // A finite partial function from its key, read as the function it tabulates.
-  private def map(fqn: String): Entry =
+  private def map(fqn: Fqn): Entry =
     Entry(
       fqn,
       List("K", "V"),
@@ -196,7 +198,7 @@ private[cardinality] object StdlibModel {
     )
 
   // A finite subset of its element, read as its indicator function.
-  private def set(fqn: String): Entry =
+  private def set(fqn: Fqn): Entry =
     Entry(
       fqn,
       List("E"),
@@ -205,13 +207,13 @@ private[cardinality] object StdlibModel {
     )
 
   // A boxed scalar: the scalar it boxes (`null` is outside the model).
-  private def boxed(fqn: String, scalar: String): Entry =
+  private def boxed(fqn: Fqn, scalar: String): Entry =
     Entry(fqn, Nil, Structural(_ => BuiltinTypes.scalarShape(scalar)), scalar)
 
-  private def transparent(fqn: String): Entry = Entry(fqn, Nil, Transparent, "ω")
+  private def transparent(fqn: Fqn): Entry = Entry(fqn, Nil, Transparent, "ω")
 
   // The bytes a single-pass stream or buffer yields.
-  private def bytes(fqn: String): Entry =
+  private def bytes(fqn: Fqn): Entry =
     Entry(fqn, Nil, Structural(_ => Shape.Repeated(BuiltinTypes.byte)), "Σₙ Byteⁿ")
 
   private val unit = Shape.Product(Nil)
@@ -315,7 +317,7 @@ private[cardinality] object StdlibModel {
     * carrying nothing, a lower bound (a quote may build any code of its type, and a macro may read
     * its arguments' syntax and types; docs/plans/estimates.md).
     */
-  private def staged(fqn: String, args: List[Shape]): Option[Shape] =
+  private def staged(fqn: Fqn, args: List[Shape]): Option[Shape] =
     (fqn, args) match {
       case ("scala.quoted.Expr", List(value)) => Estimates.fallback(Staged)(value)
       case ("scala.quoted.Type", List(_)) | ("scala.quoted.Quotes", Nil) =>
@@ -326,8 +328,8 @@ private[cardinality] object StdlibModel {
   val Staged =
     "a lower bound, code read as the value it computes and its types and quotes as carrying nothing"
 
-  private def outside(entry: Entry, why: String): String =
-    s"outside the counting model: ${entry.fqn} ($why)"
+  private def outside(entry: Entry, reason: Exclusion): String =
+    s"outside the counting model: ${entry.fqn} (${reason.why})"
 
   private def unmodelled(entry: Entry): String =
     s"open stdlib type with unmodelled members: ${entry.fqn}"
@@ -338,7 +340,7 @@ private[cardinality] object StdlibModel {
       Option
         .when(reason == Reflection)(staged(entry.fqn, args))
         .flatten
-        .toRight(outside(entry, reason.why))
+        .toRight(outside(entry, reason))
     case Unmodelled                                     => Left(unmodelled(entry))
     case _ if args.isEmpty && entry.parameters.nonEmpty =>
       Left(
