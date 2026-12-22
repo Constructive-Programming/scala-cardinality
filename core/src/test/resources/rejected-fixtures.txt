@@ -1,8 +1,8 @@
 # Fixtures scalac rejects on purpose, read as written (cardinality.Compiled). A fixture that is
 # rejected and not listed here, or listed and compiles, fails its test: the failure prints the name
 # to add or remove. A line no fixture asks for any more is dead. Each line: the SHA-256 of the
-# fixture's sources (path, NUL, text; joined by U+0001 in path order; withheld support included,
-# dependency stubs not), an example that asks for it, and why scalac rejects it.
+# fixture's sources (path, NUL, text; joined by U+0001 in path order; withheld support
+# included), an example that asks for it, and why scalac rejects it.
 67ffc10bdb8ef0b730e7e4f850686471b389145a1f61efe16439c5e42c9b29c9  AliasOverrideIdentitySpec.arity  not valid Scala by design: Not enough type arguments for Alias[A, B]
 e6c2a7b31223be8f4a44c2b4607b286c6950345edcdb742b38b46c4a966dc8c7  AliasOverrideIdentitySpec.mutual  not valid Scala by design: First does not take type parameters
 5e3b285c06085aa14038aec193687be52f09274c2bd27968702124ef6dd42a92  AliasOverrideIdentitySpec.nearerImport  unsupplied on purpose, the declaration is ambiguous with an outer one when supplied: <error Not found: external> is not a legal path
@@ -10,9 +10,6 @@ e6c2a7b31223be8f4a44c2b4607b286c6950345edcdb742b38b46c4a966dc8c7  AliasOverrideI
 7dc3e3942f16b0fbbb7da6abce4d1c240c07e343498649c180f6d8d8f8120c42  AliasOverrideIdentitySpec.recursive  not valid Scala by design: Loop does not take type parameters
 a730d6c313fbaa259e00b075d8a099d753605b09bfea51c901878e4317576f73  BinderBoundsSpec.cyclicBounds  not valid Scala by design: illegal cyclic type reference: upper bound B | Int of type A refers back to the type itsel
 a47fea71f3be5d85b226d01f66c434e3648f54a569778cf08c3849eabe0e0f92  BinderBoundsSpec.invalidTerminal  not valid Scala by design: illegal cyclic type reference: lower bound Option[A] of type A refers back to the type its
-3e7a91334973f6d5bdcbdef33fdb8cb64a98297066bab75c68ffb949afc780bf  ClosedWorldSpec.stubOwners  names a declaration supplied only as a dependency stub: Not found: p
-66024297bb730ca6f0b88d7c12442af85312a2227eeea29336e4bdaef7362cec  ClosedWorldSpec.stubOwners  names a declaration supplied only as a dependency stub: <none> is extended twice
-ef396403595600e705fd5a705e099ef19ad0a87dbf75d12c617ab225fe4aa509  ClosedWorldSpec.stubParents  names a declaration supplied only as a dependency stub: Not found: p
 55ed71136c04c9fde83387b40d14386543a61fff419b6f988f92a09dbf63f8c1  ContextBindersSpec.limits  the compiler does not finish in 60 s
 bcf77fbc2e2d8e47f80b4e4d435c15b7ca887a626464b47d98129ecbe62d32c3  ContextualOverrideIdentitySpec.inlineParameter  not valid Scala by design: Cannot override non-inline parameter with an inline parameter
 ebcbabcd68f1fabf3592b7742cf999c5163ee8ad3a919de875991813023beb75  ContextualOverrideIdentitySpec.ordinary  not valid Scala by design: error overriding method get in trait Base of type (a: A)(using fallback: A): A;

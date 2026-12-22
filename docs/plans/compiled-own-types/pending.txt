@@ -75,6 +75,7 @@
 (c) known loss | HigherKindedRefusalSpec | a nested wildcard argument is the parameter's own type
 (c) known loss | HigherKindedRefusalSpec | a structural bound beside a proof
 (c) known loss | HigherKindedRefusalSpec | a wildcard where a constructor is expected
+(c) known loss | HigherKindedRefusalSpec | an abstract F relates no union to one alternative
 (c) known loss | ImportClausesSpec | an import of an inherited member reads it at its prefix
 (c) known loss | InferredResultsSpec | a companion apply or a nearer term is the callee
 (c) known loss | InlineMethodsSpec | an import inside the body that the body applies nothing from
@@ -195,8 +196,8 @@
 (c) known loss | TypeMemberSpec | a type-only structural value has one value
 (c) known loss | TypeMemberSpec | a value path's member is abstract unless no value exists
 (c) known loss | TypeMemberSpec | nominal, bounded and bounded-scrutinee projections are atoms
-(c) known loss | UnsuppliedWildcardSpec | an enum companion's wildcard binds a case class
 (c) known loss | UnsuppliedWildcardSpec | a method under a captured Quotes is outside the model
+(c) known loss | UnsuppliedWildcardSpec | an enum companion's wildcard binds a case class
 (c) known loss | UnsuppliedWildcardSpec | refuses Singleton for the marker where a wildcard may bind it
 rejected fixture, uncompiled support | AliasOverrideIdentitySpec | guards incorrect alias arity
 rejected fixture, uncompiled support | AliasOverrideIdentitySpec | guards mutually recursive aliases
@@ -215,7 +216,6 @@ rejected fixture, uncompiled support | ExistentialInputSpec | capture one wildca
 rejected fixture, uncompiled support | GeneralInfixApplicationSpec | enforces the same source constructor arity
 rejected fixture, uncompiled support | GroundEnvironmentSpec | a name no builtin spells keeps lookup's own reason
 rejected fixture, uncompiled support | GroundTypesSpec | a function type's repeated parameter is a sequence (no Scala)
-(c) known loss | HigherKindedRefusalSpec | an abstract F relates no union to one alternative
 rejected fixture, uncompiled support | HigherKindedRefusalSpec | a builtin applied at a wrong arity says so in both readings
 rejected fixture, uncompiled support | HigherKindedRefusalSpec | a constructor argument of another kind is not counted
 rejected fixture, uncompiled support | HigherKindedRefusalSpec | a higher-kinded name or a lambda where a type is expected

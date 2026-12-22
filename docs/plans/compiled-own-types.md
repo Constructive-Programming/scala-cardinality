@@ -19,8 +19,8 @@ abstract type member reached through a path read as open, and the leftovers belo
   scala3-compiler are Test dependencies only.
 - Tests (`core/testFull`): 2,062 examples, 0 failures, 368 pending (526 at `b53f9bf`): (c) known
   loss 306, rejected fixture 54, uncompiled support 6, and 2 of `ArticleCardinalitySpec`'s own
-  targets; [pending.txt](compiled-own-types/pending.txt) lists the 271 `Pending.*` examples. The
-  leftover cleanup re-pinned the two (a) examples (`ReportHygieneSpec`: the refinement layouts now
+  targets; [pending.txt](compiled-own-types/pending.txt) lists the 261 `Pending.*` examples
+  (`PendingInventorySpec` checks it). The leftover cleanup re-pinned the two (a) examples (`ReportHygieneSpec`: the refinement layouts now
   agree on a count, not on an old refusal; operator names compare as a set, not in the old row
   order) and removed the empty (b) and count-differs classes.
 - Gates: `core/testFull`, `plugin/scripted` (5 of 5), `millPlugin/test`, `scalafmtCheckAll`,
@@ -449,10 +449,11 @@ ones that ended left there, so a compiler that ran out of time leaves nothing am
   `SignatureSpec` and `NamespaceSpec`. No expectation changed.
 - **The rejected fixtures are a list.** `core/src/test/resources/rejected-fixtures.txt` holds the
   fixtures scalac is meant to reject, and the suite fails where it and the compiler disagree, so
-  it cannot drift. It holds 60: 51 not valid Scala by design (the analyzer must refuse what scalac
+  it cannot drift. It holds 57: 51 not valid Scala by design (the analyzer must refuse what scalac
   rejects), 5 unsupplied on purpose (3 whose point is a source that does not compile, 2 that
-  scalac rejects with the declaration supplied too), 3 naming a declaration given only as a
-  dependency stub, and `ContextBindersSpec.limits`, which the compiler does not finish in 60 s.
+  scalac rejects with the declaration supplied too), and `ContextBindersSpec.limits`, which the
+  compiler does not finish in 60 s. The suite cannot see a line no fixture asks for any more, so
+  `PendingInventorySpec` checks that each names an example that exists.
   One more rejected fixture is the one `CompiledSpec` leaves unlisted on purpose. A line names a
   fixture by the digest of its sources alone; a cache entry's directory is another digest, which
   also covers the compiler and its options. To find an example's entries:
@@ -1692,7 +1693,7 @@ front end stays the report's until none is left.
   Rule T becomes trivial: every type is the compiler's.
 - Tests: fixtures already compile through `cardinality.Compiled`, and one that names an unsupplied
   declaration on purpose is compiled against support the analysis is not given ("Gate assets").
-  The 60 in `rejected-fixtures.txt` go with uncompiled support.
+  The 57 in `rejected-fixtures.txt` go with uncompiled support.
 - Sources without compiled classes are not analyzed at all until uncompiled support returns.
 - Measure again on the frozen corpus: rows, moved rows, wall, CPU, memory.
 

@@ -230,8 +230,6 @@ class BinderBoundsSpec extends Specification {
     (counts("C.sandwich") === Count.Finite(2)).and(counts("C.lowerOnly") === Count.Finite(1))
   }
 
-  private val classReason = "structural lower bound under a class bound requires class analysis: "
-
   // `[A >: Flag <: AnyVal]` and `[A >: Boolean <: AnyRef]`: 3.9.0 accepts both and rejects every
   // call (E057; 3.10.1 too), a vacuous context: 1 each (before: 3 each; the front end refuses both
   // today). A conforming lower bound leaves the class bound a no-op: x, On, Off (3); x, true, false
@@ -295,7 +293,10 @@ class BinderBoundsSpec extends Specification {
       .and(counts("K.noLower") === Count.Finite(2))
   }
 
-  // B >: Flag lies below A <: AnyVal through B's own bound or through a proof: no type fits.
+  // B >: Flag lies below A <: AnyVal through B's own bound (`cross`) or through the proof `B <:< A`
+  // (`viaEv`, a lawful proof exists only where B <: A): Flag <: B <: A <: AnyVal, and the trait Flag
+  // is no AnyVal, so no pair of types fits. A vacuous context, as `classBounds`' `anyval`: 1 each
+  // (before: the deleted front end's class-analysis refusal).
   def reachedClassBounds = {
     val counts = entries(flag + """
       object K {
@@ -303,8 +304,7 @@ class BinderBoundsSpec extends Specification {
         def viaEv[A <: AnyVal, B >: Flag](x: B)(using ev: B <:< A): A = ev(x)
       }
     """)
-    refused(counts, "K.cross", classReason + "A <: AnyVal")
-      .and(refused(counts, "K.viaEv", classReason + "A <: AnyVal"))
+    (counts("K.cross") === Count.Finite(1)).and(counts("K.viaEv") === Count.Finite(1))
   }
 
   // The source `AnyRef` is a capability record now; a structural bound beside a lower one is the
