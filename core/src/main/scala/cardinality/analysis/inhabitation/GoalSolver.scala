@@ -22,7 +22,8 @@ final private[inhabitation] class GoalSolver(
   private val memo = mutable.Map.empty[(List[Value], Shape), Int]
   private val prepared = mutable.Map.empty[List[Value], (List[Value], EvidenceAnalysis.Context)]
   private val absurd = mutable.Map.empty[Int, Int]
-  // The goals recorded past the state budget and left without constructions (`StateCut`).
+  // The goals left without constructions by a cut: past the state budget (`StateCut`), past the
+  // depth budget (`DepthBudgetCut`) or nesting too deep (`DepthCut`).
   private val cuts = mutable.Set.empty[Int]
   private val witnesses = mutable.Map.empty[(List[String], Int), Atom]
   private val reservedAtoms = mutable.Set.empty[String]
@@ -138,6 +139,7 @@ final private[inhabitation] class GoalSolver(
         Option.when(nests(target).exists((head, n) => n > largest.getOrElse(head, 0) + 1))(DepthCut)
     if (cut.exists(Estimates.fallback(_)(()).nonEmpty)) {
       nodes += Nil
+      cuts += nodes.size - 1
       nodes.size - 1
     } else if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.Depth)
     else {
@@ -655,7 +657,7 @@ private[inhabitation] object GoalSolver {
     "a lower bound, the constructions through goals past the state budget left out"
 
   val HiddenCut =
-    "a lower bound, at most one implementation where a goal past the state budget may hide an absurd context"
+    "a lower bound, at most one implementation where a cut goal may hide an absurd context"
 
   // A count capped at one implementation: an unresolved one stays so.
   private def atMostOne(count: Count): Count = count match {

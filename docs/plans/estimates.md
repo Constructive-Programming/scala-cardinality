@@ -95,7 +95,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an inline method whose body is one splice (a macro) | a body of its signature, read as a `def` | lower bound |
 | `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
-| the solver's state budget spent where a cut goal is one an absurdity proof reaches | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
+| a goal cut (the state budget, the depth budget or nesting) that an absurdity proof reaches | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | sequences whose longer lengths are not decided by lengths 0 to 2 | the count at length 0 (each length has an answer, the lengths choose apart) | lower bound |
 | a restricted constructor's builder with no known bound (a method on the class's own values) | the observed fields' space, which every builder builds at most (stored side) | upper bound |
 | a `Map` or `Set` over an open key (its lookups use an equality no parametric program has) | the function it tabulates, `K => 1 + V` or `K => 2` (finite support and iteration not read) | guess |
@@ -280,6 +280,10 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `n: A => Nothing` beside them, exactly 1, it is `~0` at 2 and exact at 3). It was refused. eo's
   `forgetPartial.<init>` and `forgetPartial.compose` are `~1` (guesses: their other reasons are
   upper bounds). Core `?`: 8 to 6; jsoniter unchanged; no counted row changed.
+- A goal cut by the depth budget or by nesting hides an absurdity proof as a state cut does, but
+  only a state cut capped the count at 1: over `x, y: A` and `n: A => Nothing` (exactly 1), the
+  pair `(A, A)` at a depth budget of 2 was `~4`, labelled a lower bound. Every cut now counts, and
+  that reading is `~1` (`EstimatesSpec.depthCut`). No exact count changed.
 - Sequence elimination counts lengths 0 to 2. Where they do not decide the tier (one answer at
   every length, or two at length 0 alone), it refused. Each longer length has an answer (the
   length-0 one, weakened) and the lengths choose apart, so the count at length 0 is a lower bound

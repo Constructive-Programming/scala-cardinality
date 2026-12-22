@@ -294,7 +294,7 @@ class EstimatesSpec extends Specification {
     val pair = Shape.Product(List(a, a))
     val (cut, hidden) = (
       "a lower bound, the constructions through goals past the state budget left out",
-      "a lower bound, at most one implementation where a goal past the state budget may hide an absurd context"
+      "a lower bound, at most one implementation where a cut goal may hide an absurd context"
     )
     def solve(bindings: List[Binding], states: Int) =
       Estimates.estimating(Estimates.collecting(count(bindings, pair, maxStates = states)))
@@ -315,20 +315,31 @@ class EstimatesSpec extends Specification {
 
   // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. A depth budget of 1 reads the
   // pair goal and cuts each goal `A` it asks for, though no type nests: no pair, 0, a lower bound of
-  // 4, named by the depth budget and not by nesting. Without a budget the reading is exact, 4. With
-  // estimates off, the budget refuses.
+  // 4, named by the depth budget and not by nesting. The budget cuts the pair's absurdity goal
+  // `Nothing` too, so the reading is also capped at 1, which leaves 0. Without a budget the reading
+  // is exact, 4. With estimates off, the budget refuses. With `n: A => Nothing` beside them the context is absurd
+  // (`n(x)`), exactly 1. A depth budget of 2 cuts the goal `Nothing` the absurdity proof asks for
+  // while each `A` of the pair is still read: unproved, 2 · 2 = 4, above 1. A depth cut is a cut as
+  // a state cut is: an absurdity proof reaches it, so the reading is capped at 1, `~1` (was `~4`), a
+  // lower bound, exact here. At a budget of 4 the proof is read: exact, 1.
   def depthCut = {
     import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
     val a = Shape.Atom("A")
     val pair = Shape.Product(List(a, a))
     val bindings = List(Binding("x", a), Binding("y", a))
-    def read(depth: Int) =
+    val (budget, hidden) = (
+      "a lower bound, the constructions through goals past the solver depth budget left out",
+      "a lower bound, at most one implementation where a cut goal may hide an absurd context"
+    )
+    def solve(bindings: List[Binding], depth: Int) =
       Estimates.estimating(Estimates.collecting(count(bindings, pair, maxDepth = depth)))
+    def absurd(depth: Int) =
+      solve(bindings :+ Binding("n", Shape.Function(List(a), Shape.Sum(Nil))), depth)
     val unbudgeted = Estimates.estimating(Estimates.collecting(count(bindings, pair)))
-    (read(1) must_== (Count.Finite(0) -> List(
-      "a lower bound, the constructions through goals past the solver depth budget left out"
-    )))
+    (solve(bindings, 1) must_== (Count.Finite(0) -> List(budget, hidden)))
       .and(unbudgeted must_== (Count.Finite(4) -> Nil))
+      .and(absurd(2) must_== (Count.Finite(1) -> List(budget, hidden)))
+      .and(absurd(4) must_== (Count.Finite(1) -> Nil))
       .and(
         count(bindings, pair, maxDepth = 1) must_== Count.Unresolved(
           List("solver depth budget exhausted")
