@@ -277,8 +277,11 @@ ThisBuild / scalacOptions ++= Seq(
   "17"
 )
 
-// Keep the plugin binary-loadable inside sbt's Scala 3.8.4 runtime. Enable the
-// Scala 3.9+ optimizer only when a future sbt-compatible compiler supports it.
+// The Scala 3.9+ optimizer, on for every module that compiles with 3.9 or later: `core` (3.10.1),
+// the sbt 2 plugin and the Mill plugin (3.9.0). The sbt 2 plugin stays loadable inside sbt (its
+// runtime Scala is stated at `scalaVersion` above): it is compiled by that same Scala, and
+// `-opt-inline:<sources>` inlines only this compilation's own code, never a dependency's, so the
+// bytecode calls the standard library sbt ships as it would without the optimizer.
 scalacOptions ++= (CrossVersion.partialVersion(scalaVersion.value) match {
   case Some((3, minor)) if minor >= 9 => Seq("-opt", "-opt-inline:<sources>")
   case _                              => Nil
@@ -303,10 +306,10 @@ ThisBuild / scalafixDependencies +=
 // Coverage (scoverage)
 // ----------------------------------------------------------------
 // A regression floor, not an aspiration: the suites cover the `Size` algebra and
-// the arithmetic in `docs/site/arithmetic/counting-data.md`, but not every escalation arm, so
-// the baseline sits around 85% statements. Statements are gated just below that;
-// the number should ratchet up as the algebra gains tests, not be treated as a
-// target. Report-only would let coverage rot silently, and an aspirational
+// the arithmetic in `docs/site/arithmetic/counting-data.md`, but not every escalation arm. A cold
+// `coverageAll` on 2026-12-22 measured 93.69% statements (88.60% branches); the floor (90, on
+// `core` above) sits below that, with room for one change's dip. It should ratchet up as the
+// algebra gains tests, not be treated as a target. Report-only would let coverage rot silently, and an aspirational
 // number here would be red on day one. The floor itself is set on `core` above,
 // where the instrumented code lives.
 coverageHighlighting := true

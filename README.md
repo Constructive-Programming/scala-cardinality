@@ -247,9 +247,11 @@ of being compiled from the pages.
 
 CI renders the site on every pull request (`ci.yml`, "Documentation site" job, artifact
 `docs-site`), and [deploy-site.yml](.github/workflows/deploy-site.yml) publishes it to
-Cloudflare Pages — a preview per pull request, production on `v*` tags — once the
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets exist together with the
-`scala-cardinality-docs` Pages project. Until then that workflow skips with a notice.
+Cloudflare Pages once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets exist
+together with the `scala-cardinality-docs` Pages project. Until then that workflow skips with a
+notice. It deploys every pull request, push to `main` and `v*` tag under its branch or tag name
+(`--branch`); the Pages project's production branch decides which of those is production, and
+the others are previews.
 
 The build has these modules:
 
@@ -414,7 +416,10 @@ a later run can be diffed against it.
 
 The plugin also measures this repository itself: with `-Dcardinality.self=<version>`,
 `project/plugins.sbt` adds that published plugin (`sbt publishLocal` first for the snapshot), so
-`sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport` reports on `core` and `plugin`. That self-measurement is checked in at
+`sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport` reports on every aggregated module:
+`core`, `plugin`, `sbt1Plugin` and `millPlugin`, each under
+`target/out/jvm/scala-<version>/<name>/cardinality/report.txt` (`plugin` and `sbt1Plugin` are both
+named `sbt-cardinality`, under `scala-3.9.0` and `scala-2.12.20`). That self-measurement is checked in at
 [`docs/baselines/self-2026-11-06.txt`](docs/baselines/self-2026-11-06.txt); the reduction
 workflow that consumes it — including the ranked stage hierarchy from the TPC articles — is in
 [`.claude/skills/cardinality-reduction/SKILL.md`](.claude/skills/cardinality-reduction/SKILL.md).
@@ -523,8 +528,8 @@ and the heavier reports in
 
 Configuration lives in `.scalafmt.conf`, `.scalafix.conf`, `stryker4s.conf`,
 `.codescene/custom-quality-gates.json` and the thresholds at the top of
-`scripts/check-file-metrics.sh`. Coverage is gated just below the current
-baseline (a regression floor, expected to ratchet up); mutation testing never
+`scripts/check-file-metrics.sh`. Coverage is gated below the current
+baseline (a regression floor, expected to ratchet up; build.sbt records the last measured rate); mutation testing never
 fails the build and exists to guide test investment.
 
 The Scala 3 compiler options in [build.sbt](build.sbt) follow the recommendations

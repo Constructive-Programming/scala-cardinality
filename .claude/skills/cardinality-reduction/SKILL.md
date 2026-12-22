@@ -19,18 +19,29 @@ Terms used below:
 ## 1. Measure
 
 ```bash
-sbt publishLocal        # only needed after changing core/ or plugin/ sources
+sbt publishLocal        # only needed after changing core/, plugin*/ or mill-plugin/ sources
 sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport   # target/**/<module>/cardinality/report.txt
 ```
 
 - The build loads its own plugin only when `-Dcardinality.self=<version>` is set (CI never does).
 
-- Reports are per module (`scala-cardinality` = core, `sbt-cardinality` = plugin); the root
-  aggregates and has no sources of its own.
+- Reports are per module; the root aggregates and has no sources of its own. The plugin triggers
+  on every aggregated module, so a root run writes four reports, at
+  `target/out/jvm/scala-<version>/<name>/cardinality/report.txt`:
+
+  | Module | Directory |
+  | --- | --- |
+  | `core` | `scala-3.10.1/scala-cardinality` |
+  | `plugin` (sbt 2) | `scala-3.9.0/sbt-cardinality` |
+  | `sbt1Plugin` (sbt 1) | `scala-2.12.20/sbt-cardinality` |
+  | `millPlugin` | `scala-3.9.0/mill-cardinality_mill1` |
+
+  Two modules are named `sbt-cardinality`: tell them apart by the `scala-*` directory. Run one
+  module alone with `<module>/cardinalityReport` (`plugin/cardinalityReport`).
 - Narrow a single signature with `sbt -Dcardinality.self=0.2.0-SNAPSHOT 'cardinalityReportSelected <fqcn>'`.
 - Before changing anything, keep the starting report for §8:
   `cp target/out/jvm/scala-3.10.1/scala-cardinality/cardinality/report.txt /tmp/cardinality-before.txt`
-  (and the plugin's, if the run touches `plugin/`). The committed baseline is not a substitute:
+  (and the report of each plugin module the run touches). The committed baseline is not a substitute:
   it may predate commits pulled since.
 - Diff each run against the starting report with `report-diff.scala` (§8).
 - The report needs a large heap. If it dies with `OutOfMemoryError`, run the launcher with
@@ -227,7 +238,7 @@ scala-cli run .claude/skills/cardinality-reduction/cpd-idioms.scala -- /tmp/cpd1
 Every pass ends with all of these green:
 
 ```bash
-sbt core/testFull plugin/scripted   # testFull is uncached; plain `test` may run nothing
+sbt core/testFull plugin/scripted sbt1Plugin/scripted millPlugin/testFull   # testFull is uncached; plain `test` may run nothing
 sbt scalafmtAll scalafixAll
 bash scripts/check-file-metrics.sh
 # and the 25-token CPD run from §6, empty

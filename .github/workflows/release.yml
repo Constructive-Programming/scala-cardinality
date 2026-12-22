@@ -1,5 +1,11 @@
-# Release to Maven Central: pushing a `v*` tag publishes `core` (scala-cardinality) and the sbt
-# plugin (sbt-cardinality) under dev.constructive at the tag's version.
+# Release to Maven Central: pushing a `v*` tag publishes, under dev.constructive at the tag's
+# version, the four artifacts the root project aggregates:
+#   - scala-cardinality_3            (`core`)
+#   - sbt-cardinality_sbt2_3         (`plugin`, sbt 2)
+#   - sbt-cardinality_2.12_1.0       (`sbt1Plugin`, sbt 1)
+#   - mill-cardinality_mill1_3       (`millPlugin`, Mill 1)
+# It runs the full gate first, the tests and the plugins' end-to-end tests ci.yml runs, so a tag
+# never publishes what those tests reject.
 #
 # Secrets (the same ones cats-eo releases with):
 #   SONATYPE_USERNAME (a repository variable) / SONATYPE_PASSWORD — a Central Portal user token
@@ -41,7 +47,11 @@ jobs:
           echo "$PGP_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --import /tmp/signing-key.gpg
           rm /tmp/signing-key.gpg
 
-      - name: Publish and release
+      # The same tests as ci.yml's `jdk` job (setup-sbt, temurin and checkout are all they need;
+      # scripted and the Mill testkit publish `core` and the plugins to ~/.ivy2/local only), then
+      # the publish. On the v0.1.0 runs that job took 14 minutes and this one, then testing `core`
+      # alone, 16: together about 30, well inside the 90-minute timeout.
+      - name: Test, publish and release
         env:
           RELEASE_VERSION: ${{ github.ref_name }}
           PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
@@ -49,4 +59,4 @@ jobs:
           SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
         run: |
           export RELEASE_VERSION="${RELEASE_VERSION#v}"
-          sbt -batch 'core/test; publishSigned; sonaRelease'
+          sbt -batch 'core/testFull; plugin/scripted; sbt1Plugin/scripted; millPlugin/testFull; publishSigned; sonaRelease'

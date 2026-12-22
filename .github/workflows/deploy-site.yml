@@ -3,10 +3,16 @@
 # The site itself is built by `sbt siteRender` (see the "Documentation site" job in
 # ci.yml, which renders it on every pull request). This workflow adds the deployment:
 #
-#   - pull request   → preview deployment tagged with the head branch, plus a sticky
-#                      comment on the PR with the preview URL
-#   - push to `main` → preview deployment tagged `main-<sha>`
-#   - tag push `v*`  → production deployment for that release
+#   - pull request   → deployment on branch `<head branch>`, plus a sticky comment on the
+#                      PR with its URL
+#   - push to `main` → deployment on branch `main`
+#   - tag push `v*`  → deployment on branch `<tag>` (`v0.1.0`, ...)
+#
+# Cloudflare Pages, not this workflow, decides which of these is production: a deployment
+# whose branch is the Pages project's production branch (chosen when the project is created,
+# changed in its settings) replaces production, and every other one is a preview under its
+# branch alias. If that branch is `main`, each push to `main` is production and a tag is a
+# preview.
 #
 # Mirrors the sister project `eo` (same wrangler action, same comment, same trigger
 # set). The one addition is the guard below: secrets cannot be read in an `if:`
@@ -80,6 +86,7 @@ jobs:
           node-version: '22'
 
       - name: Setup Java (temurin 25)
+        if: steps.cloudflare.outputs.ready == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
