@@ -22,6 +22,9 @@ final private[inhabitation] class GoalSolver(
   private val memo = mutable.Map.empty[(List[Value], Shape), Int]
   private val prepared = mutable.Map.empty[List[Value], (List[Value], EvidenceAnalysis.Context)]
   private val absurd = mutable.Map.empty[Int, Int]
+  // The context each absurdity goal reads, and whether a context has a model (`ContextModels`).
+  private val absurdContexts = mutable.Map.empty[Int, List[Value]]
+  private val models = mutable.Map.empty[List[Shape], Boolean]
   // The goals left without constructions by a cut: past the state budget (`StateCut`), past the
   // depth budget (`DepthBudgetCut`) or nesting too deep (`DepthCut`).
   private val cuts = mutable.Set.empty[Int]
@@ -275,10 +278,16 @@ final private[inhabitation] class GoalSolver(
   }
 
   // A cut goal an absurdity proof reaches may hide that proof, and a context proved absurd counts
-  // one implementation where its unproved reading counts more: the cut is then no lower bound.
+  // one implementation where its unproved reading counts more: the cut is then no lower bound. A
+  // context with a model has no such proof, so only the absurdity goals of the others are read.
   private def hidesAbsurdity: Boolean = cuts.nonEmpty && {
     val seen = mutable.Set.empty[Int]
-    val stack = mutable.Stack.from(absurd.values)
+    val stack = mutable.Stack.from(absurdContexts.collect {
+      case (id, env)
+          if !models
+            .getOrElseUpdate(env.map(_.shape), ContextModels.satisfiable(env.map(_.shape))) =>
+        id
+    })
     while (stack.nonEmpty) {
       val id = stack.pop()
       if (seen.add(id)) stack.pushAll(nodes(id).flatMap(_.children))
@@ -291,10 +300,12 @@ final private[inhabitation] class GoalSolver(
       case Product(Nil) => Nil // Unit already has its unique construction.
       case Sum(Nil)     =>
         absurd(id) = id
+        absurdContexts(id) = live(env)
         Nil
       case _ =>
         val impossible = goal(env, Sum(Nil))
         absurd(id) = impossible
+        absurdContexts(impossible) = live(env)
         List(Rule(List(impossible)))
     }
 

@@ -95,7 +95,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an inline method whose body is one splice (a macro) | a body of its signature, read as a `def` | lower bound |
 | `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
 | the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
-| a goal cut (the state budget, the depth budget or nesting) that an absurdity proof reaches | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
+| a goal cut (the state budget, the depth budget or nesting) that an absurdity proof reaches, from a context with no two-valued model found | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | sequences whose longer lengths are not decided by lengths 0 to 2 | the count at length 0 (each length has an answer, the lengths choose apart) | lower bound |
 | a restricted constructor's builder with no known bound (a method on the class's own values) | the observed fields' space, which every builder builds at most (stored side) | upper bound |
 | a `Map` or `Set` over an open key (its lookups use an equality no parametric program has) | the function it tabulates, `K => 1 + V` or `K => 2` (finite support and iteration not read) | guess |
@@ -284,6 +284,25 @@ After the third round, the remaining buckets are taken one by one (exact reading
   only a state cut capped the count at 1: over `x, y: A` and `n: A => Nothing` (exactly 1), the
   pair `(A, A)` at a depth budget of 2 was `~4`, labelled a lower bound. Every cut now counts, and
   that reading is `~1` (`EstimatesSpec.depthCut`). No exact count changed.
+- The cap applies only where a proof could hide. A context with a two-valued model proves no
+  `Nothing`: every rule of the solver keeps truth (a product is its fields, a sum one alternative,
+  a function its result where its parameters hold, a polymorphic member each instance, a package
+  its witness), so from values that are all true the empty sum, false, has no derivation, and a
+  cut below an absurdity goal whose context has a model hides nothing (`ContextModels`). Free
+  atoms are true; an application of a free constructor is read either as always true (it
+  validates `Foldable`, `Monad`, `MonoidK.empty`) or as true when its arguments are (`Comonad`,
+  `Reducible`), each reading over the whole context, the second failing on a nominal argument key
+  such as `Nothing`. A polymorphic member must hold under every valuation of its binders'
+  occurrences, a package under one. Evidence, constructor names and more than 10 binder
+  occurrences give up: no model, the cap stays. `EstimatesSpec.modelledCut`: a `foldMap` over a
+  `Foldable` and a `Monoid` reaching a nesting cut is `~ω` (was `~1`); `{x, y: A}` at a state or
+  depth budget of 1 loses the cap reason (the count is 0 either way). `unmodelledCut`: beside
+  `extract: ∀X. F[X] => X` an `F[Nothing]`, an `n: A => Nothing` or a `p: ∀X. X` keeps the cap;
+  beside an `F[A]`, `extract` has a model and the cap goes. eo: the 12 rows (generics: 1) the cap
+  had lowered to `~1` read as before it, 4 `~ω` `foldMap`s and 8 `~ε₀`-tier rows; 8 eo rows keep
+  the cap, each `~1` before it too. cats-core: 123 of the 148 it had lowered read as before it; the
+  other 25 stay `~1`, a true lower bound, because no model is found for their context (`Comonad`
+  and `NonEmptyReducible` members, `AbstractNonEmptyInstances`). No exact count changed.
 - Sequence elimination counts lengths 0 to 2. Where they do not decide the tier (one answer at
   every length, or two at length 0 alone), it refused. Each longer length has an answer (the
   length-0 one, weakened) and the lengths choose apart, so the count at length 0 is a lower bound

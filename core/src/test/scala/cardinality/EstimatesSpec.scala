@@ -35,6 +35,8 @@ class EstimatesSpec extends Specification {
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
     a goal past the depth budget is not built                     $depthCut
+    a cut below a context with a model hides no absurdity         $modelledCut
+    a context with no model found keeps the cap                   $unmodelledCut
     sequences decided at length 0 alone count as there            $sequenceFloor
     a map over an open key is its lookup, a bounded constructor free $guessed
     a record's constructor member is the receiver's                $sharedOut
@@ -283,11 +285,11 @@ class EstimatesSpec extends Specification {
 
   // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. Its goal, then its absurdity
   // goal, spend a budget of 2 states, so the goal `A` is built by nothing: no pair, 0, a lower
-  // bound of 4. With a budget of 1 the cut goal is the absurdity goal: a context proved absurd counts
-  // one implementation, so a hidden proof could lower the count to 1; the count is at most 1 then
-  // (0 here), the lesser of the two readings, a lower bound. With `n: A => Nothing` beside them the
-  // context is absurd, exactly 1: past a budget of 2 the reading is 0, below it; at 3, exact. With
-  // estimates off, a hidden proof is refused.
+  // bound of 4. With a budget of 1 the cut goal is the absurdity goal, but `{x, y: A}` has a model
+  // (A true), so no proof of `Nothing` can hide below the cut: no cap, 0 with the state cut alone
+  // (was also marked capped at 1). With `n: A => Nothing` beside them the context is absurd,
+  // exactly 1, and has no model (A true makes `n` false, A false makes `x` false): past a budget of
+  // 2 the reading is 0 and capped, below it; at 3, exact. With estimates off, a cut is refused.
   def stateCut = {
     import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
     val a = Shape.Atom("A")
@@ -305,7 +307,7 @@ class EstimatesSpec extends Specification {
     )
     (read(2) must_== (Count.Finite(0) -> List(cut)))
       .and(read(3) must_== (Count.Finite(4) -> Nil))
-      .and(read(1) must_== (Count.Finite(0) -> List(cut, hidden)))
+      .and(read(1) must_== (Count.Finite(0) -> List(cut)))
       .and(absurd(2) must_== (Count.Finite(0) -> List(cut, hidden)))
       .and(absurd(3) must_== (Count.Finite(1) -> Nil))
       .and(count(List(Binding("x", a), Binding("y", a)), pair, maxStates = 1) must beLike {
@@ -316,7 +318,8 @@ class EstimatesSpec extends Specification {
   // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. A depth budget of 1 reads the
   // pair goal and cuts each goal `A` it asks for, though no type nests: no pair, 0, a lower bound of
   // 4, named by the depth budget and not by nesting. The budget cuts the pair's absurdity goal
-  // `Nothing` too, so the reading is also capped at 1, which leaves 0. Without a budget the reading
+  // `Nothing` too, but `{x, y: A}` has a model (A true): no proof of `Nothing` exists to hide, so the
+  // reading is not capped (it was, which left 0 too). Without a budget the reading
   // is exact, 4. With estimates off, the budget refuses. With `n: A => Nothing` beside them the context is absurd
   // (`n(x)`), exactly 1. A depth budget of 2 cuts the goal `Nothing` the absurdity proof asks for
   // while each `A` of the pair is still read: unproved, 2 · 2 = 4, above 1. A depth cut is a cut as
@@ -336,7 +339,7 @@ class EstimatesSpec extends Specification {
     def absurd(depth: Int) =
       solve(bindings :+ Binding("n", Shape.Function(List(a), Shape.Sum(Nil))), depth)
     val unbudgeted = Estimates.estimating(Estimates.collecting(count(bindings, pair)))
-    (solve(bindings, 1) must_== (Count.Finite(0) -> List(budget, hidden)))
+    (solve(bindings, 1) must_== (Count.Finite(0) -> List(budget)))
       .and(unbudgeted must_== (Count.Finite(4) -> Nil))
       .and(absurd(2) must_== (Count.Finite(1) -> List(budget, hidden)))
       .and(absurd(4) must_== (Count.Finite(1) -> Nil))
@@ -345,6 +348,74 @@ class EstimatesSpec extends Specification {
           List("solver depth budget exhausted")
         )
       )
+  }
+
+  // A cut caps the count at 1 only where an absurdity proof could hide below it. In `foldMap` of a
+  // `Foldable` over a `Monoid`, `M` is `M.empty`, `M.combine` of two, or `fold[M](fm)` with `fm` an
+  // `F[M]`, which only `flatten` of an `F[F[M]]` builds, from an `F[F[F[M]]]` and so on: past every
+  // type supplied, a nesting cut (the absurdity goal's `fold[Nothing]` meets it too). `M.empty` and
+  // its combinations (`combine(empty, empty)`, ...) are already infinitely many distinct terms over
+  // an opaque monoid: at least ω, `~ω`. It was `~1`, the cap of a hidden absurdity, which no model of
+  // this context allows: every atom and application true, `fold` holds at any `A` (a false `A`
+  // makes `Monoid[A]` false), so no proof of `Nothing` exists below the cut.
+  def modelledCut = {
+    import cardinality.analysis.inhabitation.Card
+    val (nesting, hidden) = (
+      "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out",
+      "a lower bound, at most one implementation where a cut goal may hide an absurd context"
+    )
+    val rows = counts("""package e
+      |trait Monoid[M] { def empty: M; def combine(x: M, y: M): M }
+      |trait Foldable[F[_]] {
+      |  def fold[A](fa: F[A])(implicit A: Monoid[A]): A
+      |  def flatten[A](ffa: F[F[A]]): F[A]
+      |  def foldMap[A, M](fa: F[A])(f: A => M)(implicit M: Monoid[M]): M = M.empty
+      |}
+      |""".stripMargin)
+    rows("e.Foldable.foldMap") must beLike {
+      case Count.Estimate(Count.Infinite(card), reasons) =>
+        (card must_== Card.Omega)
+          .and(reasons.contains(nesting) must beTrue)
+          .and(
+            !reasons.contains(hidden) must beTrue
+          )
+    }
+  }
+
+  // The cap stays wherever no model is found. Each context holds `x, y: A`, its pair `(A, A)` read
+  // at a depth budget of 2, which cuts the absurdity goal and leaves the 4 pairs (`depthCut`):
+  // - `extract: ∀X. F[X] => X` with `fa: F[Nothing]`: `extract(fa)` is a `Nothing`, the context is
+  //   absurd. Reading every application true, `extract` at a false X is false; reading an
+  //   application by its arguments, the key `Nothing` is nominal, its truth not its arguments':
+  //   no model, capped at 1.
+  // - `n: A => Nothing`: absurd, `n(x)`; A true makes `n` false, A false makes `x` false: capped.
+  // - `p: ∀X. X`: `p[Nothing]` is absurd; X false makes `p` false: capped.
+  // Beside `fa: F[A]` instead, `extract` holds reading an application by its arguments (`F[X]` is
+  // X): a model, so no cap, and 4, a lower bound (`extract(fa)` is a third A, past the budget).
+  def unmodelledCut = {
+    import cardinality.analysis.inhabitation.Inhabitation.{Binder, Binding, Head, Shape, count}
+    val a = Shape.Atom("A")
+    val pair = Shape.Product(List(a, a))
+    val x = Shape.Atom(Binder("extract", "X").id)
+    def f(arg: Shape) = Shape.rigid("F", List(arg))
+    val extract =
+      Binding("extract", Shape.Poly(List(Binder("extract", "X")), Shape.Function(List(f(x)), x)))
+    val nothing = Shape.Applied(Head.Nominal("scala.Nothing"), Nil)
+    val p = Binder("p", "X")
+    val (budget, hidden) = (
+      "a lower bound, the constructions through goals past the solver depth budget left out",
+      "a lower bound, at most one implementation where a cut goal may hide an absurd context"
+    )
+    def solve(extra: Binding*) = Estimates.estimating(
+      Estimates.collecting(
+        count(List(Binding("x", a), Binding("y", a)) ++ extra, pair, maxDepth = 2)
+      )
+    )
+    val capped = Count.Finite(1) -> List(budget, hidden)
+    (solve(extract, Binding("fa", f(nothing))) must_== capped)
+      .and(solve(Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))) must_== capped)
+      .and(solve(Binding("p", Shape.Poly(List(p), Shape.Atom(p.id)))) must_== capped)
+      .and(solve(extract, Binding("fa", f(a))) must_== (Count.Finite(4) -> List(budget)))
   }
 
   // Up to length 2, `f(xs: List[A], b: B): B` has one answer, `b`, at every length, but a longer
