@@ -1,4 +1,4 @@
-//> using scala 3.9.0
+//> using scala 3.10.1
 //> using dep org.scalameta:semanticdb-shared_2.13:4.17.4
 
 // Production symbols of `core` that nothing references, read from the build's SemanticDB.

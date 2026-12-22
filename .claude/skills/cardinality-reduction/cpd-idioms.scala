@@ -1,4 +1,4 @@
-//> using scala 3.8.2
+//> using scala 3.10.1
 
 // Rank CPD duplicate groups by how often an idiom repeats, not by block size.
 //

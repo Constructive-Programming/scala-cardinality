@@ -1,4 +1,4 @@
-//> using scala 3.8.2
+//> using scala 3.10.1
 
 // Total program cardinality before and after a pass, as one polynomial a·ε₀ + b·ωⁿ + c·ω + n.
 //

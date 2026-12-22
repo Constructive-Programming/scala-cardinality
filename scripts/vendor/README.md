@@ -4,7 +4,7 @@
 
 [temml](https://temml.org/) — LaTeX to MathML Core, MIT licensed (`temml.LICENSE`).
 
-- Source: npm package `temml@0.14.0`, file `dist/temml.mjs`, copied verbatim.
+- Source: npm package `temml@0.14.1`, file `dist/temml.mjs`, copied verbatim.
 - Used by `scripts/render-math.mjs`, the pre-pass `siteRender` runs over `docs/site/`
   before Laika renders. No `npm install`: the module is imported directly.
 - Upgrades: replace this file with `dist/temml.mjs` from a newer npm tarball

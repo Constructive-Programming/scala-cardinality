@@ -78,9 +78,9 @@ jobs:
       # scripts/vendor/, so no npm install).
       - name: Setup Node (22)
         if: steps.cloudflare.outputs.ready == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '26'
 
       - name: Setup Java (temurin 25)
         if: steps.cloudflare.outputs.ready == 'true'
@@ -110,7 +110,7 @@ jobs:
 
       - name: Comment the preview URL on the pull request
         if: github.event_name == 'pull_request' && steps.cloudflare.outputs.ready == 'true'
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4
         with:
           header: cloudflare-pages-preview
           message: |
