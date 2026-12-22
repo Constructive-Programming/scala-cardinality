@@ -48,7 +48,13 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   import Shapes.Env
   import Unread.{Refused, Uncovered}
 
-  private val relations = new Relations(world, of)
+  private val relations = new Relations(
+    world,
+    of,
+    (c, member, env) =>
+      Shapes.siteMember(env.site, c.displayFullName).exists(receivers.holds(c, member, _))
+  )
+
   private val paths = new PathTypes(of)
   private val expansions = new Expansions(Inhabited(world), () => closures.size + paths.named)
 

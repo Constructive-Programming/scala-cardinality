@@ -27,7 +27,9 @@ class OpenTemplatesSpec extends Specification {
   // 2. `UB`: `b`, which `V4` and `W4` inherit from `Base`, is one member beside `c`, 2·2 = 4, not
   // 8. `US`: two abstract `s` of one signature are one member, 2. `UAT`: a trait beside an
   // abstract class, `(a, t)`, 4. `UPQ`: each generic part at its own arguments, `p: Boolean` and
-  // `q: Unit`, 2. `UAC`: no class extends two unrelated abstract classes, 0.
+  // `q: Unit`, 2. `UPR`: `p` as each part written sees it is `Boolean`, one member beside `r`, 4.
+  // `UGH`: `g`, which both inherit from `GB[Boolean]`, is one member, `Boolean => Boolean`, 4; beside
+  // `h`, 8. `UAC`: no class extends two unrelated abstract classes, 0.
   def intersections = {
     val found = rows(
       """|trait V
@@ -51,6 +53,10 @@ class OpenTemplatesSpec extends Specification {
          |trait T3 { def t: Boolean }
          |trait GP[X] { def p: X }
          |trait GQ[X] { def q: X }
+         |trait GR[Y] { def p: Y; def r: Boolean }
+         |trait GB[X] { def g(x: X): Boolean }
+         |trait GG[X] extends GB[X]
+         |trait GH[Y] extends GB[Y] { def h: Boolean }
          |final case class UVW(x: V & W)
          |final case class UAB(x: A & Bb)
          |final case class UX(x: V2 & W2)
@@ -59,6 +65,8 @@ class OpenTemplatesSpec extends Specification {
          |final case class US(x: S1 & S2)
          |final case class UAT(x: AC3 & T3)
          |final case class UPQ(x: GP[Boolean] & GQ[Unit])
+         |final case class UPR(x: GP[Boolean] & GR[Boolean])
+         |final case class UGH(x: GG[Boolean] & GH[Boolean])
          |final case class UAC(x: AC1 & AC2)
          |""".stripMargin
     )
@@ -70,6 +78,8 @@ class OpenTemplatesSpec extends Specification {
       .and(found(("US", Class)) === "2")
       .and(found(("UAT", Class)) === "4")
       .and(found(("UPQ", Class)) === "2")
+      .and(found(("UPR", Class)) === "4")
+      .and(found(("UGH", Class)) === "8")
       .and(found(("UAC", Class)) === "0")
   }
 

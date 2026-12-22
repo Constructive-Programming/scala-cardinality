@@ -577,6 +577,14 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     ))
   }
 
+  /** Whether a capability record of `c` read from `site` holds a member that varies (`record`): an
+    * abstract one, or an overridden one no idle class alone overrides and whose body does not
+    * always run the measured one.
+    */
+  def holds(c: ClassSymbol, member: TermSymbol, site: TermSymbol): Boolean =
+    member != site && (abstractLike(member) || overridden(c, member, site)) &&
+      !Definite(c, member, site, value = true)
+
   // The members of a template's own body a subclass supplies, the measured one aside.
   private def supplies(tree: ClassDef, measured: TermSymbol, value: Boolean): List[ValOrDefDef] = {
     val c = tree.symbol

@@ -2367,6 +2367,9 @@ W2`, which `X` extends, 1; `V3 & W3`, whose `v` `X3` overrides, 2; `V4 & W4`, `b
 from `Base` beside `c`, 4; two abstract `s` alike, 2; a trait beside an abstract class 4; `GP[Boolean]
 & GQ[Unit]` 2; two unrelated abstract classes 0. `SingletonIntersectionMethodSpec.unsupported`:
 `pick` 16 and `(2^32)^(2^64)`, `mk` 16.
+`SingletonIntersectionMethodSpec.shared`: a member two parts declare alike, inherit from one parent,
+generic or not, or name through type parameters of their own, counted once;
+`sharedConcrete`: one a part implements and a supplied class overrides.
 
 *Boundary.* A closed part (final, sealed, an unextended concrete class) keeps the closed world's
 meet: the program's concrete classes below every part, none where two parts share no instance. Two
@@ -2375,9 +2378,13 @@ is a reason: a concrete class something extends beside an open template; a seale
 class below it; parts whose subclasses are not all read (two JDK interfaces); two parts reaching one
 class with other type arguments; a name two parts declare apart (other types, an overload, or
 concrete in one and abstract in the other); whatever keeps one part from being read alone (above);
-and a part reached again inside its own reading. The method side reads the product of the parts'
-capability records, and refuses where two parts share a varying member, which that product would
-count twice (`an intersection whose open templates share a member`); the stored side counts it once.
+and a part reached again inside its own reading. A name is
+declared apart where its signatures differ as the parts written see them (`P[Boolean] & Q[Boolean]`
+compares `p: Boolean` with `p: Boolean`, not the parameters `X` and `Y`). The method side reads the
+product of the parts' capability records, a shared member left in the first record alone. A member
+one part implements and a supplied class overrides varies there too, and is the member another part
+leaves abstract (cats-kernel's `Order[A] & Hash[A]`, `eqv`). A part whose record leaves the member
+out at the site refuses (`an intersection whose open templates share a member`).
 
 **Unions of open templates** (owner ruling 2026-12-22: the plain sum stays). `V | W`, two open
 templates no supplied template extends both of, is `|V| + |W|` on both sides: each value counts

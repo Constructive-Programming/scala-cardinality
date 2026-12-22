@@ -309,7 +309,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       else
         env.system.fold(
           if (Shapes.isFamily(cls)) family(below, inside)
-          else if (cls.isAbstractClass) tuple(List(cls), inside)
+          else if (cls.isAbstractClass) tuple(List(cls.thisType -> cls), inside)
           else constructed(below, inside)
         )(variable(cls, bound))
     }
@@ -534,12 +534,16 @@ final private[compiled] class Stored(world: World)(using Context) {
         input = false,
         written = types.flatten.map((p, t) => p -> (t, env)).toMap
       )
-      held <- tuple(classes, inside)
+      held <- tuple(parts.zip(classes), inside)
     } yield held
 
   // Each member read where it is written, with the type members a refinement fixes bound.
-  private def tuple(classes: List[ClassSymbol], inside: Env, fixed: Map[String, Held] = Map.empty) =
-    OpenRecords.held(world, classes, fixed)((tpe, owner, members) =>
+  private def tuple(
+      parts: List[OpenRecords.Part],
+      inside: Env,
+      fixed: Map[String, Held] = Map.empty
+  ) =
+    OpenRecords.held(world, parts, fixed)((tpe, owner, members) =>
       of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
     )
 
@@ -758,7 +762,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       )
       if (c.isEnum) enumeration(tree, inside)
       else if (Shapes.isFamily(c)) familyOnce(tree, inside)
-      else if (c.isAbstractClass) tuple(List(c), inside, fixed)
+      else if (c.isAbstractClass) tuple(List(c.thisType -> c), inside, fixed)
       else constructed(tree, inside)
     }
 

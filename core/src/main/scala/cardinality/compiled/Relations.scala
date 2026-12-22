@@ -10,9 +10,14 @@ import tastyquery.Types.*
 
 /** How types and classes relate where a reading needs it (`Shapes`): a union read as a tagged sum,
   * an intersection as its narrowest part or the meet of its parts, and a capability record's member
-  * that may be the measured definition itself.
+  * that may be the measured definition itself. `holds` says whether the record of a class holds a
+  * member that varies, as the site sees it (`Receivers.holds`).
   */
-final private[compiled] class Relations(world: World, of: Relations.Read)(using Context) {
+final private[compiled] class Relations(
+    world: World,
+    of: Relations.Read,
+    holds: (ClassSymbol, TermSymbol, Shapes.Env) => Boolean
+)(using Context) {
   import Relations.{arity, maximal, runtimeClass, top}
   import Shapes.Env
   import Unread.{Refused, Uncovered}
@@ -54,8 +59,8 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
   // objects or enum value cases share no value. Classes are met in the closed world (`World.meet`):
   // the sum of the classes whose instances are of every part, none where two parts share no
   // instance; open templates, which the counted body may implement at once, the tuple of all
-  // their members (owner ruling 2026-12-21), read here as the product of the parts' records where
-  // no member is in two parts (`OpenRecords.shared`). Any other meet is not read yet: the model
+  // their members (owner ruling 2026-12-21), read here as the product of the parts' records, a
+  // member several parts share left in the first alone (`merged`). Any other meet is not read yet: the model
   // counts it, as the stored side reads it. Each part kept is read first, so that what a part needs
   // is the row's reason.
   def intersection(written: List[Type], env: Env): Either[Unread, Shape] =
@@ -85,15 +90,11 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
         Traversals.sequence(several.map(of(_, env))).flatMap { read =>
           if (apart) Right(Shape.Sum(Nil))
           else
-            // An object is one value, as a family's object case is (`Sums`). Open templates are
-            // the tuple of their records, where no member is in two of them (`OpenRecords`).
+            // An object is one value, as a family's object case is (`Sums`).
             Relations
-              .met(world, several)(of(_, env), Shape.Product(Nil), Uncovered(_)) { classes =>
-                OpenRecords
-                  .shared(world, classes)
-                  .map(Uncovered(_))
-                  .toLeft(Shape.Product(read))
-              }
+              .met(world, several)(of(_, env), Shape.Product(Nil), Uncovered(_))(classes =>
+                merged(several.zip(classes), read, env)
+              )
               .map {
                 case List(single) => single
                 case several      => Shape.Sum(several)
@@ -105,6 +106,49 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
         Refused("intersection with Singleton requires a proven singleton identity")
       )
   }
+
+  // Open templates as the tuple of their records `read`, each member two of them share taken out of
+  // the later one's (`OpenRecords.shared`). Every record that shares it holds it (`holds`), read as
+  // its shape here is, so the field taken out is the member's or one of the same shape; a member
+  // some record leaves out, or shows in another shape, is not read yet.
+  private def merged(
+      parts: List[OpenRecords.Part],
+      read: List[Shape],
+      env: Env
+  ): Either[Unread, Shape] =
+    OpenRecords.shared(world, parts).left.map(Uncovered(_)).flatMap { shared =>
+      Traversals
+        .sequence(read.lazyZip(parts).lazyZip(shared).map {
+          case (record, (_, c), (own, again)) =>
+            (own ++ again)
+              .find(m => !holds(c, m.symbol, env))
+              .map(Relations.unmerged)
+              .toLeft(env.copy(visiting = env.visiting + c, preceding = false))
+              .flatMap(inside => Traversals.each(again)(m => field(m, inside).map(m -> _)))
+              .flatMap(_.foldLeft[Either[Unread, Shape]](Right(record)) {
+                case (left, (m, shape)) =>
+                  left.flatMap(without(_, shape).toRight(Relations.unmerged(m)))
+              })
+        })
+        .map(Shape.Product(_))
+    }
+
+  // A record without one field of a shape; a member that supplies nothing (`None`) is no field.
+  private def without(record: Shape, field: Option[Shape]): Option[Shape] = (record, field) match {
+    case (_, None)                                                  => Some(record)
+    case (Shape.Product(held), Some(shape)) if held.contains(shape) =>
+      Some(Shape.Product(held.diff(List(shape))))
+    case _ => None
+  }
+
+  // What a member of an open template is in its record, as the part written sees it.
+  private def field(m: OpenRecords.Member, env: Env): Either[Unread, Option[Shape]] =
+    if (m.symbol.isMethod)
+      Capabilities.method(m.symbol, Nil, env)(
+        of(m.written.result, _),
+        inside => Traversals.sequence(m.written.parameters.toList.flatten.map(of(_, inside)))
+      )
+    else of(m.written.result, env).map(Some(_))
 
   // A member that varies across instances (abstract, or overridden by a class of the program),
   // own or inherited, of the measured definition's name and arity, where one instance may be of
@@ -136,6 +180,10 @@ final private[compiled] class Relations(world: World, of: Relations.Read)(using 
 }
 
 private[compiled] object Relations {
+
+  // Why a member two parts of an intersection share is not taken out of a part's record.
+  private def unmerged(member: OpenRecords.Member): Unread =
+    Unread.Uncovered(s"an intersection whose open templates share a member: ${member.name}")
 
   // An abstract type: an atom or a rigid constructor applied.
   private def rigid(shape: Shape): Boolean = shape match {
