@@ -91,9 +91,10 @@ private[compiled] object Bodies {
     case TypeApply(fun, _)         => throws(fun)
     case NamedArg(_, argument)     => throws(argument)
     case Typed(inner, _)           => throws(inner)
-    case Block(statements, result) => statements.exists(statement) || throws(result)
-    case If(condition, yes, no)    => throws(condition) || throws(yes) && throws(no)
-    case Match(selector, cases)    =>
+    case Block(statements, result) =>
+      statements.exists(Definite.statement(_)(throws)) || throws(result)
+    case If(condition, yes, no) => throws(condition) || throws(yes) && throws(no)
+    case Match(selector, cases) =>
       throws(selector) || cases.nonEmpty && cases.forall(c => throws(c.body))
     case _ => false
   }
@@ -103,14 +104,6 @@ private[compiled] object Bodies {
     case ref: TermReferenceTree =>
       Reentry.written(ref) == "error" && ref.symbol.displayFullName == "scala.sys.package$.error"
     case _ => false
-  }
-
-  // A block's statement the block always evaluates: a term, or a strict `val`'s value (a lazy one
-  // runs only where something reads it, a definition not at all).
-  private def statement(tree: Tree)(using Context): Boolean = tree match {
-    case local: ValDef if local.symbol.kind != TermSymbolKind.LazyVal => local.rhs.exists(throws)
-    case term: TermTree                                               => throws(term)
-    case _                                                            => false
   }
 
   // Whether a term reads a parameter's default (as the argument a parent's clause leaves out) whose

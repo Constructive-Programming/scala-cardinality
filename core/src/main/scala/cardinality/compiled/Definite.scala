@@ -47,6 +47,15 @@ private[compiled] object Definite {
       value: Boolean
   )(using Context): Boolean = Evaluation(c, measured, value).evaluates(member, top = true)
 
+  /** Whether `holds` of what a block's statement always evaluates: a term, or a strict `val`'s
+    * value (a lazy one runs only where something reads it, a definition not at all).
+    */
+  def statement(tree: Tree)(holds: TermTree => Boolean): Boolean = tree match {
+    case local: ValDef if local.symbol.kind != TermSymbolKind.LazyVal => local.rhs.exists(holds)
+    case term: TermTree                                               => holds(term)
+    case _                                                            => false
+  }
+
   final private class Evaluation(c: ClassSymbol, measured: TermSymbol, value: Boolean)(using
       Context
   ) {
@@ -67,20 +76,13 @@ private[compiled] object Definite {
     private def result(tree: Tree, top: Boolean): Boolean = tree match {
       case Block(List(literal: DefDef), Lambda(_, None)) if top =>
         literal.rhs.exists(result(_, top))
-      case Block(statements, last) => statements.exists(statement) || result(last, top)
+      case Block(statements, last) => statements.exists(statement(_)(strict)) || result(last, top)
       case Typed(expression, _)    => result(expression, top)
       case _                       => strict(tree)
     }
 
-    private def statement(tree: Tree): Boolean = tree match {
-      // A lazy value runs only where something reads it.
-      case local: ValDef if local.symbol.kind != TermSymbolKind.LazyVal => local.rhs.exists(strict)
-      case term: TermTree                                               => strict(term)
-      case _                                                            => false
-    }
-
     private def strict(tree: Tree): Boolean = tree match {
-      case Block(statements, last) => statements.exists(statement) || strict(last)
+      case Block(statements, last) => statements.exists(statement(_)(strict)) || strict(last)
       case Typed(expression, _)    => strict(expression)
       case If(condition, _, _)     => strict(condition)
       case Match(scrutinee, _)     => strict(scrutinee)

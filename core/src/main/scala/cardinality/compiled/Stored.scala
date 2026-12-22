@@ -502,10 +502,14 @@ final private[compiled] class Stored(world: World)(using Context) {
         input = false,
         written = types.flatten.map((p, t) => p -> (t, env)).toMap
       )
-      held <- OpenRecords.held(world, classes)((tpe, owner, members) =>
-        of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
-      )
+      held <- tuple(classes, inside)
     } yield held
+
+  // Each member read where it is written, with the type members a refinement fixes bound.
+  private def tuple(classes: List[ClassSymbol], inside: Env, fixed: Map[String, Held] = Map.empty) =
+    OpenRecords.held(world, classes, fixed)((tpe, owner, members) =>
+      of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
+    )
 
   private def both(left: Type, right: Type, env: Env)(f: (Size, Size) => Size) =
     for {
@@ -722,11 +726,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       )
       if (c.isEnum) enumeration(tree, inside)
       else if (Shapes.isFamily(c)) familyOnce(tree, inside)
-      // Each member read where it is written, with the type members a refinement fixes bound.
-      else if (c.isAbstractClass)
-        OpenRecords.held(world, List(c), fixed)((tpe, owner, members) =>
-          of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
-        )
+      else if (c.isAbstractClass) tuple(List(c), inside, fixed)
       else constructed(tree, inside)
     }
 
