@@ -108,7 +108,7 @@ can read (not private to the parent) was passed exactly (`new P(n)`, `extends P(
 own member is (`def seed: Boolean = b`, a capture hidden by the target's own parameter `b`), is put
 back when the field's or member's type, read where it is declared (the field's with the arguments
 the extends chain gives its parent), is the capture's own; at a type with one value (`seed: Any`,
-`class PT[X](val n: X)` given `Any`) it shows nothing and adds nothing (D-top); any other reading of
+`seed: Unit => Any`, `class PT[X](val n: X)` given `Any`) it shows nothing and adds nothing (D-top); any other reading of
 one — a field passed `!n`, a parameter no field exposes, a member computing from it, a field at a
 wider type, a field a nearer level overrides (`override val n = true`: the parent's constructor
 still read `n`, and a strict val of the parent keeps it, a 3.9.0 run shows) — refuses the row

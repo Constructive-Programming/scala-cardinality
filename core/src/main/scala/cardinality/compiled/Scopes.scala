@@ -231,7 +231,7 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
   private def oneValued(site: Symbol)(at: Type): Boolean =
     shapes.of(at, Shapes.Env.of(Nil, site)).exists {
       case _: Inhabitation.Shape.Singleton => false
-      case shape => TopTypes.terminalGoal(TopTypes.polarized(shape, false))
+      case shape                           => TopTypes.terminalGoal(TopTypes.argument(shape))
     }
 
 }

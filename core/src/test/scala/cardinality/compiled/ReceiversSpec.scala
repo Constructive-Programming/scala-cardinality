@@ -53,6 +53,7 @@ class ReceiversSpec extends Specification {
       |object Held {
       |  def kept(x: Boolean): Boolean = { def seed: Boolean = x; def inner(x: Boolean): Boolean = x; inner(x) }
       |  def top(x: Boolean): Boolean = { def seed: Any = x; def inner(x: Boolean): Boolean = x; inner(x) }
+      |  def topOut(x: Unit => Boolean): Boolean = { def seed: Unit => Any = x; def inner(x: Boolean): Boolean = x; inner(true) }
       |  def neg(x: Boolean): Boolean = { def seed: Boolean = !x; def inner(x: Boolean): Boolean = x; inner(x) }
       |  def gone(x: Boolean): Boolean = { def seed: Boolean = throw new Exception(x.toString); def inner(x: Boolean): Boolean = x; inner(x) }
       |  def obj(x: Boolean): Boolean = { object K { def seed: Boolean = x }; def inner(x: Boolean): Boolean = x; inner(x) }
@@ -406,7 +407,8 @@ class ReceiversSpec extends Specification {
   // old front end does; `Self`'s `run` 2^2, the self alias `y` hiding the parameter). A definition
   // the inner one sees that is the hidden parameter keeps it a value (`Held.kept`: `seed` is the
   // outer `x`, so `inner` computes from two Booleans, 2^(2 × 2) = 16; `Keeps.outer` the same); at
-  // a type with one value it shows nothing (`Held.top`, `Keeps.wide`, 4). A parent call passing
+  // a type with one value it shows nothing (`Held.top`, `Keeps.wide`, 4; `Held.topOut`, whose
+  // `Unit => Any` shows a body no more, `x` alone, 2^2 = 4). A parent call passing
   // it to a field reads the field's type as the call sees it: `Passed.viaField`'s `f: A` of
   // `KF[A]` holds the outer `a1`, so `m` returns its own `a1`, the outer one or `a2`, 3; a field
   // typed `Any`, written or as `KT[Any]`'s `X`, shows nothing (`wideField`, `wideArg`: `m` of `b`
@@ -511,6 +513,7 @@ class ReceiversSpec extends Specification {
       .and(entry("recv.Hide.outer.inner").captures === List("x"))
       .and(count("recv.Held.kept.inner") === Count.Finite(16))
       .and(count("recv.Held.top.inner") === Count.Finite(4))
+      .and(count("recv.Held.topOut.inner") === Count.Finite(4))
       .and(count("recv.Held.gone.inner") === Count.Finite(4))
       .and(
         List(
