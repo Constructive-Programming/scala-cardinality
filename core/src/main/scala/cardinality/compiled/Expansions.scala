@@ -17,17 +17,17 @@ import tastyquery.Symbols.ClassSymbol
   *
   * Under estimates a class being read is one value there, so a cluster of mutually recursive
   * classes has a different reading for nearly each set of them being read, exponentially many. A
-  * class whose reading takes more than `Limit` others is refused.
+  * reading that has taken `Limit` others reads each further class as one value (`past`; owner
+  * ruling 2026-12-22).
   */
-final private[compiled] class Expansions(counter: () => Int) {
-  import Expansions.{past, Key, Limit, Read}
+final private[compiled] class Expansions(inhabited: Inhabited, counter: () => Int) {
+  import Expansions.{Key, Limit, Read}
 
   // A reading under way: the classes being read where it began, those it asked for, and how many
-  // classes it has read, itself and each one it repeats included.
-  final private class Frame(val entered: Set[ClassSymbol]) {
+  // classes it has read, itself and each one it repeats included, a class no recursion cuts as one.
+  final private class Frame(val name: String, val entered: Set[ClassSymbol]) {
     var asked: Set[ClassSymbol] = Set.empty
     var size = 1
-    def past: Boolean = size > Limit
   }
 
   // The readings kept, by the classes they asked for, then by those of them being read.
@@ -40,6 +40,10 @@ final private[compiled] class Expansions(counter: () => Int) {
     env.visiting(c)
   }
 
+  /** `c` met while it is being read. */
+  def recursive(c: ClassSymbol): Either[Unread, Shape] =
+    Fallbacks.recursive(c.displayFullName, inhabited(c))
+
   // A class the reading under way began to read itself says nothing of where it began.
   private def ask(c: ClassSymbol, visiting: Set[ClassSymbol]): Unit =
     frames.headOption
@@ -51,37 +55,37 @@ final private[compiled] class Expansions(counter: () => Int) {
     */
   def once(c: ClassSymbol, arguments: List[Shape], env: ShapeEnv)(
       body: ShapeEnv => Either[Unread, Shape]
-  ): Either[Unread, Shape] = if (frames.headOption.exists(_.past)) past(c)
-  else {
-    val key = Key(c, arguments, env.copy(visiting = Set.empty), Estimates.mode)
-    val known = read.getOrElse(key, Map.empty)
-    val found = known.iterator
-      .flatMap((asked, by) => by.get(asked.intersect(env.visiting)))
-      .nextOption()
-      .getOrElse {
-        val (frame, names) = (new Frame(env.visiting), counter())
-        frames ::= frame
-        val (shape, logged) =
-          try Estimates.recording(body(env.copy(visiting = env.visiting + c)))
-          finally frames = frames.tail
-        val fresh =
-          Read(
-            frame.asked,
-            if (frame.past) shape.flatMap(_ => past(c)) else shape,
-            logged,
-            frame.size
-          )
-        if (counter() == names)
-          read(key) = known.updatedWith(frame.asked)(by =>
-            Some(by.getOrElse(Map.empty).updated(frame.asked.intersect(env.visiting), fresh))
-          )
-        fresh
-      }
-    found.asked.foreach(ask(_, env.visiting))
-    frames.headOption.foreach(frame => frame.size = frame.size + found.size)
-    Estimates.replay(found.logged)
-    found.shape
-  }
+  ): Either[Unread, Shape] = frames.headOption
+    .filter(_.size > Limit)
+    .map { frame =>
+      Fallbacks.past(frame.name, Limit, inhabited(c))
+    }
+    .getOrElse {
+      val key = Key(c, arguments, env.copy(visiting = Set.empty), Estimates.mode)
+      val known = read.getOrElse(key, Map.empty)
+      val found = known.iterator
+        .flatMap((asked, by) => by.get(asked.intersect(env.visiting)))
+        .nextOption()
+        .getOrElse {
+          val (frame, names) = (new Frame(c.displayFullName, env.visiting), counter())
+          frames ::= frame
+          val (shape, logged) =
+            try Estimates.recording(body(env.copy(visiting = env.visiting + c)))
+            finally frames = frames.tail
+          val fresh = Read(frame.asked, shape, logged, frame.size)
+          if (counter() == names)
+            read(key) = known.updatedWith(frame.asked)(by =>
+              Some(by.getOrElse(Map.empty).updated(frame.asked.intersect(env.visiting), fresh))
+            )
+          fresh
+        }
+      found.asked.foreach(ask(_, env.visiting))
+      // One that cut no class being read is the same wherever the class is named: it is read once.
+      val size = if (found.asked.exists(env.visiting)) found.size else 1
+      frames.headOption.foreach(frame => frame.size = frame.size + size)
+      Estimates.replay(found.logged)
+      found.shape
+    }
 
 }
 
@@ -102,12 +106,7 @@ private object Expansions {
       size: Int
   )
 
-  // How many classes one class's reading takes at most.
-  private val Limit = 2000
-
-  private def past(c: ClassSymbol): Either[Unread, Shape] =
-    Left(
-      Unread.Refused(s"a class whose reading takes more than $Limit others: ${c.displayFullName}")
-    )
+  // How many classes one class's reading takes before it reads each further one as one value.
+  private val Limit = 1000
 
 }

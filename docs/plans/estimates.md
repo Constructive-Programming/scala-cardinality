@@ -53,10 +53,16 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   is a contradiction, a bug in one of the readings: the row is `?`, `estimates contradict: a lower
   bound … above an upper bound …` (`EstimateRangeSpec`). Upper and lower fallbacks in one row are
   so a range, not a refusal.
-- A class whose reading takes more than 2000 others (`Expansions`, `ExpansionsSpec.limit`) is `?`,
-  `a class whose reading takes more than 2000 others: …`. With a recursive occurrence read as one
-  value, mutually recursive classes have a different reading for nearly each set of them being
-  read, exponentially many: tasty-query's symbols, types and trees are such a cluster.
+- Reading a type with a value as one value never raises a count, wherever the type stands: the
+  one-valued type is a retract of it. So a recursive occurrence, or a class past the limit below,
+  read as one value is a lower bound where the class surely has a value (`Inhabited`: a proof by
+  finite construction, whatever the type arguments), else a guess: `Z(z: Z)` has none, and
+  `Z => Boolean` is 1, not 2 (`ExpansionsSpec.empty`).
+- A class's reading takes 1000 others at most and reads each further class as one value
+  (`Expansions`, owner ruling 2026-12-22). With a recursive occurrence read as one value, mutually
+  recursive classes have a different reading for nearly each set of them being read, exponentially
+  many: tasty-query's symbols, types and trees are such a cluster. A class whose reading no
+  recursion cuts counts as one, so classes without recursion never reach the limit.
 - `Estimates.exact` suspends fallbacks where a caller has its own reading of a refusal (a
   constructor's recursive position takes the stored estimate).
 - The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`
@@ -73,7 +79,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an enclosing receiver's member that may call the measured one (D31) | the count with those members kept as capabilities | upper bound |
 | a capability record's member that may call the measured one | the member kept as a capability | upper bound |
 | a capability record's member that may be the measured one on its receiver | the record read without it | lower bound |
-| a recursive occurrence (`trait R { def self: R }`, `enum Rose { case Node(kids: List[Rose]) }`) | the inner occurrence read as one value: the type observed one level deep | guess (low for inputs and results alike) |
+| a recursive occurrence (`trait R { def self: R }`, `enum Rose { case Node(kids: List[Rose]) }`) | the inner occurrence read as one value: the type observed one level deep | lower bound where the class surely has a value (`Inhabited`), else guess |
+| a class past 1000 others in one class's reading (`Expansions`) | one value | likewise |
 | a capability record with a member hidden at the use site | the member read as observable | guess |
 | a capability record with a parameter that is no public field | the public fields and members alone | lower bound |
 | a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |

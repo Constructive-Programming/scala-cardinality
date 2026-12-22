@@ -11,10 +11,22 @@ import cardinality.types.Traversals
 private[compiled] object Fallbacks {
 
   /** A recursive occurrence as one value: the class observed one level deep. An opaque atom instead
-    * would leave a goal of it unbuildable.
+    * would leave a goal of it unbuildable. A lower bound where the class surely has a value
+    * (`Inhabited`), else a guess.
     */
-  def recursive(name: String): Option[Shape] =
-    Estimates.fallback(s"a recursive occurrence read as one value: $name")(Shape.Product(Nil))
+  def recursive(name: String, inhabited: Boolean): Either[Unread, Shape] =
+    single("a recursive occurrence", name, inhabited)
+      .toRight(Unread.Refused(Shapes.Recursive + name))
+
+  /** A class met once the reading of the class `reader` has taken `limit` others, likewise. */
+  def past(reader: String, limit: Int, inhabited: Boolean): Either[Unread, Shape] =
+    single(s"a class past $limit others", reader, inhabited)
+      .toRight(Unread.Refused(s"a class whose reading takes more than $limit others: $reader"))
+
+  private def single(what: String, name: String, inhabited: Boolean): Option[Shape] = {
+    val bound = if (inhabited) s"${Estimates.Lower}, " else ""
+    Estimates.fallback(s"$bound$what read as one value: $name")(Shape.Product(Nil))
+  }
 
   /** A record read without its member that may be the measured one: a lower bound. */
   def clash(member: String): Boolean =

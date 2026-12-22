@@ -51,7 +51,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   private val sums = new Sums(world, this)
   private val relations = new Relations(world, of)
   private val paths = new PathTypes(of)
-  private val expansions = new Expansions(() => closures.size + paths.named)
+  private val expansions = new Expansions(Inhabited(world), () => closures.size + paths.named)
 
   /** The shape of `tpe` read from `env`'s site, its type parameters bound as `env` says. */
   // A value `preceding` (built before the measured declaration, capabilities C6a) is the one a
@@ -412,7 +412,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case tpe: Type => of(tpe, inside)
       case _         => Left(Uncovered(s"a parameter of a method type: ${symbol.name}"))
     }
-    if (expansions.visiting(c, env)) recursive(c)
+    if (expansions.visiting(c, env)) expansions.recursive(c)
     else if (c.typeParams.nonEmpty)
       Left(Uncovered(s"a generic class without TASTy: ${c.displayFullName}"))
     else
@@ -453,16 +453,13 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       }
   }
 
-  private def recursive(c: ClassSymbol): Either[Unread, Shape] =
-    Fallbacks.recursive(c.displayFullName).toRight(Refused(Shapes.Recursive + c.displayFullName))
-
   // ---- classes of the module ----------------------------------------------------------------
 
   private def declared(c: ClassSymbol, arguments: List[Shape], env: Env): Either[Unread, Shape] =
     Shapes.tree(c).flatMap { tree =>
       if (!World.inObjects(c) && !nestedReadable(tree, env))
         Left(Uncovered(s"a class nested in a class or a body: ${c.displayFullName}"))
-      else if (expansions.visiting(c, env)) recursive(c)
+      else if (expansions.visiting(c, env)) expansions.recursive(c)
       else if (c.typeParams.sizeIs != arguments.size)
         Left(Uncovered(s"a type constructor: ${c.displayFullName}"))
       else if (c.isEnum && c.isCaseClass)

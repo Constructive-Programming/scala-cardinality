@@ -14,7 +14,8 @@ class ExpansionsSpec extends Specification {
     logs its estimates again                              $logged
     spares the paths between mutually recursive classes  $mutual
     and so where the module declares them                $declared
-    is refused past a number of classes                  $limit
+    reads each class past a number of them as one value  $limit
+    is no bound where the class may have no value        $empty
   """
 
   private def counts(code: String): Map[String, Count] =
@@ -35,7 +36,7 @@ class ExpansionsSpec extends Specification {
         |""".stripMargin)
     )("e.U.f") === Count.Estimate(
       Count.Finite(512),
-      List("A", "B").map("a recursive occurrence read as one value: e." + _)
+      List("A", "B").map("a lower bound, a recursive occurrence read as one value: e." + _)
     )
 
   // What a reading logs is logged by each row that takes it, once each, and by none outside one.
@@ -62,13 +63,40 @@ class ExpansionsSpec extends Specification {
     .map(_.count) must beSome(recursive)
 
   // With estimates on no path back refuses: each set of the ten classes being read has its own
-  // reading, and `C0` reaches 10! paths. The reading stops there and gives no number.
+  // reading, and `C0` reaches 9! paths. Past 1000 classes the reading takes each as one value. What
+  // is left is more than the solver's state budget: no implementation found, one accepted.
   def limit = Estimates.estimating(
     counts(s"${classes(10)}\nobject U { def f(c: C0): Boolean = ??? }")
   )("e.U.f") must beLike {
-    case Count.Unresolved(List(reason)) =>
-      reason must startWith("a class whose reading takes more than 2000 others: e.C")
+    case Count.Estimate(Count.Finite(n), reasons) =>
+      (n === BigInt(1)).and(
+        reasons must contain("a lower bound, a class past 1000 others read as one value: e.C0")
+      )
   }
+
+  // No `Z` is ever built, so one function takes it: exactly 1. As one value it is taken by 2, which
+  // is no lower bound. Nor has `P[Boolean]` a value, whose one case is a `P[Int]`: `Q` has none.
+  // `V` has one, though it holds `W` twice: 2 for each `Option`, 4 values, 2^4.
+  def empty = {
+    val found = Estimates.estimating(counts("""package e
+      |final case class Z(z: Z)
+      |sealed trait P[A]
+      |final case class C(q: Q) extends P[Int]
+      |final case class Q(p: P[Boolean], q: Option[Q])
+      |final case class V(a: W, b: W)
+      |final case class W(v: Option[V])
+      |object U { def f(z: Z): Boolean = ???; def g(q: Q): Boolean = ???; def h(v: V): Boolean = ??? }
+      |""".stripMargin))
+    def why(name: String) = found(s"e.U.$name") match {
+      case Count.Estimate(_, reasons) => reasons
+      case count                      => List(count.toString)
+    }
+    (found("e.U.f") === Count.Estimate(Count.Finite(2), List(s"${one}Z")))
+      .and(why("g") must contain(s"${one}Q"))
+      .and(found("e.U.h") === Count.Estimate(Count.Finite(16), List(s"a lower bound, ${one}V")))
+  }
+
+  private val one = "a recursive occurrence read as one value: e."
 
   private val use = "package u\ndef f(c: e.C0): Boolean = ???"
   private val recursive: Count = Count.Unresolved(List("recursive type not read: e.C0"))
