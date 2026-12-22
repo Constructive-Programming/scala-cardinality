@@ -201,6 +201,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   private def namedKey(tpe: Type, ref: TypeRef, proper: List[Type], env: Env) =
     ref.optSymbol match {
       case Some(binder) if Shapes.binds(ref, binder, env) => binderKey(ref, binder, proper, env)
+      case Some(_) if PathTypes.undefined(ref).nonEmpty   =>
+        nominal(PathTypes.undefined(ref).mkString, proper, env)
       // An opaque alias seen inside its scope is its representation (rule F).
       case Some(alias: TypeMemberSymbol) if World.owners(env.site).contains(alias.owner) =>
         alias.typeDef match {
@@ -210,13 +212,14 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // A static class or opaque alias is the same type at every use; one reached through a
       // value's path, and an abstract type member, may differ per path: not read.
       case Some(named @ (_: ClassSymbol | _: TypeMemberSymbol)) if Shapes.static(named) =>
-        Traversals
-          .sequence(proper.map(key(_, env)))
-          .map(Shape.Applied(Head.Nominal(named.displayFullName), _))
+        nominal(named.displayFullName, proper, env)
       // An abstract type member on a parameter's path is that path's own type (`p.X`).
       case Some(_: TypeMemberSymbol) if proper.isEmpty => paths.key(ref, env)
       case _                                           => uncovered(tpe)
     }
+
+  private def nominal(name: String, proper: List[Type], env: Env) =
+    Traversals.sequence(proper.map(key(_, env))).map(Shape.Applied(Head.Nominal(name), _))
 
   private def binderKey(ref: TypeRef, binder: Symbol, proper: List[Type], env: Env) =
     Shapes
@@ -283,6 +286,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case alias: TypeMemberSymbol =>
         alias.typeDef match {
           case TypeMemberDefinition.OpaqueTypeAlias(_, body) => opaque(alias, body, arguments, env)
+          case _ if PathTypes.undefined(ref).nonEmpty        => Right(Shape.Product(Nil))
           case _ => paths.member(ref, env).flatMap(bound(ref, _, arguments, env, of))
         }
       case _ => uncovered(ref)

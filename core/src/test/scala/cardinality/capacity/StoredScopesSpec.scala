@@ -42,6 +42,7 @@ class StoredScopesSpec extends Specification {
 
     An opaque alias is its representation only inside its scope
       a member alias inside its template, refused outside             $opaqueMembers
+      a type of an object no code defines is one value                $undefinedMembers
       a top-level alias in its file's package object                  $opaqueTopLevel
       constructor slots outside the scope are refused                 $opaqueLending
     """
@@ -503,6 +504,26 @@ class StoredScopesSpec extends Specification {
       .and(found(("op.Box.In", Class)) === "3")
       .and(found(("op.UB", Class)) === "1")
       .and(found(("op.Ids.Id", Opaque)) === "≤2^32")
+  }
+
+  // Owner ruling 2026-12-23: `Nec.Type` is defined nowhere, so it is one value inside `Nec` (`In`)
+  // and outside (`U`); `Option` of it is 2, a Boolean beside it 2. `Heir.X` is inherited and
+  // defined by nothing, 1; `Fixed.X` is a Boolean, 2.
+  def undefinedMembers = {
+    val found = rows(
+      """|package un
+         |object Nec { type Base; type Type[+A] <: Base; final case class In(t: Type[Int], b: Boolean) }
+         |trait Has { type X }
+         |object Heir extends Has
+         |object Fixed extends Has { type X = Boolean }
+         |final case class U(t: Nec.Type[Int])
+         |final case class UO(t: Option[Nec.Type[Int]])
+         |final case class UH(x: Heir.X)
+         |final case class UF(x: Fixed.X)
+         |""".stripMargin
+    )
+    List("Nec.In", "U", "UO", "UH", "UF").map(n => found((s"un.$n", Class))) ===
+      List("2", "1", "2", "1", "2")
   }
 
   // A top-level `Flag` is transparent in its file's package object: a top-level alias (2), the

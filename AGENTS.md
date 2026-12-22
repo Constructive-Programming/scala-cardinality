@@ -178,7 +178,10 @@ Three conventions sit beside these assumptions (v1.md §2, "Modelling convention
 - **Rule F, an opaque type outside its scope is one value.** Where its representation is hidden,
   an opaque type counts 1 on both sides (it reads as `Unit`; as a type argument it keeps its own
   nominal identity). Inside its scope the representation is read as before. Never refuse a count
-  because a representation is hidden.
+  because a representation is hidden. An abstract type member an object declares or inherits, and
+  no code defines (cats' `NonEmptyChainImpl.Type`), is one value the same way, inside the object too
+  (owner ruling 2026-12-23): only a cast builds one. A member an instance chooses (`this.X` of a
+  class, `p.X` of a parameter) is not: it stays that instance's own type.
 
 ## Inline methods count as methods
 

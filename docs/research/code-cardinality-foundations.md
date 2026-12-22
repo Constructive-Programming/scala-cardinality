@@ -1897,6 +1897,18 @@ eliminated by a uniform split, `ClosedSpaces`), so binding one value of that spa
 (`Shape.Ground`) in place of the fields counts it. (F) is a convention, not a derivation: two
 values of an opaque type are identified, and an upper bound (`opaque type T[A] <: A`) is not read.
 
+**An object's type no code defines** (owner ruling 2026-12-23). An abstract type member an object
+declares or inherits, with no alias and no bounds that pin it, reads as (F) reads an opaque type
+outside its scope, on both sides and inside the object too (`PathTypes.undefined`): nothing extends
+an object, so no code can define the member, and a value comes from a cast alone. It is the older
+encoding of an opaque type (cats' `NonEmptyChainImpl.Type`), and rewriting it as `opaque type` moves
+no count outside the object. The other reading, an unknown type as a type parameter is, would make
+every constructor of such a type 0. As a type argument it is its own type, named by the object. A
+member an instance chooses (`this.X`, `p.X`) keeps its reading (docs/research/type-members.md).
+The stored side read it as `open[V]` before.
+Evidence: `OpaqueTypeScopeSpec.undefinedType`, `undefinedKeys`; `StoredScopesSpec.undefinedMembers`;
+`NamespaceScopingSpec.objectMember`.
+
 **Evidence.**
 
 - **Executable**: `ReceiverConstructorsSpec` (two public constructors: 4; a private primary and a

@@ -27,7 +27,7 @@ class NamespaceScopingSpec extends Specification {
       a package value, a pattern variable and a self alias are first names  $termBindings
       a class member's owner binds as any type name does          $ownerShadowing
       an abstract type member shadows an outer type               $abstractMember
-      an object's abstract type member stays open                 $objectMember
+      an object's abstract type member is one value               $objectMember
       a generic definition named without arguments has no value space  $typeConstructor
       a bare generic definition named without arguments           $bareConstructor
       a match type's case body reads where the match type is written  $matchTypeContext
@@ -211,13 +211,14 @@ class NamespaceScopingSpec extends Specification {
 
   // `U(w: W)` inside `Holder` holds `Holder`'s abstract `W` — `this.W`, which each instance
   // chooses (`Impl` puts Ints in it): a function of that choice, as of a parameter, never the outer
-  // `W(b: Boolean)` (2). An object's abstract member has one instance and stays open.
+  // `W(b: Boolean)` (2). No code defines an object's abstract
+  // member, so it is one value (owner ruling 2026-12-23; it was `open[V]`): `UV(v: V)` is 1.
   private val members =
     "final case class W(b: Boolean)\ntrait Holder { type W; final case class U(w: W) }\nobject Impl extends Holder { type W = Int }\nobject O { type V; final case class UV(v: V) }"
 
   def abstractMember = rows(members)(("Holder#U", Class)) === "instantiation[member W]"
 
-  def objectMember = rows(members)(("O.UV", Class)) === "open[V]"
+  def objectMember = rows(members)(("O.UV", Class)) === "1"
 
   // `O.Pair2`, `O.One` and `Pair3` are type constructors: |Pair2[Nothing]| = 0, |Pair2[Boolean]|
   // = 4, so no one number is theirs (before: the template's placeholder ω, and 1).

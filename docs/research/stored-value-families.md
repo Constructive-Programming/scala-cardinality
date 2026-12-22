@@ -228,7 +228,8 @@ The method side keeps its own saturating reading: its constructor slots follow i
 
 Inside a class, trait or enum, an abstract `type M` is `this.M`, which each instance chooses. A
 row that reads it depends on that choice in the same way it depends on a parameter. It renders
-as `member M`. An object's abstract member has one instance and stays open.
+as `member M`. An object's abstract member, which no code
+defines, is one value (owner ruling 2026-12-23, register D35).
 
 Some match types are stuck only on parameters the reading has not fixed, such as the
 definition's own or the template's a reference reads. Each instantiation either reduces such a

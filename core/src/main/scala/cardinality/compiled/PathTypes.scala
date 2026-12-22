@@ -406,6 +406,27 @@ private[compiled] object PathTypes {
       }
       .collect { case bounds if exported(bounds) => bounds.high }
 
+  /** An abstract type member no code defines: selected on an object (`O.T`, or `this.T` inside it),
+    * which nothing extends, or inherited by it, with no alias and no bounds that pin it. Only a
+    * cast builds a value of it (cats' `NonEmptyChainImpl.Type`), so it is one value everywhere, as
+    * an opaque type is outside its scope (rule F; owner ruling 2026-12-23), and as a type argument
+    * it keeps the identity given here.
+    */
+  def undefined(ref: TypeRef)(using Context): Option[String] = for {
+    case member: TypeMemberSymbol <- ref.optSymbol
+    if member.typeDef.isInstanceOf[TypeMemberDefinition.AbstractType]
+    if ref.optAliasedType.isEmpty && !exported(ref.bounds)
+    owner <- holder(ref.prefix)
+    if owner.isModuleClass && World.inObjects(owner)
+  } yield s"${owner.displayFullName}.${member.name}"
+
+  // The class of the object, or of the instance around, a prefix names.
+  private def holder(prefix: Prefix)(using Context): Option[ClassSymbol] = prefix match {
+    case self: ThisType => Some(self.cls)
+    case path: TermRef  => path.optSymbol.flatMap(_.moduleClass)
+    case _              => None
+  }
+
   /** Bounds that meet, one type on both sides (or bounds written so, which only that type meets):
     * an export's alias, a member a refinement fixes.
     */

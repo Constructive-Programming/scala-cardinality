@@ -622,7 +622,8 @@ The current API and representation have important limits:
   declares it, or, for a top-level one, inside its file's synthetic package object (the block's
   top-level definitions, its implicit classes and objects, and the companion objects of its
   top-level types — not its other classes, traits, enums or objects) — and a reference anywhere else
-  is one value (v1.md §2, opaque types): `U(id: p.Ids.Id)` is 1. Forward
+  is one value (v1.md §2, opaque types): `U(id: p.Ids.Id)` is 1. So is an abstract type member of
+  an object that no code defines (`object Nec { type Type[+A] }`), wherever it is named. Forward
   references and recursion within a single compilation unit are resolved: the stored side solves
   the definitions as a system of equations by Kleene iteration from the empty type (§8), and
   abstract traits and sealed classes are folded from their concrete subtypes in the same unit, a
