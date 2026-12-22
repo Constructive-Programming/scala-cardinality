@@ -23,63 +23,63 @@ class InhabitationSpec extends Specification {
 
   "Inhabitation" should {
     "count constructions and preserve provenance" in {
-      count(List(x, y), a) mustEqual Finite(2)
-      count(List(x, x), a) mustEqual Finite(1)
-      count(List(x, y), Product(List(a, a))) mustEqual Finite(4)
-      count(List(Binding("pair", Product(List(a, a)))), a) mustEqual Finite(2)
+      count(List(x, y), a) === Finite(2)
+      count(List(x, x), a) === Finite(1)
+      count(List(x, y), Product(List(a, a))) === Finite(4)
+      count(List(Binding("pair", Product(List(a, a)))), a) === Finite(2)
       val f = fn("f", List(a), b)
-      count(List(x, f, f), b) mustEqual Finite(1)
-      count(List(x, f, fn("g", List(a), b)), b) mustEqual Finite(2)
-      count(List(Binding("pair", Product(List(a, b)))), Product(List(a, b))) mustEqual Finite(1)
+      count(List(x, f, f), b) === Finite(1)
+      count(List(x, f, fn("g", List(a), b)), b) === Finite(2)
+      count(List(Binding("pair", Product(List(a, b)))), Product(List(a, b))) === Finite(1)
     }
 
     "use the least productive fixed point before considering cycles" in {
       val step = fn("step", List(a), a)
-      count(List(step), a) mustEqual Finite(0)
-      count(List(x, step), a) mustEqual Countable
+      count(List(step), a) === Finite(0)
+      count(List(x, step), a) === Countable
       val cycle = List(fn("ab", List(a), b), fn("ba", List(b), a))
-      count(cycle, b) mustEqual Finite(0)
-      count(x :: cycle, b) mustEqual Countable
-      count(x :: cycle, c) mustEqual Finite(0)
-      count(List(x, fn("blocked", List(a, b), a)), a) mustEqual Finite(1)
-      count(x :: cycle, Product(List(a, c))) mustEqual Finite(0)
-      count(List(x, fn("blocked", List(Product(List(a, empty))), a)), a) mustEqual Finite(1)
+      count(cycle, b) === Finite(0)
+      count(x :: cycle, b) === Countable
+      count(x :: cycle, c) === Finite(0)
+      count(List(x, fn("blocked", List(a, b), a)), a) === Finite(1)
+      count(x :: cycle, Product(List(a, c))) === Finite(0)
+      count(List(x, fn("blocked", List(Product(List(a, empty))), a)), a) === Finite(1)
     }
 
     "ignore irrelevant producers and collapse Unit extensionally" in {
-      count(List(x, fn("loop", List(b), b)), a) mustEqual Finite(1)
-      count(List(x, fn("loop", List(a), a)), unit) mustEqual Finite(1)
-      count(Nil, Function(List(a), unit)) mustEqual Finite(1)
-      count(Nil, empty) mustEqual Finite(0)
+      count(List(x, fn("loop", List(b), b)), a) === Finite(1)
+      count(List(x, fn("loop", List(a), a)), unit) === Finite(1)
+      count(Nil, Function(List(a), unit)) === Finite(1)
+      count(Nil, empty) === Finite(0)
     }
 
     "introduce fresh binders and count multi-parameter and curried applications" in {
-      count(Nil, Function(List(a), a)) mustEqual Finite(1)
-      count(List(Binding("bound", a)), Function(List(a), a)) mustEqual Finite(2)
+      count(Nil, Function(List(a), a)) === Finite(1)
+      count(List(Binding("bound", a)), Function(List(a), a)) === Finite(2)
       count(
         List(fn("ab", List(a), b), fn("bc", List(b), c)),
         Function(List(a), c)
-      ) mustEqual Finite(1)
-      count(List(x, y, fn("f", List(a, a), b)), b) mustEqual Finite(4)
-      count(List(x, y, fn("f", List(a), Function(List(a), b))), b) mustEqual Finite(4)
-      count(List(x, fn("pair", List(a), Product(List(b, b)))), b) mustEqual Finite(2)
+      ) === Finite(1)
+      count(List(x, y, fn("f", List(a, a), b)), b) === Finite(4)
+      count(List(x, y, fn("f", List(a), Function(List(a), b))), b) === Finite(4)
+      count(List(x, fn("pair", List(a), Product(List(b, b)))), b) === Finite(2)
     }
 
     "split finite input sums and construct output sums" in {
       val bool = Sum(List(unit, unit))
-      count(List(x, y, Binding("flag", bool)), a) mustEqual Finite(4)
-      count(List(x), Sum(List(a, a))) mustEqual Finite(2)
-      count(List(Binding("impossible", empty)), a) mustEqual Finite(1)
-      count(List(x, Binding("pair", Product(List(unit, a)))), a) mustEqual Finite(2)
+      count(List(x, y, Binding("flag", bool)), a) === Finite(4)
+      count(List(x), Sum(List(a, a))) === Finite(2)
+      count(List(Binding("impossible", empty)), a) === Finite(1)
+      count(List(x, Binding("pair", Product(List(unit, a)))), a) === Finite(2)
     }
 
     "retain exact arithmetic and bound its representation, not its magnitude" in {
-      count(List(x, y), Product(List.fill(100)(a))) mustEqual Finite(BigInt(2).pow(100))
-      count(List(x, y), Product(List.fill(65537)(a))) mustEqual Symbolic(
+      count(List(x, y), Product(List.fill(100)(a))) === Finite(BigInt(2).pow(100))
+      count(List(x, y), Product(List.fill(65537)(a))) === Symbolic(
         NaturalSyntax.pow(2, 65537)
       )
       // 1,100 Long inputs: |Int|^(2^70400) = 2^(2^70405) is still a two-level tower.
-      count(List.tabulate(1100)(i => Binding(s"l$i", long)), int) mustEqual
+      count(List.tabulate(1100)(i => Binding(s"l$i", long)), int) ===
         Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 70405)))
       // Each closed arrow adds a level: seven fit the tower budget, eight exceed it.
       def tower(levels: Int): Shape =
@@ -93,18 +93,18 @@ class InhabitationSpec extends Specification {
     }
 
     "split transparent ground values uniformly" in {
-      count(List(Binding("x", int)), int) mustEqual Symbolic(
+      count(List(Binding("x", int)), int) === Symbolic(
         NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))
       )
-      count(List(x, Binding("n", int)), a) mustEqual Finite(1)
-      count(List(Binding("n", int)), a) mustEqual Finite(0)
-      count(List(Binding("s", string), x, y), a) mustEqual Countable
-      count(List(Binding("s", string), x), a) mustEqual Finite(1)
-      count(Nil, string) mustEqual Countable
+      count(List(x, Binding("n", int)), a) === Finite(1)
+      count(List(Binding("n", int)), a) === Finite(0)
+      count(List(Binding("s", string), x, y), a) === Countable
+      count(List(Binding("s", string), x), a) === Finite(1)
+      count(Nil, string) === Countable
       // A closed callable is a value: split, never applied as a producer.
-      count(List(fn("g", List(int), int), Binding("n", int)), int) mustEqual
+      count(List(fn("g", List(int), int), Binding("n", int)), int) ===
         Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, Natural(BigInt(2).pow(37) + 37))))
-      count(List(fn("never", List(int), empty)), a) mustEqual Finite(1)
+      count(List(fn("never", List(int), empty)), a) === Finite(1)
     }
 
     // A sum result is cased once per argument (capabilities C10), and a ground result is a closed
@@ -115,21 +115,21 @@ class InhabitationSpec extends Specification {
       }
       // An Int function of g(x): (2^32)^(2^32). A choice of x or y per pair (g(x), g(y)): 2^(2^64).
       // `opaque()`'s `B` case has no `A`: 0.
-      count(List(fn("opaque", Nil, Sum(List(a, b)))), a) mustEqual Finite(0)
-      count(List(fn("g", List(a), int), x), int) mustEqual
+      count(List(fn("opaque", Nil, Sum(List(a, b)))), a) === Finite(0)
+      count(List(fn("g", List(a), int), x), int) ===
         Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37)))
-      count(List(fn("g", List(a), int), x, y), a) mustEqual
+      count(List(fn("g", List(a), int), x, y), a) ===
         Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 64)))
       // Case analysis of g's result cannot prove the context absurd, so the absurdity check of a
       // goal that never applies g carries no reason.
-      count(List(fn("g", List(a), int), x), Singleton("s", None)) mustEqual Finite(1)
-      count(List(fn("g", List(int), a)), a) mustEqual Finite(BigInt(2).pow(32))
+      count(List(fn("g", List(a), int), x), Singleton("s", None)) === Finite(1)
+      count(List(fn("g", List(int), a)), a) === Finite(BigInt(2).pow(32))
       // p(s) and, under the binder, p(a): None, Some(s), Some(a) per pair of values — 3^(2^64);
       // a functional argument over a ground domain is not certified.
       count(
         List(Binding("s", a), fn("p", List(a), int)),
         Function(List(a), Sum(List(unit, a)))
-      ) mustEqual
+      ) ===
         Symbolic(NaturalSyntax.pow(3, NaturalSyntax.pow(2, 64)))
       refused(
         count(List(fn("h", List(Function(List(int), a)), a)), a),
@@ -145,9 +145,9 @@ class InhabitationSpec extends Specification {
         beAnInstanceOf[Unresolved]
       count(Nil, a, maxStates = 0) must beAnInstanceOf[Unresolved]
       count(Nil, Product(List(a, b)), maxStates = 1) must beAnInstanceOf[Unresolved]
-      Finite(BigInt(123)).render mustEqual "123"
-      Countable.render mustEqual "ω"
-      Unresolved(List("reason")).render mustEqual "?"
+      Finite(BigInt(123)).render === "123"
+      Countable.render === "ω"
+      Unresolved(List("reason")).render === "?"
     }
 
     // Every count to 127 is an exact coefficient and the algebra keeps zero and one exact, so a
@@ -187,7 +187,7 @@ class InhabitationSpec extends Specification {
           atoms(40),
           inspect = s => if (s == "solver reasons") reads += 1
         )
-      (found mustEqual Finite(1)).and(reads must beLessThan(1000))
+      (found === Finite(1)).and(reads must beLessThan(1000))
     }
   }
 }

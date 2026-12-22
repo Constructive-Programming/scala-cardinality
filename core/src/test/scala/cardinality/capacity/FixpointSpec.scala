@@ -60,6 +60,6 @@ class FixpointSpec extends Specification {
     List(2, 127, 128, 256).map { n =>
       val solved = family(n)
       (solved.value("P").render, solved.value(s"C${n - 1}").render, solved.blocked)
-    } must_== List.fill(4)(("ω", "ω", Set.empty[String]))
+    } === List.fill(4)(("ω", "ω", Set.empty[String]))
 
 }

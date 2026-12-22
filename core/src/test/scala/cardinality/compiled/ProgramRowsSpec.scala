@@ -97,12 +97,12 @@ class ProgramRowsSpec extends Specification {
 
   // `Pair` is two Booleans, 4 values, so `f` is one of the 2^4 predicates on it.
   def caseClass =
-    rows("object M { def f(p: dep.Pair): Boolean = ??? }", List(dependency))("M.f") must_==
+    rows("object M { def f(p: dep.Pair): Boolean = ??? }", List(dependency))("M.f") ===
       Count.Finite(16)
 
   // An `Id` outside `Ids` is one value (rule F): `g` has the one implementation, its argument.
   def opaque =
-    rows("object M { def g(i: dep.Ids.Id): dep.Ids.Id = ??? }", List(dependency))("M.g") must_==
+    rows("object M { def g(i: dep.Ids.Id): dep.Ids.Id = ??? }", List(dependency))("M.g") ===
       Count.Finite(1)
 
   // `scala.mylib` is no package of the standard library: its `Flag` is one Boolean, read by its
@@ -112,7 +112,7 @@ class ProgramRowsSpec extends Specification {
     val library = Programs.compiled("package scala.mylib\nfinal case class Flag(on: Boolean)")
     val code = "object M { def h(f: scala.mylib.Flag): Boolean = ??? }\n" +
       "final case class Holds(f: scala.mylib.Flag)"
-    (rows(code, List(library))("M.h") must_== Count.Finite(4))
+    (rows(code, List(library))("M.h") === Count.Finite(4))
       .and(definitions(code, List(library))("Holds") must beSome("2"))
   }
 
@@ -135,10 +135,10 @@ class ProgramRowsSpec extends Specification {
     val meta = List(classOf[scala.meta.Tree], classOf[scala.meta.internal.trees.Metadata.Ast])
       .map(Programs.jarOf)
     val m = rows("object M { def m(x: scala.meta.Tree): Boolean = ??? }", meta)("M.m")
-    (t must_== Count.Finite(16))
-      .and(d must_== Count.Finite(65536))
+    (t === Count.Finite(16))
+      .and(d === Count.Finite(65536))
       .and(
-        m must_== Count.Unresolved(
+        m === Count.Unresolved(
           // The model's own `?` (code that is not supplied may read the hidden member), worded
           // with the record's name as every capability-record reason is (CMB-7).
           List("a capability record with members hidden at the use site: scala.meta.Tree")
@@ -153,7 +153,7 @@ class ProgramRowsSpec extends Specification {
       "object M { def c(x: javafixtures.Coin): Boolean = ???; def b(x: javafixtures.Box.Point): Boolean = ??? }",
       List(Programs.packaged("javafixtures"))
     )
-    (found("M.c") must_== Count.Finite(4)).and(uncovered(found("M.b"), "hidden constructor state"))
+    (found("M.c") === Count.Finite(4)).and(uncovered(found("M.b"), "hidden constructor state"))
   }
 
   // `C` inherits `seed` and `f` from `A` and an abstract `f` from `B`, mixed in after `A`: the
@@ -164,7 +164,7 @@ class ProgramRowsSpec extends Specification {
       |trait B[T] { def f: T }
       |trait C[T] extends A[T] with B[T] { def g: T = seed }
       |class D extends C[Int] { def seed: Int = 1 }
-      |""".stripMargin)("C.g") must_== Count.Finite(1)
+      |""".stripMargin)("C.g") === Count.Finite(1)
 
   // In a `D`, `X.f` (another member's value) replaces the `A.f` that `C` inherits, though `X`
   // does not extend `C`: `f` varies across instances of `C`, so it is a capability, and `g`
@@ -174,7 +174,7 @@ class ProgramRowsSpec extends Specification {
       |trait X[T] extends A[T] { def other: T; override def f: T = other }
       |trait C[T] extends A[T] { def g: T = seed }
       |class D extends X[Int] with C[Int] { def seed: Int = 1; def other: Int = 2 }
-      |""".stripMargin)("C.g") must_== Count.Finite(2)
+      |""".stripMargin)("C.g") === Count.Finite(2)
 
   // `S` is a sealed family of two case objects: as a receiver it is one value of their sum, 2.
   // `A` overrides `g`, but what `g` returns computes from the case, which the sum holds, so `g` is
@@ -183,7 +183,7 @@ class ProgramRowsSpec extends Specification {
     rows("""sealed trait S { def g: Boolean = true; def m: Boolean = g }
       |case object A extends S { override def g: Boolean = false }
       |case object B extends S
-      |""".stripMargin)("S.m") must_== Count.Finite(4)
+      |""".stripMargin)("S.m") === Count.Finite(4)
 
   // `V = E + Two`, `Two` built and read only inside `fx` (`private[fx]`, rule B), as eo's
   // `PSVec.Slice` is: inside `fx` it holds two Booleans, so `V` is 1 + 4 and `g` one of 2^5
@@ -206,9 +206,9 @@ class ProgramRowsSpec extends Specification {
       |}
       |package out { object Use { def f(v: fx.V): Boolean = ???; def k(w: fx.W): Boolean = ??? } }
       |""".stripMargin)
-    (found("fx.Use.g") must_== Count.Finite(32))
+    (found("fx.Use.g") === Count.Finite(32))
       .and(uncovered(found("out.Use.f"), "a restricted constructor"))
-      .and(found("out.Use.k") must_== Count.Finite(2))
+      .and(found("out.Use.k") === Count.Finite(2))
       .and(uncovered(found("fx.Own.h"), "a restricted field"))
   }
 
@@ -234,9 +234,9 @@ class ProgramRowsSpec extends Specification {
       |  def n(o: Q): Boolean = ???
       |}
       |""".stripMargin)
-    (found("P.k") must_== Count.Finite(16))
+    (found("P.k") === Count.Finite(16))
       .and(uncovered(found("P.m"), "a parameter that is no public field"))
-      .and(found("Q.n") must_== Count.Finite(16))
+      .and(found("Q.n") === Count.Finite(16))
       .and(uncovered(found("N.m"), "a parameter that is no public field"))
   }
 
@@ -246,14 +246,14 @@ class ProgramRowsSpec extends Specification {
     rows("""trait A[T] { def seed: T; def f: T = seed }
       |trait B[T] extends A[T] { override def f: T }
       |trait C[T] extends B[T] { def g: T = seed }
-      |""".stripMargin)("C.g") must_== Count.Finite(2)
+      |""".stripMargin)("C.g") === Count.Finite(2)
 
   // A given written `= deferred` is one each class extending `A` gives: in `C` it is a
   // capability, and `g` returns it: 1.
   def deferredGiven =
     rows("""trait A[T] { given t: T = scala.compiletime.deferred }
       |trait C[T] extends A[T] { def g: T = t }
-      |""".stripMargin)("C.g") must_== Count.Finite(1)
+      |""".stripMargin)("C.g") === Count.Finite(1)
 
   // Each open member here has a behavior that may call the measured one, which makes it a
   // behavior of the measured member's own: `Loop.more` calls `get` in a branch; `Sup.m` through
@@ -311,8 +311,8 @@ class ProgramRowsSpec extends Specification {
     left("UseOf[gone.Gone]", List(gone))
       .and(left("UseOf[gone.Gone]", Nil))
       .and(left("gone.Gone", Nil))
-      .and(found("Other[gone.Gone]", List(gone))("Use.target") must_== Count.Finite(4))
-      .and(found("Other[gone.Gone]", Nil)("Use.target") must_== Count.Finite(4))
+      .and(found("Other[gone.Gone]", List(gone))("Use.target") === Count.Finite(4))
+      .and(found("Other[gone.Gone]", Nil)("Use.target") === Count.Finite(4))
       .and(left("gone.Gone", Nil, "Own.get"))
   }
 
@@ -346,12 +346,12 @@ class ProgramRowsSpec extends Specification {
       |object Use { def target(e: E[Unit]): Boolean = true }
       |""".stripMargin
     )("Use.target")
-    (found("") must_== Count.Finite(16))
+    (found("") === Count.Finite(16))
       .and(
         found("""object Other { def target(i: Int): Boolean = i > 0 }
           |  object Mine2 extends E[Unit] {
           |    def eqv(x: Unit, y: Unit) = true; override def neqv(x: Unit, y: Unit) = Other.target(1)
-          |  }""".stripMargin) must_== Count.Finite(16)
+          |  }""".stripMargin) === Count.Finite(16)
       )
       .and(
         reenters(
@@ -421,7 +421,7 @@ class ProgramRowsSpec extends Specification {
       |""".stripMargin)
     reenters(found("Use.reab"))
       .and(reenters(found("Use.reab2")))
-      .and(found("Use.keep") must_== Count.Finite(4))
+      .and(found("Use.keep") === Count.Finite(4))
   }
 
   // `Srt.m` names `Init.x`, whose first access runs `Init`'s body, which calls `Use.reab` on a
@@ -487,10 +487,10 @@ class ProgramRowsSpec extends Specification {
       |final class Q(o: E) extends E { def ==(q: Q): Boolean = Use.same(this); def equals(q: Q): Boolean = Use.same(this); $viaQ }
       |""".stripMargin
     )
-    (found("Use.same") must_== Count.Finite(BigInt(2).pow(256)))
-      .and(noInput("Use.all") must_== Count.Finite(BigInt(2).pow(8)))
-      .and(wrapped("Use.same") must_== Count.Finite(BigInt(2).pow(256)))
-      .and(matched("Use.same") must_== Count.Finite(BigInt(2).pow(256)))
+    (found("Use.same") === Count.Finite(BigInt(2).pow(256)))
+      .and(noInput("Use.all") === Count.Finite(BigInt(2).pow(8)))
+      .and(wrapped("Use.same") === Count.Finite(BigInt(2).pow(256)))
+      .and(matched("Use.same") === Count.Finite(BigInt(2).pow(256)))
   }
 
   // Each behavior hands the value itself on to the site: `BackV.neqv` through a local alias of
@@ -675,8 +675,8 @@ class ProgramRowsSpec extends Specification {
       |class Lazy(b: Boolean) { def get: Boolean = b; def m: Boolean = { lazy val r = get; b } }
       |class Lazy2 extends Lazy(true) { override def m: Boolean = true }
       |""".stripMargin)
-    (found("Loop.get") must_== Count.Finite(4))
-      .and(found("Wrap.get") must_== Count.Finite(4))
+    (found("Loop.get") === Count.Finite(4))
+      .and(found("Wrap.get") === Count.Finite(4))
       .and(reenters(found("Lazy.get")))
   }
 
@@ -745,11 +745,11 @@ class ProgramRowsSpec extends Specification {
       |object WO extends Out { override def k: Boolean = false }
       |""".stripMargin
     )
-    (found("OpenGet.m") must_== Count.Finite(16))
-      .and(found("C2.h") must_== Count.Finite(16))
-      .and(found("Rec.m.h") must_== Count.Finite(1 << 16))
+    (found("OpenGet.m") === Count.Finite(16))
+      .and(found("C2.h") === Count.Finite(16))
+      .and(found("Rec.m.h") === Count.Finite(1 << 16))
       .and(reenters(found("Init.x")))
-      .and(found("Z.target") must_== Count.Finite(0))
+      .and(found("Z.target") === Count.Finite(0))
       .and(
         List("Arg.target", "Un.target", "Outer.Inner.target", "PQ.cmp", "ArgF.target", "Out.C.m")
           .++(
@@ -779,7 +779,7 @@ class ProgramRowsSpec extends Specification {
       |class N(val c: Boolean) { def m: Boolean = { def h: Boolean = ???; h } }
       |class N2 extends N(true) { override def m: Boolean = false }
       |""".stripMargin)
-    reenters(found("C.m.h")).and(found("N.m.h") must_== Count.Finite(4))
+    reenters(found("C.m.h")).and(found("N.m.h") === Count.Finite(4))
   }
 
   // `T`'s extension methods are methods of its instance, which a body in `T` may call on any
@@ -803,11 +803,11 @@ class ProgramRowsSpec extends Specification {
       |trait TH { def target(b: Boolean): Boolean; class H { def run: Boolean = target(true) }; def m: Boolean = new H().run }
       |trait TH2 extends TH { override def m: Boolean = false }
       |""".stripMargin)
-    (found("T.<extension@1>.flip") must_== Count.Finite(1L << 32))
-      .and(found("T.<extension@1>.choose") must_== Count.Finite(1 << 16))
-      .and(found("MF.to") must_== Count.Finite(0))
-      .and(found("MF.from") must_== Count.Finite(0))
-      .and(found("TH.H.<init>") must_== Count.Finite(1))
+    (found("T.<extension@1>.flip") === Count.Finite(1L << 32))
+      .and(found("T.<extension@1>.choose") === Count.Finite(1 << 16))
+      .and(found("MF.to") === Count.Finite(0))
+      .and(found("MF.from") === Count.Finite(0))
+      .and(found("TH.H.<init>") === Count.Finite(1))
   }
 
   // A class written in a method captures its parameters, a type parameter's values among them,
@@ -880,7 +880,7 @@ class ProgramRowsSpec extends Specification {
       "L.mk.D.<init>" -> 2,
       "Hid2.run.C.g" -> 0,
       "L.all.C.g" -> 0
-    ).map((row, n) => found(row) must_== Count.Finite(n))
+    ).map((row, n) => found(row) === Count.Finite(n))
       .reduce(_ and _)
       .and(
         List("L.over.<new#1>.m", "L.sec.<new#1>.m", "L.inner.<new#1>.k.Inner.g")
@@ -912,9 +912,9 @@ class ProgramRowsSpec extends Specification {
       |class Q(val q: Boolean) { private val z = q; def zz: Boolean = z }
       |trait T extends Q { override val q: Boolean = true; def m: Boolean = zz }
       |""".stripMargin)
-    (found("Abs.x") must_== Count.Finite(4))
-      .and(found("Abs.more") must_== Count.Finite(16))
-      .and(found("Free.f") must_== Count.Finite(4))
+    (found("Abs.x") === Count.Finite(4))
+      .and(found("Abs.more") === Count.Finite(16))
+      .and(found("Free.f") === Count.Finite(4))
       .and(uncovered(found("Hid.g"), "a parent with constructor parameters or in a class"))
       .and(uncovered(found("R.target"), "a constructor field something overrides"))
       .and(uncovered(found("T.m"), "a parent with constructor parameters or in a class"))
@@ -932,12 +932,12 @@ class ProgramRowsSpec extends Specification {
       |trait Var { type F[+X]; def f: F[Int]; def g: F[Int] = f }
       |trait O { type T >: Boolean; class I(val x: T) }
       |""".stripMargin)
-    (found("Lo.get") must_== Count.Unresolved(
+    (found("Lo.get") === Count.Unresolved(
       List(
         "unsupported subtype evidence interaction: a callable produces a value its bound views as a structural type"
       )
     ))
-      .and(found("Ref.pick") must_== Count.Finite(1))
+      .and(found("Ref.pick") === Count.Finite(1))
       .and(uncovered(found("Var.g"), "variant"))
       .and(uncovered(found("O.I.<init>"), "a bounded abstract type member around a constructor"))
   }
@@ -962,7 +962,7 @@ class ProgramRowsSpec extends Specification {
       |trait CR extends CP[Any]
       |trait CS extends CQ with CR { def s: Boolean = true }
       |""".stripMargin)
-    (List("D.g", "E.h", "GD.g").map(found) must_== List(
+    (List("D.g", "E.h", "GD.g").map(found) === List(
       Count.Finite(4),
       Count.Finite(4),
       Count.Finite(1)

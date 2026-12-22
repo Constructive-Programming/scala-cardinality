@@ -234,7 +234,7 @@ class StoredRecursionSpec extends Specification {
   // list of strings in effect, the ε₀ tier. `AbsR` is A = A^0, the algebra's 0 for a function
   // from `Nothing` (the stored side's convention), whatever A is.
   private def least =
-    List("Loop", "Nat", "S", "Use", "Expr", "Ta", "Str", "AbsR").map(definition) must_==
+    List("Loop", "Nat", "S", "Use", "Expr", "Ta", "Str", "AbsR").map(definition) ===
       List("0", "ω", "ω", "2ω", "ω", "ω", "ε₀", "0")
 
   // A by-name field does not demand its value: `Lz` has no finite value (μ is 0) and the one lazy
@@ -244,7 +244,7 @@ class StoredRecursionSpec extends Specification {
   // `Fn` is the one knot `lazy val f: Fn = Fn(_ => f)`). `Rose` is R = 1 + R, ω, and its strict
   // `Option` is one hole: the one endless tower beside the finite ones, ω.
   private def lazyCycles =
-    List("Lz", "Bits", "Fn", "Rose").map(definition) must_== List("1", "ω", "1", "ω")
+    List("Lz", "Bits", "Fn", "Rose").map(definition) === List("1", "ω", "1", "ω")
 
   // A field holding the cycle only under a function's result, at any depth, defers it too; each
   // lap reads the field with the cycle as one value (the label space). `Ltd` holds (Boolean, () =>
@@ -279,7 +279,7 @@ class StoredRecursionSpec extends Specification {
       "Kx",
       "K9"
     )
-      .map(definition) must_==
+      .map(definition) ===
       List("ω", "1", "1", "ω", "ω", "ε₀", "ε₀", "ε₀", "ε₀", "ω", "ω", "ω", "ω", "ω", "ε₀", "0")
 
   // An arm with no value continues nothing: `Zb.Never` holds a `Nothing`, so `Za` is the endless
@@ -287,7 +287,7 @@ class StoredRecursionSpec extends Specification {
   // is no edge: `Ia`'s `o` is always `None`, so `Ia` = νX. 2·X = ω and `Ib` = String × Ia = ω·ω,
   // the ωⁿ tier (the `Ib` inside it read as a label: ε₀; then ω before the ωⁿ tier).
   private def emptyParts =
-    List("Za", "Ia", "Ib").map(definition) must_== List("ω", "ω", "ωⁿ")
+    List("Za", "Ia", "Ib").map(definition) === List("ω", "ω", "ωⁿ")
 
   // A sum's arm outside its cycle that holds only lazy values has μ 0 and its ν value beside it.
   // `Pb` is an endless Boolean stream, 2^ω = ω, and `Pt` holds every `Pb`: with `Pb` at ω, Pt = Pa +
@@ -395,13 +395,13 @@ class StoredRecursionSpec extends Specification {
   )
 
   private def expect(expected: (String, String)*) =
-    expected.map((name, _) => name -> definition(name)) must_== expected
+    expected.map((name, _) => name -> definition(name)) === expected
 
   // `Op.Q` holds an opaque alias of a thunk of itself, read inside its scope (rule F): an endless
   // Boolean stream, ω, which the completion does not take apart; it read 0 (`Q` demanded strictly).
   // `Op2.Q` holds it under a class argument: no in-place reading of `Bx` (it read 0 too).
   private def uncompleted =
-    (definition("Ks"), definition("Op.Q"), constructor("Op.Q"), definition("Op2.Q")) must_==
+    (definition("Ks"), definition("Op.Q"), constructor("Op.Q"), definition("Op2.Q")) ===
       (
         "lazy cycle not completed",
         "lazy cycle not completed",
@@ -415,7 +415,7 @@ class StoredRecursionSpec extends Specification {
   // algebra's value of a function from `Nothing`, which does not say that no value exists (the
   // absurd function is one): `HoldsAbs` keeps the method side's refusal.
   private def positions =
-    List("Loop", "Lz", "Str", "HoldsAbs").map(constructor) must_== List("0", "1", "ε₀ + ω", "?")
+    List("Loop", "Lz", "Str", "HoldsAbs").map(constructor) === List("0", "1", "ε₀ + ω", "?")
 
   // A recursive position the method side refuses because a class does not show a parameter: under
   // rule B the constructor observes no plain parameter of another instance, so such a class holds
@@ -450,7 +450,7 @@ class StoredRecursionSpec extends Specification {
       "Hm2",
       "Hm3"
     )
-      .map(constructor) must_==
+      .map(constructor) ===
       List("2", "≤2^32", "2", "ε₀", "ε₀", "?", "0", "0", "0", "0", "?", "?", "2", "2", "4")
 
   // `Neg` reaches itself through a function's domain, where the numeric equation is no count
@@ -465,7 +465,7 @@ class StoredRecursionSpec extends Specification {
   // closed world), so X = 1 + 0 = 1 (it read 1 + min(X, 2), widened and refused).
   private def refusals =
     (definition("X") === "1").and(
-      List("Neg", "GS", "N", "UN", "Wt", "Lb", "LzB", "Nb", "Lc").map(definition) must_== List(
+      List("Neg", "GS", "N", "UN", "Wt", "Lb", "LzB", "Nb", "Lc").map(definition) === List(
         "recursion through a function's domain",
         "A",
         "a class a system reads with ever new type arguments",
@@ -483,7 +483,7 @@ class StoredRecursionSpec extends Specification {
   // `R1` and `R2` hold one of each, ω × (2ω + 2) = 2ω² + 2ω, the ωⁿ tier (both read ω). `C[A]` holds an A beside an
   // `Option[C[Int]]`: no one size, the reason its parameter `A`.
   private def instantiations =
-    List("R1", "R2", "C").map(definition) must_== List("2ωⁿ + 2ω", "2ωⁿ + 2ω", "A")
+    List("R1", "R2", "C").map(definition) === List("2ωⁿ + 2ω", "2ωⁿ + 2ω", "A")
 
   // A top-level value holds one value where its type has one and an instance is built: `nat` (Nat
   // is ω), `lz` (1, the lazy knot). `Thr` stores 2 but its construction always throws, so whether
@@ -491,7 +491,7 @@ class StoredRecursionSpec extends Specification {
   // `dflt`, whose parent's default throws, and `rt`, a recursive class that throws. `Pat` binds a
   // pattern, an ordinary binding: it is built, 1. `Ep`'s value case passes an argument not read here.
   private def values =
-    List("nat", "lz", "thr", "kid", "dflt", "rt", "pat", "ep").map(definition) must_== List(
+    List("nat", "lz", "thr", "kid", "dflt", "rt", "pat", "ep").map(definition) === List(
       "1",
       "1",
       "value not decided",

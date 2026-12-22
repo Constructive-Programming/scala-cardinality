@@ -205,7 +205,7 @@ class StoredValueSoundnessSpec extends Specification {
       .and(found(("UT", Class)) === "16")
       .and(found(("UTop", Class)) === "ω")
       .and(
-        List("UAB", "UBU", "UAU", "UPr", "UT").map(method) must_== List(3, 2, 1, 0, 16)
+        List("UAB", "UBU", "UAU", "UPr", "UT").map(method) === List(3, 2, 1, 0, 16)
           .map(n => Count.Finite(n))
       )
   }

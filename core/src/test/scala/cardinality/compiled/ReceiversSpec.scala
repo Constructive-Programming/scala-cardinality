@@ -257,14 +257,14 @@ class ReceiversSpec extends Specification {
   // without a type is of the class's own type, which adds nothing: `Own.get` is a Boolean computed
   // from `b`, 2^2, and `Gen.pick` returns `a` (read through the alias) or `x`, 2.
   private def fields =
-    (count("recv.Env.choose") must_== Count.Finite(3))
-      .and(count("recv.Pair.get") must_== Count.Finite(16))
-      .and(count("recv.Shadow.pick") must_== Count.Finite(2))
-      .and(count("recv.Poly.choose") must_== Count.Finite(2))
-      .and(entry("recv.Env.choose").captures must_== List("captured"))
-      .and(entry("recv.Pair.get").captures must_== List("a", "b"))
-      .and(count("recv.Own.get") must_== Count.Finite(4))
-      .and(count("recv.Gen.pick") must_== Count.Finite(2))
+    (count("recv.Env.choose") === Count.Finite(3))
+      .and(count("recv.Pair.get") === Count.Finite(16))
+      .and(count("recv.Shadow.pick") === Count.Finite(2))
+      .and(count("recv.Poly.choose") === Count.Finite(2))
+      .and(entry("recv.Env.choose").captures === List("captured"))
+      .and(entry("recv.Pair.get").captures === List("a", "b"))
+      .and(count("recv.Own.get") === Count.Finite(4))
+      .and(count("recv.Gen.pick") === Count.Finite(2))
 
   // An abstract member is whatever a subclass supplies. `Cap.pick` can only return `seed`: 1.
   // `Step.pick` returns `seed`, `step(seed)`, `step(step(seed))`, …: ω. `Log.log` builds `Unit`,
@@ -276,15 +276,15 @@ class ReceiversSpec extends Specification {
   // Boolean computed from `late`, 2^2. An abstract member an object implements is still what a
   // subclass supplies: `Kept.get` is computed from `kept`, 2^2.
   private def capabilities =
-    (count("recv.Cap.pick") must_== Count.Finite(1))
-      .and(count("recv.Step.pick") must_== Count.Countable)
-      .and(count("recv.Log.id") must_== Count.Finite(4))
-      .and(count("recv.Held.get") must_== Count.Finite(4))
-      .and(count("recv.Derived.get") must_== Count.Finite(4))
-      .and(count("recv.Derived.twice") must_== Count.Finite(4))
-      .and(count("recv.Late.now") must_== Count.Finite(2))
-      .and(count("recv.Late.soon") must_== Count.Finite(4))
-      .and(count("recv.Kept.get") must_== Count.Finite(4))
+    (count("recv.Cap.pick") === Count.Finite(1))
+      .and(count("recv.Step.pick") === Count.Countable)
+      .and(count("recv.Log.id") === Count.Finite(4))
+      .and(count("recv.Held.get") === Count.Finite(4))
+      .and(count("recv.Derived.get") === Count.Finite(4))
+      .and(count("recv.Derived.twice") === Count.Finite(4))
+      .and(count("recv.Late.now") === Count.Finite(2))
+      .and(count("recv.Late.soon") === Count.Finite(4))
+      .and(count("recv.Kept.get") === Count.Finite(4))
 
   // An inner instance holds its outer one, and so does an object in a class: the one A in reach is
   // the outer class's. A class in a class is built on an instance of it: a constructor position
@@ -295,14 +295,14 @@ class ReceiversSpec extends Specification {
   // `Member.get` returns `t` or `seed`, 2, and one of kind `F[_]` is a rigid constructor:
   // `Kinded.get` can only return `x`, 1.
   private def nested =
-    (count("recv.Outer.Inner.x") must_== Count.Finite(1))
-      .and(count("recv.Holder.In.get") must_== Count.Finite(1))
-      .and(count("recv.Maker.Two.<init>") must_== Count.Finite(9))
-      .and(entry("recv.Maker.Two.<init>").captures must_== List("a"))
-      .and(count("recv.Maker.Flag.<init>") must_== Count.Finite(2))
-      .and(count("recv.Built.Q.<init>") must_== Count.Finite(4))
-      .and(count("recv.Member.get") must_== Count.Finite(2))
-      .and(count("recv.Kinded.get") must_== Count.Finite(1))
+    (count("recv.Outer.Inner.x") === Count.Finite(1))
+      .and(count("recv.Holder.In.get") === Count.Finite(1))
+      .and(count("recv.Maker.Two.<init>") === Count.Finite(9))
+      .and(entry("recv.Maker.Two.<init>").captures === List("a"))
+      .and(count("recv.Maker.Flag.<init>") === Count.Finite(2))
+      .and(count("recv.Built.Q.<init>") === Count.Finite(4))
+      .and(count("recv.Member.get") === Count.Finite(2))
+      .and(count("recv.Kinded.get") === Count.Finite(1))
 
   // A class in a class whose members are its public fields, none of a type that names a symbol of
   // the class around it, or types alone, holds nothing of the instance around it: `Shell.leaf` is
@@ -313,7 +313,7 @@ class ReceiversSpec extends Specification {
   // instance: never built (`Dead`, `Dead2` through its parent), `final abstract`, or one the site
   // may not build (`Priv`): `UseDead`'s rows were 4, 2, 4, 4, 4.
   private def inner =
-    (List("recv.Shell.leaf", "recv.Shell.mark").map(count) must_== List(4, 1).map(Count.Finite(_)))
+    (List("recv.Shell.leaf", "recv.Shell.mark").map(count) === List(4, 1).map(Count.Finite(_)))
       .and(
         (List("recv.Shell.hold", "recv.Outer2.pick") ++
           List("leaf", "mark", "fa", "d2", "priv").map("recv.UseDead." + _))
@@ -325,7 +325,7 @@ class ReceiversSpec extends Specification {
   // `InBody.f.Sub.t` is a Boolean computed from `b` and the captured `a`, 2^(2 × 2) (`y` is a
   // constant nothing overrides). In a class's method the parent holds the instance too: not read.
   private def bodyParent =
-    (count("recv.InBody.f.Sub.t") must_== Count.Finite(16))
+    (count("recv.InBody.f.Sub.t") === Count.Finite(16))
       .and(count("recv.InClass.f.Sub.t").toString must contain("a parent with constructor"))
 
   // A template whose inherited members are all implemented and can none be overridden holds its
@@ -367,31 +367,31 @@ class ReceiversSpec extends Specification {
   // An export's alias is the type it exports, no abstract type member: `Exp.T` is `Boolean`, so
   // `g` is one of the 2^2 functions and `P` holds one of 2 Booleans.
   private def inherited =
-    (count("recv.Impl.get") must_== Count.Finite(4))
-      .and(count("recv.Impl.show") must_== Count.Finite(16))
-      .and(count("recv.Single.other") must_== Count.Finite(4))
-      .and(count("recv.Base.get") must_== Count.Finite(4))
-      .and(count("recv.shown.show") must_== Count.Finite(4))
-      .and(count("recv.Fam.get") must_== Count.Finite(2))
-      .and(count("recv.Color.f") must_== Count.Finite(4))
-      .and(entry("recv.Color.f").captures must_== List("<receiver recv.Color>"))
-      .and(count("recv.Half.get") must_== Count.Finite(16))
-      .and(count("recv.Never.get") must_== Count.Finite(16))
-      .and(count("recv.Twin.g") must_== Count.Finite(4))
-      .and(count("recv.Wide.get") must_== Count.Finite(16))
-      .and(count("recv.Sub.more") must_== Count.Finite(4))
+    (count("recv.Impl.get") === Count.Finite(4))
+      .and(count("recv.Impl.show") === Count.Finite(16))
+      .and(count("recv.Single.other") === Count.Finite(4))
+      .and(count("recv.Base.get") === Count.Finite(4))
+      .and(count("recv.shown.show") === Count.Finite(4))
+      .and(count("recv.Fam.get") === Count.Finite(2))
+      .and(count("recv.Color.f") === Count.Finite(4))
+      .and(entry("recv.Color.f").captures === List("<receiver recv.Color>"))
+      .and(count("recv.Half.get") === Count.Finite(16))
+      .and(count("recv.Never.get") === Count.Finite(16))
+      .and(count("recv.Twin.g") === Count.Finite(4))
+      .and(count("recv.Wide.get") === Count.Finite(16))
+      .and(count("recv.Sub.more") === Count.Finite(4))
       .and(
-        count("recv.Rose.name") must_== Count.Unresolved(
+        count("recv.Rose.name") === Count.Unresolved(
           List(
             "not read from compiled classes yet: an enclosing sum not read: recursive type not read: recv.Rose"
           )
         )
       )
-      .and(count("recv.Opt.get") must_== Count.Finite(16))
-      .and(count("recv.Pack.get") must_== Count.Finite(2))
-      .and(count("recv.Boxed.same") must_== Count.Finite(16))
-      .and(count("recv.Exp.g") must_== Count.Finite(4))
-      .and(count("recv.Exp.P.<init>") must_== Count.Finite(2))
+      .and(count("recv.Opt.get") === Count.Finite(16))
+      .and(count("recv.Pack.get") === Count.Finite(2))
+      .and(count("recv.Boxed.same") === Count.Finite(16))
+      .and(count("recv.Exp.g") === Count.Finite(4))
+      .and(count("recv.Exp.P.<init>") === Count.Finite(2))
 
   // A local method counts over its own parameters and those of the methods around it: `Loc`'s
   // `inner` is a Boolean computed from `x` and `y`, 2^(2 × 2) = 16, and `LocC`'s returns `x` or
@@ -463,8 +463,8 @@ class ReceiversSpec extends Specification {
   // The case clauses around a local definition (the comment above `locals`).
   private def clauses = {
     val refines = "a pattern of an enclosing case clause that may refine a type"
-    (count("recv.PatNo.outer.<case#1>.inner") must_== Count.Finite(4))
-      .and(left("recv.PatCov.get.<case#1>.inner") must_== refines)
+    (count("recv.PatNo.outer.<case#1>.inner") === Count.Finite(4))
+      .and(left("recv.PatCov.get.<case#1>.inner") === refines)
       .and(
         List(
           "PatRef.outer",
@@ -472,46 +472,46 @@ class ReceiversSpec extends Specification {
           "PatSpace.rest",
           "PatSpace.lit",
           "PatGadt.get"
-        ).map(n => count(s"recv.$n.<case#1>.inner")) must_== List(2, 2, 4, 2, 2).map(
+        ).map(n => count(s"recv.$n.<case#1>.inner")) === List(2, 2, 4, 2, 2).map(
           Count.Finite(_)
         )
       )
-      .and(count("recv.PatGen.outer.<case#1>.inner") must_== Count.Finite(2))
-      .and(count("recv.Pat.outer.<case#1>.inner") must_== Count.Finite(4))
-      .and(count("recv.PatFields.cons.<case#1>.g") must_== count("recv.PatFields.consDirect"))
-      .and(count("recv.PatFields.pair.<case#1>.g") must_== Count.Finite(16))
-      .and(count("recv.PatFields.part.<case#1>.g") must_== Count.Finite(16))
-      .and(count("recv.PatFields.gen.<case#1>.g") must_== Count.Finite(4))
-      .and(count("recv.PatFields.any.<case#1>.g") must_== count("recv.PatFields.anyDirect"))
-      .and(count("recv.PatPriv.all.<case#1>.g") must_== count("recv.PatPriv.direct"))
-      .and(count("recv.PatPriv.all.<case#1>.g") must_== Count.Finite(2))
+      .and(count("recv.PatGen.outer.<case#1>.inner") === Count.Finite(2))
+      .and(count("recv.Pat.outer.<case#1>.inner") === Count.Finite(4))
+      .and(count("recv.PatFields.cons.<case#1>.g") === count("recv.PatFields.consDirect"))
+      .and(count("recv.PatFields.pair.<case#1>.g") === Count.Finite(16))
+      .and(count("recv.PatFields.part.<case#1>.g") === Count.Finite(16))
+      .and(count("recv.PatFields.gen.<case#1>.g") === Count.Finite(4))
+      .and(count("recv.PatFields.any.<case#1>.g") === count("recv.PatFields.anyDirect"))
+      .and(count("recv.PatPriv.all.<case#1>.g") === count("recv.PatPriv.direct"))
+      .and(count("recv.PatPriv.all.<case#1>.g") === Count.Finite(2))
       .and(
-        left("recv.PatPriv.some.<case#1>.g") must_== "a value a case clause around leaves not read"
+        left("recv.PatPriv.some.<case#1>.g") === "a value a case clause around leaves not read"
       )
-      .and(count("recv.PatPriv.hid.<case#1>.g") must_== Count.Finite(16))
-      .and(count("recv.PatPriv.hidDirect") must_== Count.Finite(16))
+      .and(count("recv.PatPriv.hid.<case#1>.g") === Count.Finite(16))
+      .and(count("recv.PatPriv.hidDirect") === Count.Finite(16))
       .and(
         List(
           "recv.PatWhole.wrap.<case#1>.<new#1>.run",
           "recv.PatWhole.wrap.<case#2>.<new#1>.run",
           "recv.PatWhole.same.<case#1>.<new#1>.run"
-        ).map(count) must_== List(2, 1, 1).map(Count.Finite(_))
+        ).map(count) === List(2, 1, 1).map(Count.Finite(_))
       )
       .and(
-        count("recv.PatWhole.gadt.<case#1>.<new#1>.run") must_== count("recv.PatWhole.gadtDirect")
+        count("recv.PatWhole.gadt.<case#1>.<new#1>.run") === count("recv.PatWhole.gadtDirect")
       )
   }
 
   private def locals = {
-    (count("recv.Loc.outer.inner") must_== Count.Finite(16))
-      .and(count("recv.LocC.outer.inner") must_== Count.Finite(4))
-      .and(entry("recv.Loc.outer.inner").captures must_== List("y"))
-      .and(entry("recv.LocC.outer.inner").captures must_== List("y", "z"))
-      .and(count("recv.Hide.outer.inner") must_== Count.Finite(4))
-      .and(entry("recv.Hide.outer.inner").captures must_== List("x"))
-      .and(count("recv.Held.kept.inner") must_== Count.Finite(16))
-      .and(count("recv.Held.top.inner") must_== Count.Finite(4))
-      .and(count("recv.Held.gone.inner") must_== Count.Finite(4))
+    (count("recv.Loc.outer.inner") === Count.Finite(16))
+      .and(count("recv.LocC.outer.inner") === Count.Finite(4))
+      .and(entry("recv.Loc.outer.inner").captures === List("y"))
+      .and(entry("recv.LocC.outer.inner").captures === List("y", "z"))
+      .and(count("recv.Hide.outer.inner") === Count.Finite(4))
+      .and(entry("recv.Hide.outer.inner").captures === List("x"))
+      .and(count("recv.Held.kept.inner") === Count.Finite(16))
+      .and(count("recv.Held.top.inner") === Count.Finite(4))
+      .and(count("recv.Held.gone.inner") === Count.Finite(4))
       .and(
         List(
           "recv.Held.neg.inner",
@@ -522,41 +522,41 @@ class ReceiversSpec extends Specification {
           "recv.Held.selfed.<new#1>.run",
           "recv.Held.caught.inner",
           "recv.HideHeld.outer.inner"
-        ).map(left(_) must_== "a capture a nearer scope binds again, held by other code")
+        ).map(left(_) === "a capture a nearer scope binds again, held by other code")
           .reduce(_ and _)
       )
-      .and(left("recv.Held.ctx.inner") must_== "a contextual capture a nearer scope binds again")
-      .and(count("recv.Held.own.<new#1>.g") must_== Count.Finite(1))
-      .and(count("recv.InLit.outer.<block#1>.<lambda#1>.<block#1>.inner") must_== Count.Finite(4))
-      .and(count("recv.Stat.outer.<new#1>.run") must_== Count.Finite(4))
-      .and(count("recv.Lit.outer.<block#1>.<lambda#1>.inner") must_== Count.Finite(16))
-      .and(count("recv.Mk.mk.<new#1>.run") must_== Count.Finite(16))
-      .and(entry("recv.Mk.mk.<new#1>.run").captures must_== List("y"))
-      .and(count("recv.LocalK.f.K.get") must_== Count.Finite(4))
-      .and(count("recv.Hid.mk.<new#1>.get") must_== Count.Finite(2))
-      .and(count("recv.Deep.mk.<new#1>.H.h") must_== Count.Finite(4))
-      .and(count("recv.DeepHid.mk.<new#1>.H.get") must_== Count.Finite(2))
-      .and(count("recv.Self.mk.<new#1>.run") must_== Count.Finite(4))
-      .and(count("recv.Ctor.<block#1>.hc") must_== Count.Finite(4))
-      .and(left("recv.Ctor.<init#1>.hs") must_== "a definition in a constructor's body")
-      .and(left("recv.Ctor2.mk.<block#1>.hp") must_== "a definition in a constructor's body")
-      .and(count("recv.Keeps.outer.target") must_== Count.Finite(16))
-      .and(count("recv.Keeps.wide.target") must_== Count.Finite(4))
+      .and(left("recv.Held.ctx.inner") === "a contextual capture a nearer scope binds again")
+      .and(count("recv.Held.own.<new#1>.g") === Count.Finite(1))
+      .and(count("recv.InLit.outer.<block#1>.<lambda#1>.<block#1>.inner") === Count.Finite(4))
+      .and(count("recv.Stat.outer.<new#1>.run") === Count.Finite(4))
+      .and(count("recv.Lit.outer.<block#1>.<lambda#1>.inner") === Count.Finite(16))
+      .and(count("recv.Mk.mk.<new#1>.run") === Count.Finite(16))
+      .and(entry("recv.Mk.mk.<new#1>.run").captures === List("y"))
+      .and(count("recv.LocalK.f.K.get") === Count.Finite(4))
+      .and(count("recv.Hid.mk.<new#1>.get") === Count.Finite(2))
+      .and(count("recv.Deep.mk.<new#1>.H.h") === Count.Finite(4))
+      .and(count("recv.DeepHid.mk.<new#1>.H.get") === Count.Finite(2))
+      .and(count("recv.Self.mk.<new#1>.run") === Count.Finite(4))
+      .and(count("recv.Ctor.<block#1>.hc") === Count.Finite(4))
+      .and(left("recv.Ctor.<init#1>.hs") === "a definition in a constructor's body")
+      .and(left("recv.Ctor2.mk.<block#1>.hp") === "a definition in a constructor's body")
+      .and(count("recv.Keeps.outer.target") === Count.Finite(16))
+      .and(count("recv.Keeps.wide.target") === Count.Finite(4))
       .and(
         List("viaField", "wideField", "wideArg", "alias", "partial", "over")
-          .map(n => count(s"recv.Passed.$n.<new#1>.m")) must_== List(3, 4, 4, 16, 16, 4).map(
+          .map(n => count(s"recv.Passed.$n.<new#1>.m")) === List(3, 4, 4, 16, 16, 4).map(
           Count.Finite(_)
         )
       )
-      .and(left("recv.Keeps.ctx.target") must_== "a contextual capture a nearer scope binds again")
+      .and(left("recv.Keeps.ctx.target") === "a contextual capture a nearer scope binds again")
       .and(
-        left("recv.For.outer.<lambda#1>.inner") must_== "a binder of an enclosing for-comprehension"
+        left("recv.For.outer.<lambda#1>.inner") === "a binder of an enclosing for-comprehension"
       )
-      .and(left("recv.ForC.<lambda#1>.inner") must_== "a binder of an enclosing for-comprehension")
+      .and(left("recv.ForC.<lambda#1>.inner") === "a binder of an enclosing for-comprehension")
       .and(
         left(
           "recv.ForX.outer.<lambda#1>.inner"
-        ) must_== "a binder of an enclosing for-comprehension"
+        ) === "a binder of an enclosing for-comprehension"
       )
   }
 
@@ -609,7 +609,7 @@ class ReceiversSpec extends Specification {
         case Count.Unresolved(List(reason)) => reason.stripPrefix(prefix).takeWhile(_ != ':')
         case other                          => other.toString
       }
-    } must_== expected.map(_._2)
+    } === expected.map(_._2)
   }
 
 }

@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** What an inline body reaches besides its own calls: the definitions written inside it, the
   * templates `this` names there, the clauses an application applies to a callee's result, the

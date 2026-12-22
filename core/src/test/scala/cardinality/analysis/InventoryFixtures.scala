@@ -2,7 +2,8 @@ package cardinality.analysis
 
 import cardinality.analysis.inhabitation.*
 import cardinality.reporting.Report
-import org.specs2.matcher.{MatchResult, MustMatchers}
+import org.specs2.execute.Result
+import org.specs2.matcher.MustMatchers
 
 /** Source-to-row helpers of the method-side specs: every row of a fixture by name. A single source
   * is read as `Example.scala`.
@@ -37,7 +38,7 @@ trait InventoryFixtures extends MustMatchers {
   protected def rendered(code: String): Map[String, String] =
     rows(code).view.mapValues(_.render).toMap
 
-  protected def refused(found: Count, fragment: String): MatchResult[Count] =
+  protected def refused(found: Count, fragment: String): Result =
     found must beLike {
       case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
     }

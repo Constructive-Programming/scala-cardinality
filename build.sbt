@@ -51,8 +51,7 @@ lazy val core = project
       // code compiled by Scala 3.0 through 3.10.
       "ch.epfl.scala" %% "tasty-query" % tastyQueryVersion,
       "org.typelevel" %% "cats-core" % "2.13.0",
-      "org.specs2" %% "specs2-core" % "4.23.0" % Test,
-      "org.specs2" %% "specs2-cats" % "4.23.0" % Test,
+      "org.specs2" %% "specs2-core" % "5.11.0" % Test,
       // Test only, and not for reading code: a compiled library whose jars specs read as a
       // dependency (`DependencyRowsSpec`, `DependencyClassesSpec`, `ProgramRowsSpec`), and the
       // parser `Overriders` writes a fixture's overriders with.
@@ -276,7 +275,7 @@ lazy val millPlugin = (project in file("mill-plugin"))
     libraryDependencies ++= Seq(
       "com.lihaoyi" %% "mill-libs" % millVersion % Provided,
       "com.lihaoyi" %% "mill-testkit" % millVersion % Test,
-      "org.specs2" %% "specs2-core" % "4.23.0" % Test
+      "org.specs2" %% "specs2-core" % "5.11.0" % Test
     ),
     // Mill's own classpath mixes `_3` and `_2.13` artifacts of scala-xml and collection-compat
     // (zinc); Mill loads them as it ships them, so sbt's cross-suffix check does not apply here.

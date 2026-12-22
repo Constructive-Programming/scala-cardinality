@@ -136,14 +136,14 @@ class TypeParametersSpec extends Specification {
       .count
 
   // `wrap`'s argument holds an `Either[Boolean, Boolean]`, 4 values: it is one of 2^4.
-  private def closures = count("Hk.wrap") must_== Count.Finite(16)
+  private def closures = count("Hk.wrap") === Count.Finite(16)
 
   // `Hold`'s constructor takes a Boolean, 2, whatever F is. `Held`'s one position is a rigid
   // application: the shape model counts what the caller supplies, `fa` alone, 1.
   // `Co`'s F is covariant: `F[Some[Int]]` is an `F[Option[Int]]` too, which a rigid application
   // does not say, so its row is not read.
   private def constructors =
-    (List("Hold.<init>", "Held.<init>").map(count) must_== List(2, 1).map(Count.Finite(_)))
+    (List("Hold.<init>", "Held.<init>").map(count) === List(2, 1).map(Count.Finite(_)))
       .and(
         uncovered("Co.<init>") must startWith(
           "a type parameter of another kind than an invariant F[_]"
@@ -155,7 +155,7 @@ class TypeParametersSpec extends Specification {
   // `a`, `tag` has 4 inputs and is one of 2^4 functions to Boolean. A bounded binder the type
   // meets, and one the result applies, are not read, as before.
   private def polymorphic =
-    (List("Lift.get", "Poly.tag").map(count) must_== List(2, 16).map(Count.Finite(_)))
+    (List("Lift.get", "Poly.tag").map(count) === List(2, 16).map(Count.Finite(_)))
       .and(uncovered("Narrow.get") must contain("polymorphic capability binder: M (bounded)"))
       .and(uncovered("Apply.get") must contain("the result instantiates the binder"))
 
@@ -164,7 +164,7 @@ class TypeParametersSpec extends Specification {
   // `Wrap[G, Int]` wrote for it, `Int`: `v` is a `G[Int]`, the goal's rigid application, and the
   // one `G[Int]` the body reaches is `w.v`. One implementation.
   private def rebound =
-    count("Hk.held") must_== Count.Finite(1)
+    count("Hk.held") === Count.Finite(1)
 
   // A class's parameter passed back to the class: in `Fk.or` the written `Either[F[X], H[X]]` means
   // the `F` of the enclosing `Fk`, which reading the result `Fk[..., G]` binds to the lambda. The
@@ -174,7 +174,7 @@ class TypeParametersSpec extends Specification {
   // holds an `(A, Boolean)` whose first part is the one `A` the body has (the enclosing `Wrap`'s
   // `v` is a rigid `F[A]`): 1.
   private def lambdas =
-    List("Fk.or", "Kl.plain", "Wrap.Ops.back").map(count) must_== List.fill(3)(Count.Finite(1))
+    List("Fk.or", "Kl.plain", "Wrap.Ops.back").map(count) === List.fill(3)(Count.Finite(1))
 
   // A constructor with a bound has its bound's members, and one with a variant parameter relates
   // its applications by subtyping: neither is read, as before, where a type names it. `unused`
@@ -185,7 +185,7 @@ class TypeParametersSpec extends Specification {
   private def kinds =
     (count("Kind.bounded").toString must contain("bounded higher-kinded parameter"))
       .and(count("Kind.variant").toString must contain("variant higher-kinded parameter"))
-      .and(count("Kind.unused") must_== Count.Finite(4))
+      .and(count("Kind.unused") === Count.Finite(4))
       .and(
         uncovered("Vary.get") ===
           "variant higher-kinded parameter requires subtyping between applications: G"
@@ -200,7 +200,7 @@ class TypeParametersSpec extends Specification {
   // so it builds one value whatever its arguments are (rule B): `cache` is 1. `Box1`'s field is
   // its argument: `box` keeps the argument's reason, as before.
   private def unused =
-    (count("Graph.cache") must_== Count.Finite(1))
+    (count("Graph.cache") === Count.Finite(1))
       .and(uncovered("Graph.box") must startWith("a class nested in a class or a body"))
 
   // A row's reason when it is uncovered, without the prefix that says so.
@@ -217,20 +217,20 @@ class TypeParametersSpec extends Specification {
   // capability record of one Boolean member, 2^2. `Box.get`: its field read as a Boolean, 2^2.
   private def proofs =
     List("Use.up", "Use.keep", "Use.low", "Use.ref", "Use.chain", "Use.fam", "Use.open", "Box.get")
-      .map(count) must_== List(4, 1, 3, 1, 1, 4, 4, 4).map(Count.Finite(_))
+      .map(count) === List(4, 1, 3, 1, 1, 4, 4, 4).map(Count.Finite(_))
 
   // `A <: Option[A]` describes a type by a fixpoint: the model's refusal. `same`'s B lies between
   // A and A, no cycle of upper bounds: x or y upcast, 2.
   private def refused =
     (count("Use.rec").toString must contain("recursive bound not read"))
-      .and(count("Use.same") must_== Count.Finite(2))
+      .and(count("Use.same") === Count.Finite(2))
 
   // A top in a bound is read by the place the bound puts it, which a proof does not carry: `A >:
   // AnyRef` would build one value where any object is a result (ω), and `A <: (Boolean => Any)`
   // would hide the output top of the function a is read as. (`AnyVal` above `Boolean` below is a
   // no-op: `TypeFormsSpec`.)
   private def later =
-    List("Use.top", "Use.fn").map(uncovered) must_== List(
+    List("Use.top", "Use.fn").map(uncovered) === List(
       "a bound that holds a top type: A",
       "a bound that holds a top type: A"
     )
@@ -239,7 +239,7 @@ class TypeParametersSpec extends Specification {
   // 2. `F[1]` and `F[2]` are uninterpreted applications to two types: `same` returns `x`, 1;
   // nothing builds an `F[2]`, 0.
   private def literals =
-    List("Lit.depth", "Lit.flag", "Lit.same", "Lit.other").map(count) must_==
+    List("Lit.depth", "Lit.flag", "Lit.same", "Lit.other").map(count) ===
       List(1, 2, 1, 0).map(Count.Finite(_))
 
   // A singleton goal is terminal: `pick`, `tok` and `green`, 1 each (a case object's parents
@@ -250,7 +250,7 @@ class TypeParametersSpec extends Specification {
   private def singletons =
     (List("Sing.pick", "Sing.tok", "Sing.green", "Tok.<init>", "Sing.either", "Dep.f").map(
       count
-    ) must_== List(1, 1, 1, 1, 4, 4).map(Count.Finite(_)))
+    ) === List(1, 1, 1, 1, 4, 4).map(Count.Finite(_)))
       .and(count("Sing.full").toString must contain("singleton module member environment"))
 
   // `lits`: two constants in, two out, 2^2. `same`: one Boolean, 2^2. `tagged`: a Boolean or the
@@ -259,7 +259,7 @@ class TypeParametersSpec extends Specification {
   // 1. `overlap`: an `A` may be a
   // Boolean, and an Int is an Integer at runtime: neither is told apart, refused as before.
   private def unions =
-    (List("Un.lits", "Un.same", "Un.tagged", "Un.top", "Un.empty", "Un.alone").map(count) must_==
+    (List("Un.lits", "Un.same", "Un.tagged", "Un.top", "Un.empty", "Un.alone").map(count) ===
       List(4, 4, 27, 2, 1, 1).map(Count.Finite(_)))
       .and(
         List("Un.overlap", "Un.boxed")
@@ -275,10 +275,10 @@ class TypeParametersSpec extends Specification {
   // S and a B, `s` another S: 2 S × 1 B, 2. `back`: an S and a B are no `S & B` (`S` may be `Int`
   // and `B` `String`), 0. `twice`: `B & S` is `S & B`, x or y, 2. `under`: `get(x)`, 1.
   private def intersections =
-    (List("Meet.keep", "Meet.path", "Meet.none", "Meet.open").map(count) must_==
+    (List("Meet.keep", "Meet.path", "Meet.none", "Meet.open").map(count) ===
       List(4, 1, 1, 1).map(Count.Finite(_)))
       .and(
-        List("Meet.both", "Meet.back", "Meet.twice", "Meet.under").map(count) must_==
+        List("Meet.both", "Meet.back", "Meet.twice", "Meet.under").map(count) ===
           List(2, 0, 2, 1).map(Count.Finite(_))
       )
       .and(count("Meet.single").toString must contain("requires a proven singleton identity"))

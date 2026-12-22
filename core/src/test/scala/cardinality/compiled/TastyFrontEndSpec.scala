@@ -441,9 +441,9 @@ class TastyFrontEndSpec extends Specification {
 
   // `pick` returns x or y: 2. `both` is a function Boolean => Boolean: 2^2. `n` is any Int: 2^32.
   private def methods =
-    (count("demo.O.pick") must_== Count.Finite(2))
-      .and(count("demo.O.both") must_== Count.Finite(4))
-      .and(count("demo.O.n") must_== Count.Finite(BigInt(2).pow(32)))
+    (count("demo.O.pick") === Count.Finite(2))
+      .and(count("demo.O.both") === Count.Finite(4))
+      .and(count("demo.O.n") === Count.Finite(BigInt(2).pow(32)))
 
   // An inline method counts like a `def` (AGENTS.md, "Inline methods count as methods"): `pick`
   // returns x or y, 2, and `param`, whose inline parameter has its argument's value, is one of
@@ -454,10 +454,10 @@ class TastyFrontEndSpec extends Specification {
   // A call of an inline method is its expansion and builds no object: `KI.g` is one of the 2^2,
   // though `KI` is never built.
   private def inlines =
-    (count("demo.In.pick") must_== Count.Finite(2))
-      .and(count("demo.In.param") must_== Count.Finite(4))
-      .and(count("demo.In.one") must_== Count.Finite(1))
-      .and(count("demo.KI.g") must_== Count.Finite(4))
+    (count("demo.In.pick") === Count.Finite(2))
+      .and(count("demo.In.param") === Count.Finite(4))
+      .and(count("demo.In.one") === Count.Finite(1))
+      .and(count("demo.KI.g") === Count.Finite(4))
       .and(count("demo.In.narrow") must beLike {
         case Count.Unresolved(List(reason)) => reason must startWith("transparent inline result")
       })
@@ -468,10 +468,10 @@ class TastyFrontEndSpec extends Specification {
   // An object is one value; `P` holds 2 × 2; `W` 2^32 × 2, a capacity; `Suit` 1 + 1 + 1.
   private def definitions = {
     val sizes = source.definitions.map(d => d.name -> d.size).toMap
-    (sizes("demo.O") must_== Some(UnitSize))
-      .and(sizes("demo.P") must_== Some(TinySize(4)))
-      .and(sizes("demo.W") must_== Some(IntSize * BooleanSize))
-      .and(sizes("demo.Suit") must_== Some(TinySize(3)))
+    (sizes("demo.O") === Some(UnitSize))
+      .and(sizes("demo.P") === Some(TinySize(4)))
+      .and(sizes("demo.W") === Some(IntSize * BooleanSize))
+      .and(sizes("demo.Suit") === Some(TinySize(3)))
   }
 
   // `K`'s constructor evaluates `z`'s initializer, which throws (`???`, `sys.error`, `throw`): no
@@ -479,9 +479,9 @@ class TastyFrontEndSpec extends Specification {
   // `z` itself is the choice being counted: one of 2 Booleans. A lazy `z` is not evaluated by the
   // constructor: `KL` is built, and its `g` is one of the 2^2 functions.
   private def unbuilt =
-    (List("K", "KE", "KT").map(k => count(s"demo.$k.g")) must_== List.fill(3)(Count.Finite(1)))
-      .and(count("demo.K.z") must_== Count.Finite(2))
-      .and(count("demo.KL.g") must_== Count.Finite(4))
+    (List("K", "KE", "KT").map(k => count(s"demo.$k.g")) === List.fill(3)(Count.Finite(1)))
+      .and(count("demo.K.z") === Count.Finite(2))
+      .and(count("demo.KL.g") === Count.Finite(4))
 
   // `Pair` is 2 × 2, so `pair` is one of 2^4 functions. A `Box[A]` holds one A: `box` returns it.
   // `Color` has 3 values. `Opt[A]` is A + 1: `opt` sends `Nn` to `Nn` (it has no A) and `Sm(a)` to
@@ -520,13 +520,13 @@ class TastyFrontEndSpec extends Specification {
       "mixed" -> 2,
       "line" -> 4
     )
-    (expected.map((name, _) => count(s"types.Use.$name")) must_==
+    (expected.map((name, _) => count(s"types.Use.$name")) ===
       expected.map((_, n) => Count.Finite(n)))
-      .and(count("types.Tokens.inside") must_== Count.Finite(4))
-      .and(count("types.top") must_== Count.Finite(4))
+      .and(count("types.Tokens.inside") === Count.Finite(4))
+      .and(count("types.top") === Count.Finite(4))
       // An input `Ior[Boolean, Boolean]` splits into its 8 values: 2^8 functions to Boolean.
-      .and(count("sizes.UseIor.split") must_== Count.Finite(256))
-      .and(count("sizes.Iors.<init>") must_== Count.Finite(8))
+      .and(count("sizes.UseIor.split") === Count.Finite(256))
+      .and(count("sizes.Iors.<init>") === Count.Finite(8))
   }
 
   // Each row's `?`, without what it names: the model's reason, or what a later slice reads. A row
@@ -561,8 +561,8 @@ class TastyFrontEndSpec extends Specification {
       // model's own `?`, no longer under the not-read-yet prefix (still `?`, no count changes).
       "shut" -> "a capability record with no constructor or factory the site may call"
     )
-    (reasons(false, expected.map(_._1)) must_== expected.map(_._2))
-      .and(count("types.Use.hidden") must_== Count.Finite(1))
+    (reasons(false, expected.map(_._1)) === expected.map(_._2))
+      .and(count("types.Use.hidden") === Count.Finite(1))
       .and(count("types.Knot.none") must beLike {
         case Count.Unresolved(List(reason)) => reason must startWith("recursive type not read")
       })
@@ -626,7 +626,7 @@ class TastyFrontEndSpec extends Specification {
       "opn" -> "a sealed family with an abstract subtype",
       "ext" -> "a sealed subtype something extends"
     )
-    reasons(true, expected.map(_._1)) must_== expected.map(_._2)
+    reasons(true, expected.map(_._1)) === expected.map(_._2)
   }
 
   // A definition row of `sizes`: its size, and the reasons it is no number, each with its kind.
@@ -762,7 +762,7 @@ class TastyFrontEndSpec extends Specification {
         unbound("refusal:value not decided: Function1[Nothing, Boolean]", "1"),
       "meet" -> sized("1")
     )
-    expected.map((name, _) => name -> row(name)) must_== expected
+    expected.map((name, _) => name -> row(name)) === expected
   }
 
   // Uncovered on the stored side, each for its own reason: a sealed family with a subtype
@@ -793,7 +793,7 @@ class TastyFrontEndSpec extends Specification {
       row(name)._2.map(reason =>
         if (reason.startsWith(prefix)) reason.stripPrefix(prefix).takeWhile(_ != ':') else reason
       )
-    ) must_== expected.map((_, why) => List(why))
+    ) === expected.map((_, why) => List(why))
   }
 
   // A constructor row of `built`, as the report renders it: its count, or each reason up to what
@@ -852,7 +852,7 @@ class TastyFrontEndSpec extends Specification {
       "Rec" -> "ω + 1",
       "Using" -> "2^32"
     )
-    expected.map((name, _) => name -> constructed(name)) must_== expected
+    expected.map((name, _) => name -> constructed(name)) === expected
   }
 
   // An array of a type parameter the definition holds none of is refused by the standard model for
@@ -879,9 +879,9 @@ class TastyFrontEndSpec extends Specification {
       )
       .sources must beLike {
       case List(Right(empty), Right(two)) =>
-        ((empty.methods, empty.definitions) must_== (Nil, Nil))
-          .and(two.definitions.map(_.name) must_== List("a", "b"))
-          .and(two.methods.map(_.name) must_== List("a", "b"))
+        ((empty.methods, empty.definitions) === (Nil, Nil))
+          .and(two.definitions.map(_.name) === List("a", "b"))
+          .and(two.methods.map(_.name) === List("a", "b"))
     }
   }
 

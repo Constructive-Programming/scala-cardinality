@@ -117,7 +117,7 @@ class MatchTypesSpec extends Specification {
   // (`pair` is one of them). `IsInt[String]` is `Unit`, since `String` is provably not an `Int`:
   // a terminal result, 1. `IsInt[Int]` is `Boolean`: `Boolean => Boolean`, 4.
   private def reduced =
-    List("pair", "unit", "flag").map(n => count(s"M.$n")) must_== List(
+    List("pair", "unit", "flag").map(n => count(s"M.$n")) === List(
       Count.Finite(4),
       Count.Finite(1),
       Count.Finite(4)
@@ -128,7 +128,7 @@ class MatchTypesSpec extends Specification {
   // `FstW` spells the second part `_`, which scalac pickles as a fresh binder of the case: the same
   // projection `proj:2:1:(A)`, so `keepW` is 1 and `twoW` 2, as `keep` and `two`.
   private def stuck =
-    List("keep", "two", "none", "keepW", "twoW").map(n => count(s"M.$n")) must_== List(
+    List("keep", "two", "none", "keepW", "twoW").map(n => count(s"M.$n")) === List(
       Count.Finite(1),
       Count.Finite(2),
       Count.Finite(0),
@@ -149,7 +149,7 @@ class MatchTypesSpec extends Specification {
   // constructor's position: `Fst[A]` is the stuck projection of the class's parameter, one slot the
   // caller fills, 1.
   private def argument =
-    List("C.m2", "C.m6", "Miss.<init>").map(count) must_== List(
+    List("C.m2", "C.m6", "Miss.<init>").map(count) === List(
       Count.Finite(4),
       Count.Finite(1),
       Count.Finite(1)
@@ -161,7 +161,7 @@ class MatchTypesSpec extends Specification {
   // `o` gives `Miss(Miss(o.fst))` only (1, twice); a `Hit` `o` and a `Miss` `i`,
   // `Miss((o.snd, i.fst))` (1); two `Hit`s, `Hit((o.snd, i.snd), b)` with `b` from either (2).
   // `to` is 1 × 1 × 1 × 2 = 2.
-  private def nested = count("Asc.to") must_== Count.Finite(2)
+  private def nested = count("Asc.to") === Count.Finite(2)
 
   // A constructor's position over a match type is read at the alias's arguments by the stored
   // estimate too, which agrees: `IsInt[Int]` is `Boolean`, 2; `IsInt[String]` is `Unit`, 1.
@@ -172,12 +172,12 @@ class MatchTypesSpec extends Specification {
   // itself through `G[Int]`: a system, whose classes are keyed by their arguments' sizes, so the
   // match over `A` is not read there (refused, not a deeper recursion).
   private def positions =
-    (List("UInt.<init>", "UStr.<init>", "UsesAf.<init>", "UsePin.<init>").map(count) must_== List(
+    (List("UInt.<init>", "UStr.<init>", "UsesAf.<init>", "UsePin.<init>").map(count) === List(
       Count.Finite(2),
       Count.Finite(1),
       Count.Finite(2),
       Count.Finite(3)
-    )).and(List("UsesAf", "UsePin", "miss").map(stored) must_== List("2", "3", "1"))
+    )).and(List("UsesAf", "UsePin", "miss").map(stored) === List("2", "3", "1"))
       .and(stored("UR") must contain("a type: (A match"))
 
   // The stored estimate reads a class's field over its parameter at the argument the type names
@@ -187,7 +187,7 @@ class MatchTypesSpec extends Specification {
   // `HoldsFlag` 2. `Pick[Int, Boolean]`'s field reduces to the class's other parameter `U`, read
   // as the position bound it: `Boolean`, so `HoldsPick` is 2.
   private def storedValues =
-    List("missed", "flagged", "HoldsUnit", "HoldsFlag", "HoldsPick").map(stored) must_==
+    List("missed", "flagged", "HoldsUnit", "HoldsFlag", "HoldsPick").map(stored) ===
       List("1", "1", "1", "2", "2")
 
   // `(A, Unit) match { case (f, s) => f }` is A for every A (scalac reduces a tuple of the
@@ -197,7 +197,7 @@ class MatchTypesSpec extends Specification {
   // `_` (`K[A]` is `Option[A]`: `None`, `Some(x)`, `Some(y)`, 3; a stuck `Fst[A]` matched by `Any`
   // is `Unit`, so `bound` is a Boolean, 2). `IsInt[(A, A)]` tests `Int` first: stuck, not read.
   private def projected =
-    (List("C.proj", "C.nested", "C.twice", "C.wild", "C.bound").map(count) must_== List(
+    (List("C.proj", "C.nested", "C.twice", "C.wild", "C.bound").map(count) === List(
       Count.Finite(2),
       Count.Finite(2),
       Count.Finite(2),

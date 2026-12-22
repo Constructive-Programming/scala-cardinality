@@ -1,7 +1,7 @@
 package cardinality.capacity
 
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 class CounterSpec extends Specification {
 
@@ -13,7 +13,7 @@ class CounterSpec extends Specification {
       Skips unknown statements, refuses unknown types $parseUnknown
       """
 
-  def parseProduct: MatchResult[Size] = {
+  def parseProduct: Result = {
     (Rows.total("case class Four(a: Boolean, b: Boolean)") must
       beEqualTo(TinySize(4)))
       .and(
@@ -31,19 +31,19 @@ class CounterSpec extends Specification {
       )
   }
 
-  def parseListOfSomething: MatchResult[Size] = {
+  def parseListOfSomething: Result = {
     Rows.total("case class Doubles(a: List[Double])") must
       beEqualTo(EffectiveOmega)
   }
 
-  def parsePackage: MatchResult[Size] = {
+  def parsePackage: Result = {
     Rows.total("package foo\ncase class Four(a: Boolean, b: Boolean)") must
       beEqualTo(TinySize(4))
   }
 
   // `Color` is not supplied: X's row names it and has no number (never the ω placeholder), and the
   // import and the trait add no value.
-  def parseUnknown: MatchResult[String] = {
+  def parseUnknown: Result = {
     val found = Rows.rows(
       "import a.b\ntrait T\ncase class X(a: Color)" +
         cardinality.Compiled.withheld("class Color\npackage a { object b }")

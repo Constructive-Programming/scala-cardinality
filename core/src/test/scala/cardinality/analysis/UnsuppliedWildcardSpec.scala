@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** Wildcard imports of namespaces the sources do not supply (register D11). A wildcard ranks above
   * a package member of another file and above a root package, so `import zzz.*` could bind a type
@@ -81,7 +81,7 @@ class UnsuppliedWildcardSpec extends Specification {
   // `zzz.Base`, a parent no fixture supplies.
   private val base = cardinality.Compiled.withheld("package zzz\ntrait Base")
 
-  private def refused(found: Count, reason: String): MatchResult[Count] =
+  private def refused(found: Count, reason: String): Result =
     found must beLike { case Count.Unresolved(reasons) => reasons must contain(reason) }
 
   private val two =

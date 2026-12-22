@@ -204,12 +204,12 @@ class RecordsSpec extends Specification {
   // one of `Any`'s with other parameters is a member like any: `over` is a Boolean computed from
   // `b` (2 values) and the function `equals` holds (2^(2 × 2) = 16 values): 2^(2 × 16) = 2^32.
   private def open =
-    (count("read") must_== Count.Finite(1))
-      .and(count("noSource") must_== Count.Finite(0))
-      .and(count("pick") must_== Count.Finite(1))
-      .and(count("twice") must_== Count.Countable)
-      .and(count("ask") must_== Count.Finite(4))
-      .and(count("over") must_== Count.Finite(BigInt(2).pow(32)))
+    (count("read") === Count.Finite(1))
+      .and(count("noSource") === Count.Finite(0))
+      .and(count("pick") === Count.Finite(1))
+      .and(count("twice") === Count.Countable)
+      .and(count("ask") === Count.Finite(4))
+      .and(count("over") === Count.Finite(BigInt(2).pow(32)))
 
   // A final class holds its public fields: `fromBox` returns `a` or `b`, 2, and `makeBox` builds
   // one of the 2 × 2 pairs of `x` and `y`. A parameter a public member returns as it is observed:
@@ -223,17 +223,17 @@ class RecordsSpec extends Specification {
   // functions of a Boolean => Boolean and a Boolean. `Feed` passes `n` to `Held`'s public `held`:
   // it is that Boolean, and `feed` one of 2^2.
   private def fixed =
-    (count("fromBox") must_== Count.Finite(2))
-      .and(count("makeBox") must_== Count.Finite(4))
-      .and(count("never") must_== Count.Finite(1))
-      .and(count("make") must_== Count.Finite(0))
-      .and(count("hid") must_== Count.Finite(4))
-      .and(count("fromHidA") must_== Count.Finite(1))
-      .and(count("getter") must_== Count.Finite(1))
-      .and(count("useGet") must_== Count.Finite(256))
-      .and(count("feed") must_== Count.Finite(4))
-      .and(count("pin") must_== Count.Finite(4))
-      .and(count("mkPin") must_== Count.Finite(16))
+    (count("fromBox") === Count.Finite(2))
+      .and(count("makeBox") === Count.Finite(4))
+      .and(count("never") === Count.Finite(1))
+      .and(count("make") === Count.Finite(0))
+      .and(count("hid") === Count.Finite(4))
+      .and(count("fromHidA") === Count.Finite(1))
+      .and(count("getter") === Count.Finite(1))
+      .and(count("useGet") === Count.Finite(256))
+      .and(count("feed") === Count.Finite(4))
+      .and(count("pin") === Count.Finite(4))
+      .and(count("mkPin") === Count.Finite(16))
 
   // A record holds what it inherits as a receiver does. `Grown` is its own `more` and the `seed` it
   // inherits: 2 × 2 values, so `grown` is one of 2^4. `Derived`'s `other` computes from `seed`:
@@ -251,38 +251,38 @@ class RecordsSpec extends Specification {
   // of 2^(2 × 2). A goal of a package needs a witness chosen, which the solver refuses
   // (`packOut`), as the old front end did.
   private def inherited =
-    (count("grown") must_== Count.Finite(16))
-      .and(count("derived") must_== Count.Finite(4))
-      .and(count("passed") must_== Count.Finite(16))
-      .and(count("ov") must_== Count.Finite(16))
-      .and(count("prod") must_== Count.Finite(4))
-      .and(count("free") must_== Count.Finite(16))
-      .and(count("same") must_== Count.Finite(65536))
+    (count("grown") === Count.Finite(16))
+      .and(count("derived") === Count.Finite(4))
+      .and(count("passed") === Count.Finite(16))
+      .and(count("ov") === Count.Finite(16))
+      .and(count("prod") === Count.Finite(4))
+      .and(count("free") === Count.Finite(16))
+      .and(count("same") === Count.Finite(65536))
       // `Dia` reaches `Top` through `LeftT` and through `RightT`, each with its `A`: one parent,
       // so a `Dia[Boolean]` is its `top` and its `l`, 4 values, and `dia` one of 2^4. `CoDia`
       // reaches `CoTop` as a `CoTop[Boolean]` and as a `CoTop[Any]`: not read.
-      .and(count("dia") must_== Count.Finite(16))
+      .and(count("dia") === Count.Finite(16))
       .and(count("coDia").toString must contain("reaches a parent through two parents"))
-      .and(count("typing") must_== Count.Finite(4))
-      .and(count("pack") must_== Count.Finite(4))
-      .and(count("two") must_== Count.Finite(16))
+      .and(count("typing") === Count.Finite(4))
+      .and(count("pack") === Count.Finite(4))
+      .and(count("two") === Count.Finite(16))
       .and(count("packOut") must beLike {
         case Count.Unresolved(List(why)) =>
           why must startWith("existential wildcard result construction")
       })
       // `show` inherits a member of its own name and arity, but the object `Use` is no `Shows`:
       // that member is never the definition (`NamesSpec`). One Boolean member, 2^2.
-      .and(count("show") must_== Count.Finite(4))
+      .and(count("show") === Count.Finite(4))
       // `FbF.k` applies a function its constructor was given, but nothing names `fb`, so no
       // behavior calls it (closed world): `k` is a Boolean capability and `j` computes from it,
       // so `Fb` is 2 values and `fb` one of 2^2.
-      .and(count("fb") must_== Count.Finite(4))
+      .and(count("fb") === Count.Finite(4))
       // `Sub` extends `Base` and overrides nothing: a `Base` is its public field `b`, every member
       // computing from it, so 2 values and `base` one of 2^2.
-      .and(count("base") must_== Count.Finite(4))
+      .and(count("base") === Count.Finite(4))
       // `OpenSub` overrides `m`, which so varies across instances of `Open`: a capability beside
       // the field `b`, and `n` computes from it. 2^2 values, `opened` one of 2^4.
-      .and(count("opened") must_== Count.Finite(16))
+      .and(count("opened") === Count.Finite(16))
 
   // Not read yet, each by its reason: an extension member; a class whose only overriding subclass
   // is never built (`DormSub`, D26: `m` is `b` on every `Dorm` there is); a parameter a member
@@ -310,9 +310,9 @@ class RecordsSpec extends Specification {
   // `hkInh` and `hkDecl` are 1 by parametricity and `ngInh` 1 (no total `∀G. G[Unit] => Nothing`,
   // so `n` is vacuous); reading `G[Unit]` as unfillable said 0. Refused, declared or inherited.
   private def polymorphic =
-    (count("get") must_== Count.Finite(1))
-      .and(count("noA") must_== Count.Finite(0))
-      .and(count("run") must_== Count.Finite(0))
+    (count("get") === Count.Finite(1))
+      .and(count("noA") === Count.Finite(0))
+      .and(count("run") === Count.Finite(0))
       .and(
         List("hkInh", "hkDecl", "ngInh")
           .map(count(_).toString)
@@ -330,7 +330,7 @@ class RecordsSpec extends Specification {
     val sorts =
       List("sortBuilt", "sortField", "sortArg", "sortDirect", "sortSelf", "sortNew", "sortLambda")
         ++ List("sortMixed", "sortSam", "sortInit")
-    (sorts.map(n => n -> reason(n)) must_== sorts.map(
+    (sorts.map(n => n -> reason(n)) === sorts.map(
       _ -> s"${Receivers.Reenters} among the members of a capability record"
     )).and(
       List(
@@ -345,7 +345,7 @@ class RecordsSpec extends Specification {
         "target",
         "ord"
       )
-        .map(reason) must_== List(
+        .map(reason) === List(
         "an extension method among the members of a capability record",
         "a capability record with a parameter that is no public field",
         "a capability record with a parameter that is no public field",
@@ -363,6 +363,6 @@ class RecordsSpec extends Specification {
   // A type a path names is the witness of the package its value carries: `path(p: Pack): p.T`
   // has one `p.T` to return, `p.x` (`p.same` answers a Boolean), so 1. The front end does not read
   // the type `p.T` yet.
-  private def path = count("path") must_== Count.Finite(1)
+  private def path = count("path") === Count.Finite(1)
 
 }

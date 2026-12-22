@@ -65,7 +65,7 @@ class StoredFormulasSpec extends Specification {
   private def found(name: String): Definition = rows.filter(_.name == s"formulas.$name").head
 
   private def formulas(expected: (String, Option[String])*) =
-    expected.toList.map((name, _) => name -> found(name).formula) must_== expected.toList
+    expected.toList.map((name, _) => name -> found(name).formula) === expected.toList
 
   // - `FHold` stores an Int and an A: 2^32 × |A| (the Int printed as the stored side prints it,
   //   `≤2^32`). `FGet` a function S => A: |A|^|S|. `FOpt` an optional A: |A| + 1. `FPair` two
@@ -104,7 +104,7 @@ class StoredFormulasSpec extends Specification {
       "FUnit" -> Some("|F[Unit]|^2"),
       "FWrapped" -> Some("|F[Int]|"),
       "FNest" -> Some("|F[F[Int]]|")
-    ).and(found("FHk").unbound.map(_.render) must_== List("F[_]", "A"))
+    ).and(found("FHk").unbound.map(_.render) === List("F[_]", "A"))
 
   // A match type stuck on a parameter (`FStuck`'s `FFst[A]`) is a function of |A|, not |A|: a
   // variable of its own, |FFst[A]| (`FStuckFn` stores an FFst[A] => B, |B|^|FFst[A]|). The alias's
@@ -117,7 +117,7 @@ class StoredFormulasSpec extends Specification {
       "FStuckFn" -> Some("|B|^|FFst[A]|"),
       "FFst" -> None,
       "FReduced" -> Some("2·|A|")
-    ).and(found("FFst").unbound.map(_.render) must_== List("T", "unreduced match type FFst[T]"))
+    ).and(found("FFst").unbound.map(_.render) === List("T", "unreduced match type FFst[T]"))
 
   // An alias's or an opaque type's own parameters are variables too: `Fn[X]` is X => Boolean,
   // 2^|X|; `FAl[S, A]` is `FGet[S, A]`, |A|^|S|; `FTup[X]` 2 × |X|; `FOp[X]`, read in its own

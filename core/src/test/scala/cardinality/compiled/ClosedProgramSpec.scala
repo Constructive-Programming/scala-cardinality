@@ -102,9 +102,9 @@ class ClosedProgramSpec extends Specification {
       |final class Written
       |class Hidden private (val n: Int)
       |""".stripMargin)
-    (p.isFinal("Leaf", "Single$", "Written", "Hidden", "Wide", "Kept") must_== List.fill(6)(true))
-      .and(p.isFinal("Base", "Shape", "Partial") must_== List.fill(3)(false))
-      .and(p.subclasses("Base") must_== (Set("Leaf"), true))
+    (p.isFinal("Leaf", "Single$", "Written", "Hidden", "Wide", "Kept") === List.fill(6)(true))
+      .and(p.isFinal("Base", "Shape", "Partial") === List.fill(3)(false))
+      .and(p.subclasses("Base") === (Set("Leaf"), true))
   }
 
   // Two classes are both named `Base`. `Sub` extends `one.Base`, so that one is open and its `f`,
@@ -119,8 +119,8 @@ class ClosedProgramSpec extends Specification {
     def f(owner: ClassSymbol) = owner.declarations.find(_.name.toString == "f").get
     (p.closed.finalClass(one) must beFalse)
       .and(p.closed.finalClass(two) must beTrue)
-      .and(p.closed.overriding(one, f(one)) must_== Overriding.Supplied)
-      .and(p.closed.overriding(two, f(two)) must_== Overriding.No)
+      .and(p.closed.overriding(one, f(one)) === Overriding.Supplied)
+      .and(p.closed.overriding(two, f(two)) === Overriding.No)
   }
 
   // An anonymous class, a class local to a method and a given instance each extend the class
@@ -136,10 +136,10 @@ class ClosedProgramSpec extends Specification {
       |  given g: Given with {}
       |}
       |""".stripMargin)
-    (p.isFinal("Anon", "Local", "Free") must_== List(false, false, true))
-      .and(p.subclasses("Local")._1 must_== Set("Inner"))
+    (p.isFinal("Anon", "Local", "Free") === List(false, false, true))
+      .and(p.subclasses("Local")._1 === Set("Inner"))
       .and(p.subclasses("Given")._1 must haveSize(1))
-      .and(p.overriding("Anon", "Anon", "f") must_== Overriding.Supplied)
+      .and(p.overriding("Anon", "Anon", "f") === Overriding.Supplied)
   }
 
   // `Kind`'s children are `One` and `Two`, and `Two` is open: `Deep` extends it. `Odd` has an
@@ -153,8 +153,8 @@ class ClosedProgramSpec extends Specification {
       |sealed trait Odd { def f: Int = 0 }
       |object Uses { val odd: Odd = new Odd { override def f: Int = 1 } }
       |""".stripMargin)
-    (p.subclasses("Kind") must_== (Set("One", "Two", "Deep"), true))
-      .and(p.overriding("Odd", "Odd", "f") must_== Overriding.Supplied)
+    (p.subclasses("Kind") === (Set("One", "Two", "Deep"), true))
+      .and(p.overriding("Odd", "Odd", "f") === Overriding.Supplied)
   }
 
   // `Sub` declares `f(x: Int)` and `X`: those members of `Base` are open. It declares no
@@ -169,10 +169,10 @@ class ClosedProgramSpec extends Specification {
       |}
       |class Sub extends Base { type X = Int; override def f(x: Int): Int = 1 }
       |""".stripMargin)
-    (p.overriding("Base", "Base", "f", "Int") must_== Overriding.Supplied)
-      .and(p.overriding("Base", "Base", "f", "String") must_== Overriding.No)
-      .and(p.overriding("Base", "Base", "g") must_== Overriding.No)
-      .and(p.overriding("Base", "Base", "X") must_== Overriding.Supplied)
+    (p.overriding("Base", "Base", "f", "Int") === Overriding.Supplied)
+      .and(p.overriding("Base", "Base", "f", "String") === Overriding.No)
+      .and(p.overriding("Base", "Base", "g") === Overriding.No)
+      .and(p.overriding("Base", "Base", "X") === Overriding.Supplied)
   }
 
   // `Mixed` is an `Owner` and declares nothing, but its `m` is `Side.m`: `Side` comes before
@@ -185,8 +185,8 @@ class ClosedProgramSpec extends Specification {
       |trait Side extends Root { override def m: Int = 1 }
       |class Mixed extends Owner with Side
       |""".stripMargin)
-    (p.overriding("Owner", "Root", "m") must_== Overriding.Supplied)
-      .and(p.overriding("Root", "Root", "m") must_== Overriding.Supplied)
+    (p.overriding("Owner", "Root", "m") === Overriding.Supplied)
+      .and(p.overriding("Root", "Root", "m") === Overriding.Supplied)
   }
 
   // A private member is not inherited and a final one cannot be overridden: `Sub`'s own `p` is
@@ -201,10 +201,10 @@ class ClosedProgramSpec extends Specification {
       |class Kept { def m: Int = 1 }
       |abstract class Again extends Kept { override def m: Int }
       |""".stripMargin)
-    (p.overriding("Base", "Base", "p") must_== Overriding.No)
-      .and(p.overriding("Base", "Base", "q") must_== Overriding.No)
-      .and(p.overriding("Holds", "Holds", "m") must_== Overriding.No)
-      .and(p.overriding("Kept", "Kept", "m") must_== Overriding.Supplied)
+    (p.overriding("Base", "Base", "p") === Overriding.No)
+      .and(p.overriding("Base", "Base", "q") === Overriding.No)
+      .and(p.overriding("Holds", "Holds", "m") === Overriding.No)
+      .and(p.overriding("Kept", "Kept", "m") === Overriding.Supplied)
   }
 
   private val dependencyCode = """package dep
@@ -218,12 +218,12 @@ class ClosedProgramSpec extends Specification {
   def dependencies = {
     val dependency = Programs.compiled(dependencyCode)
     val p = program("class Mine extends dep.Plain { override def h: Int = 1 }", List(dependency))
-    (p.subclasses("dep.Base") must_== (Set("Sub"), true))
-      .and(p.overriding("dep.Base", "dep.Base", "f") must_== Overriding.Supplied)
-      .and(p.overriding("dep.Base", "dep.Base", "g") must_== Overriding.No)
-      .and(p.subclasses("dep.Plain") must_== (Set("Mine"), true))
-      .and(p.overriding("dep.Plain", "dep.Plain", "h") must_== Overriding.Supplied)
-      .and(p.isFinal("dep.Sub", "dep.Base", "Mine") must_== List(true, false, true))
+    (p.subclasses("dep.Base") === (Set("Sub"), true))
+      .and(p.overriding("dep.Base", "dep.Base", "f") === Overriding.Supplied)
+      .and(p.overriding("dep.Base", "dep.Base", "g") === Overriding.No)
+      .and(p.subclasses("dep.Plain") === (Set("Mine"), true))
+      .and(p.overriding("dep.Plain", "dep.Plain", "h") === Overriding.Supplied)
+      .and(p.isFinal("dep.Sub", "dep.Base", "Mine") === List(true, false, true))
   }
 
   // A dependency is compiled before the module, so none of its classes extends `Mine` or
@@ -234,7 +234,7 @@ class ClosedProgramSpec extends Specification {
       Programs.loaded("class Mine extends dep.Plain; class Other", List(dependency)),
       dependencies = false
     )
-    (p.isFinal("Mine", "Other") must_== List(true, true))
+    (p.isFinal("Mine", "Other") === List(true, true))
       .and(
         p.closed.subclasses(p.cls("dep.Plain")) must
           throwA[RuntimeException]("the dependencies are not read")
@@ -250,10 +250,10 @@ class ClosedProgramSpec extends Specification {
     val gone = Programs.compiled("package gone\nclass Gone")
     val late = Programs.compiled("package late\nclass Late extends gone.Gone", List(gone))
     val p = program("class Mine", List(dependency, late))
-    (p.subclasses("dep.Base") must_== (Set("Sub"), false))
-      .and(p.isFinal("dep.Plain", "dep.Sub", "Mine") must_== List(false, false, true))
-      .and(p.overriding("dep.Base", "dep.Base", "g") must_== Overriding.Unknown)
-      .and(p.overriding("dep.Base", "dep.Base", "f") must_== Overriding.Supplied)
+    (p.subclasses("dep.Base") === (Set("Sub"), false))
+      .and(p.isFinal("dep.Plain", "dep.Sub", "Mine") === List(false, false, true))
+      .and(p.overriding("dep.Base", "dep.Base", "g") === Overriding.Unknown)
+      .and(p.overriding("dep.Base", "dep.Base", "f") === Overriding.Supplied)
   }
 
   // A class without TASTy may be extended by a local or an anonymous class no symbol stands
@@ -274,26 +274,26 @@ class ClosedProgramSpec extends Specification {
     val p = program("class Mine", List(Programs.packaged("javafixtures")))
     val names = List("Lone", "Solo", "Box.Point", "Box", "Choice").map("javafixtures." + _)
     def unnamed(name: String) = p.closed.subclasses(p.cls(name)).unnamed.map(_.name)
-    (p.isFinal(names*) must_== List(false, true, true, false, false))
-      .and(p.subclasses("javafixtures.Lone") must_== (Set(), true))
-      .and(unnamed("javafixtures.Lone") must_== List("javafixtures/Lone$1"))
-      .and(p.overriding("javafixtures.Lone", "javafixtures.Lone", "on") must_== Overriding.Supplied)
-      .and(p.overriding("javafixtures.Solo", "javafixtures.Solo", "on") must_== Overriding.No)
-      .and(p.overriding("javafixtures.Toggle", "javafixtures.Toggle", "same") must_== Overriding.No)
-      .and(p.subclasses("javafixtures.Box") must_== (Set("Shape"), true))
-      .and(p.subclasses("javafixtures.Choice") must_== (Set("Yes", "No"), true))
-      .and(unnamed("javafixtures.Gen") must_== List("javafixtures/Gen$1"))
-      .and(p.overriding("javafixtures.Gen", "javafixtures.Gen", "off") must_== Overriding.Supplied)
-      .and(unnamed("javafixtures.Dial") must_== List("javafixtures/Stray$1Local"))
+    (p.isFinal(names*) === List(false, true, true, false, false))
+      .and(p.subclasses("javafixtures.Lone") === (Set(), true))
+      .and(unnamed("javafixtures.Lone") === List("javafixtures/Lone$1"))
+      .and(p.overriding("javafixtures.Lone", "javafixtures.Lone", "on") === Overriding.Supplied)
+      .and(p.overriding("javafixtures.Solo", "javafixtures.Solo", "on") === Overriding.No)
+      .and(p.overriding("javafixtures.Toggle", "javafixtures.Toggle", "same") === Overriding.No)
+      .and(p.subclasses("javafixtures.Box") === (Set("Shape"), true))
+      .and(p.subclasses("javafixtures.Choice") === (Set("Yes", "No"), true))
+      .and(unnamed("javafixtures.Gen") === List("javafixtures/Gen$1"))
+      .and(p.overriding("javafixtures.Gen", "javafixtures.Gen", "off") === Overriding.Supplied)
+      .and(unnamed("javafixtures.Dial") === List("javafixtures/Stray$1Local"))
       .and(
-        p.overriding("javafixtures.Dial", "javafixtures.Dial", "same") must_== Overriding.Unknown
+        p.overriding("javafixtures.Dial", "javafixtures.Dial", "same") === Overriding.Unknown
       )
       .and(
         p.overriding(
           "javafixtures.Wid$Impl",
           "javafixtures.Wid$Impl",
           "f"
-        ) must_== Overriding.Supplied
+        ) === Overriding.Supplied
       )
   }
 
@@ -322,12 +322,12 @@ class ClosedProgramSpec extends Specification {
       List(gone),
       read = Some(Nil)
     )
-    (p.subclasses("Mid") must_== (Set("Leaf", "Leaf2"), true))
-      .and(p.overriding("Late", "Late", "r") must_== Overriding.Supplied)
-      .and(p.isFinal("Mid", "Free") must_== List(false, true))
-      .and(p.overriding("Owner", "Owner", "m") must_== Overriding.Unknown)
-      .and(p.overriding("Above", "Above", "a") must_== Overriding.No)
-      .and(p.overriding("Free", "Free", "n") must_== Overriding.No)
+    (p.subclasses("Mid") === (Set("Leaf", "Leaf2"), true))
+      .and(p.overriding("Late", "Late", "r") === Overriding.Supplied)
+      .and(p.isFinal("Mid", "Free") === List(false, true))
+      .and(p.overriding("Owner", "Owner", "m") === Overriding.Unknown)
+      .and(p.overriding("Above", "Above", "a") === Overriding.No)
+      .and(p.overriding("Free", "Free", "n") === Overriding.No)
   }
 
   // The library's classes are on the classpath like any dependency's. `Option` is sealed: its
@@ -335,8 +335,8 @@ class ClosedProgramSpec extends Specification {
   // the library (`PartialFunction`) and by `Mine`.
   def library = {
     val p = program("class Mine extends (Int => Int) { def apply(x: Int): Int = x }")
-    (p.subclasses("scala.Option") must_== (Set("Some", "None$"), true))
-      .and(p.isFinal("scala.Some") must_== List(true))
+    (p.subclasses("scala.Option") === (Set("Some", "None$"), true))
+      .and(p.isFinal("scala.Some") === List(true))
       .and(p.subclasses("scala.Function1")._1 must contain("Mine", "PartialFunction"))
       .and(p.subclasses("scala.Function1")._2 must beTrue)
   }
@@ -348,16 +348,16 @@ class ClosedProgramSpec extends Specification {
     val p = program("""class Mine extends java.lang.Number {
       |  def intValue: Int = 0; def longValue: Long = 0; def floatValue: Float = 0; def doubleValue: Double = 0
       |}""".stripMargin)
-    (p.isFinal("java.lang.String", "java.lang.Number", "java.lang.Thread") must_==
+    (p.isFinal("java.lang.String", "java.lang.Number", "java.lang.Thread") ===
       List(true, false, false))
       .and(p.subclasses("java.lang.Number")._1 must contain("Mine", "BigInt"))
       .and(p.subclasses("java.lang.Number")._2 must beFalse)
       .and(
-        p.overriding("java.lang.Thread", "java.lang.Thread", "getId") must_==
+        p.overriding("java.lang.Thread", "java.lang.Thread", "getId") ===
           Overriding.Unknown
       )
       .and(
-        p.overriding("java.lang.Number", "java.lang.Number", "intValue") must_==
+        p.overriding("java.lang.Number", "java.lang.Number", "intValue") ===
           Overriding.Supplied
       )
   }

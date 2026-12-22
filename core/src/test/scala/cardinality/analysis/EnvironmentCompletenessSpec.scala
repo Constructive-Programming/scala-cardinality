@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** Environment completeness: concrete code outside the target, variables, names exports and imports
   * bind and by-name parameters (inferred results: `InferredResultsSpec`). Every fixture is valid

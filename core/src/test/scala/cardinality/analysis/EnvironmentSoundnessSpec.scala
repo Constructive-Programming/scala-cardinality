@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** Readings of an environment or a family that used to count values a body cannot reach, or miss
   * ones it can. Every fixture compiles with Scala 3.9.0 (bodies included, where the file gives one

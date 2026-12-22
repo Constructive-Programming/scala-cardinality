@@ -63,7 +63,7 @@ class EstimatesSpec extends Specification {
 
   // `m.X` is no type the reading resolves: one opaque value, which `m.mk` supplies. ~1 (exact 1).
   def typeMember =
-    counts("package e\ntrait Mk { type X; def mk: X }\ndef k(m: Mk): m.X = m.mk")("e.k") must_==
+    counts("package e\ntrait Mk { type X; def mk: X }\ndef k(m: Mk): m.X = m.mk")("e.k") ===
       estimate(Count.Finite(1), "a type member read as one opaque value: m.X")
 
   // The inner `R` reads as one value, so an `R` is observed one level deep: its `k`, 2^32 values.
@@ -77,11 +77,11 @@ class EstimatesSpec extends Specification {
       |trait B { def a: A; def j: Int }
       |object U { def f(r: R): Int = ???; def g(a: A): Int = ??? }
       |""".stripMargin)
-    (rows("e.U.f") must_== estimate(
+    (rows("e.U.f") === estimate(
       Count.Symbolic(pow(2, BigInt(2).pow(37))),
       "a recursive occurrence read as one value: e.R"
     )).and(
-      rows("e.U.g") must_== estimate(
+      rows("e.U.g") === estimate(
         Count.Symbolic(pow(2, BigInt(2).pow(69))),
         "a recursive occurrence read as one value: e.A"
       )
@@ -94,7 +94,7 @@ class EstimatesSpec extends Specification {
   def selfView =
     counts("package e\ntrait Node { def size: Boolean; def size(n: Node): Boolean }")(
       "e.Node.size"
-    ) must_== estimate(
+    ) === estimate(
       Count.Finite(16),
       "a lower bound, the record member that may be the measured one left out: e.Node.size"
     )
@@ -105,7 +105,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |class Loop(b: Boolean) { def get: Boolean = more; def more: Boolean = if b then get else b }
       |class Loop2 extends Loop(true) { override def more: Boolean = false }
-      |""".stripMargin)("e.Loop.get") must_== estimate(
+      |""".stripMargin)("e.Loop.get") === estimate(
       Count.Finite(16),
       "an upper bound, with the members that may call it as free capabilities: among the members of an enclosing class: more"
     )
@@ -118,7 +118,7 @@ class EstimatesSpec extends Specification {
       |trait Fx[A] { def get: A; def unit: A = get }
       |object Impl extends Fx[Boolean] { def get = true; override def unit: Boolean = { Holder(this); false } }
       |final case class Holder[A](f: Fx[A])
-      |""".stripMargin)("e.Holder.<init>") must_== estimate(
+      |""".stripMargin)("e.Holder.<init>") === estimate(
       Count.Finite(4),
       "an upper bound, with the members that may call it as free capabilities: unit"
     )
@@ -131,10 +131,10 @@ class EstimatesSpec extends Specification {
     val rows = counts(
       "package e\nfinal case class E[A](e: Either[A, Boolean])\nfinal case class S[A](e: Either[A, Boolean], s: String)"
     )
-    (rows("e.E.<init>") must_==
+    (rows("e.E.<init>") ===
       estimate(Count.Finite(6), "an upper bound, a sum read as the product of its alternatives: e"))
       .and(
-        rows("e.S.<init>") must_== estimate(
+        rows("e.S.<init>") === estimate(
           Count.Bounded(Size.of(Vector(0, 6, 0, 0).map(FinitePart.exact(_)))),
           "an upper bound, a sum read as the product of its alternatives: e"
         )
@@ -151,7 +151,7 @@ class EstimatesSpec extends Specification {
       |final class Un[T, B] private (val embed: B => T) { def into[U](g: T => U): Un[U, B] = new Un(b => g(embed(b))) }
       |object Un { def apply[T, B](f: B => T): Un[T, B] = new Un(f) }
       |object U { def re[T, B, D](o: Un[B, D], f: B => T): Un[T, D] = ??? }
-      |""".stripMargin)("e.U.re") must_== estimate(
+      |""".stripMargin)("e.U.re") === estimate(
       Count.Finite(1),
       "an upper bound, a record its factories build read as its fields: e.Un"
     )
@@ -166,7 +166,7 @@ class EstimatesSpec extends Specification {
       |final class H(b: Boolean) extends S { def twice: (Boolean, Boolean) = (b, b) }
       |case object K extends S
       |object U { def f(s: S): Boolean = ??? }
-      |""".stripMargin)("e.U.f") must_== estimate(
+      |""".stripMargin)("e.U.f") === estimate(
       Count.Finite(8),
       "an upper bound, the fields of a case read as public: e.H"
     )
@@ -179,7 +179,7 @@ class EstimatesSpec extends Specification {
       |final case class G(b: Boolean) extends F
       |object Mk { val any: F = new F {} }
       |object U { def f(x: F): Boolean = ??? }
-      |""".stripMargin)("e.U.f") must_== estimate(
+      |""".stripMargin)("e.U.f") === estimate(
       Count.Finite(4),
       "a lower bound, the named cases of a sealed family: F"
     )
@@ -189,7 +189,7 @@ class EstimatesSpec extends Specification {
   def transparent =
     counts(
       "package e\nobject U { transparent inline def t(b: Boolean): Option[Boolean] = Some(b) }"
-    )("e.U.t") must_== estimate(
+    )("e.U.t") === estimate(
       Count.Finite(9),
       "an upper bound, a transparent inline method read at its declared result: scala.Option[scala.Boolean]"
     )
@@ -199,7 +199,7 @@ class EstimatesSpec extends Specification {
   def unvouched =
     counts("""package e
       |object U { def first[S, A](s: S, step: S => S, test: S => Option[A]): Option[A] = test(s) }
-      |""".stripMargin)("e.U.first") must_== estimate(
+      |""".stripMargin)("e.U.first") === estimate(
       Count.Finite(1),
       "a lower bound, the constructions the solver does not vouch for left out: sum elimination over an unbounded argument space: test"
     )
@@ -210,7 +210,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait Plain[S, A, F[_, _]] { type X; def to(s: S): F[X, A] }
       |object U { def pack[S, A, F[_, _]](o: Plain[S, A, F]): Plain[S, A, F] = o }
-      |""".stripMargin)("e.U.pack") must_== estimate(
+      |""".stripMargin)("e.U.pack") === estimate(
       Count.Finite(1),
       "a guess, a result package's witness chosen among the types its inputs name"
     )
@@ -221,7 +221,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait Bag { type X; def xs: List[X] }
       |object U { def make[A](a: A): Bag = ??? }
-      |""".stripMargin)("e.U.make") must_== estimate(
+      |""".stripMargin)("e.U.make") === estimate(
       Count.Countable,
       "a guess, a result package's witness chosen among the types its inputs name"
     )
@@ -231,7 +231,7 @@ class EstimatesSpec extends Specification {
   def dependencyClass =
     counts("package e\nobject U { def dep[A](o: Ordering[A]): Boolean = true }")(
       "e.U.dep"
-    ) must_== estimate(
+    ) === estimate(
       Count.Finite(2),
       "a standard-library class the standard model does not hold read as one opaque value: scala.math.Ordering"
     )
@@ -242,7 +242,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait Rg { def t[G[_]](g: G[Int]): G[Boolean]; def b: Boolean }
       |object U { def poly(r: Rg): Boolean = r.b }
-      |""".stripMargin)("e.U.poly") must_== estimate(
+      |""".stripMargin)("e.U.poly") === estimate(
       Count.Finite(4),
       "a polymorphic capability read as absent from its record: t, " +
         "polymorphic capability binder: G (the result instantiates the binder)"
@@ -254,7 +254,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait Rk[A] { def run(k: List[A] => Boolean): Boolean }
       |object U { def built[A](r: Rk[A]): Boolean = r.run(_ => true) }
-      |""".stripMargin)("e.U.built") must_== estimate(
+      |""".stripMargin)("e.U.built") === estimate(
       Count.Finite(16),
       "a lower bound, the terms that read a sequence left out: a sequence parameter of a built function"
     )
@@ -265,7 +265,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait Rl[A] { def all: List[A]; def b: Boolean }
       |object U { def returned[A](r: Rl[A]): Boolean = r.b }
-      |""".stripMargin)("e.U.returned") must_== estimate(
+      |""".stripMargin)("e.U.returned") === estimate(
       Count.Finite(4),
       "a lower bound, the terms that read a sequence left out: a sequence a supplied callable returns"
     )
@@ -278,7 +278,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait M[F[_]] { def flatten[A](ffa: F[F[A]]): F[A] }
       |object U { def f[F[_], A](m: M[F], ffa: F[F[A]]): F[A] = m.flatten(ffa) }
-      |""".stripMargin)("e.U.f") must_== estimate(
+      |""".stripMargin)("e.U.f") === estimate(
       Count.Finite(1),
       "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
     )
@@ -305,11 +305,11 @@ class EstimatesSpec extends Specification {
       List(Binding("x", a), Binding("y", a), Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))),
       states
     )
-    (read(2) must_== (Count.Finite(0) -> List(cut)))
-      .and(read(3) must_== (Count.Finite(4) -> Nil))
-      .and(read(1) must_== (Count.Finite(0) -> List(cut)))
-      .and(absurd(2) must_== (Count.Finite(0) -> List(cut, hidden)))
-      .and(absurd(3) must_== (Count.Finite(1) -> Nil))
+    (read(2) === (Count.Finite(0) -> List(cut)))
+      .and(read(3) === (Count.Finite(4) -> Nil))
+      .and(read(1) === (Count.Finite(0) -> List(cut)))
+      .and(absurd(2) === (Count.Finite(0) -> List(cut, hidden)))
+      .and(absurd(3) === (Count.Finite(1) -> Nil))
       .and(count(List(Binding("x", a), Binding("y", a)), pair, maxStates = 1) must beLike {
         case Count.Unresolved(_) => ok
       })
@@ -339,12 +339,12 @@ class EstimatesSpec extends Specification {
     def absurd(depth: Int) =
       solve(bindings :+ Binding("n", Shape.Function(List(a), Shape.Sum(Nil))), depth)
     val unbudgeted = Estimates.estimating(Estimates.collecting(count(bindings, pair)))
-    (solve(bindings, 1) must_== (Count.Finite(0) -> List(budget)))
-      .and(unbudgeted must_== (Count.Finite(4) -> Nil))
-      .and(absurd(2) must_== (Count.Finite(1) -> List(budget, hidden)))
-      .and(absurd(4) must_== (Count.Finite(1) -> Nil))
+    (solve(bindings, 1) === (Count.Finite(0) -> List(budget)))
+      .and(unbudgeted === (Count.Finite(4) -> Nil))
+      .and(absurd(2) === (Count.Finite(1) -> List(budget, hidden)))
+      .and(absurd(4) === (Count.Finite(1) -> Nil))
       .and(
-        count(bindings, pair, maxDepth = 1) must_== Count.Unresolved(
+        count(bindings, pair, maxDepth = 1) === Count.Unresolved(
           List("solver depth budget exhausted")
         )
       )
@@ -374,7 +374,7 @@ class EstimatesSpec extends Specification {
       |""".stripMargin)
     rows("e.Foldable.foldMap") must beLike {
       case Count.Estimate(Count.Infinite(card), reasons) =>
-        (card must_== Card.Omega)
+        (card === Card.Omega)
           .and(reasons.contains(nesting) must beTrue)
           .and(
             !reasons.contains(hidden) must beTrue
@@ -412,10 +412,10 @@ class EstimatesSpec extends Specification {
       )
     )
     val capped = Count.Finite(1) -> List(budget, hidden)
-    (solve(extract, Binding("fa", f(nothing))) must_== capped)
-      .and(solve(Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))) must_== capped)
-      .and(solve(Binding("p", Shape.Poly(List(p), Shape.Atom(p.id)))) must_== capped)
-      .and(solve(extract, Binding("fa", f(a))) must_== (Count.Finite(4) -> List(budget)))
+    (solve(extract, Binding("fa", f(nothing))) === capped)
+      .and(solve(Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))) === capped)
+      .and(solve(Binding("p", Shape.Poly(List(p), Shape.Atom(p.id)))) === capped)
+      .and(solve(extract, Binding("fa", f(a))) === (Count.Finite(4) -> List(budget)))
   }
 
   // Up to length 2, `f(xs: List[A], b: B): B` has one answer, `b`, at every length, but a longer
@@ -429,8 +429,8 @@ class EstimatesSpec extends Specification {
       |}
       |""".stripMargin)
     val floor = "a lower bound, the count at length 0, every longer length's answers left undecided"
-    (rows("e.U.f") must_== estimate(Count.Finite(1), floor))
-      .and(rows("e.U.g") must_== estimate(Count.Finite(2), floor))
+    (rows("e.U.f") === estimate(Count.Finite(1), floor))
+      .and(rows("e.U.g") === estimate(Count.Finite(2), floor))
   }
 
   // `Map[K, V]` over an open `K` reads as its lookup `K => 1 + V`: `look` is `None` or `m(k)`, 2
@@ -444,11 +444,11 @@ class EstimatesSpec extends Specification {
       |  def pick[CC[X] <: Iterable[X], A](s: CC[A], t: CC[A]): CC[A] = s
       |}
       |""".stripMargin)
-    (rows("e.G.look") must_== estimate(
+    (rows("e.G.look") === estimate(
       Count.Finite(2),
       "a guess, a map or set over an open key read as its lookup: scala.collection.immutable.Map"
     )).and(
-      rows("e.G.pick") must_== estimate(
+      rows("e.G.pick") === estimate(
         Count.Finite(2),
         "a guess, a bounded higher-kinded parameter read without its bound: CC"
       )
@@ -464,7 +464,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait Rc { type Out[_]; def run[A](b: Box[A]): Out[A] }
       |trait Box[A] { def via(using rc: Rc): rc.Out[A] }
-      |""".stripMargin)("e.Rc.run") must_== estimate(
+      |""".stripMargin)("e.Rc.run") === estimate(
       Count.Finite(1),
       "a type member read as one opaque value: rc.Out",
       "a lower bound, the record member that may be the measured one left out: e.Rc.run",
@@ -479,7 +479,7 @@ class EstimatesSpec extends Specification {
     counts("""package e
       |trait Path[A, P[_]] { def a: A; def held: P[A] }
       |def get[A](p: Path[A, ?], x: A): A = x
-      |""".stripMargin)("e.get") must_== estimate(
+      |""".stripMargin)("e.get") === estimate(
       Count.Finite(2),
       "a type constructor member read as one rigid constructor: P"
     )
@@ -492,7 +492,7 @@ class EstimatesSpec extends Specification {
       |sealed abstract class Foc[A] { def read(i: Int): A }
       |object Foc { def typed[A](f: Int => A): Foc[A] = new Foc[A] { def read(i: Int): A = f(i) } }
       |final class P[A](val n: Int, focus: Foc[A]) { def get(i: Int): A = focus.read(i) }
-      |""".stripMargin)("e.P.<init>") must_== estimate(
+      |""".stripMargin)("e.P.<init>") === estimate(
       Count.Finite(1),
       "a lower bound, the named cases of a sealed family: Foc",
       "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
@@ -515,8 +515,8 @@ class EstimatesSpec extends Specification {
       )
     )
     val buf = rows.definitionRows.find(_.definition.name == "e.Buf").get
-    (buf.size must_== "~≤2^33").and(
-      buf.definition.estimated must_== List(
+    (buf.size === "~≤2^33").and(
+      buf.definition.estimated === List(
         "an upper bound, a builder with no known bound read as building its fields: e.Buf"
       )
     )
@@ -540,12 +540,12 @@ class EstimatesSpec extends Specification {
       )
     )
     def row(name: String) = rows.definitionRows.find(_.definition.name == name).get
-    (row("e.Narrow").size must_== "~ω")
-      .and(row("e.Narrow").definition.estimated must_== List(Size.PastWidth))
-      .and(row("e.Wide").size must_== "~ωⁿ")
-      .and(row("e.Wide").definition.estimated must_== List(Size.PastCoefficient))
-      .and(row("e.Endless").size must_== "?")
-      .and(row("e.Endless").definition.unbound.map(_.render) must_== List(Size.NoBound))
+    (row("e.Narrow").size === "~ω")
+      .and(row("e.Narrow").definition.estimated === List(Size.PastWidth))
+      .and(row("e.Wide").size === "~ωⁿ")
+      .and(row("e.Wide").definition.estimated === List(Size.PastCoefficient))
+      .and(row("e.Endless").size === "?")
+      .and(row("e.Endless").definition.unbound.map(_.render) === List(Size.NoBound))
   }
 
   // `pick` summons a `Show[A]`, read as an input `s`: a Boolean of the one observation
@@ -564,7 +564,7 @@ class EstimatesSpec extends Specification {
       |""".stripMargin)
     val reason =
       "a lower bound, each summonInline read as a contextual input of its type, other summons left out"
-    List("e.U.pick", "e.U.both", "e.U.local").map(rows) must_==
+    List("e.U.pick", "e.U.both", "e.U.local").map(rows) ===
       List(4, 2, 4).map(n => estimate(Count.Finite(n), reason))
   }
 
@@ -583,11 +583,11 @@ class EstimatesSpec extends Specification {
       |""".stripMargin)
     val code =
       "a lower bound, code read as the value it computes and its types and quotes as carrying nothing"
-    (rows("e.M.two") must_== estimate(
+    (rows("e.M.two") === estimate(
       Count.Finite(2),
       "a lower bound, a macro's expansion read as a parametric body of its signature"
     )).and(
-      List("e.M.twoImpl", "e.M.lit").map(rows) must_== List.fill(2)(estimate(Count.Finite(2), code))
+      List("e.M.twoImpl", "e.M.lit").map(rows) === List.fill(2)(estimate(Count.Finite(2), code))
     )
   }
 
@@ -614,7 +614,7 @@ class EstimatesSpec extends Specification {
       "an upper bound, a case clause around read as reached by every value its pattern matches"
     val bounded =
       "an upper bound, the type bounds a case clause around adds read as the bounding types' values"
-    (List("guard", "computed", "cov").map(n => rows(s"e.U.$n.<case#1>.inner")) must_== List(
+    (List("guard", "computed", "cov").map(n => rows(s"e.U.$n.<case#1>.inner")) === List(
       estimate(Count.Finite(4), selected),
       estimate(
         Count.Finite(16),
@@ -622,7 +622,7 @@ class EstimatesSpec extends Specification {
       ),
       estimate(Count.Finite(12), bounded)
     )).and(
-      rows("e.U.both.<case#1>.inner") must_== Count.Estimate(
+      rows("e.U.both.<case#1>.inner") === Count.Estimate(
         Count.Finite(144),
         List(bounded, selected)
       )
@@ -638,12 +638,12 @@ class EstimatesSpec extends Specification {
       |object Mk { val any: Arb = new Arb {} }
       |object U { def f(x: Arb): Boolean = ???; def g(b: Boolean): Arb = ??? }
       |""".stripMargin)
-    (rows("e.U.g") must_== estimate(
+    (rows("e.U.g") === estimate(
       Count.Finite(1),
       "a lower bound, the named cases of a sealed family: Arb",
       "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
     )).and(
-      rows("e.U.f") must_== estimate(
+      rows("e.U.f") === estimate(
         Count.Finite(1),
         "a lower bound, the named cases of a sealed family: Arb"
       )

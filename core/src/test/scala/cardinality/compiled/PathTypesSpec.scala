@@ -83,13 +83,13 @@ class PathTypesSpec extends Specification {
   // `Q`'s inherited `get: Y` is `(B, B)` as `Q` sees it: `other` has `get._1` or `get._2`, 2.
   // `OG.T` is `BaseG[Boolean]`'s alias at `Boolean`: `Boolean => Boolean`, 4.
   private def aliases =
-    List("Q.other", "M.seen").map(count) must_== List(Count.Finite(2), Count.Finite(4))
+    List("Q.other", "M.seen").map(count) === List(Count.Finite(2), Count.Finite(4))
 
   // `p.X` is an atom of the path p: `g` has x or y, 2; `f` has no `q.X`, 0; `q: p.type` is p's
   // path, so `h` has x or y, 2; `t` over a structural `{ type X }`, 2. A path whose type holds
   // members that may supply X (`Mk.mk`) is not read yet.
   private def paths =
-    (List("M.g", "M.f", "M.h", "M.t").map(count) must_== List(
+    (List("M.g", "M.f", "M.h", "M.t").map(count) === List(
       Count.Finite(2),
       Count.Finite(0),
       Count.Finite(2),
@@ -100,7 +100,7 @@ class PathTypesSpec extends Specification {
   // the path. `self` has x or y, 2; `selfY` is `Boolean => Boolean` beside an atom, 4.
   // `Rf[A, B]#X` is its sibling `Y`, which is A: `sibling` has x or y, 2.
   private def recursive =
-    List("M.self", "M.selfY", "M.sibling").map(count) must_== List(
+    List("M.self", "M.selfY", "M.sibling").map(count) === List(
       Count.Finite(2),
       Count.Finite(4),
       Count.Finite(2)
@@ -111,7 +111,7 @@ class PathTypesSpec extends Specification {
   // applications by subtyping: not read. A stuck projection of a path's atom is an atom too:
   // `fst` has x alone (y is the other component), 1; `fsts` has no `Fst[q.X]`, 0.
   private def kinds =
-    (List("M.kind", "M.kinds", "M.fst", "M.fsts").map(count) must_== List(
+    (List("M.kind", "M.kinds", "M.fst", "M.fsts").map(count) === List(
       Count.Finite(1),
       Count.Finite(0),
       Count.Finite(1),
@@ -121,7 +121,7 @@ class PathTypesSpec extends Specification {
   // `R { type X = A }` is one value, and `p.X` is A: `r` has a or x, 2. `R { type X <: Tuple }`
   // is one value: `upper` is `Boolean => Boolean`, 4.
   private def refinements =
-    List("M.r", "M.upper").map(count) must_== List(Count.Finite(2), Count.Finite(4))
+    List("M.r", "M.upper").map(count) === List(Count.Finite(2), Count.Finite(4))
 
   // `T` fixes X to `Int`, so `T { type X = String }` is not shown satisfiable; nor a refinement
   // of a concrete class, or one bounding the member on both sides. `Mk { type X = Int }` changes
@@ -137,7 +137,7 @@ class PathTypesSpec extends Specification {
 
   // `[a] => a => a` has one implementation, the identity: `u` has no A, 0; `v` has x or y, 2.
   private def identity =
-    List("M.u", "M.v").map(count) must_== List(Count.Finite(0), Count.Finite(2))
+    List("M.u", "M.v").map(count) === List(Count.Finite(0), Count.Finite(2))
 
   // Any other polymorphic function type is its `apply`, a polymorphic capability.
   // `[a] => (a, a) => a` has two values (first or second): `w` has only x (`id(x, x)` is x), 1
@@ -145,7 +145,7 @@ class PathTypesSpec extends Specification {
   // f(y, x)). `[b] => b => Option[b]` has two values (None or Some): `opt` is a function of that
   // choice into Option[A] over a, 2^2 = 4.
   private def polyFunctions =
-    List("M.w", "M.sel", "M.opt").map(count) must_==
+    List("M.w", "M.sel", "M.opt").map(count) ===
       List(Count.Finite(1), Count.Finite(4), Count.Finite(4))
 
 }

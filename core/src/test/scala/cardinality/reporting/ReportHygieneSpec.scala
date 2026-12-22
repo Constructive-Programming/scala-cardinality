@@ -9,13 +9,14 @@ import java.nio.file.{Files, Path}
 import java.util.Comparator
 import java.util.zip.{ZipEntry, ZipOutputStream}
 import org.specs2.Specification
-import org.specs2.specification.AfterAll
+import org.specs2.specification.AfterSpec
+import org.specs2.specification.core.Fragments
 
 // What a report and its artifacts quote has to stay one line and say what the source says: a
 // signature or reason laid out over several lines, an internal placeholder, a category cut at the
 // wrong colon, two sources that share a file name, or a capacity printed as if it were exact would
 // each make a row read as something it is not.
-class ReportHygieneSpec extends Specification with AfterAll {
+class ReportHygieneSpec extends Specification with AfterSpec {
 
   def is = s2"""
     Method rows
@@ -457,8 +458,9 @@ class ReportHygieneSpec extends Specification with AfterAll {
 
   private val scratch = Files.createTempDirectory("report-hygiene")
 
-  def afterAll(): Unit =
+  def afterSpec: Fragments = Fragments(step {
     Files.walk(scratch).sorted(Comparator.reverseOrder()).forEach(path => Files.delete(path))
+  })
 
   private def written(path: Path, code: String): Path = {
     val _ = Files.createDirectories(path.getParent)

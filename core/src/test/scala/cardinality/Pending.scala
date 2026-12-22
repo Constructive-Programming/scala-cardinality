@@ -1,7 +1,6 @@
 package cardinality
 
-import org.specs2.execute.PendingUntilFixed.*
-import org.specs2.execute.{AsResult, Result}
+import org.specs2.execute.{AsResult, Failure, Pending as Waiting, Result}
 
 /** An example the TASTy front end does not meet yet, by its class in the plan
   * (docs/plans/compiled-own-types.md: (c) and the rejected fixtures in "Switch-over: spec
@@ -28,6 +27,14 @@ object Pending {
   def uncompiled[R: AsResult](body: => R): Result = waiting("uncompiled")(body)
 
   private def waiting[R: AsResult](kind: String)(body: => R): Result =
-    body.pendingUntilFixed(reasons(kind))
+    untilFixed(reasons(kind))(body)
+
+  /** Pending with its reason while `body` fails, a failure once it passes. specs2 5's own
+    * `pendingUntilFixed` gives an `Execution`, which neither nests nor joins other results.
+    */
+  def untilFixed[R: AsResult](reason: String)(body: => R): Result =
+    if AsResult.safely(body).isSuccess then
+      Failure(s"Fixed now, you should remove the pending marker. $reason")
+    else Waiting(s"Pending until fixed. $reason")
 
 }

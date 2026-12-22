@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** Names a signature spells, read as the declaration Scala binds them to. Every fixture compiles
   * with Scala 3.9.0 with the bodies given in the comments (`= true` where a `Boolean` is claimed);

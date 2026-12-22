@@ -80,7 +80,7 @@ class OpenRecordsSpec extends Specification {
   private def members =
     List("HoldsEmpty", "HoldsFlag", "HoldsTwo", "HoldsSub", "HoldsOver", "HoldsMutable")
       .++(List("HoldsCurried", "Ground"))
-      .map(name => name -> rendered(name)) must_== List(
+      .map(name => name -> rendered(name)) === List(
       "HoldsEmpty" -> "1",
       "HoldsFlag" -> "4",
       "HoldsTwo" -> "16",
@@ -98,14 +98,14 @@ class OpenRecordsSpec extends Specification {
   // 2^2 × 2^2 = 16. Over `Xo`: `to` is |Xo|^2 and `from` 2^|Xo|, printed `from` first; `CarrierAux[X0]` is the same in
   // `X0`. `Sub2` inherits `X`, set to `Unit`: `to` is 1^2, `from` 2^1, 2.
   private def refinements =
-    (List("Fixed", "FixedSub").map(rendered) must_== List("16", "2"))
+    (List("Fixed", "FixedSub").map(rendered) === List("16", "2"))
       .and(found("FixedGen").formula must beSome("2^|Xo|·|Xo|^2"))
       .and(found("CarrierAux").formula must beSome("2^|X0|·|X0|^2"))
 
   // Each is a trait the model counts and this reading does not take yet, so each reason carries
   // the front end's not-read-yet prefix (CMB-4); the rows stay `?`, no count changes.
   private def reasons = List("HoldsPoly", "HoldsTyped", "HoldsHidden", "HoldsStateful")
-    .map(rendered) must_== List(
+    .map(rendered) === List(
     s"unresolved: $later: open class with a polymorphic member: Poly.id",
     s"unresolved: $later: open class with an abstract type member: Typed.T",
     s"unresolved: $later: open class with a member hidden at a use site: Hidden.h",

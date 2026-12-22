@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** The binders a context-function result puts around a body (docs/research/syntax-features.md):
   * where Scala wraps, and what a search inside the wrapped body reaches. Fixtures are Scala 3.9.0
@@ -52,7 +52,7 @@ class ContextBindersSpec extends Specification {
       .map(e => e.name -> e.count)
       .toMap
 
-  private def refused(found: Count, fragment: String): MatchResult[Count] =
+  private def refused(found: Count, fragment: String): Result =
     found must beLike {
       case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
     }

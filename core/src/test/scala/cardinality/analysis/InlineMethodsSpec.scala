@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** An inline method counts as a method when its body uses no compile-time operation
   * (docs/research/syntax-features.md, register D27). Every fixture is valid Scala 3.9.0 except

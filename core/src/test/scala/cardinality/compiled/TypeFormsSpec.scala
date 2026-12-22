@@ -211,13 +211,13 @@ class TypeFormsSpec extends Specification {
   // the single field, 1; nest: p.x.a or p.x.b, 2; map: the context from fa's, each index's value
   // f of fa's at that index, 1 (eo's `GlassF`). `Flags` stores 2 × 2 = 4.
   private def namedTuples =
-    (List("N.pair", "N.bool", "N.one", "N.nest", "N.map").map(count) must_== List(
+    (List("N.pair", "N.bool", "N.one", "N.nest", "N.map").map(count) === List(
       Count.Finite(1),
       Count.Finite(16),
       Count.Finite(1),
       Count.Finite(2),
       Count.Finite(1)
-    )).and(size("Flags") must_== Some("4"))
+    )).and(size("Flags") === Some("4"))
 
   // Scala reduces no case of `Fst` on a named tuple (it is no tuple to a match type), though its
   // fields are ground: never the projection's Boolean. The front end refuses the type it does not
@@ -229,8 +229,8 @@ class TypeFormsSpec extends Specification {
   // site of the module is inside `scala`'s scope, so `IArray[Int]` is one value on both sides
   // (rule F, v1.md §2). `IA.same`: 1^1 = 1; `IA.test`: 2^1 = 2. `WA` stores 1, `WB` 1 × 2 = 2.
   private def libraryOpaque =
-    (List("IA.same", "IA.test").map(count) must_== List(1, 2).map(Count.Finite(_)))
-      .and(List("WA", "WB").map(size) must_== List(Some("1"), Some("2")))
+    (List("IA.same", "IA.test").map(count) === List(1, 2).map(Count.Finite(_)))
+      .and(List("WA", "WB").map(size) === List(Some("1"), Some("2")))
 
   // Each input package is opened on its own witness W (the old `ExistentialInputSpec`): `one` has
   // consume(value), 1; `two` one per package, 2; `mixed` holds no B, 0; `twice` consume of left
@@ -240,11 +240,11 @@ class TypeFormsSpec extends Specification {
   // constructor's package, 1.
   private def wildcards =
     (List("W.one", "W.two", "W.mixed", "W.twice", "W.alias", "W.arrow", "W.same", "W.box")
-      .map(count) must_== List(1, 2, 0, 2, 2, 1, 1, 0).map(Count.Finite(_)))
+      .map(count) === List(1, 2, 0, 2, 2, 1, 1, 0).map(Count.Finite(_)))
       .and(
-        List("W.consume", "W.loop", "Env.run").map(count) must_== List(0, 0, 1).map(Count.Finite(_))
+        List("W.consume", "W.loop", "Env.run").map(count) === List(0, 0, 1).map(Count.Finite(_))
       )
-      .and(count("W.steps") must_== Count.Countable)
+      .and(count("W.steps") === Count.Countable)
 
   // A bounded wildcard is the witness of an input package as an unbounded one is. `W.bounded`'s
   // `Option[? <: A]` is None or Some of a value nothing consumes (no other input takes an A): 2,
@@ -252,7 +252,7 @@ class TypeFormsSpec extends Specification {
   // witness lies below the open `Flag1`: its one observation is `a.on`, 2 (`OpenRecords`), and a
   // Boolean of it one of 2^2 = 4. The front end does not read a wildcard type argument yet.
   private def wildcardsBounded =
-    List("W.bounded", "W.boundedParameter").map(count) must_== List.fill(2)(Count.Finite(4))
+    List("W.bounded", "W.boundedParameter").map(count) === List.fill(2)(Count.Finite(4))
 
   // A package built as a result needs a witness chosen, which the solver refuses (as
   // `RecordsSpec`'s `packOut`).
@@ -275,7 +275,7 @@ class TypeFormsSpec extends Specification {
       "K.explicitRef",
       "K.universal"
     )
-      .map(count) must_== List(3, 3, 3, 3, 1, 2, 2).map(Count.Finite(_))
+      .map(count) === List(3, 3, 3, 3, 1, 2, 2).map(Count.Finite(_))
 
   // `Flag` is no `AnyVal`, `Boolean` no `AnyRef`, and `Flag` lies below `A <: AnyVal` through
   // `B`: Scala rejects every call (E057). The front end does not read a lower bound beside a class
@@ -291,13 +291,13 @@ class TypeFormsSpec extends Specification {
   // argument, 1 each; `D2` has a for its A, and a or b for its B, 1 × 2 = 2.
   private def boundedConstructors =
     List("C1.<init>", "Holder2.<init>", "D1.<init>", "D2.<init>", "O2.C.<init>")
-      .map(count) must_== List(1, 1, 1, 2, 1).map(Count.Finite(_))
+      .map(count) === List(1, 1, 1, 2, 1).map(Count.Finite(_))
 
   // `G` is `[y] =>> G[y]`, `Option` is `[y] =>> Option[y]` and `Either` is `[a, b] =>> Either[a,
   // b]` (the old `HigherKindedBindingSpec`): `eta`, `named` and `same` have x, 1 each. `traverse`
   // has no G[F[X, B]]: its evidence `C[G]` is a rigid application nothing eliminates, 0.
   private def nestedKinds =
-    List("T.eta", "T.named", "T.same", "FT.traverse").map(count) must_== List(1, 1, 1, 0).map(
+    List("T.eta", "T.named", "T.same", "FT.traverse").map(count) === List(1, 1, 1, 0).map(
       Count.Finite(_)
     )
 
@@ -306,7 +306,7 @@ class TypeFormsSpec extends Specification {
   // `F[Option]` or `F[Either]` given into it, so `other` and `swapped` have no body, 0 each. The
   // front end does not read the lambda yet.
   private def nestedKindsOther =
-    List("T.other", "T.swapped").map(count) must_== List.fill(2)(Count.Finite(0))
+    List("T.other", "T.swapped").map(count) === List.fill(2)(Count.Finite(0))
 
   // `Option` is `Types.Option = (A, A)` through each export (the old
   // `EnvironmentCompletenessSpec`): x._1 or x._2, 2 each. A projection of a member a refinement
@@ -316,13 +316,13 @@ class TypeFormsSpec extends Specification {
   // `Holder` holds an `A => A`, built from its own f any number of times, ω.
   private def aliases =
     (List("UseRe.pick", "InRe.pick", "UseRe2.pick", "P.equal", "P.exact", "P.bottom")
-      .map(count) must_== List(2, 2, 2, 2, 1, 0).map(Count.Finite(_)))
+      .map(count) === List(2, 2, 2, 2, 1, 0).map(Count.Finite(_)))
       .and(
-        List("P.same", "Pair.<init>", "Lam.<init>").map(count) must_== List(1, 4, 4).map(
+        List("P.same", "Pair.<init>", "Lam.<init>").map(count) === List(1, 4, 4).map(
           Count.Finite(_)
         )
       )
-      .and(count("Holder.<init>") must_== Count.Countable)
+      .and(count("Holder.<init>") === Count.Countable)
 
   // A case's invariant parameter in a variant slot (`Sums.carried`): `P[T]` holds `C[S]` for each
   // `S` the slot admits, which adds nothing to `C[T]` where every field takes the parameter at the
@@ -338,7 +338,7 @@ class TypeFormsSpec extends Specification {
   // of an arrow inside a type lambda argument). The front end refuses each on the case named.
   private def variance = {
     val read = List("Co" -> 5, "Twice" -> 16, "Con" -> 4, "W" -> 2, "Q" -> 4, "Bare" -> 2)
-    (read.map((n, _) => count(s"VU$n.<init>")) must_== read.map((_, c) => Count.Finite(c)))
+    (read.map((n, _) => count(s"VU$n.<init>")) === read.map((_, c) => Count.Finite(c)))
       .and(unresolved(refused.map((n, kase) => s"VU$n.<init>" -> s"$Subtype: tf.$kase")*))
   }
 

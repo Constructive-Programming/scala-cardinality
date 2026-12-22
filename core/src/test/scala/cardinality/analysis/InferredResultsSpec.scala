@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** Inferred results are the compiler's (rule T, `CompiledClasses`): every fixture is compiled first
   * (`cardinality.Compiled`), and a member written without a type reads the type scalac gave it. A

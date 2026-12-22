@@ -30,16 +30,16 @@ class EntrySpec extends Specification {
   "Entry.report" should {
     "write the report from the compiled classes, and refuse sources without classes" in {
       val (compiled, uncompiled) = (out("report"), out("uncompiled"))
-      (Entry.report(source, JList.of(), output, compiled) must_== 0)
+      (Entry.report(source, JList.of(), output, compiled) === 0)
         .and(Files.readString(compiled) must contain("2  p.Flag.<init>"))
-        .and(Entry.report(source, JList.of(), Optional.empty, uncompiled) must_== 1)
+        .and(Entry.report(source, JList.of(), Optional.empty, uncompiled) === 1)
     }
   }
 
   "Entry.report with names" should {
     "write the selected report for a qualified method name" in {
       val selected = out("selected")
-      (Entry.report(source, JList.of("p.pick"), output, selected) must_== 0)
+      (Entry.report(source, JList.of("p.pick"), output, selected) === 0)
         .and(Files.readString(selected) must contain("pick[A]"))
         .and(Files.readString(selected) must not(contain("Flag")))
     }

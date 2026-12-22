@@ -43,13 +43,13 @@ class DependencyClassesSpec extends Specification {
   // and no third constant. `Op`'s constants have bodies and are still two; `Box.Size` is nested.
   def javaEnum =
     (of("javafixtures.Coin") must beRight(beLike[Declared] {
-      case Declared.Sum(cases) => names(cases) must_== List("HEADS", "TAILS")
+      case Declared.Sum(cases) => names(cases) === List("HEADS", "TAILS")
     }))
       .and(of("javafixtures.Op") must beRight(beLike[Declared] {
         case Declared.Sum(cases) => cases must haveSize(2)
       }))
       .and(of("javafixtures.Box.Size") must beRight(beLike[Declared] {
-        case Declared.Sum(cases) => names(cases) must_== List("SMALL", "LARGE")
+        case Declared.Sum(cases) => names(cases) === List("SMALL", "LARGE")
       }))
 
   // `Toggle` declares an abstract `flip`, a default `same`, a static `identity` and a constant
@@ -58,9 +58,9 @@ class DependencyClassesSpec extends Specification {
   def javaInterface =
     (of("javafixtures.Toggle") must beRight(beLike[Declared] {
       case Declared.Record(abstracts, concrete) =>
-        (names(abstracts) must_== List("flip")).and(names(concrete) must_== List("same"))
+        (names(abstracts) === List("flip")).and(names(concrete) === List("same"))
     })).and(of("javafixtures.Sig.AnyFn") must beRight(beLike[Declared] {
-      case Declared.Record(abstracts, Nil) => names(abstracts) must_== List("apply")
+      case Declared.Record(abstracts, Nil) => names(abstracts) === List("apply")
     }))
 
   // `Box` and `Box.Point` set fields in constructor bodies, which no signature ties to the
@@ -74,13 +74,13 @@ class DependencyClassesSpec extends Specification {
   // `OutputStreamIO[T]` declares the one abstract method `write`.
   def scala2Record =
     of("scala.meta.internal.io.OutputStreamIO") must beRight(beLike[Declared] {
-      case Declared.Record(abstracts, _) => names(abstracts) must_== List("write")
+      case Declared.Record(abstracts, _) => names(abstracts) === List("write")
     })
 
   // `Classpath` is `final case class Classpath(entries: List[AbsolutePath])`.
   def scala2Fields =
     of("scala.meta.io.Classpath") must beRight(beLike[Declared] {
-      case Declared.Fields(_, fields) => names(fields) must_== List("entries")
+      case Declared.Fields(_, fields) => names(fields) === List("entries")
     })
 
   // `AbsolutePath` is a sealed case class whose one child is anonymous (`new AbsolutePath(p)

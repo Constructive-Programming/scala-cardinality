@@ -148,7 +148,7 @@ class TypeMemberSpec extends Specification {
         def place[S, A, F[_, _]](o: Op[S, A, F])(using ev: S => F[o.X, A])(s: S): S = s
       """
     )
-    (List("K.same", "K.other", "K.pair", "K.sing").map(found) must_== List.fill(4)(Count.Finite(1)))
+    (List("K.same", "K.other", "K.pair", "K.sing").map(found) === List.fill(4)(Count.Finite(1)))
       .and(found("K.place") === Count.Countable)
   }
 

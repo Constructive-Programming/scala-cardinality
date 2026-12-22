@@ -3,7 +3,7 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** The no-side-effects assumption (register D26): a `var` reads as a `val`, a throw supplies
   * nothing, and a throwable is data. Every fixture is valid Scala 3.9.0 (compiled with scalac)

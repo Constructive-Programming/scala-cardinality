@@ -46,7 +46,7 @@ class NamesSpec extends Specification {
   // In `Make.pair`, the instance's `pick` reads `m`, built before the instance and so never it:
   // `m.pick` is one of 2^2 functions, and with `b` the instance's `pick` is one of 2^(4·2).
   private def read =
-    List("Use.get", "Holder.get", "Cell.value", "<new#1>.pick").map(count) must_==
+    List("Use.get", "Holder.get", "Cell.value", "<new#1>.pick").map(count) ===
       List(4, 16, 256, 256).map(Count.Finite(_))
 
   // The abstract `Node.size(n)` is a member of the record `n` with its own name and arity: on `n`

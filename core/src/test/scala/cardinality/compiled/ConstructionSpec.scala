@@ -108,13 +108,13 @@ class ConstructionSpec extends Specification {
   // of 2; one made in a method of a static object that is never built is never made (`AO`'s `m`
   // 1).
   private def patterns =
-    (count("ctor.Pattern.g") must_== Count.Finite(4))
-      .and(count("ctor.Nameless.g") must_== Count.Finite(1))
-      .and(count("ctor.PatT.g") must_== Count.Finite(1))
-      .and(count("ctor.PatT.pa") must_== Count.Finite(2))
-      .and(count("ctor.AD.f.<new#1>.m") must_== Count.Finite(1))
-      .and(count("ctor.AD.f.<new#1>.v") must_== Count.Finite(2))
-      .and(count("ctor.AO.f.<new#1>.m") must_== Count.Finite(1))
+    (count("ctor.Pattern.g") === Count.Finite(4))
+      .and(count("ctor.Nameless.g") === Count.Finite(1))
+      .and(count("ctor.PatT.g") === Count.Finite(1))
+      .and(count("ctor.PatT.pa") === Count.Finite(2))
+      .and(count("ctor.AD.f.<new#1>.m") === Count.Finite(1))
+      .and(count("ctor.AD.f.<new#1>.v") === Count.Finite(2))
+      .and(count("ctor.AO.f.<new#1>.m") === Count.Finite(1))
 
   // A secondary constructor's row is a method from its parameters to the primary's arguments.
   // `Two`: a Boolean from `u`, 2; from two Booleans, 2^4 = 16. `Gen[A]`, whose primary is
@@ -126,25 +126,25 @@ class ConstructionSpec extends Specification {
   // one of the 2^2 functions of it, 4; `OL.In(x)` passes `x`, `a`, `true` or `false`, 4, and
   // `OL.In()` all of them but `x`, 3.
   private def secondary =
-    (counts("ctor.Two.<init>") must_== List(2, 2, 16).map(Count.Finite(_)))
-      .and(counts("ctor.Gen.<init>").last must_== Count.Finite(2))
+    (counts("ctor.Two.<init>") === List(2, 2, 16).map(Count.Finite(_)))
+      .and(counts("ctor.Gen.<init>").last === Count.Finite(2))
       .and(
-        counts("ctor.Lazy.<init>").last must_== Count.Infinite(
+        counts("ctor.Lazy.<init>").last === Count.Infinite(
           cardinality.analysis.inhabitation.Card.Omega + cardinality.analysis.inhabitation.Card.Omega
         )
       )
-      .and(counts("ctor.Outer.In.<init>").last must_== Count.Finite(4))
+      .and(counts("ctor.Outer.In.<init>").last === Count.Finite(4))
       .and(
         List("ctor.OA.In.<init>", "ctor.OB.In.<init>")
-          .map(counts(_).last) must_== List(Count.Finite(1), Count.Finite(1))
+          .map(counts(_).last) === List(Count.Finite(1), Count.Finite(1))
       )
-      .and(counts("ctor.Low.<init>").last must_== Count.Finite(4))
-      .and(counts("ctor.OL.In.<init>") must_== List(4, 3).map(Count.Finite(_)))
+      .and(counts("ctor.Low.<init>").last === Count.Finite(4))
+      .and(counts("ctor.OL.In.<init>") === List(4, 3).map(Count.Finite(_)))
 
   // `Rec(val r: Option[Rec])`'s secondary constructor chooses an `Option[Rec]` from `u: Unit`. A
   // `Rec` is its public field, which its public primary builds from any `Option[Rec]`: μX. 1 + X,
   // ω, and so is `Option[Rec]` (1 + ω). From one `u`: ω. The front end refuses the recursive type.
-  private def secondaryRecursive = counts("ctor.Rec.<init>").last must_== Count.Countable
+  private def secondaryRecursive = counts("ctor.Rec.<init>").last === Count.Countable
 
   // A tuple holding a singleton beside values, no type parameter: `(Sing.type, Boolean)` is the
   // estimate's 1 · 2; beside a top, `(Any, Sing.type)` is read on the method side, the top one
@@ -154,8 +154,8 @@ class ConstructionSpec extends Specification {
   // function from an empty domain; a constructor row takes the method side's (owner ruling
   // 2026-12-21).
   private def singletons =
-    (count("ctor.Pos.<init>") must_== Count.Finite(2))
-      .and(count("ctor.Absurd.<init>") must_== Count.Finite(1))
+    (count("ctor.Pos.<init>") === Count.Finite(2))
+      .and(count("ctor.Absurd.<init>") === Count.Finite(1))
 
   private def definition(name: String) =
     rows.sources.flatMap(_.toOption.toList.flatMap(_.definitions)).find(_.name == name)
@@ -179,15 +179,15 @@ class ConstructionSpec extends Specification {
       .and(size("ctor.Pair") must beSome("2"))
       .and(size("ctor.Hidden") must beSome("1"))
       .and(size("ctor.Lone") must beNone)
-      .and(definition("ctor.Gen2").toList.flatMap(_.unbound.map(_.subject)) must_== List("A"))
+      .and(definition("ctor.Gen2").toList.flatMap(_.unbound.map(_.subject)) === List("A"))
       .and(size("ctor.Peek") must beSome("2"))
       .and(size("ctor.Kept") must beSome("2"))
-      .and(List("ctor.Base", "ctor.Made").map(size) must_== List(None, None))
+      .and(List("ctor.Base", "ctor.Made").map(size) === List(None, None))
       .and(size("ctor.Inh") must beSome("2"))
-      .and(count("ctor.UseInh2.f") must_== Count.Finite(4))
+      .and(count("ctor.UseInh2.f") === Count.Finite(4))
       .and(
         List("ctor.Inh2", "ctor.ToPar", "ctor.Nest")
-          .map(size) must_== List(Some("2"), None, Some("2"))
+          .map(size) === List(Some("2"), None, Some("2"))
       )
 
   // A position over a type parameter whose shape is open is the shape model's alone, whatever the
@@ -195,18 +195,18 @@ class ConstructionSpec extends Specification {
   // infinitely many built from the input's at every nonempty length, ε₀; `Ev` stores the evidence it is given, of which there
   // is one at most, 1.
   private def open =
-    (count("ctor.Wrap.<init>") must_== Count.Epsilon)
-      .and(count("ctor.Ev.<init>") must_== Count.Finite(1))
+    (count("ctor.Wrap.<init>") === Count.Epsilon)
+      .and(count("ctor.Ev.<init>") === Count.Finite(1))
 
   // `Rose`'s companion always throws, so its value case `Leaf` is never built, and `Node` has no
   // base case: no `Rose` exists, and `name` is the one function from none, 1, never the ω an
   // inhabited receiver would leave. The front end does not read the empty sum yet.
-  private def emptyEnum = count("ctor.Rose.name") must_== Count.Finite(1)
+  private def emptyEnum = count("ctor.Rose.name") === Count.Finite(1)
 
   // A class's constructor argument written as its eta-expansion (`[G[_]] =>> HAp[G]`, which the
   // compiler also writes for a bare `HAp`) is the constructor: `HFT`'s stored `ok` is 2 whatever
   // `C` is, and `b` 2, so each row is 2 · 2 = 4 (both were refused on the lambda).
   private def eta =
-    List("ctor.HPlain.<init>", "ctor.HEta.<init>").map(count) must_== List.fill(2)(Count.Finite(4))
+    List("ctor.HPlain.<init>", "ctor.HEta.<init>").map(count) === List.fill(2)(Count.Finite(4))
 
 }

@@ -120,7 +120,7 @@ class CorrectionsSpec extends Specification {
 
   private def count(name: String): Count = field(_.methods, _.name, _.count)(name)
   private def size(name: String) = field(_.definitions, _.name, _.size)(name)
-  private def counts(name: String, expected: Count) = count(name) must_== expected
+  private def counts(name: String, expected: Count) = count(name) === expected
   private def next(name: String): Count = count(name)
 
   private def unread(count: Count, reason: String) =
@@ -146,18 +146,18 @@ class CorrectionsSpec extends Specification {
       .and(counts("out.Use.coll", Count.Finite(4)))
       .and(counts("out.Use.pq", Count.Finite(4)))
       .and(counts("out.Use.xb", Count.Finite(4)))
-      .and(size("fix.Comp") must_== Some(TinySize(4)))
+      .and(size("fix.Comp") === Some(TinySize(4)))
       // `PO.obs.f(k)` runs the private `Impl.f`, which reads `b`: through the public `Obs.f` the
       // site reaches it, so `Ko` is 2 × 2 and `ko` one of 2^4 (the old front end missed it, 2^2).
-      .and(next("out.Use.ko") must_== Count.Finite(16))
+      .and(next("out.Use.ko") === Count.Finite(16))
 
   // TASTy pickles an explicit `private[this]` member and a `private` one the compiler found read on
   // `this` alone the same, so a site inside the class cannot tell whether it may select `o.x`
   // (`PT`'s may not, `PV`'s may). Rule B keeps a field `?` where the site is in its class or its
   // companion (v1.md §2): `PT.m` and `PV.m` are refused, on the parameter that is no public field.
   private def local =
-    (next("fix.PT.m") must_== Count.Unresolved(List(s"$Record: fix.PT")))
-      .and(next("fix.PV.m") must_== Count.Unresolved(List(s"$Record: fix.PV")))
+    (next("fix.PT.m") === Count.Unresolved(List(s"$Record: fix.PT")))
+      .and(next("fix.PV.m") === Count.Unresolved(List(s"$Record: fix.PV")))
 
   private val Record =
     "not read from compiled classes yet: a capability record with a parameter that is no " +
@@ -166,17 +166,17 @@ class CorrectionsSpec extends Specification {
   // A concrete class nothing extends is final, written `open` or not: `OpJ` reads its parent
   // compiled from Java as `ClJ` does, and `m` is one of the 2^2 functions of `x`.
   private def open =
-    (next("fix.OpJ.m") must_== Count.Finite(4)).and(counts("fix.ClJ.m", Count.Finite(4)))
+    (next("fix.OpJ.m") === Count.Finite(4)).and(counts("fix.ClJ.m", Count.Finite(4)))
 
   // An enum whose body throws builds no case (D26): `Boom` and `BoomC` have no value, a method
   // returning one has no body (0), and the stored side's rows are 0 too. `Arg2`'s value cases are
   // built together by its companion, and `One`'s clause throws: no case is built, 0.
   private def thrown =
-    (next("fix.Here.boom") must_== Count.Finite(0))
-      .and(next("fix.Here.boomC") must_== Count.Finite(0))
-      .and(next("fix.Here.arg2") must_== Count.Finite(0))
+    (next("fix.Here.boom") === Count.Finite(0))
+      .and(next("fix.Here.boomC") === Count.Finite(0))
+      .and(next("fix.Here.arg2") === Count.Finite(0))
       .and(
-        List("fix.Boom", "fix.BoomC", "fix.Arg2").map(size) must_== List.fill(3)(Some(TinySize(0)))
+        List("fix.Boom", "fix.BoomC", "fix.Arg2").map(size) === List.fill(3)(Some(TinySize(0)))
       )
 
   // A class whose initializer always throws is never built (D26, decision D5): `Dead` stores no
@@ -184,10 +184,10 @@ class CorrectionsSpec extends Specification {
   // (it was 2); `HoldsLeaf` holds one, so it stores none either (it was 2 × 2). `Live#Leaf` is its
   // Boolean, 2. An object around a class is not read (register D26): `DeadO.In` is its Boolean, 2.
   private def unbuilt =
-    (List("fix.Dead", "fix.Dead#Leaf", "fix.HoldsLeaf").map(size) must_== List.fill(3)(
+    (List("fix.Dead", "fix.Dead#Leaf", "fix.HoldsLeaf").map(size) === List.fill(3)(
       Some(TinySize(0))
     ))
-      .and(List("fix.Live#Leaf", "fix.DeadO.In").map(size) must_== List.fill(2)(Some(TinySize(2))))
+      .and(List("fix.Live#Leaf", "fix.DeadO.In").map(size) === List.fill(2)(Some(TinySize(2))))
 
   // An initializer throws when a part it always evaluates throws (D26): an `if`'s condition
   // (`DeadIf`), a block's statement, a term or a strict `val` (`DeadStat`, `DeadVal`), an argument
@@ -199,10 +199,10 @@ class CorrectionsSpec extends Specification {
   private def strictParts =
     (List("fix.DeadIf", "fix.DeadStat", "fix.DeadVal", "fix.DeadArg", "fix.DeadSel").map(
       size
-    ) must_==
+    ) ===
       List.fill(5)(Some(TinySize(0))))
       .and(
-        List("fix.LiveName", "fix.LiveAnd", "fix.LiveLazy").map(size) must_== List.fill(3)(
+        List("fix.LiveName", "fix.LiveAnd", "fix.LiveLazy").map(size) === List.fill(3)(
           Some(TinySize(1))
         )
       )
@@ -214,8 +214,8 @@ class CorrectionsSpec extends Specification {
   // end counted with `m` varying, 2^(2 × 2)). `LLX` is built but for `LL.x`'s initializer, which is
   // the choice being counted: `m` varies, and `x` is an Int computed from it, (2^32)^(2^2) = 2^128.
   private def dormant =
-    (next("fix.DR.g") must_== Count.Finite(4))
-      .and(next("fix.DM.g") must_== Count.Finite(16))
+    (next("fix.DR.g") === Count.Finite(4))
+      .and(next("fix.DM.g") === Count.Finite(16))
       .and(counts("fix.LL.x", Count.Finite(BigInt(2).pow(128))))
       .and(unread(next("fix.Here.dt"), "a class something extends that is never built"))
       .and(unread(next("fix.Here.da"), "a class something extends that is never built"))

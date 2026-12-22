@@ -4,7 +4,7 @@ import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import cardinality.capacity.BooleanSize
 import org.specs2.Specification
-import org.specs2.matcher.MatchResult
+import org.specs2.execute.Result
 
 /** Named tuples, literal types, context function types and compile-time evidence
   * (docs/research/syntax-features.md). Every fixture is valid Scala 3.9.0 except where a name

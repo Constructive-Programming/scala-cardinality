@@ -11,11 +11,11 @@ class CardinalityModuleSpec extends Specification {
   object build extends TestRootModule {
 
     object foo extends CardinalityModule {
-      def scalaVersion = "3.9.0"
+      def scalaVersion = "3.10.1"
     }
 
     object old extends CardinalityModule {
-      def scalaVersion = "3.3.7"
+      def scalaVersion = "3.3.9"
       override def moduleDir = foo.moduleDir
     }
 

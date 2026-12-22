@@ -25,10 +25,10 @@ final class EstimateRangeSpec extends Specification {
 
   "A two-way estimate" should {
     "show its upper bound" in {
-      row(5, 2) must_== Count.Estimate(Count.Finite(5), List(up))
+      row(5, 2) === Count.Estimate(Count.Finite(5), List(up))
     }
     "be a contradiction where its lower bound is above its upper one" in {
-      row(2, 5) must_== Count.Unresolved(
+      row(2, 5) === Count.Unresolved(
         List("estimates contradict: a lower bound 5 above an upper bound 2")
       )
     }
