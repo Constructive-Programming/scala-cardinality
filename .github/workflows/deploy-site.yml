@@ -89,6 +89,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: sbt
+          # A key of its own, the same in `ci.yml` and `deploy-site.yml`: this job ends first and
+          # downloads the least, and a key is written once, so under the default one the test jobs
+          # would restore a cache without their dependencies.
+          cache-dependency-path: |
+            **/*.sbt
+            project/build.properties
+            project/*.scala
+            scripts/vendor/temml.mjs
 
       - name: Render the site
         if: steps.cloudflare.outputs.ready == 'true'

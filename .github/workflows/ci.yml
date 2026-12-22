@@ -164,6 +164,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: sbt
+          # A key of its own, the same in `ci.yml` and `deploy-site.yml`: this job ends first and
+          # downloads the least, and a key is written once, so under the default one the test jobs
+          # would restore a cache without their dependencies.
+          cache-dependency-path: |
+            **/*.sbt
+            project/build.properties
+            project/*.scala
+            scripts/vendor/temml.mjs
 
       # Renders the site: the math pre-pass (temml) turns $…$ and math fences into
       # MathML Core, then Laika renders the staged tree. More than a smoke test:
