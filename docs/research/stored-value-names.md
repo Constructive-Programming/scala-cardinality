@@ -174,9 +174,12 @@ followed, the name is a reason (`?`), never a same-named declaration found elsew
   names what the reading stopped at — with the clause a name comes from — beside the shape
   model's own reasons, each once. Where the method side reads a closed slot's exact value space
   itself ([ground-scalar-types.md](ground-scalar-types.md) §Constructors), that space stands only
-  when the size algebra reads it as this reading does; a slot the method side reads through
-  another declaration (`O2.U(o: Obj)` under `export Src.*`, `UsesT(t: x.T)` through a package
-  val, `Dep(q: Other)(x: q.X)`) is refused as `constructor position readings disagree`. A
+  when the size algebra reads it as this reading does; where they differ the row is refused as
+  `constructor position readings disagree` (`ClosedSpaces`). The examples first given for it, a
+  slot the method side read through another declaration (`O2.U(o: Obj)` under `export Src.*`,
+  `UsesT(t: x.T)` through a package val, `Dep(q: Other)(x: q.X)`), are superseded: both sides now
+  read the compiler's symbols and agree (2, `2^8` and `2^8`; `NamespaceScopingSpec.exports`,
+  `GroundEnvironmentSpec`). A
   disagreement that the two sides' deliberate differences explain (a top in an input, ω here and 1
   there; a function from an empty domain, 0 here and 1 there; a root-import throwable, open here
   and ω there, register D26 (3)) does not refuse: the constructor row takes the method side's

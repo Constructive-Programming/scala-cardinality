@@ -498,8 +498,9 @@ finite program can produce), $\varepsilon_0$ for a countably infinite `A` ($\ome
 **Lazy-type completion policy (B).** The counts in this table are approximations,
 not exact cardinal or ordinal arithmetic. On completing each lazy/coinductive type,
 combine its finite-value $\mu$ estimate with its infinite contribution. If the total
-contains an $\varepsilon_0$ term, return one `EffectiveEpsilon0`; otherwise, if it contains
-an $\omega$ term, return one `EffectiveOmega`. Purely finite totals, including $0$
+contains an infinite term, return one unit of its highest tier ($\varepsilon_0$, $\omega^n$ or
+$\omega$: `EffectiveEpsilon0`, `EffectivePower` or `EffectiveOmega`). Purely finite totals,
+including $0$
 and $1$, are unchanged. Here “finite-value” describes finite unfoldings, whose
 $\mu$ estimate can itself be infinite.
 
@@ -638,7 +639,8 @@ The current API and representation have important limits:
   stream `Bq1 extends Bq` is $\varepsilon_0$, and so is `Rb(b: Boolean, l: => Rb, r: => Rb)`, whose `r` holds
   any of $\omega$ trees). Each lap re-reads the
   definitions outside the cycle at the other cycles' completed values, so a sum's arm that holds
-  only lazy values ($\mu = 0$) counts (`Pt` = `Pa(t: => Pt)` | the Boolean stream `Pb`: $\omega$). An arm's
+  only lazy values ($\mu = 0$) counts (`Pt` = `Pa(t: => Pt)` | the Boolean stream `Pb`: $n$ `Pa`
+  then a `Pb`, $\mu X.\, \omega + X = \omega^n$). An arm's
   holes are read from how its fields' width grows with the cycle's, once per hole. A name under a
   by-name type or a function's result at any depth of a field (`p: (Boolean, () => X)`,
   `Option[() => X]`) continues the cycle too; a strict field may lie on it (`Cell(s: S)` beside
@@ -654,9 +656,9 @@ The current API and representation have important limits:
 - A growing recursive component is widened to its tier, as §8 describes: a name that can reach
   itself and keeps growing is replaced by the tier it has grown into, so the iteration terminates.
   Separately, completion of each lazy/coinductive type combines its $\mu$ estimate and infinite
-  contribution, then returns one `EffectiveEpsilon0` if present, otherwise one `EffectiveOmega`
-  if present, otherwise the unchanged finite total. General addition retains infinite-tier
-  coefficients; enclosing sums and source totals are not normalized this way.
+  contribution, then returns one unit of the total's highest tier ($\varepsilon_0$, $\omega^n$ or
+  $\omega$) if it has an infinite term, otherwise the unchanged finite total. General addition
+  retains infinite-tier coefficients; enclosing sums and source totals are not normalized this way.
 
 [`ArticleCardinalitySpec`](https://github.com/constructive-programming/scala-cardinality/blob/main/core/src/test/scala/cardinality/capacity/ArticleCardinalitySpec.scala)
 is the article-focused regression suite. Together with
@@ -669,8 +671,8 @@ it separates implemented rules from executable **targets**:
 | Base types, sums, products, and ADT normal forms | Asserted counts (or explicitly identified bit capacities) |
 | Exponentials, currying, distributivity, the `0`/`1` rules, double negation | Asserted against independently known results |
 | Finite powersets and finite-list boundary cases | Asserted for empty, singleton, and nontrivial element types |
-| Polynomial sums across the four tiers | Asserted: $\omega + \omega = 2\omega$, lexicographic comparison, coarse products and powers, and the zero/one identities |
-| Parametric identity, projections, composition, contradiction, Option transformations | Pending: needs parametricity, which the type traversal does not model |
+| Polynomial sums across the four tiers | Asserted: $\omega + \omega = 2\omega$, lexicographic comparison, bilinear products, powers, and the zero/one identities |
+| Parametric identity, projections, composition, contradiction, Option transformations | Pending: needs parametricity; the stored side does not count a polymorphic function value through the method solver |
 | Recursive types (eager) with no base constructor | Asserted: least fixed points of the equation system; $\mu X.\, X$ counts $0$ |
 | Recursive types (eager) with a base constructor | Asserted: the Kleene sup with degree tracked (§8) — $\omega$, $\omega^n$ or $\varepsilon_0$ — and an $\varepsilon_0$ payload never demoted |
 | Lazy (coinductive) recursion through recognized continuations — holes, strict `Option[X]` fields, inhabited function fields `D => X`, sealed-parent pass-throughs | Asserted: each cycle adds its per-lap label space raised to $\omega$, then lazy-type completion normalizes the combined total ($\nu X.\, X = 1$, conaturals $= \omega$, endless $\nu X.\, (2\cdot X) = \omega$, `LazyList[String]` $= \varepsilon_0$); a cycle's label space counts its choices, not its holes ($\nu X.\, X\cdot X = 1$; a second hole holds any value of its node, so Boolean-labelled binary trees are $\varepsilon_0$), an empty label space stays $0$, and a chain of consumers sees the settled value |

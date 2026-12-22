@@ -121,8 +121,8 @@ the site may call` (a sealed case: `a restricted constructor`).
   it has grown into. Only a component that can reach itself is widened, so a chain of
   forward references settles exactly and an $\varepsilon_0$ payload is never demoted.
 - **Lazy-type completion.** A lazy/coinductive type's finite estimate and infinite
-  contribution are combined, then normalized to one $\varepsilon_0$ if present, otherwise
-  one $\omega$. `LazyList[String]` is $\varepsilon_0$; `LazyList[Boolean]` is $\omega$.
+  contribution are combined, then normalized to one unit of their highest tier ($\varepsilon_0$,
+  $\omega^n$ or $\omega$). `LazyList[String]` is $\varepsilon_0$; `LazyList[Boolean]` is $\omega$.
   General addition is unchanged: `Either[LazyList[String], LazyList[String]]` is
   $2\varepsilon_0$.
 - **`?` is a first-class answer.** A name outside the sources, an overridable member, or an

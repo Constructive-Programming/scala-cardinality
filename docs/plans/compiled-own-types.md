@@ -13,11 +13,13 @@ Three follow-ups the owner approved come after (on `kryptt/mill-cardinality-add-
 `Readings.local` and `Reentry.may` split so coverage instruments them (no behavior change), an
 abstract type member reached through a path read as open, and the leftovers below.
 
-- Size (`wc -l`, Scala): `core/src/main/scala` 16,232 lines, 65 files (15,872 at `b53f9bf`); main
+- Size (`wc -l`, Scala, at `812e6cb`, 2026-11-14): `core/src/main/scala` 16,232 lines, 65 files
+  (15,872 at `b53f9bf`); main
   sources of every module 16,577; `core/src/test/scala` 33,025 lines, 113 files. core depends on
   cats-eo, cats-eo-generics, cats-eo-schemes, tasty-query and cats-core; scalameta and
   scala3-compiler are Test dependencies only.
-- Tests (`core/testFull`): 2,062 examples, 0 failures, 368 pending (526 at `b53f9bf`): (c) known
+- Tests (`core/testFull`, a snapshot at `bef5640`, 2026-11-17, that nothing keeps current): 2,062
+  examples, 0 failures, 368 pending (526 at `b53f9bf`): (c) known
   loss 306, rejected fixture 54, uncompiled support 6, and 2 of `ArticleCardinalitySpec`'s own
   targets; [pending.txt](compiled-own-types/pending.txt) lists the 267 `Pending.*` examples
   (`PendingInventorySpec` checks it). The leftover cleanup re-pinned the two (a) examples

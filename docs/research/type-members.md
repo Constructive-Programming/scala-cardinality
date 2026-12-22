@@ -178,6 +178,14 @@ produce (`D.other` would read ω, true 1).
 - `self type not resolved: T` for a self alias with a declared self type.
 - `inherited declaration n is implemented in local C, whose captures are not read`.
 - Opaque types outside their scope are not atoms (members.md §3.3, rule O1, is not adopted here).
+  *Superseded* by AGENTS.md's rule F: outside its scope an opaque type is one value on both sides.
+
+*Superseded:* the quoted reasons above are the deleted parser front end's. Of them the code still
+gives only the three stuck-match-type reasons (`stuck match types on α have no common reducing
+instantiation: arities …`, `… meet a bound that mentions it`, `… meet type evidence that mentions
+it`, `analysis.resolution.StuckProjections`); the TASTy front end words its other refusals
+itself (for instance `a bounded abstract type member around a constructor: X`,
+`compiled.Constructors`).
 - A path through a `val` of another file's package is read by the lookup as before (it may still
   disagree with the stored-value estimate, which refuses the position).
 

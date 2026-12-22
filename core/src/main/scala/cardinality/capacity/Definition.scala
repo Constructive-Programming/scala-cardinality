@@ -14,7 +14,7 @@ final case class Definition(
     // The estimates the size rests on (docs/plans/estimates.md): none, an exact size.
     estimated: List[String] = Nil,
     // A row that depends only on its type parameters: its size as a formula in their sizes
-    // (`2^32·|A|`), printed in place of `?` (docs/plans/estimates.md, slice 8).
+    // (`≤2^32·|A|`), printed in place of `?` (docs/plans/estimates.md, slice 8).
     formula: Option[String] = None,
 )
 

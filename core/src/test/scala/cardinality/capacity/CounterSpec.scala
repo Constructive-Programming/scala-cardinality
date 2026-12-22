@@ -26,13 +26,13 @@ class CounterSpec extends Specification {
       )
       .and(
         // Two floating-point stand-ins multiply to a width of unmodelled precision, still marked.
-        Rows.total("case class NinetySix(a: Double, b: Double)") must
+        Rows.total("case class OneTwentyEight(a: Double, b: Double)") must
           beEqualTo(LossyInfiniteSize(128))
       )
   }
 
   def parseListOfSomething: MatchResult[Size] = {
-    Rows.total("case class NinetySix(a: List[Double])") must
+    Rows.total("case class Doubles(a: List[Double])") must
       beEqualTo(EffectiveOmega)
   }
 

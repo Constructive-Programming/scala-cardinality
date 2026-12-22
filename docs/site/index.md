@@ -113,6 +113,6 @@ Current release: 0.1.0, which reads compiled classes. These pages describe `main
 
 ---
 
-¹ The report prints finite capacities as bounds ($\le 2^{65536}$) and keeps products above
-the finite tier coarse (`(String, String)` prints `ω`). The arithmetic above is the target;
-a bound is not a licence to stop looking.
+¹ The report prints finite capacities as bounds ($\le 2^{65536}$) and every finite power of
+$\omega$ above one as one tier (`(String, String)`, $\omega^2$, prints `ωⁿ`). The arithmetic
+above is the target; a bound is not a licence to stop looking.

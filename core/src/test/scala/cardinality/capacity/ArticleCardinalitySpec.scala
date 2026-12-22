@@ -22,7 +22,8 @@ class ArticleCardinalitySpec extends Specification {
 
   // What each pending target would need before its rule can be asserted instead.
   private val needsParametricity =
-    "a polymorphic count needs parametricity, which the traversal does not model (section 6)"
+    "a polymorphic count needs parametricity: the stored side does not count a polymorphic " +
+      "function value through the method solver (section 6)"
 
   private val needsSubtyping =
     "a union or intersection count needs overlap and subtyping information (section 2)"
@@ -272,12 +273,12 @@ class ArticleCardinalitySpec extends Specification {
       tpe(
         "[A] => (A => A) => A => A"
       ) === EffectiveOmega
-    )} (the fallback is the right count for the wrong reason)
+    )}
     iteration keeps an extra argument        ${Pending.knownLoss(
       tpe(
         "[A, B] => (A => B => A) => A => B => A"
       ) === EffectiveOmega
-    )} (the fallback is the right count for the wrong reason)
+    )}
 
   Targets (section 2): overlap
     a union with an overlapping member       ${target(

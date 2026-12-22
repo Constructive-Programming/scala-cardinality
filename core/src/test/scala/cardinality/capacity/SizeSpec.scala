@@ -2,11 +2,11 @@ package cardinality.capacity
 
 import org.specs2.Specification
 
-// The size algebra: `aε₀ + bω + n`, added componentwise and compared lexicographically, with
-// deliberately coarse products and powers above the finite tier. `TinySize(n)` is the exact
-// count `n`, `FiniteSize(bits)` a count of at most `2^bits`, `Size(a, b, FinitePart.Zero)` a
-// polynomial of whole tiers, and `EffectiveOmega` / `EffectiveEpsilon0` one tier each — so
-// `EffectiveOmega + EffectiveOmega` is `2ω`.
+// The size algebra: `a·ε₀ + b·ωⁿ + c·ω + n`, added componentwise, compared lexicographically by
+// tier, and multiplied bilinearly over the tier table (`ω · ω = ωⁿ`). `TinySize(n)` is the exact
+// count `n`, `FiniteSize(bits)` a count of at most `2^bits`, `Size(a, b, c, n)(powerDegree)` a
+// polynomial of whole tiers, and `EffectiveOmega` / `EffectivePower` / `EffectiveEpsilon0` one
+// tier each — so `EffectiveOmega + EffectiveOmega` is `2ω`.
 class SizeSpec extends Specification {
 
   def is = s2"""
@@ -19,7 +19,7 @@ class SizeSpec extends Specification {
     tiny arithmetic spills into bits           ${TinySize(100) + TinySize(100) === FiniteSize(8)}
     tiny powers do not saturate                ${BooleanSize.pow(TinySize(100)) === FiniteSize(100)}
     equal finite sums terminate                ${IntSize + IntSize === FiniteSize(33)}
-    sums keep the larger bit count             ${FloatSize + LongSize === LossyInfiniteSize(65)}
+    sums add one bit to the larger width       ${FloatSize + LongSize === LossyInfiniteSize(65)}
     Nothing absorbs products                   ${(NothingSize * IntSize === NothingSize).and(
       EffectiveOmega * NothingSize === NothingSize
     )}

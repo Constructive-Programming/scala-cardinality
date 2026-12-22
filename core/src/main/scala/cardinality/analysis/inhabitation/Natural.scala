@@ -9,7 +9,8 @@ import scala.annotation.tailrec
   * sum of monomials, each an odd-or-unabsorbable literal coefficient times powers of distinct bases
   * (2, other literal roots, or symbolic sums). Every symbolic node is at least 2 — sums and
   * products of positives and powers of bases ≥ 2 never fall below — so zero and one are exactly
-  * `Lit(0)` and `Lit(1)`, which is what the solver's 0 / 1 / ≥ 2 saturation needs.
+  * `Lit(0)` and `Lit(1)`, which is what the solver's tests for zero and one (`Card.^`'s fixed
+  * points, an empty or one-valued goal) need.
   *
   * The form is canonical for the values the solver builds: literal bases are reduced to their
   * power-of-two part and an odd root, equal bases merge, coefficients absorb into equal literal

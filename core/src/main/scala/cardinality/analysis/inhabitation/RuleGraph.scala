@@ -73,9 +73,10 @@ final private[inhabitation] class Live(
 
   private[inhabitation] val totals = mutable.Map.empty[Int, Card]
 
-  /** The root's count: with reasons, ω only through a vouched cycle (C11); through a cycle, ω
-    * unless an instantiation of a polymorphic input is on the way; otherwise the exact total,
-    * reported past an instantiation only at 0 or 1 (PB2).
+  /** The root's count: with reasons, `?` (register C11, option 1), or where estimates are on the
+    * reason-free rules alone as a lower bound; through a cycle, the cycle's Kleene sup (ω, ωⁿ or ε₀
+    * as it settles), refused past a polymorphic instantiation unless the cycle is surely unbounded;
+    * otherwise the exact total, reported past an instantiation only at 0 or 1 (PB2).
     */
   def result(root: Int): Count = {
     val (reasons, quotients) = marks(root)
@@ -199,23 +200,26 @@ final private[inhabitation] class Live(
     (reasons.toList, quotients.toList)
   }
 
-  // A walk that revisits a goal has a productive cycle behind it: countably many constructions.
+  // A walk that revisits a goal has a productive cycle behind it: infinitely many constructions,
+  // counted at the cycle's Kleene sup.
   private def cyclic(root: Int): Boolean = {
     var found = false
     walk(root, Walk(Step.Cycle, rules))(_ => (), _ => found = true)
     found
   }
 
-  /** ω whatever the reasons elsewhere (capabilities C11, restricted as SYNTHESIS D-capabilities and
-    * crosscheck X3 require): the root reaches a cycle along rules that carry no reason and no
-    * polymorphic instantiation, every child of every such rule is built by rules without reasons,
-    * and the empty goal is not built, even optimistically, at any goal on the way.
+  /** Whether a cycle past a polymorphic instantiation is surely at least ω, so that the
+    * instantiation's possible merges (`merges`) need not refuse it: the root reaches a cycle along
+    * rules that carry no reason and no polymorphic instantiation, every child of every such rule is
+    * built by rules without reasons, and the empty goal is not built, even optimistically, at any
+    * goal on the way.
     *
     * The cycle's terms are then pairwise distinct terms of every rule along the path, each a real
     * term (its siblings have one), so at least ω; every goal on the way has a consistent context,
     * the only way further producers could merge terms (a context proving the empty type has one
-    * term, an empty sibling makes a product empty); and a program text is finite, so at most ω
-    * (register D2). Eager reasons never reach the solver: a reading that fails is refused before.
+    * term, an empty sibling makes a product empty). It bounds nothing from above: the count is the
+    * cycle's Kleene sup. Eager reasons never reach the solver: a reading that fails is refused
+    * before.
     */
   private def unbounded(root: Int): Boolean = {
     def sound(id: Int): Boolean = absurd(id).forall(node => !standing(node).built)

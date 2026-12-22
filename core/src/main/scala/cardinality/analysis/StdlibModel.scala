@@ -23,17 +23,18 @@ import Inhabitation.Shape
   * yields, and an `InputStream` or `ByteBuffer` the bytes it yields. Key equality is lawful (the
   * lawful-equality assumption), so a `Map` or `Set` is its abstract value: the finite partial
   * function or finite subset it holds, read over closed arguments as the total function it
-  * tabulates (`K => Option[V]`, `E => Boolean`, the same value space: an infinite domain saturates
-  * at ω, like the finite maps). Over an open argument its keys are tested for an equality no
-  * parametric program has, so it is refused. An excluded entry is outside the counting model for
-  * good: `scala.quoted` is compile-time reflection, and a `ClassTag`, `TypeTest` or `Mirror`
-  * reveals the type it is evidence for. A throwable is data (register D26): its pure members read
-  * strings and throwables, and its constructors build infinitely many values they tell apart, so it
-  * is an ω transparent value, as `String` is; so is an arbitrary-precision number (`BigInt`,
-  * `BigDecimal`): countably many finite values, each a literal of a total equality. An unmodelled
-  * entry is a class or interface whose members the model does not hold (`Product`,
-  * `java.lang.CharSequence`). The table answers for a declaration's fully qualified name (Scala
-  * 3.9.0).
+  * tabulates (`K => Option[V]`, `E => Boolean`, the same value space, counted in the four tiers:
+  * over an infinite key a finite value space gives ω, `Set[String]` `2^ω` and `Map[String, Int]`
+  * `(2^32 + 1)^ω`, and an infinite one ε₀, `Map[String, String]` `(1 + ω)^ω`). Over an open
+  * argument its keys are tested for an equality no parametric program has, so it is refused. An
+  * excluded entry is outside the counting model for good: `scala.quoted` is compile-time
+  * reflection, and a `ClassTag`, `TypeTest` or `Mirror` reveals the type it is evidence for. A
+  * throwable is data (register D26): its pure members read strings and throwables, and its
+  * constructors build infinitely many values they tell apart, so it is an ω transparent value, as
+  * `String` is; so is an arbitrary-precision number (`BigInt`, `BigDecimal`): countably many finite
+  * values, each a literal of a total equality. An unmodelled entry is a class or interface whose
+  * members the model does not hold (`Product`, `java.lang.CharSequence`). The table answers for a
+  * declaration's fully qualified name (Scala 3.9.0).
   */
 private[cardinality] object StdlibModel {
 

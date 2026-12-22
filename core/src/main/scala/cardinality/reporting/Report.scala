@@ -423,8 +423,9 @@ object Report {
   private def padded(text: String, width: Int): String = text + " " * (width - text.length)
 
   // The order the report reads in: what the calculator could not bound first, then the bounded
-  // sizes from the largest down — ε₀, then ω, then finite capacities and exact counts — and the
-  // definitions with no cardinality of their own — abstract types — last. Names break ties.
+  // sizes from the largest down — ε₀, then ωⁿ, then ω, then finite capacities and exact counts —
+  // and the definitions with no cardinality of their own — abstract types — last. Names break
+  // ties.
   private val order: Ordering[Definition] = {
     def group(definition: Definition): Int =
       if (definition.unbound.nonEmpty) 0 else if (definition.size.isDefined) 1 else 2

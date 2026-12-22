@@ -148,6 +148,19 @@ The reasons are:
 - a subtype parameter bounded otherwise than its slot (or alike only in spelling), or varying
   otherwise (above).
 
+*Superseded:* the list above is the deleted parser front end's. The TASTy front end reads the
+compiler's symbols, so a subtype the compiler resolved to the parent counts whatever name its
+clause spells (`StoredValueSoundnessSpec`: through an alias `|W| = 3`, through a renamed import
+`|P| = 2`), and a class subtype nothing extends is final in the closed world. Its refusals read
+`not read from compiled classes yet: <why>` (`compiled.Stored`, `compiled.Sums`), the why one
+of: `a family nested in a class or a body`, `a family with an anonymous instance`, `a family
+whose subtypes are not listed`, `a family with a given instance`, `a family with an inner or
+local subtype`, `a subtype that does not pass its own parameters on` (a pinned, bottom-pinned or
+otherwise bounded slot), `a subtype reached twice`, `an enum case under a sealed family`, `an enum
+under a sealed family`, `a family with an abstract subtype` and `a family with a subtype something
+extends`. Only a family an enum's case extends keeps `sealed family not summed: P (an enum case
+extends it: C)`.
+
 Private constructors are not refused here. The estimate asks which values exist, not who may
 build them.
 

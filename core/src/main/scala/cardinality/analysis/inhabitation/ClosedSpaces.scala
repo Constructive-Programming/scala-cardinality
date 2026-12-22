@@ -12,7 +12,9 @@ import Shape.*
   * to its value space. A literal type is one point, like `Unit` (its constant is a literal,
   * `1 => B` carries what `Unit => B` does), and a union of literals the sum of its constants.
   * Products multiply, sums add, a function space is its codomain raised to its domain, a sequence
-  * is ω (1 if its element is empty); an infinite operand saturates at 0, 1 or ω (register D2).
+  * is ω (1 if its element is empty). Infinite operands follow `Card`'s four tiers, nothing rounded:
+  * a finite base over an infinite exponent takes the exponent's tier (`Tiers.overInfinite`: `2^ω`
+  * is ω, `2^(ω + ω)` is ωⁿ), and an infinite base over an infinite exponent is ε₀ (`ω → ω`).
   */
 private[cardinality] object ClosedSpaces {
 
@@ -36,8 +38,8 @@ private[cardinality] object ClosedSpaces {
     Option.when(closed(shape))(counted(shape).toOption).flatten
 
   /** The size algebra's reading of a closed shape — the tier the stored-value estimate gives the
-    * same type when it can read it: `ω^ω` is `ε₀` there, while the solver's finite programs
-    * saturate it at ω. Used only where the estimate could not read the position itself.
+    * same type when it can read it, finite counts as the capacities it keeps (`count` is exact);
+    * `ω^ω` is `ε₀` in both. Used only where the estimate could not read the position itself.
     */
   def estimate(shape: Shape): Size = tiers.get(shape)
 

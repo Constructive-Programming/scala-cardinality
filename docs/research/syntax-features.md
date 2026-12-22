@@ -27,7 +27,9 @@ neither `case (a, b)` nor `case Int` on `(x: Int, y: String)` and proves neither
 type stuck on a named tuple: (x: Boolean, y: Int) (Scala reduces no case on it)`.
 
 **Limits.** A `TypedParam` anywhere but a tuple is a dependent function's parameter and stays
-`unsupported type: x: A`. A named-tuple pattern in a match type is not read. A union of a named
+`?` (`SyntaxFeaturesSpec.dependentFunction`, pending: the TASTy front end refuses the refinement
+the compiler writes for it; the reason quoted here before, `unsupported type: x: A`, was the
+deleted parser front end's). A named-tuple pattern in a match type is not read. A union of a named
 tuple and its tuple is refused (one runtime class). `NamedTuple.NamedTuple` spelled relative to
 the root import stays refused, since a top-level package `NamedTuple` would outrank it (fixture:
 it compiles to `Int`). The stored-value side's reading of that spelling is unchanged.
@@ -207,6 +209,13 @@ operations (`head`, `size`, `++`, …) are left out (fixture a6 `inventory`). An
 This covers an unsupplied parent or self type that may declare the name, an export, a wildcard
 import the reading cannot list, an extension method, an import inside the body, and a `for`
 expression.
+
+*Superseded:* the paragraph above describes the deleted parser front end and its library table.
+The TASTy front end (`compiled.Inlines`) reads the compiler's typed trees, where every name is
+already resolved: the overloads, conversions, extensions and givens a body applies are calls in
+the tree, read like any call, and an import inside the body, an extension method or a `for`
+expression refuses nothing by itself. A body refuses through a compile-time operation, an inline
+callee that does, or an inline override the call site's classes may select.
 
 **Derivation.** The Scala 3 reference, *Inline*, *Compile-time operations* and *Macros* (\[17\],
 **inspected**), lists every way an expansion is resolved at its call site. An inline match "is

@@ -1,7 +1,7 @@
 package cardinality.capacity
 
 /** A stored size as a formula in the sizes of its type parameters (docs/plans/estimates.md, slice
-  * 8): `Holder[A]` is `2^32·|A|`, `Getter[S, A]` is `|A|^|S|`. Built by the size algebra's sums,
+  * 8): `Holder[A]` is `≤2^32·|A|`, `Getter[S, A]` is `|A|^|S|`. Built by the size algebra's sums,
   * products and powers over literal sizes and parameters (`Var`), normalized as it is built: sums
   * and products flattened, literals folded, a repeated summand counted and a repeated factor
   * raised. A formula with no parameter is its literal size.

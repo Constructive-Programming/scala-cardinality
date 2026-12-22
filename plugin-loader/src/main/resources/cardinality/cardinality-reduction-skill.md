@@ -93,7 +93,8 @@ shifts, but highest reuse — the marker of stage-4 code is 3–5 line bodies.
    - Numeric-field products (a limits/budget class whose fields are independent numbers):
      stage 1/2 — check whether the fields are genuinely independent knobs enforced on separate
      paths; if a test or doc pins the independence, leave it.
-   - String-factor products (an `ω` row with generic-sounding fields — `budget`, `frontier`,
+   - String-factor products (an `ωⁿ` row for two or more `String` fields, an `ω` row for one
+     `String` beside finite fields, with generic-sounding fields — `budget`, `frontier`,
      `message`): two checks at the construction sites. First, closed vocabulary: a field
      assembled from a handful of string literals is a hidden enum (stage 2). Second,
      correlated fields: if one field's meaning depends on another field's value — an
