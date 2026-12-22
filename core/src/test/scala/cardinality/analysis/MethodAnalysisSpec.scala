@@ -48,7 +48,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       read a sealed family's covariant pin and mirror binders     $sealedFamilyWithBinder
       read an empty sealed enumeration as no values               $sealedEmpty
       leave unread a sealed subtype something extends             $sealedOpenSubtype
-      leave unread a sealed family's abstract intermediate        $sealedOpenIntermediate
+      read a sealed family's abstract intermediate                 $sealedOpenIntermediate
       refuse a builtin an import could shadow                     $shadowedBuiltin
       bind an imported type from a sibling package               $importedType
       anchor a package-relative import prefix                    $relativeImport
@@ -460,16 +460,14 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
 
   def sealedOpenIntermediate = {
     // An abstract subtype that is not sealed holds the values of the supplied classes below it
-    // (`OpenLevelsSpec`). Here there is none, which is not read yet: `?`.
+    // (`OpenLevelsSpec`). Here there is none, so `Branch` is any tuple of its members, one value,
+    // and `Leaf` another: 2^2.
     val code =
       """sealed trait Tree
          |abstract class Branch extends Tree
          |case object Leaf extends Tree
          |def size(t: Tree): Boolean = ???""".stripMargin
-    entry(code, "size").count must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("a sealed family with an abstract subtype")) must beTrue
-    }
+    entry(code, "size").count === Count.Finite(4)
   }
 
   def importedType = {

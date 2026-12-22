@@ -94,7 +94,9 @@ subclass, override or implementation exists outside them.
   to implementations"; what the reading does not take yet is a specific reason.
 - In a sealed family, a subtype that is itself an open trait or abstract class is the sum of the
   supplied classes that extend it (owner ruling 2026-12-22, `OpenLevelsSpec`), not the tuple of its
-  members it is by itself. One that no supplied class extends is not read (`?`).
+  members it is by itself. One that no supplied class extends is that tuple there too (owner ruling
+  2026-12-22): `sealed trait S`, `trait Mid extends S`, `case object K extends S` is 2 values. It
+  is `?` only where its subclasses are not all known.
 - A supplied instance is of two templates only when one extends the other or a supplied template
   extends both. That decides which record member may be the measured declaration (`Reentry`).
 - An intersection of open templates is not limited to supplied instances (owner ruling

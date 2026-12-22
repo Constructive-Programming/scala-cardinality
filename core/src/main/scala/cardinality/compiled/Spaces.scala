@@ -353,14 +353,28 @@ final private[compiled] class Spaces(world: World)(using Context) {
     case (Value(t: TermSymbol), Fields(_, x, _)) => t.moduleClass.forall(apart(x, _))
     case (Fields(_, _, _), Value(_: Constant))   => true
     case (Value(_: Constant), Fields(_, _, _))   => true
-    case (Whole(tpe), other) => split(tpe).exists(parts => disjoint(Union(parts), other))
-    case (other, Whole(tpe)) => split(tpe).exists(parts => disjoint(other, Union(parts)))
-    case _                   => false
+    case (Whole(tpe), other)                     =>
+      split(tpe).fold(separate(tpe, other))(parts => disjoint(Union(parts), other))
+    case (other, Whole(tpe)) =>
+      split(tpe).fold(separate(tpe, other))(parts => disjoint(other, Union(parts)))
+    case _ => false
   }
 
   // A trait or abstract class that is not sealed.
   private def open(tpe: Type): Boolean =
     World.classNamed(tpe).exists(c => c.isAbstractClass && c.sealedChildren.isEmpty && !c.isEnum)
+
+  // Whether a type that does not split and a space are of two classes of the program that share no
+  // instance.
+  private def separate(tpe: Type, other: Space): Boolean = {
+    val named = other match {
+      case Value(t: TermSymbol) => t.moduleClass
+      case _                    => typeOf(other).flatMap(World.classNamed)
+    }
+    World.classNamed(tpe).zip(named).exists { (x, y) =>
+      world.readByDeclaration(x) && world.readByDeclaration(y) && apart(x, y)
+    }
+  }
 
   // Two classes share no instance: neither extends the other and one is a class nothing else
   // extends (the closed world).

@@ -160,9 +160,10 @@ otherwise bounded slot), `a subtype reached twice` (one two levels hold is one c
 once, on both sides; refused only where the class reaches a parent at two different argument
 lists, `C[X] extends P1[X] with P2[X]` a `P[X, Nothing]` and a `P[Nothing, X]`:
 `DiamondFamiliesSpec`), `an enum case under a sealed family`, `an enum
-under a sealed family`, `a family with an abstract subtype` (an open trait or abstract class that
-no supplied class extends; one some class extends is, in the family, the sum of those classes,
-wherever they are: owner ruling 2026-12-22, `OpenLevelsSpec`) and `a family with a subtype
+under a sealed family`, `a family with an abstract subtype` (an open trait or abstract class whose
+subclasses are not all known; one some class extends is, in the family, the sum of those classes,
+wherever they are, and one no supplied class extends any tuple of its members: owner rulings
+2026-12-22, `OpenLevelsSpec`) and `a family with a subtype
 something extends`. Only a family an enum's case extends keeps `sealed family not summed: P (an enum case
 extends it: C)`.
 

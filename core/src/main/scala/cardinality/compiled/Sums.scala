@@ -13,7 +13,7 @@ import tastyquery.Types.*
   * the product of its fields. An object or a value case is one value; a class case, a case class or
   * a class nothing extends is the parameters of all its lists, each field public or read by nothing
   * at the site; an intermediate is its own cases, those of the supplied classes that extend it
-  * where it is not sealed (`isLevel`).
+  * where it is not sealed (`isLevel`), any tuple of its members where nothing does (`isChildless`).
   *
   * A sum with one missing branch is a wrong sum, so a case the model does not read refuses the
   * whole: an anonymous instance, an inner or local subtype, a parameter that is no member and that
@@ -24,12 +24,12 @@ import tastyquery.Types.*
   *
   * What the reading does not cover yet stays `Uncovered`: a construction that inherits an abstract
   * member of the empty type; an enum's value case, or an enum class, under a sealed family; a given
-  * instance; an abstract subtype nothing extends, or whose subclasses are not all known; a
-  * restricted field or constructor (rule B); a subtype something extends, case class or not; a
-  * plain class with no parameter (`class L` and `class L()` are one tree); a subtype two levels
-  * name at other arguments; an abstract member of the empty type that takes parameters; a sum whose
-  * cases the classpath does not list; a subtype without a tree; and a subtype that instantiates its
-  * parent otherwise than `Sums.carried` reads.
+  * instance; an abstract subtype whose subclasses are not all known; a restricted field or
+  * constructor (rule B); a subtype something extends, case class or not; a plain class with no
+  * parameter (`class L` and `class L()` are one tree); a subtype two levels name at other
+  * arguments; an abstract member of the empty type that takes parameters; a sum whose cases the
+  * classpath does not list; a subtype without a tree; and a subtype that instantiates its parent
+  * otherwise than `Sums.carried` reads.
   */
 final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) {
   import Shapes.Env
@@ -133,11 +133,15 @@ final private[compiled] class Sums(world: World, shapes: Shapes)(using Context) 
           .flatMap(summand(value, _))
       case cls: ClassSymbol =>
         Shapes.tree(cls).flatMap { below =>
-          // An enum under a sealed family, and a trait or abstract class that is no level, are not
-          // read yet.
+          // An enum under a sealed family, and a trait or abstract class whose subclasses are not
+          // all known, are not read yet.
           if (cls.isEnum) Left(Uncovered(s"an enum under a sealed family: ${cls.displayFullName}"))
           else if (Sums.isLevel(world, cls))
             instantiated(cls).flatMap(new Level(below, _, passed(cls)).familyCases)
+          else if (Sums.isChildless(world, cls))
+            instantiated(cls)
+              .flatMap(shapes.declared(cls, _, passed(cls)))
+              .map(record => List(cls -> List(record)))
           else if (cls.isAbstractClass)
             Left(Uncovered(s"a sealed family with an abstract subtype: ${cls.displayFullName}"))
           else summand(cls, List(below))
@@ -281,7 +285,7 @@ private[compiled] object Sums {
     */
   def unreadSubtype(world: World, cls: ClassSymbol): Option[String] =
     if (cls.isEnum) Some(s"an enum under a sealed family: ${cls.displayFullName}")
-    else if (isLevel(world, cls)) None
+    else if (isLevel(world, cls) || isChildless(world, cls)) None
     else if (cls.isAbstractClass)
       Some(s"a family with an abstract subtype: ${cls.displayFullName}")
     else if (world.extended(cls))
@@ -308,14 +312,25 @@ private[compiled] object Sums {
 
   /** Whether a class is a level of a sealed family, the sum of the subtypes below it: a sealed one,
     * or a trait or abstract class the program extends (owner ruling 2026-12-22). One nothing
-    * extends is none: a new body may still implement it. Named by itself, one that is not sealed is
-    * any tuple of its members (`OpenRecords`), in no family.
+    * extends is none (`isChildless`). Named by itself, one that is not sealed is any tuple of its
+    * members (`OpenRecords`), in no family.
     */
   def isLevel(world: World, c: ClassSymbol): Boolean = Shapes.isFamily(c) || isOpenLevel(world, c)
 
   /** Whether a class is a level that is not sealed. */
   def isOpenLevel(world: World, c: ClassSymbol): Boolean =
-    c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c) && world.below(c).exists(_.nonEmpty)
+    openBelow(world, c).exists(_.nonEmpty)
+
+  /** Whether a class is a trait or abstract class, not sealed, that nothing in the program extends:
+    * a new body may still implement it, so in a family too it is any tuple of its members, as it is
+    * by itself (owner ruling 2026-12-22).
+    */
+  def isChildless(world: World, c: ClassSymbol): Boolean =
+    openBelow(world, c).exists(_.isEmpty)
+
+  // The classes that extend a trait or abstract class that is not sealed, where all are known.
+  private def openBelow(world: World, c: ClassSymbol): Option[List[ClassSymbol]] =
+    if (c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c)) world.below(c) else None
 
   /** The direct subtypes of a level: those the compiler lists for a sealed one, those the program
     * supplies for another.

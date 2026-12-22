@@ -4,7 +4,8 @@ import cardinality.Compiled
 import org.specs2.Specification
 
 /** A sealed family with a subtype that is itself an open trait or abstract class (v1.md §2): in the
-  * family it is the sum of the supplied classes that extend it (owner ruling 2026-12-22).
+  * family it is the sum of the supplied classes that extend it, any tuple of its members where none
+  * does (owner rulings 2026-12-22).
   */
 class OpenLevelsSpec extends Specification {
 
@@ -15,7 +16,9 @@ class OpenLevelsSpec extends Specification {
     passes the family's arguments on                     $generic
     is one level of a recursive family                   $recursive
     is what a case clause leaves of it                   $clause
-    is not read where nothing extends it                 $childless
+    is any tuple of its members where nothing extends it $childless
+    is that tuple at the family's arguments              $childlessGeneric
+    is that tuple, or gone, past a case clause           $childlessClause
     is any tuple of its members by itself                $alone
   """
 
@@ -88,12 +91,49 @@ class OpenLevelsSpec extends Specification {
     found.filter(_._1.endsWith(".g")).values.toList.sorted === List("2", "8")
   }
 
-  // A new body may still implement `Mid`: neither no value nor one is right by the ruling alone.
+  // A new body may still implement `Mid`, so it is any tuple of its members (owner ruling
+  // 2026-12-22): none is 1 value, `S` = 1 + 1; an abstract `Boolean` of its own is 2, 2 + 1; `S`'s
+  // own abstract member `a` is one of `Mid`'s and final in `K`, 2 * 2 + 1; and where `Mid` holds an `S`,
+  // `S = S + 1`, ω. `from` is 2 to that.
   def childless = {
-    val found = rows(
-      "sealed trait S\ntrait Mid extends S\ncase object K extends S\nobject U { def from(s: S): Boolean = ??? }"
-    )
-    (found("U.from") === "?").and(found("S") must not(beMatching("[0-9]+")))
+    def both(code: String) = {
+      val found = rows(code)
+      (found("S"), found("U.from"))
+    }
+    val k = "case object K extends S\nobject U { def from(s: S): Boolean = ??? }"
+    (both(s"sealed trait S\ntrait Mid extends S\n$k") === ("2", "4"))
+      .and(both(s"sealed trait S\nabstract class Mid extends S\n$k") === ("2", "4"))
+      .and(both(s"sealed trait S\ntrait Mid extends S { def b: Boolean }\n$k") === ("3", "8"))
+      .and(
+        both(
+          "sealed trait S { def a: Boolean }\ntrait Mid extends S { def b: Boolean }\n" +
+            "case object K extends S { def a = true }\nobject U { def from(s: S): Boolean = ??? }"
+        ) === ("5", "32")
+      )
+      .and(both(s"sealed trait S\ntrait Mid extends S { def s: S }\n$k")._1 === "ω")
+  }
+
+  // `M[Boolean]` holds a `Boolean`: 2 values, and `K`.
+  def childlessGeneric = {
+    val found = rows("""sealed trait G[A]
+      |trait M[A] extends G[A] { def a: A }
+      |final case class K[A]() extends G[A]
+      |final case class Use(g: G[Boolean])
+      |object U { def from(g: G[Boolean]): Boolean = ??? }
+      |""".stripMargin)
+    List("U.from", "Use").map(found) === List("8", "3")
+  }
+
+  // Past `K`, `Mid`'s 2 values: 2^2. Past `Mid`, `K`: 2.
+  def childlessClause = {
+    val found = rows("""sealed trait S
+      |trait Mid extends S { def b: Boolean }
+      |case object K extends S
+      |object U {
+      |  def c(s: S): Boolean = s match { case K => true; case _ => def g: Boolean = ???; g }
+      |  def e(s: S): Boolean = s match { case _: Mid => true; case _ => def g: Boolean = ???; g }
+      |}""".stripMargin)
+    found.filter(_._1.endsWith(".g")).values.toList.sorted === List("2", "4")
   }
 
   // `Mid` has no member: one value, 2 methods.

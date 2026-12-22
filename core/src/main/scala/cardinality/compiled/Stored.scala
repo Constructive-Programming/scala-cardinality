@@ -305,7 +305,9 @@ final private[compiled] class Stored(world: World)(using Context) {
       if (Sums.isOpenLevel(world, cls)) family(below, inside)
       else
         env.system.fold(
-          if (Shapes.isFamily(cls)) family(below, inside) else constructed(below, inside)
+          if (Shapes.isFamily(cls)) family(below, inside)
+          else if (cls.isAbstractClass) tuple(List(cls), inside)
+          else constructed(below, inside)
         )(variable(cls, bound))
     }
 
@@ -331,8 +333,7 @@ final private[compiled] class Stored(world: World)(using Context) {
         else subtypeRefusal(cls, env).toLeft(()).flatMap(_ => read(below, bound, inside))
     } yield held
 
-  // Why a subtype that is built is not read: one reached again outside a system, or what
-  // `Sums.unreadSubtype` says.
+  // Why a built subtype is not read: reached again outside a system, or `Sums.unreadSubtype`.
   private def subtypeRefusal(cls: ClassSymbol, env: Env): Option[String] =
     if (env.system.isEmpty && env.visiting(cls)) Some(Stored.Reaches(cls))
     else Sums.unreadSubtype(world, cls)

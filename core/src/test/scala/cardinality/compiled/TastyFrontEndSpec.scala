@@ -589,8 +589,9 @@ class TastyFrontEndSpec extends Specification {
   //     binding, a lazy one too: `Split` and `Lazy` have their one object, 1. A `Nothing` member
   //     inherited from an open trait, which leaves `Heir` no value, is not read yet.
   //   - `no(n: Nothing)` has a total body.
-  //   - In the closed world an enum under a sealed family, a given instance, an abstract subtype
-  //     that nothing extends and a subtype something extends hold the supplied classes' values:
+  //   - `Opn`'s one subtype is an open trait nothing extends, of no member: one value, 1.
+  //   - In the closed world an enum under a sealed family, a given instance and a subtype
+  //     something extends hold the supplied classes' values:
   //     no case lies outside the program, so each is a family this reading does not take yet (they
   //     were the model's refusals, worded as an open world; still `?`, no count changes).
   //   - `P1` and `P2` have one shape and are two types: no evidence equates them.
@@ -624,7 +625,7 @@ class TastyFrontEndSpec extends Specification {
       "same" -> "a type of the module in an evidence type",
       "holder" -> "an enum under a sealed family",
       "giv" -> "a sealed family with a given instance",
-      "opn" -> "a sealed family with an abstract subtype",
+      "opn" -> "Finite(1)",
       "ext" -> "a sealed subtype something extends"
     )
     reasons(true, expected.map(_._1)) === expected.map(_._2)

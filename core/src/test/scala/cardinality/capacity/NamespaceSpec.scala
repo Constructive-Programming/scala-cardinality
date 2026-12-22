@@ -79,9 +79,7 @@ class NamespaceSpec extends Specification {
       a sealed child's own parameters are not the parent's        $childBinders
 
     Sealed families and lazy cycles say why they have no number
-      a family the body does not sum is named                     ${Pending.knownLoss(
-      unsummedFamily
-    )}
+      a sealed or an open intermediate is summed                  $unsummedFamily
       a lazy cycle through a strict field, and one not completed  $lazyCycle
 
     A constructor slot is read where the constructor is written
@@ -690,8 +688,7 @@ class NamespaceSpec extends Specification {
   // through its slots (`Opt[X]` = |X|: a function of the instantiation). An abstract subtype that
   // is not sealed is a reference to an open trait (closed world): any tuple of its members, and Mid
   // has none, so it holds one value, apart from K: O2 = 1 + 1 = 2, never the dash an open
-  // abstraction reads. Today the front end reads such a subtype only where a supplied class extends
-  // it (`OpenLevelsSpec`).
+  // abstraction reads (`OpenLevelsSpec`).
   def unsummedFamily = {
     val found = rows(
       "sealed trait A\nsealed trait B extends A\nfinal case class C(b: Boolean) extends B\nsealed trait Opt[X]\nfinal case class Som[X](x: X) extends Opt[X]\nsealed trait O2\ntrait Mid extends O2\ncase object K extends O2"

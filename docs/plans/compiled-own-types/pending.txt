@@ -32,8 +32,6 @@
 (c) known loss | CapabilitySpec | so does one of an open class whose subclass is never built (X6)
 (c) known loss | CapabilitySpec | trait parameters, extension and pattern members; a var's value
 (c) known loss | CardinalitySpec | and its row says so, not the placeholder ω
-(c) known loss | CardinalitySpec | sealed parent with abstract child
-(c) known loss | CardinalitySpec | sealed parent without concrete subtypes
 (c) known loss | ConstructionSpec | a method of an enum that has no value is the empty function
 (c) known loss | ConstructionSpec | a secondary one may build its own class's argument
 (c) known loss | ContextBindersSpec | a deeper binder of the same type hides the outer one
@@ -95,7 +93,6 @@
 (c) known loss | MethodTypePlaceholderSpec | retains upper and lower existential bounds in diagnostics
 (c) known loss | NameLookupSoundnessSpec | read a path the compiler bound past an unsupplied parent
 (c) known loss | NameLookupSoundnessSpec | read a self type's member before a package member of another file
-(c) known loss | NamespaceSpec | a family the body does not sum is named
 (c) known loss | NamespaceSpec | an enum's class case is the type it names
 (c) known loss | NestedScopesSpec | a case clause's binder is refused, never counted
 (c) known loss | NestedScopesSpec | a case pattern or guard leaves the typing context as it is

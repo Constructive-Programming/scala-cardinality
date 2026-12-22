@@ -455,7 +455,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   // ---- classes of the module ----------------------------------------------------------------
 
-  private def declared(c: ClassSymbol, arguments: List[Shape], env: Env): Either[Unread, Shape] =
+  def declared(c: ClassSymbol, arguments: List[Shape], env: Env): Either[Unread, Shape] =
     Shapes.tree(c).flatMap { tree =>
       if (!World.inObjects(c) && !nestedReadable(tree, env))
         Left(Uncovered(s"a class nested in a class or a body: ${c.displayFullName}"))

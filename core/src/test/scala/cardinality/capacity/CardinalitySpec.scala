@@ -172,13 +172,11 @@ class CardinalitySpec extends Specification {
     )(
       ("R6", Definition.Kind.Class)
     ) === "unresolved[not read from compiled classes yet: open class with constructor parameters: B6]"} (still `?`, now under the not-read-yet prefix, CMB-4; B6 unsealed: R6's field is no sum over S6; B6's constructor state is outside the member tuple, so a reason; the old total ω + 2 added R6's ω stand-in to S6's 2)
-    sealed parent with abstract child        ${Pending.knownLoss(
-      Rows.rows(
-        "sealed trait Q; abstract class Qa(x: Boolean) extends Q; case class Qb(y: Boolean) extends Q; case class Uq(q: Q)"
-      )(
-        ("Uq", Definition.Kind.Class)
-      ) === "unresolved[not read from compiled classes yet: open class with constructor parameters: Qa]"
-    )} (Q is Qa + Qb; Qa is unsealed, so its share is the tuple of what a subclass supplies (OpenRecords), which leaves out its constructor state, as for B6 above: a reason, not the ω stand-in ω + 2 pinned)
+    sealed parent with abstract child        ${Rows.rows(
+      "sealed trait Q; abstract class Qa(x: Boolean) extends Q; case class Qb(y: Boolean) extends Q; case class Uq(q: Q)"
+    )(
+      ("Uq", Definition.Kind.Class)
+    ) === "unresolved[not read from compiled classes yet: open class with constructor parameters: Qa]"} (Q is Qa + Qb; Qa is unsealed, so its share is the tuple of what a subclass supplies (OpenRecords), which leaves out its constructor state, as for B6 above: a reason, not the ω stand-in ω + 2 pinned)
     growth revival after settling is finite  ${src(
       "case class X(o: Option[G], h: H); type G = A1; type A1 = A2; type A2 = A3; type A3 = A4; type A4 = Boolean; type H = Boolean"
     ) === TinySize(6)} (grows twice, never in consecutive rounds)
@@ -219,11 +217,9 @@ class CardinalitySpec extends Specification {
         .find(_.name == "P")
         .map(_.unbound.map(_.render)) === Some(List("recursion through a function's domain: P"))
     )}
-    sealed parent without concrete subtypes    ${Pending.knownLoss(
-      src(
-        "sealed trait Open; trait Aux extends Open; case class Ref(o: Open)"
-      ) === UnitSize
-    )} (Open's one child Aux is unsealed and declares no member: the tuple of what a subclass supplies is empty, one value (OpenRecords), so Open is 1 and Ref 1; the traits are abstraction rows and add nothing; the ω pinned read the hierarchy as open beyond the program)
+    sealed parent without concrete subtypes    ${src(
+      "sealed trait Open; trait Aux extends Open; case class Ref(o: Open)"
+    ) === UnitSize} (Open's one child Aux is unsealed and declares no member: the tuple of what a subclass supplies is empty, one value (OpenRecords), so Open is 1 and Ref 1; the traits are abstraction rows and add nothing; the ω pinned read the hierarchy as open beyond the program)
 
   Lazy recursion (solved as greatest fixed points)
     lazy wrapper: the one infinite tower       ${src(
