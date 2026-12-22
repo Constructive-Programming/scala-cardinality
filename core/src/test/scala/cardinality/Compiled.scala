@@ -52,7 +52,7 @@ object Compiled {
   // The Scala library jars: what the compiled types are read against, and with the class
   // directories of the test classpath what most fixtures compile against (a full classpath costs
   // every compile its jars).
-  private val libraries: List[Path] = classpath.filter { p =>
+  private[cardinality] val libraries: List[Path] = classpath.filter { p =>
     val name = p.getFileName.toString
     name.startsWith("scala-library") || name.startsWith("scala3-library")
   }
@@ -301,7 +301,7 @@ object Compiled {
 
   // What every fixture is compiled with, beside its output and classpath. `-Xkind-projector` reads
   // the `F[A, *]` placeholder some fixtures spell, as the libraries that write it compile.
-  private val Options = List("-nowarn", "-Xkind-projector")
+  private[cardinality] val Options = List("-nowarn", "-Xkind-projector")
 
   // The compiler every fixture is compiled with.
   private val Compiler = dotty.tools.dotc.config.Properties.versionString

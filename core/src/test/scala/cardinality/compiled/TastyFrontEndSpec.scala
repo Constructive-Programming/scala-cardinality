@@ -4,8 +4,6 @@ import cardinality.Compiled
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.capacity.{BooleanSize, Definition, IntSize, TinySize, UnitSize}
 import cardinality.compiled.TastyFrontEndSpec.{subject, tag}
-import cardinality.tasty.CompiledClasses
-import java.nio.file.{Files, Path}
 import org.specs2.Specification
 
 /** The compiled front end's first slice (phase 4 of docs/plans/compiled-own-types.md). Every
@@ -432,7 +430,7 @@ class TastyFrontEndSpec extends Specification {
     "Built.scala" -> built
   )
 
-  private lazy val classes = TastyFrontEndSpec.compiled(fixture*)
+  private lazy val classes = Compiled.classesOf(fixture*)
   private lazy val rows = TastyFrontEnd.rows(fixture, Some(classes))
   private lazy val source = rows.sources.collect { case Right(source) => source }.head
 
@@ -913,33 +911,10 @@ object TastyFrontEndSpec {
 
   }
 
-  /** The rows of `sources`, compiled as `compiled` compiles them. */
+  /** The rows of `sources`, compiled as every fixture is (`Compiled.classesOf`): the module's
+    * classes with the Scala library as their classpath, as a build hands a module over.
+    */
   def rows(sources: (String, String)*): TastyFrontEnd.Rows =
-    TastyFrontEnd.rows(sources.toList, Some(compiled(sources*)))
-
-  /** `sources` compiled in-process against the Scala library, as a build hands a module over. */
-  private def compiled(sources: (String, String)*): CompiledClasses = {
-    val root = Compiled.temporary("compiled-module")
-    val classes = Files.createDirectories(root.resolve("classes"))
-    val files = sources.map { (path, text) =>
-      val file = root.resolve("src").resolve(path)
-      Files.createDirectories(file.getParent)
-      Files.writeString(file, text).toString
-    }
-    val libraries = sys.props
-      .getOrElse("cardinality.test.classpath", sys.props("java.class.path"))
-      .split(java.io.File.pathSeparator)
-      .toList
-      .filter { entry =>
-        val name = Path.of(entry).getFileName.toString
-        name.startsWith("scala-library") || name.startsWith("scala3-library")
-      }
-    val classpath = libraries.mkString(java.io.File.pathSeparator)
-    val arguments = List("-d", classes.toString, "-classpath", classpath) ++ files
-    val reporter = new dotty.tools.dotc.reporting.StoreReporter()
-    if (dotty.tools.dotc.Main.process(arguments.toArray, reporter).hasErrors)
-      sys.error(s"fixture does not compile: ${reporter.allErrors.map(_.message).mkString("; ")}")
-    CompiledClasses(List(classes), libraries.map(Path.of(_)))
-  }
+    TastyFrontEnd.rows(sources.toList, Some(Compiled.classesOf(sources*)))
 
 }

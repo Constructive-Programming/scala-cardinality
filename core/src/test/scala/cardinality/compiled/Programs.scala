@@ -14,23 +14,21 @@ import tastyquery.Symbols.ClassSymbol
 private[cardinality] object Programs {
 
   /** The Scala library's jars, which a build always passes. */
-  val libraries: List[Path] = sys.props
-    .getOrElse("cardinality.test.classpath", sys.props("java.class.path"))
-    .split(java.io.File.pathSeparator)
-    .toList
-    .map(Path.of(_))
-    .filter { entry =>
-      val name = entry.getFileName.toString
-      name.startsWith("scala-library") || name.startsWith("scala3-library")
-    }
+  val libraries: List[Path] = Compiled.libraries
 
-  /** One source compiled against `classpath` and the Scala library: its class directory. */
+  /** One source compiled against `classpath` and the Scala library, with every fixture's options
+    * (`Compiled.Options`): its class directory.
+    *
+    * Not `Compiled.classesOf`: that compiles against the whole test classpath and hands back a
+    * cache entry, while these specs choose what a program is compiled against (a program built over
+    * another one's bare class directory, which a later read may leave out).
+    */
   def compiled(code: String, classpath: List[Path] = Nil): Path = {
     val root = Compiled.temporary("program")
     val file = Files.writeString(root.resolve("Example.scala"), code)
     val classes = Files.createDirectories(root.resolve("classes"))
     val reporter = new dotty.tools.dotc.reporting.StoreReporter()
-    val arguments = List(
+    val arguments = Compiled.Options ++ List(
       "-d",
       classes.toString,
       "-classpath",

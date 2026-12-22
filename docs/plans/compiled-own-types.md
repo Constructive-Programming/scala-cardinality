@@ -638,7 +638,7 @@ its spec pins.
 | `PolymorphicMemberSpec` | 25 | 25 | 0 | 0 | 0 | 0 |  |
 | `PureCodeSpec` | 42 | 42 | 0 | 0 | 0 | 0 |  |
 | `ReceiverConstructorsSpec` | 14 | 14 | 0 | 0 | 0 | 0 |  |
-| `RecursionProbeSpec` | 5 | 5 | 0 | 0 | 0 | 0 |  |
+| `RecursiveTraitSpec` | 5 | 5 | 0 | 0 | 0 | 0 |  |
 | `ReentrySpec` | 14 | 14 | 0 | 0 | 0 | 0 |  |
 | `ReferenceInhabitantsSpec` | 27 | 0 | 0 | 0 | 27 | 0 | the solver |
 | `RepeatedParameterFragmentSpec` | 15 | 8 | 0 | 1 | 6 | 0 | a scalameta parse fact (b); the solver (c) |
@@ -1992,7 +1992,7 @@ Test files that stop compiling on the dry branch (`core/Test/compile`, 331 error
   `RecordsSpec`, `ReceiversSpec`, `NamesSpec`, `ContextualSpec`, `StoredRecursionSpec`,
   `ProgramRowsSpec`), and 30 analysis or capacity specs, mostly one reference each
   (`MethodAnalysis.Limits`, `AnalysisWork`, `Report.Environment(stubs = …)`), and
-  `ReportHygieneSpec` (14), `ReportSpec` (2), `RecursionProbeSpec` (1).
+  `ReportHygieneSpec` (14), `ReportSpec` (2), `RecursiveTraitSpec` (1).
 
 ## Switch-over: dry run (2026-11-13)
 

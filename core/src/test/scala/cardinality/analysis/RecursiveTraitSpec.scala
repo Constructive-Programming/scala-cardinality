@@ -10,7 +10,7 @@ import org.specs2.mutable.Specification
   * the finite first-order atom set would undercount a body that legally walks the stream (`r.self.k
   * + 1` distinguishes more receivers than the first-order atoms admit), so the row is `?`.
   */
-class RecursionProbeSpec extends Specification {
+class RecursiveTraitSpec extends Specification {
 
   private def counts(code: String): Map[String, String] =
     cardinality.Compiled

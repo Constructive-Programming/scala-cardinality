@@ -2115,7 +2115,7 @@ at a call site. Those keep the reason.
   rejected.
 - **Executable**: `ReentrySpec.builtBefore` (dimap's and `Wrap`'s `to`: 1; a by-name `o`, a `val`
   field and the member's own parameter keep the reason), `CapabilitySpec.selfView`,
-  `RecursionProbeSpec`.
+  `RecursiveTraitSpec`.
 
 **Boundary.** Only the record the value's declared type spells at its own reference is exempt: a
 record reached through it (a member's result, a type argument, a function's result, an alias's body)
