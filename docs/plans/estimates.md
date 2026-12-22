@@ -132,6 +132,10 @@ After the third round, the remaining buckets are taken one by one (exact reading
   eliminated; a package the method builds holds sequences it builds, so what refuses is the
   package's witness choice (`resultBoundary`, the `Packages` guess with estimates), not the
   sequence. A sequence under a proof stays refused. Core `?`: 102 to 90.
+  The unread fallback of the table above reaches into both packages (`EstimatesSpec`'s
+  `packagedSequence` and `builtPackage`). It once stopped at an existential, and the solver's
+  preparation then retried the same reading without end: eo 2.1.1's
+  `ConditionalTraversal.from.failures`, whose `Traversal` input holds `foldMap`.
 - A capability record of the receiver's own template (eo's `Optic.andThen(o: Optic…)`, 11 rows):
   the record's abstract type member is its own package's witness (`∃X`), which the solver opens
   per value apart from the receiver's `X`; only a constructor witness, which no package binds,

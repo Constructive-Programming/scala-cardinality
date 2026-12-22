@@ -179,7 +179,9 @@ private[cardinality] object RepeatedArguments {
   // the terms that do not read it are counted, a subset of its terms.
   private val Ignored = "a lower bound, the terms that read a sequence left out"
 
-  // `shape` with each opaque sequence of those places (as `unsplit` finds them) read as one value.
+  // `shape` with each opaque sequence of those places read as one value. It reaches every place
+  // `extract` and `unsplit` name `Unread`, below an existential too: `prepare` reads the result
+  // again, without end if one were left.
   private def ignoring(shape: Shape, read: Boolean): Shape = shape match {
     case Function(parameters, result) =>
       Function(
@@ -188,7 +190,8 @@ private[cardinality] object RepeatedArguments {
       )
     case Sum(alternatives) =>
       Sum(alternatives.map(a => ignoring(if (read) blank(a) else a, read)))
-    case other => below(other)(ignoring(_, read))
+    case Existential(bound, body) => Existential(bound, ignoring(body, read))
+    case other                    => below(other)(ignoring(_, read))
   }
 
   private def blank(shape: Shape): Shape = shape match {

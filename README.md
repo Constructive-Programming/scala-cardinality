@@ -394,9 +394,9 @@ refused, with one error at the jar that names the missing one. That is how a dep
 
 ```bash
 # eo-core, the `core` module of the sister project `eo`, as published
-cs fetch dev.constructive:cats-eo_3:0.16.0
-cs fetch --sources dev.constructive:cats-eo_3:0.16.0
-sbt 'cardinalityReportOf <cache>/cats-eo_3-0.16.0.jar <cache>/cats-eo_3-0.16.0-sources.jar'
+cs fetch dev.constructive:eo_3:2.1.1
+cs fetch --sources dev.constructive:eo_3:2.1.1
+sbt 'cardinalityReportOf <cache>/eo_3-2.1.1.jar <cache>/eo_3-2.1.1-sources.jar'
 ```
 
 An earlier run over `eo-core` 0.16.0, read from its sources jar alone before the switch to the

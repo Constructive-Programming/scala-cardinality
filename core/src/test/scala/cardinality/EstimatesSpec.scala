@@ -32,6 +32,8 @@ class EstimatesSpec extends Specification {
     a polymorphic capability whose caller picks it is left out    $polymorphicLeftOut
     a built function over a sequence ignores it                   $builtOverSequence
     a sequence a capability returns is left unread                $returnedSequence
+    and so where the capability has a type member of its own      $packagedSequence
+    or where the method builds the package                        $builtPackage
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
     a goal past the depth budget is not built                     $depthCut
@@ -269,6 +271,43 @@ class EstimatesSpec extends Specification {
       Count.Finite(4),
       "a lower bound, the terms that read a sequence left out: a sequence a supplied callable returns"
     )
+
+  // `returnedSequence` and `builtOverSequence` with a type member, so each record is an existential
+  // package (eo's `Traversal`), read at one witness: `r.x` answers nothing about a Boolean. 4 and
+  // 16, lower bounds as there.
+  def packagedSequence = {
+    val rows = counts("""package e
+      |trait Rl[A] { type X; def x: X; def all: List[A]; def b: Boolean }
+      |trait Rk[A] { type X; def x: X; def run(k: List[A] => Boolean): Boolean }
+      |final class Hl[A](r: Rl[A]) { def returned: Boolean = r.b }
+      |final class Hk[A](r: Rk[A]) { def built: Boolean = r.run(_ => true) }
+      |""".stripMargin)
+    val unread = "a lower bound, the terms that read a sequence left out: a sequence"
+    (rows("e.Hl.returned") === estimate(Count.Finite(4), s"$unread a supplied callable returns"))
+      .and(
+        rows("e.Hk.built") === estimate(Count.Finite(16), s"$unread parameter of a built function")
+      )
+  }
+
+  // A package the method builds, `∃X. (X, List[X] => Boolean)` from `a: A`: the witness `A` and
+  // `a`, with one of the two constant functions, 2. One that reads the list is a third.
+  def builtPackage = {
+    import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
+    val x = Shape.Atom("X")
+    val boolean = Shape.Sum(List(Shape.Product(Nil), Shape.Product(Nil)))
+    val reads = Shape.Function(List(Shape.Repeated(x)), boolean)
+    Estimates.estimating(
+      Estimates.collecting(
+        count(
+          List(Binding("a", Shape.Atom("A"))),
+          Shape.Existential(List("X"), Shape.Product(List(x, reads)))
+        )
+      )
+    ) === (Count.Finite(2) -> List(
+      "a lower bound, the terms that read a sequence left out: a sequence parameter of a built function",
+      "a guess, a result package's witness chosen among the types its inputs name"
+    ))
+  }
 
   // `flatten` builds `F[A]` from `F[F[A]]`, that from `F[F[F[A]]]`, without end: the exact solver
   // spends its depth. Cut where `F` nests deeper than in any supplied type (2) plus one, `F[F[A]]`
