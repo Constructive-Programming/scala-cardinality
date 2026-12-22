@@ -430,12 +430,6 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       .and(each(found, Count.Finite(4))("H6.m", "AH6.m", "H7.m", "AH7.m"))
   }
 
-  // A strict `val` or `var` initializer, a statement and a parent's argument run in every
-  // constructor, a subclass's included (3.9.0 runs: `new IV { override val x = true }` throws).
-  // A template one of them only throws for is never built: as an input vacuous (1), as a goal
-  // empty (0), and its members are never called (1). A lazy val or a method runs only when
-  // called: LK2 and DK2 are the record (boom, m) of two Booleans, 2^4 = 16. A member named `???`
-  // is no throw: Mem.m ranges over functions of (b, x, ???), never 1.
   // A parent is the class the compiler resolved: S's Base is the package's own trait, which a
   // wildcard import's alias of that name does not shadow, so S is S1 alone either way — s is 2^1.
   def constructionReach = {
@@ -448,6 +442,14 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       .and(imported("na.U.s") === Count.Finite(2))
   }
 
+  // A strict `val` or `var` initializer, a statement and a parent's argument run in every
+  // constructor, a subclass's included (3.9.0 runs: `new IV { override val x = true }` throws).
+  // A template one of them only throws for is never built: as an input vacuous (1), as a goal
+  // empty (0), and its members are never called (1). A lazy val or a method runs only when
+  // called: LK2 and DK2 are the record (boom, m) of two Booleans, 2^4 = 16. A member named `???`
+  // is no throw: Mem.m ranges over functions of (b, x, ???), never 1. The `<init>` row is a
+  // method's count (AGENTS.md, "Constructor = a method"): FK3's is its parameter space, b's 2;
+  // whether the body throws is the type's question (fk3g 0).
   def construction = {
     val found = openRows("""class OK2 { val boom: Nothing = ???; def m: Boolean = true }
       |class LK2 { lazy val boom: Boolean = ???; def m: Boolean = true }

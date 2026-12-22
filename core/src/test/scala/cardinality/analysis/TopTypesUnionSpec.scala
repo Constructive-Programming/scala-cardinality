@@ -544,7 +544,6 @@ class TopTypesUnionSpec extends Specification {
       .and(count("def g(x: Any): Boolean = ???", "g") === Count.Finite(2))
   }
 
-  // Before: the estimate read `cur: Any` as everything (ε₀). Now 1 × lengths × 2^32.
   // The definition Walk stores what a value holds: Any is ω there (v1.md §2), so Walk is ω · 2^32,
   // the capacity ≤2^32·ω, the tuple (Any, Int)'s value space too (it was ε₀, then ω). Its constructor row reads cur as an
   // input: 1 · 2^32 (walkCtor). A top behind an alias is ω on the stored side too, not refused.
@@ -571,6 +570,8 @@ class TopTypesUnionSpec extends Specification {
   def outputSlot =
     count("final case class K(f: Unit => Any, b: Boolean)", "K.<init>") === Count.Finite(2)
 
+  // Before: the estimate read `cur: Any` as everything (ε₀). Now cur is an input top, 1; parents
+  // an Array of () one per length, ω; parentsLen 2^32: 1 × lengths × 2^32, so the bound ≤2^32·ω.
   def walkResCtor = {
     val walk = count(
       "final class WalkRes(val cur: Any, val parents: Array[Any], val parentsLen: Int)",

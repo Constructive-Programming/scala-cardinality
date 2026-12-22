@@ -344,13 +344,14 @@ class PolymorphicMemberSpec extends Specification {
 
   // `run[(B, B)](swap, (b1, b2))._1` is b1 for even numerals and b2 for odd ones, a term no
   // instantiation of `run` at a goal represents; `zero` (true 0: no A from a numeral alone) is
-  // refused for the same reason, and `par` never gets a number.
+  // refused for the same reason. `par` never gets a number: run's parameter is a function, and the
+  // solver applies no member whose parameter is one.
   def compoundInstantiation =
     refused(
       paths("paths.U.zero"),
       "polymorphic capability binder: M (instantiations at compound types not searched for " +
         "paths.Church.run)"
-    ).and(paths("paths.U.par") must beLike { case Count.Unresolved(_) => ok })
+    ).and(refused(paths("paths.U.par"), "Higher-order application is unsupported"))
 
   // A polymorphic member held in what a record's member returns, at any depth, is instantiated at
   // the M the supplied `g: G[A]` fixes (PB5), as where the `FK` is supplied itself (`direct`). Each

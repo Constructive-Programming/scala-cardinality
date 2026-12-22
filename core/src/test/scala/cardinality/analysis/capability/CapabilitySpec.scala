@@ -944,8 +944,10 @@ class CapabilitySpec extends Specification {
   }
 
   // Impl.get takes an Option[foreign[Int]], Base.get a foreign[Int]: an overload whatever the
-  // binder is called, so Impl.get reaches the solver's own limit, as the F-named twin does (it
-  // read `inherited override identity not resolved`, its key spelling `foreign:`).
+  // binder is called, so Impl.get counts as the F-named twin does (it read `inherited override
+  // identity not resolved`, its key spelling `foreign:`). On None no F[Int] is in hand: a
+  // constant, 2. On Some(f) Base.get(f) is the one Boolean the atom gives: any function of it, 4.
+  // 2 · 4 = 8.
   def tentativeKeys = {
     val found = one("""
       trait Base[foreign[_]] { def get(x: foreign[Int]): Boolean }
@@ -953,7 +955,8 @@ class CapabilitySpec extends Specification {
       trait BaseF[F[_]] { def get(x: F[Int]): Boolean }
       abstract class ImplF[F[_]] extends BaseF[F] { def get(x: Option[F[Int]]): Boolean }
     """)
-    (found("Impl.get") === found("ImplF.get"))
+    (found("ImplF.get") === Count.Finite(8))
+      .and(found("Impl.get") === found("ImplF.get"))
       .and(
         found("Impl.get") must not(
           beEqualTo(Count.Unresolved(List("inherited override identity not resolved: get")))

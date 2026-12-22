@@ -45,8 +45,8 @@ class StdlibModelSpec extends Specification {
       Map and Set are their abstract values over closed arguments    $keyed
       Map and Set over an open argument are refused                  $openKeys
       compile-time reflection is outside the model                  $quoted
-      Java collections name their FQN; throwables, BigInt are data   $open
-      boxed scalars and Optional count as what they hold            $finalUnmodelled
+      Java collections count as Scala's; throwables, BigInt are data $open
+      boxed scalars and Optional count as what they hold            $boxes
       an unapplied entry is an operator, applied where it is read   $unapplied
       an unapplied entry where a proper type is expected is refused ${Pending.rejectedFixture(
       unappliedProper
@@ -277,6 +277,8 @@ class StdlibModelSpec extends Specification {
   // `Null`, an empty sealed trait, `Box[A]` and `List[A]` included (fixtures): an empty element
   // type leaves only the empty array (1; Boolean => 2 beside it), and an array of a class is a
   // sequence like any other — every length of x (ω), headOption over one (c(0) = 1, c(1) = 2: ω).
+  // `lists`: at each length n of xs the arrays of lists of its n elements are ω (n = 0: arrays of
+  // Nil, one per length), `Π_{n≥0} ω` — ε₀, as `fromList`.
   def classArrays = {
     val code = """sealed trait Void
       |final case class Box[A](a: A)
@@ -459,7 +461,6 @@ class StdlibModelSpec extends Specification {
       |object O {
       |  def boom(flag: Boolean): IllegalArgumentException = ???
       |  def f[A](a: A): List[A] = ???
-      |  def boxed(i: Integer): Boolean = ???
       |  def missing(b: Boolean): NoSuchElementException = ???
       |  def big(b: Boolean): BigInt = ???
       |  def decimal(b: Boolean): scala.math.BigDecimal = ???
@@ -478,7 +479,7 @@ class StdlibModelSpec extends Specification {
 
   // A boxed `java.lang.Integer` holds the values an Int does (`null` aside): a Boolean of one is
   // 2^(2^32), and `F[Integer]` is still not `F[Int]` (0). `scala.Equals` is an open trait.
-  def finalUnmodelled = {
+  def boxes = {
     val code = """object O {
       |  def boxed(i: Integer): Boolean = ???
       |  def keyed[F[_]](x: F[Integer]): F[Int] = ???

@@ -220,9 +220,9 @@ class OwnersAndRecordsSpec extends Specification {
       )
   }
 
-  // S1X overrides S1's m: values of the family differ beyond the 3 the fields give, so g is refused
-  // (it read 2^3 = 8). In the closed world no template extends P1 or X1, so neither S.d nor an
-  // exception's getCause varies: S1(true), S1(false), S2 — functions to Boolean, 2^3 = 8.
+  // S1X overrides S1's m: values of the family differ beyond the 3 the fields give, so `s` is
+  // refused (it read 2^3 = 8). In the closed world no template extends P1 or X1, so neither P.d nor
+  // an exception's getCause varies: P1(true), P1(false), P2 (X alike) — to Boolean, 2^3 = 8.
   def openLeaf = {
     val found = one("""
       sealed trait S
@@ -318,8 +318,9 @@ class OwnersAndRecordsSpec extends Specification {
   // enclosing scopes): another package's `Exception` no import brings is not the one S1 extends,
   // whose getCause a subclass may override; an imported source trait named `Product` is no marker,
   // and its describe may be overridden (3.9.0 runs observe both overrides). With a supplied subclass
-  // of each leaf both refuse (they read 8 and 3 with the parent read by its simple name); in the
-  // closed world, with none, both are closed — 8. W's AnyVal leaf has nothing to override: 3.
+  // of each leaf both refuse (they read 8 and 8 with the parent read by its simple name: each
+  // family's 3 values, 2^3 = 8); in the closed world, with none, both are closed — 8. W's AnyVal
+  // leaf has nothing to override: C(x) for each x and K2, 3 values, 2^3 = 8.
   def resolvedParents = {
     val code = """
       package other { trait Exception; trait Product { def describe: Boolean = true } }
