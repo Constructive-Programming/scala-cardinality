@@ -67,7 +67,10 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       keep a lexically enclosing member apart from an inner one    $enclosingMember
       read a type alias the template inherits before an outer one  $inheritedAlias
       keep nearer declarations and private members as they were    $inheritedAliasPrecedence
-      refuse a member an unsupplied parent may declare             $unsuppliedParentName
+      count a final class's method past a parent it passes nothing ${Pending.knownLoss(
+      unsuppliedParentName
+    )}
+      refuse a member an unsupplied parent may declare             $unsuppliedParentReach
       key an override through an inherited name as the member $inheritedOverride
     Templates and families
       read a `var` as the value it holds                           $varParameter
@@ -185,8 +188,12 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
   // An implicit value of the parameter's type in the class body is a same-level competitor
   // (scalac 3.10.1 E172): G.f has x alone (other is None), 1. `import Helpers.given` brings a given
   // Unit, no candidate for Option[A]: H.f has x or the evidence's value, 2. `lib.Base` is not
-  // supplied and may declare any given: E.f is `?` for the unsupplied parent (v1.md §2). The front
-  // end refuses G.f and H.f today.
+  // supplied and may declare any given: E.f is `?` for the unsupplied parent (v1.md §2). E is final
+  // in the closed world and passes Base nothing, but owner ruling 2026-12-22 does not count it: a
+  // Base given such as `given [T]: Some[T]` is more specific by type where E's own evidence wins by
+  // derivation, so the search is ambiguous and the anonymous evidence, which has no other path, is
+  // out of reach (x alone, 1) — Base may take a value away, not only add one. The front end
+  // refuses G.f and H.f today.
   def anonymousUnseen = {
     val found = counts(
       "Unseen.scala" -> ("""import lib.Base
@@ -523,13 +530,16 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       .and(found("w.R.g") === Count.Finite(1))
   }
 
-  // `lib.Base` is not supplied. The compiler names every type (rule T), but Base may declare any
-  // member, and a body reads `this`'s members: with `def flag: Boolean` in Base, `Box(flag)` is one
-  // more implementation of Impl.g. So each method of a class extending Base is `?` for the
-  // unsupplied declaration (v1.md §2): C.g, C.b, I.g and Impl.g (the old pin read Impl.g as 2,
-  // Box(true) and Box(false), with Base's members left out). `import lib.Serializable` names an
-  // unsupplied type, not the marker: S.g alike. The marker `scala.Serializable` declares nothing:
-  // M.g is true or false, 2. The front end words the unsupplied package.
+  // `lib.Base` is not supplied. Owner ruling 2026-12-22 (v1.md §2): C, Impl, I and S are final in
+  // the closed world and pass Base no argument, so nothing overrides Base's members and Base's code
+  // gets nothing from them: what it computes is a function of the class's own fields, which the
+  // count reads already, and adds no input. The compiler bound every name in the signatures (rule
+  // T) against the real Base: C.g's and S.g's `X` is the package's Unit, I.g's `Y` the imported
+  // `q.Y = Unit`, so each is 1 (D12 alone gives it); C.b's Boolean is the root import's, true or
+  // false, 2; Impl.g is Box(true) or Box(false), 2 (the pin before fixes 24 and 25 read it so, with
+  // Base left out). `import lib.Serializable` names an unsupplied type, not the marker: S.g is S's
+  // method like C.g. The front end refuses all five today: tasty-query cannot linearize a class
+  // whose parent the classpath does not hold ("a member the classpath does not hold: lib").
   def unsuppliedParentName = {
     val found = counts(
       "Unread.scala" -> """package w
@@ -548,8 +558,43 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
         |final class S extends Serializable { def g(): X = ??? }""".stripMargin +
         cardinality.Compiled.withheld("package lib\ntrait Base\ntrait Serializable"))
     )
+    (found("w.C.g") === Count.Finite(1))
+      .and(found("w.C.b") === Count.Finite(2))
+      .and(found("w.I.g") === Count.Finite(1))
+      .and(found("w.Holder.Impl.g") === Count.Finite(2))
+      .and(found("v.S.g") === Count.Finite(1))
+  }
+
+  // Where the argument of owner ruling 2026-12-22 fails, the unsupplied parent keeps its `?`: the
+  // parent is passed an argument it may store and show, by a constructor clause (A1), a trait
+  // parameter (T1) or a using clause the compiler fills (U1); the class is not final, so its members
+  // vary with a subclass Base's code may call (Open, extended by Sub); the compiler bound the
+  // signature's `X` to the member the parent declares, which the analysis cannot read (N: `X` is
+  // `N.this.X`, not the package's Unit); or the parent may declare `seed` and hide the enclosing
+  // method's parameter, which has no qualified path (L: seed, !seed, true, false — 4 — or 2 without
+  // seed). Each reads Boolean, so none is a Unit goal. The marker `scala.Serializable` is supplied
+  // and declares nothing: M.g is true or false, 2.
+  def unsuppliedParentReach = {
+    val found = counts(
+      "Reach.scala" -> ("""package u
+        |import lib.*
+        |type X = Unit
+        |final class A1 extends Arg(true) { def b(): Boolean = ??? }
+        |final class T1 extends Param(true) { def b(): Boolean = ??? }
+        |object Givens { given Boolean = true }
+        |import Givens.given
+        |final class U1 extends Ctx { def b(): Boolean = ??? }
+        |class Open extends Base { def b(): Boolean = ??? }
+        |final class Sub extends Open
+        |final class N extends HasX { def g(): X = ??? }
+        |object Local { def run(seed: Boolean): Int = { final class L extends Base { def b(): Boolean = ??? }; 0 } }""".stripMargin +
+        cardinality.Compiled.withheld(
+          "package lib\ntrait Base\nclass Arg(b: Boolean)\ntrait Param(b: Boolean)\n" +
+            "class Ctx(using Boolean)\ntrait HasX { type X = Boolean }"
+        ))
+    )
     val unsupplied = "a member the classpath does not hold: lib"
-    List("w.C.g", "w.C.b", "w.I.g", "w.Holder.Impl.g", "v.S.g")
+    List("u.A1.b", "u.T1.b", "u.U1.b", "u.Open.b", "u.N.g", "u.Local.run.L.b")
       .map(name => refused(found(name), unsupplied))
       .reduce(_ and _)
       .and(

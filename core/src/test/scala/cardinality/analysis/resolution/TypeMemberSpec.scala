@@ -316,7 +316,10 @@ class TypeMemberSpec extends Specification {
 
   // An unsupplied parent may declare X, or define the member a supplied parent leaves abstract
   // (`foreign.Base` is a dependency the sources do not supply): `?` for the unsupplied declaration
-  // (v1.md §2), which the front end words as the package it does not hold.
+  // (v1.md §2), which the front end words as the package it does not hold. C and D are abstract,
+  // so not final in the closed world: owner ruling 2026-12-22, which counts a final class's method
+  // past a parent it passes nothing, does not apply, and the counted body may implement C or D
+  // beside members Base leaves abstract.
   def foreignParent = {
     val found = entries("""
       import foreign.Base

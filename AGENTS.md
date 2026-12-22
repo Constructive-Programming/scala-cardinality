@@ -113,6 +113,17 @@ subclass, override or implementation exists outside them.
   parent whose members are not known (a class the classpath does not hold) may define anything: a
   member only such a parent may override is refused; `scala.Product` and the markers keep their
   known members.
+- A method of a class that is final in the closed world and extends a parent the classpath does
+  not hold is counted, provided the class passes that parent no argument (owner ruling
+  2026-12-22, register D46): nothing overrides the parent's members and its code gets nothing from
+  the class, so it adds no input. `final class Impl extends lib.Base { def g(): Box = ??? }`, `Box`
+  of 2 values: `Impl.g` is 2. It stays `?` where the class is not final, where an argument reaches
+  the parent by any route (a constructor clause, a trait parameter, a using clause), where the
+  compiler bound a signature name to the parent's member, and where the parent may hide something
+  the body reaches only by simple name (an enclosing method's parameter, the class's anonymous
+  using evidence). A Unit goal is 1 regardless (D12). This is not the overriding rule above. The
+  front end does not meet it yet (tasty-query cannot linearize such a class): its examples are
+  `Pending.knownLoss`.
 
 The analyzer does not certify that a body obeys the assumptions. A `0` means "no pure, total,
 parametric implementation", not "no Scala body compiles".

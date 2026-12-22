@@ -58,6 +58,7 @@
 (c) known loss | EnvironmentCompletenessSpec | an object with a parent outside the sources refuses the name
 (c) known loss | EnvironmentSoundnessSpec | an enum case pinned to one instantiation adds no value
 (c) known loss | EnvironmentSoundnessSpec | an inherited given loses to the class's own evidence
+(c) known loss | EnvironmentSoundnessSpec | count a final class's method past a parent it passes nothing
 (c) known loss | EnvironmentSoundnessSpec | evidence a later given of the block shadows adds no value
 (c) known loss | EnvironmentSoundnessSpec | evidence a named import or an export shadows adds no value
 (c) known loss | EnvironmentSoundnessSpec | evidence a nearer or same-level value shadows adds no value
@@ -92,6 +93,7 @@
 (c) known loss | MethodRefinementSpec | do not erase refinements on a known product
 (c) known loss | MethodRefinementSpec | preserve non-exact Tuple bounds as diagnostics
 (c) known loss | MethodTypePlaceholderSpec | retains upper and lower existential bounds in diagnostics
+(c) known loss | NameLookupSoundnessSpec | read a path the compiler bound past an unsupplied parent
 (c) known loss | NameLookupSoundnessSpec | read a self type's member before a package member of another file
 (c) known loss | NamespaceSpec | a family the body does not sum is named
 (c) known loss | NamespaceSpec | an enum's class case is the type it names

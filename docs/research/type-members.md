@@ -12,8 +12,11 @@ adversarial; compiler facts pinned against `memberfixture`), `MethodMatchProject
 **M0 — precedence.** Inside a template body a simple type name means, in order: a binder of a
 method or local scope, a type parameter of the template, a type member of the template's
 linearization (declared or inherited from a supplied parent), then enclosing scopes, packages and
-imports (environment readings, rule 10, already reads inherited names first and refuses a name an
-unsupplied parent may declare).
+imports (environment readings, rule 10, already reads inherited names first). Against a parent
+the classpath does not hold, the name is the one the compiler bound (rule T): a member that parent
+declares is not read (`a member the classpath does not hold: p`), and any other binding keeps its
+meaning; what such a parent's members add to a final class's method is register D46's (owner ruling
+2026-12-22).
 
 **M1 — members of a path.** A stable path is `this` of a template (also `C.this`, a self alias
 `outer =>`, or the implicit `this` of a member name), a parameter that is neither by-name nor
@@ -50,8 +53,9 @@ the model), when it has an instance: not a `final abstract` class, and no member
 and `>: A <: B` one only where A conforms to B). A structural type that only pins type members (`{ type X = A }`) has one value too,
 where each member is an alias or has exact or no bounds. A stable value's type-only refinement is
 read as its base when some value of the base has the refined members: the base is a supplied
-template a subclass may extend anywhere (not final, a value class, an object, sealed, privately
-constructed, or below an unsupplied parent), no member the refinement pins is already fixed or
+template a subclass may extend anywhere (not final, a value class, an object, sealed, or privately
+constructed; a base below a parent the classpath does not hold is not read, `a member the classpath
+does not hold: p`), no member the refinement pins is already fixed or
 bounded along the base, and a refined bound is exact or one-sided (`<: U`, met by `Nothing`;
 `>: L`, met by `Any`) and meets no alias, class or opposite bound along the base. Otherwise the
 refined type may have no value (`Boolean { type X }`, `F { type X = String }` for a final `F` with
@@ -162,10 +166,11 @@ produce (`D.other` would read ω, true 1).
   `final abstract` class); `abstract type member X of C is fixed: its constructor is private` (or
   `the constructor of B is private` for an ancestor, `Q is private`, `L is local`); `… of p is
   fixed by the cases of sealed S` (only where every case is closed); `abstract type member p#X is
-  fixed: p is not overridable in C` (or `p is a local value`); `type member X of C.this may be
-  defined by unsupplied parent P`.
+  fixed: p is not overridable in C` (or `p is a local value`). A type member the compiler bound to
+  a parent the classpath does not hold is `a member the classpath does not hold: p` (rule T; the
+  source front end's `may be defined by unsupplied parent P` is gone).
 - `refinement not shown satisfiable: B { … } (<why>)` — `B is final`, `is sealed`, `has a private
-  constructor`, `already defines X`, `unsupplied parent P`, `B is not a supplied template`;
+  constructor`, `already defines X`, `B is not a supplied template`;
   `abstract refined member has non-exact bounds: <declaration>` for a refinement's own bounds.
 - `structural refinement with term members: …` (a term member no supplied base declares); a
   refinement outside a stable input position, or one narrowing its base's own term, keeps `refined

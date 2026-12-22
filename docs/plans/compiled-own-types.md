@@ -21,7 +21,7 @@ abstract type member reached through a path read as open, and the leftovers belo
 - Tests (`core/testFull`, a snapshot at `bef5640`, 2026-11-17, that nothing keeps current): 2,062
   examples, 0 failures, 368 pending (526 at `b53f9bf`): (c) known
   loss 306, rejected fixture 54, uncompiled support 6, and 2 of `ArticleCardinalitySpec`'s own
-  targets; [pending.txt](compiled-own-types/pending.txt) lists the 267 `Pending.*` examples
+  targets; [pending.txt](compiled-own-types/pending.txt) lists the 269 `Pending.*` examples
   (`PendingInventorySpec` checks it). The leftover cleanup re-pinned the two (a) examples
   (`ReportHygieneSpec`: the refinement layouts now agree on a count, not on an old refusal;
   operator names compare as a set, not in the old row order) and removed the empty (b) and count-differs classes.

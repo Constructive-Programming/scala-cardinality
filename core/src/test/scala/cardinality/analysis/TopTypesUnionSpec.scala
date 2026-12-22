@@ -355,8 +355,9 @@ class TopTypesUnionSpec extends Specification {
   // Scala 3.9.0 reads `final class E(val a: Any) extends ext.X` with `scala.Any` even when X
   // declares `type Any = Boolean`; the members inside see X's. The withheld X declares none, and an
   // unsupplied parent rebinds no root-import name (v1.md §2): k's result is `scala.Any`, an output,
-  // ω. E is final, so X's members are concrete code over E's fields, and k reads a (an input top,
-  // one value) and n (2): ω^2, the ωⁿ tier. Today the front end refuses k for the package `ext`.
+  // ω. E is final and passes X nothing (owner ruling 2026-12-22), so X's members are concrete code
+  // over E's fields, and k reads a (an input top, one value) and n (2): ω^2, the ωⁿ tier. Today the
+  // front end refuses k for the package `ext`.
   def ctorOutsideParents = {
     val code =
       "final class E(val a: Any, val n: Boolean) extends ext.X { def k(): Any = a }" + ext(
@@ -839,8 +840,9 @@ class TopTypesUnionSpec extends Specification {
 
   // Inside O, `Mixin` is the withheld `ext.Base.Mixin` (scalac resolved it, rule T): a dependency's
   // class, which cannot extend the sources that depend on it, so P and Q stay apart, as in
-  // foreignParent. O is an object, so Base's members are concrete code that adds no choice: P | Q
-  // is P1 + Q1, 2 results over p's one value, 2. Today the front end refuses for the package `ext`.
+  // foreignParent. O is an object passing Base nothing (owner ruling 2026-12-22), so Base's members
+  // are concrete code that adds no choice: P | Q is P1 + Q1, 2 results over p's one value, 2. Today
+  // the front end refuses for the package `ext`.
   def unreadParent =
     count(
       "import ext.Base\nobject O extends Base {\n  sealed trait P\n  case object P1 extends P with Mixin\n" +

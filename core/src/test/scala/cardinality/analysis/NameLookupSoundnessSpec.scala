@@ -26,7 +26,9 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
       resolve a parent clause through a wildcard import                 $wildcardParent
     Inherited member objects
       read a path through an object the template inherits               $inheritedObjectPath
-      refuse a path an unsupplied parent may bind                       $unsuppliedObjectPath
+      read a path the compiler bound past an unsupplied parent          ${Pending.knownLoss(
+      unsuppliedObjectPath
+    )}
     Scopes Scala does not open
       read the package's member, not the companion's, in a class        $companionMember
       read a self type's member before a package member of another file ${Pending.knownLoss(
@@ -170,18 +172,17 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
 
   // `lib.Base` is not supplied and may declare an `object c` (3.9.0: with `trait Base { object c {
   // type X = Boolean } }`, `def g(): c.X = true` compiles beside `w.c.X = Unit`). The compiler
-  // names the path (rule T), but g's body reads `this`'s members, which Base may add: `?` for the
-  // unsupplied declaration (v1.md §2), never `w.c.X`'s 1. The front end words it as the package it
-  // does not hold.
+  // names the path (rule T) against the real Base: had Base declared `c`, the TASTy would read
+  // `W.this.c.X`, a member the analysis cannot read, and g would stay `?`. Here it is `w.c.X`,
+  // Unit, and W is final in the closed world (nothing supplied extends it) and passes Base no
+  // argument, so Base's members add no input (owner ruling 2026-12-22): 1, as D12 gives a Unit goal
+  // anyway. The front end refuses it today, naming the package `lib` it does not hold.
   def unsuppliedObjectPath =
-    refused(
-      counts(
-        "c.scala" -> "package w\nobject c { type X = Unit }",
-        "w.scala" -> ("package w\nclass W extends lib.Base { def g(): c.X = ??? }" +
-          cardinality.Compiled.withheld("package lib\ntrait Base"))
-      )("w.W.g"),
-      "a member the classpath does not hold: lib"
-    )
+    counts(
+      "c.scala" -> "package w\nobject c { type X = Unit }",
+      "w.scala" -> ("package w\nclass W extends lib.Base { def g(): c.X = ??? }" +
+        cardinality.Compiled.withheld("package lib\ntrait Base"))
+    )("w.W.g") === Count.Finite(1)
 
   // Scala does not bring a companion's members into the class's scope, or the other way round:
   // with `p.T = Unit` in another file, 3.9.0 types `T` in `C` (and in `D`'s companion, and

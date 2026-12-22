@@ -1531,12 +1531,14 @@ refused (`inherited type member not resolved: X (type arguments of P)`). A paren
 define alias members it passes on like its declarations; they are not followed, so a name one may
 define — a selector that names it in a namespace that has one, a wildcard whose namespace binds it,
 or a namespace not read — is refused (`inherited type member not resolved: Boolean (exports of B)`).
-A parent outside the sources may declare any name, so where the meaning would otherwise come from a
-package, an import or the root imports the name is refused (`inherited type member not resolved: X
-(unsupplied parent P)`; for a path's first name, a term, `inherited term member not resolved: x
-(…)`), unless the stdlib model knows the parent declares no type member (D16), spelled where no
-source binds it — the method side's guard (`InheritedTypeMembers`), with the same reasons, so a lent
-slot refuses where it does (before D29 the estimate read the builtin there). (2) *Package members*:
+A parent outside the sources may declare any name, but the TASTy front end reads the name the
+compiler bound against the real parent (rule T): a name bound to a member such a parent declares is
+a member the analysis cannot read, refused (`a member the classpath does not hold: p`), and a name
+bound to a package, an import or the root imports keeps that meaning (D37). (The source front end
+refused every such name, `inherited type member not resolved: X (unsupplied parent P)`, with the
+method side's guard `InheritedTypeMembers`; neither exists now.) What the parent's members add to
+a method of the class is D46's: counted where the class is final and passes the parent nothing
+(owner ruling 2026-12-22), refused otherwise. (2) *Package members*:
 a package holds what its package object's parents pass on and what its files' top-level exports
 define; a read inside the package that finds a name nowhere nearer binds such a member over the root
 imports. An export over an object the package defines, written where its file imports nothing before
@@ -1591,8 +1593,8 @@ names](stored-value-names.md).
   `GroundEnvironmentSpec.shadowedPosition`, `constructorScope`, `symbolicDisagreement` (the lent
   slot now agrees with the method side: 2^64, 2, 2^(2^16)), `StdlibModelSpec.constructorExempt`
   (`In(b: Boolean)` in `trait Outer extends lib.Base`: refused, not 2), and the method side's
-  term-head wording (`NameLookupSoundnessSpec.unsuppliedObjectPath`,
-  `UnsuppliedWildcardSpec`: `inherited term member not resolved: c`).
+  term-head wording (`UnsuppliedWildcardSpec`: `inherited term member not resolved: c`;
+  `NameLookupSoundnessSpec.unsuppliedObjectPath` read so too, and is now D46's target, 1).
 
 **Boundary.** Not a counting rule: it decides which declaration a name denotes. Members of a
 parent applied to type arguments, export clauses that read imports or name anything but a plain
@@ -2079,7 +2081,9 @@ template does extend keeps the refusal of a record only its scope instantiates. 
 change the signature or the type): a receiver asks the closed world for them instead
 (`Resolver.overriding`). The closed world does not settle a name the analysis cannot resolve:
 unresolved override identity, a sealed family extended through an alias, and the stored-value
-estimate's open abstractions (a trait any implementation may extend) keep their reasons.
+estimate's open abstractions (a trait any implementation may extend) keep their reasons. A final
+class whose parent the classpath does not hold is D46's (owner ruling 2026-12-22): its methods are
+counted where it passes that parent nothing; that is not the overriding refusal above.
 
 ## D40. A value built before the receiver is not the receiver
 
@@ -2409,6 +2413,44 @@ against its source (docs/plans/estimates.md).
 
 **Boundary.** Variables are kept only where each is a parameter or member the row is written under
 and no two share a name (`Held.scoped`); a member through a path (`h.M`) stays open.
+
+## D46. A final class's method is counted past an unsupplied parent it passes nothing
+
+**Decision** (owner ruling 9, 2026-12-22, option a; v1.md §2, closed world). A method of a class
+that is final in the closed world (D39: written `final`, an object, or a concrete class no supplied
+template extends) and extends a parent the classpath does not hold is counted as if the parent
+added nothing, provided the class passes that parent no argument by any route.
+`final class Impl extends lib.Base { def g(): Box = ??? }`, `Box(b: Boolean)`, `lib.Base` withheld:
+`Impl.g` is 2.
+
+**Derivation.** The class is final, so nothing overrides the parent's members, and the parent's
+code gets no argument from it. The parent cannot name the sources (it was compiled before them), so
+whatever its members compute is a function of nothing beyond the class's own fields and members,
+which the count reads already: concrete code, which adds no choice (D19), as an object's or a final
+class's supplied parents do (D39). The compiler bound every name of the signature against the real
+parent (rule T), so a name the parent declares reads as that member and is refused on its own.
+
+**Evidence.** Targets, pending while the front end refuses them (`Pending.knownLoss`):
+`EnvironmentSoundnessSpec.unsuppliedParentName` (`w.C.g` 1, `w.C.b` 2, `w.I.g` 1,
+`w.Holder.Impl.g` 2, `v.S.g` 1), `NameLookupSoundnessSpec.unsuppliedObjectPath` (`w.W.g` 1),
+`TopTypesUnionSpec.ctorOutsideParents` (`E.k` ω²) and `unreadParent` (`O.pq` 2),
+`StdlibModelSpec.fixedParent` (`O.f`, `C.f` 1). Refusals the ruling keeps, plain:
+`EnvironmentSoundnessSpec.unsuppliedParentReach`, `TypeMemberSpec.foreignParent` (abstract `C`,
+`D`), `StdlibModelSpec.openParent`, `nestedObject` and `constructorExempt`'s `K.g`.
+
+**Boundary.** Each of these keeps `?`: a class that is not final (abstract, a trait, or extended by
+a supplied template); an argument passed to the parent by a constructor clause, a trait parameter
+or a using clause the compiler fills, or to an unsupplied ancestor by a supplied class between
+(the parent may store it and show it); a signature name the compiler bound to the parent's member;
+and whatever the parent may take away rather than add: a name the class body reaches only by its
+simple name — an enclosing method's parameter or local, which has no qualified path (a local class
+capturing `seed`) — and a class's anonymous using evidence, which a parent given may tie with in
+implicit search (`EnvironmentSoundnessSpec.anonymousUnseen`, `E.f`). A Unit goal is 1 whatever is
+unresolved (D12). This is not D39's refusal of a member only such a parent may override, which is
+about overriding. Not implemented yet: tasty-query cannot linearize a class whose parent the
+classpath does not hold, and every reading that walks the class's linearization or its members
+(`World.templates`, `Scopes`, `Receivers`, member resolution through `this`) refuses with `a member
+the classpath does not hold: p`.
 
 ## How to extend this register
 
