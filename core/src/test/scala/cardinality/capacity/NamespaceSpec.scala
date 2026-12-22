@@ -26,14 +26,10 @@ class NamespaceSpec extends Specification {
       a class nested in an object resolves, in the file and across packages  $nestedMember
       nested objects resolve                                      $nestedObjects
       a recursion across an object boundary is one system         $crossObjectRecursion
-      an object's import and its own types shadow the enclosing body's  ${Pending.knownLoss(
-      objectShadowing
-    )}
+      an object's import and its own types shadow the enclosing body's  $objectShadowing
       an open trait of an object is read through it               $objectOpenTrait
       a generic member instantiates                               $objectGeneric
-      a member is read with the reasons its value rests on        ${Pending.knownLoss(
-      objectReasons
-    )}
+      a member is read with the reasons its value rests on        $objectReasons
       chained package clauses open the enclosing package          $packageClauses
       a single package clause opens only its own package          ${Pending.rejectedFixture(
       singleClause
@@ -46,19 +42,13 @@ class NamespaceSpec extends Specification {
       an enum's class case is the type it names                   ${Pending.knownLoss(enumCases)}
 
     Each file of a package reads with what that file adds
-      another file's explicit import is not lost across packages  ${Pending.knownLoss(
-      libraryImports
-    )}
+      another file's explicit import is not lost across packages  $libraryImports
       another file's chained clauses resolve across packages      $libraryClauses
-      a wildcard import names the package a name is read from     ${Pending.knownLoss(
-      wildcardImports
-    )}
+      a wildcard import names the package a name is read from     $wildcardImports
       two wildcard imports that bind a name leave it ambiguous    ${Pending.rejectedFixture(
       ambiguousWildcards
     )}
-      an imported name is not open because another package's is   ${Pending.knownLoss(
-      importedOpenReason
-    )}
+      an imported name is not open because another package's is   $importedOpenReason
 
     Class members and module members are apart
       an instance path reads the class, a module path the object  $membersByOwner
@@ -84,35 +74,34 @@ class NamespaceSpec extends Specification {
       a parameter shadows a sibling type and a base type          $bindersShadow
       an instantiation reads its own definition's binders only    $instantiationBinders
       an object's type shadows an enclosing parameter             $innerTypeShadowsBinder
-      only a definition's own recursion borrows its fixed point   ${Pending.knownLoss(
-      selfInstantiation
-    )}
+      only a definition's own recursion borrows its fixed point   $selfInstantiation
       a nested definition's binder stays a reason whatever its spelling  $nestedBinders
-      a sealed child's own parameters are not the parent's        ${Pending.knownLoss(childBinders)}
+      a sealed child's own parameters are not the parent's        $childBinders
 
     Sealed families and lazy cycles say why they have no number
       a family the body does not sum is named                     ${Pending.knownLoss(
       unsummedFamily
     )}
-      a lazy cycle through a strict field, and one not completed  ${Pending.knownLoss(lazyCycle)}
+      a lazy cycle through a strict field, and one not completed  $lazyCycle
 
     A constructor slot is read where the constructor is written
-      a qualified foreign name borrows nothing                    ${Pending.knownLoss(
-      slotQualified
-    )}
-      an imported name borrows no same-named source type          ${Pending.knownLoss(slotImported)}
+      a qualified foreign name borrows nothing                    $slotQualified
+      an imported name borrows no same-named source type          $slotImported
       an object's own type wins over another package's            $slotNested
-      a slot never lends a size resting on an unknown name        ${Pending.knownLoss(slotReasons)}
+      a slot never lends a size resting on an unknown name        $slotReasons
       a slot reads a type defined in several packages in its own  $slotOwnPackage
       a local class's slot reads the block around it              $slotLocal
       a sibling parameter's path reads its declared type          $slotParameterPath
-      a refused slot names what the estimate stopped at           ${Pending.knownLoss(slotRefusal)}
+      a refused slot names what the estimate stopped at           $slotRefusal
     """
 
   import Definition.Kind.*
 
-  private val widget = "unresolved[Widget (imported from zz.Widget, not supplied)]"
-  private val schema = "Schema (imported from zz.Schema, not supplied)"
+  // A withheld declaration is an unsupplied one: a row resting on it is `?` (v1.md §2), and the
+  // TASTy front end names the first member its classpath does not hold.
+  private val Missing = "not read from compiled classes yet: a member the classpath does not hold: "
+  private def missing(name: String) = s"unresolved[$Missing$name]"
+  private val widget = missing("zz")
 
   // `zz.Widget`, which no source set supplies: the method side is compiled against it.
   private val zzWidget = cardinality.Compiled.withheldFile("package zz\nclass Widget")
@@ -210,7 +199,8 @@ class NamespaceSpec extends Specification {
     ) === "4"
 
   // `Outer` holds an `Inner`, which holds a `Schema` nobody supplied: a reference to `Outer` is no
-  // more bounded than `Inner` is. `Pair[Boolean]` binds `A`, so only `Schema` remains.
+  // more bounded than `Inner` is. `Pair[Boolean]` binds `A`, so only `Schema` remains: `?`, an
+  // unsupplied declaration (v1.md §2).
   def objectReasons = {
     val found = rows(
       """|object Taint {
@@ -222,7 +212,7 @@ class NamespaceSpec extends Specification {
          |type P = Taint.Pair[Boolean]
          |""".stripMargin + cardinality.Compiled.withheld("class Schema")
     )
-    (found(("X", Alias)) === "unresolved[Schema]").and(found(("P", Alias)) === "unresolved[Schema]")
+    (found(("X", Alias)) === missing("Schema")).and(found(("P", Alias)) === missing("Schema"))
   }
 
   // `package a; package b` opens `a` and `a.b`, so `W` is `a.W` (2). A source with no package
@@ -396,8 +386,8 @@ class NamespaceSpec extends Specification {
     )(("Outer#Inner.Use", Class)) === "2"
 
   // `Schema.Type` under `import org.apache.avro.Schema` is not the unrelated `Type()` (1 value),
-  // and the reason names the import its first name rests on — the method side's, which names the
-  // path the import binds; the estimate's refusal of the same name is not repeated.
+  // and the reason names what the withheld path lacks: the package `apache` of `org`, an unsupplied
+  // declaration, `?` (v1.md §2); the estimate's refusal of the same name is not repeated.
   def slotQualified =
     constructor(
       "dev.k.DirectKind.<init>",
@@ -406,20 +396,17 @@ class NamespaceSpec extends Specification {
       cardinality.Compiled.withheldFile(
         "package org.apache.avro\nclass Schema\nobject Schema { class Type }"
       ),
-    ) === Count.Unresolved(
-      List(
-        "declaration not supplied: org.apache.avro.Schema.Type (selected through named import Schema)"
-      )
-    )
+    ) === Count.Unresolved(List(s"${Missing}apache"))
 
-  // `Widget` is `zz.Widget`, whose declaration nobody supplied, not the source's Widget (2 values).
+  // `Widget` is `zz.Widget`, whose declaration nobody supplied, not the source's Widget (2 values):
+  // `?`, an unsupplied declaration (v1.md §2).
   def slotImported =
     constructor(
       "dev.k.UsesImported.<init>",
       "K.scala" -> "package dev.k\nimport zz.Widget\nfinal case class UsesImported(w: Widget)",
       "U.scala" -> "package somewhere.unrelated\nfinal case class Widget(x: Boolean)",
       zzWidget,
-    ) === Count.Unresolved(List("declaration not supplied: zz.Widget (named import Widget)"))
+    ) === Count.Unresolved(List(s"${Missing}zz"))
 
   // `Kind` is `Holder.Kind` = 1 + 1 = 2, not another package's `Kind(a: Int)` (2^32).
   def slotNested =
@@ -436,9 +423,7 @@ class NamespaceSpec extends Specification {
       "Out.<init>",
       "R.scala" -> "final case class In(s: Schema)\nfinal case class Out(i: In)",
       cardinality.Compiled.withheldFile("class Schema"),
-    ) === Count.Unresolved(
-      List(s"declaration not supplied: Schema (${"not declared in the sources or stdlib-model/1"})")
-    )
+    ) === Count.Unresolved(List(s"${Missing}Schema"))
 
   // `PathStep` is defined in two packages; read in `a`, its own, it is the enum: Field(Boolean) +
   // Index(Unit) = 2 + 1 = 3, so Option[PathStep] = 1 + 3 = 4 — never `b`'s 2^32.
@@ -477,9 +462,7 @@ class NamespaceSpec extends Specification {
       "f.FailureException.<init>",
       "F.scala" -> "package f\nenum Failure { case Missing(at: Int); case Failed(cause: Widget) }\nfinal class FailureException(val failure: Failure)",
       cardinality.Compiled.withheldFile("package f\nclass Widget"),
-    ) === Count.Unresolved(
-      List("declaration not supplied: Widget (not declared in the sources or stdlib-model/1)")
-    )
+    ) === Count.Unresolved(List(s"${Missing}Widget"))
 
   // `Red` is both a case object extending `Light` and an alias (`p1`) or a class (`p1b`, the
   // object's companion); the sum takes the module: |Light| = |Red.type| + |Green.type| = 2.
@@ -525,8 +508,7 @@ class NamespaceSpec extends Specification {
       .and(found(("p.Z", Alias)) === widget)
       .and(found(("p.HoldsUse", Class)) === widget)
       .and(
-        constructor("p.HoldsUse.<init>", files*) ===
-          Count.Unresolved(List("declaration not supplied: zz.Widget (named import Widget)"))
+        constructor("p.HoldsUse.<init>", files*) === Count.Unresolved(List(s"${Missing}zz"))
       )
   }
 
@@ -543,9 +525,9 @@ class NamespaceSpec extends Specification {
       .and(found(("c.UsesZ", Class)) === "2")
   }
 
-  // `import foreign.*` names no supplied package: `Json` and `Obj` are not `x`'s (they may be
-  // `foreign`'s), so both stay reasons. `import x.*` names `x`, which outranks package `p`'s own
-  // `Obj` from another file (scalac binds `x.Obj`): 2 each.
+  // `import foreign.*` names the withheld package `foreign`: scalac binds `Json` and `Obj` there,
+  // not to `x`'s, so both are unsupplied declarations, `?` (v1.md §2). `import x.*` names `x`,
+  // which outranks package `p`'s own `Obj` from another file (scalac binds `x.Obj`): 2 each.
   def wildcardImports = {
     val x = wildcardTarget
     val foreign = rowsOf(
@@ -558,8 +540,8 @@ class NamespaceSpec extends Specification {
       "p/P1.scala" -> "package p\nfinal case class Obj(u: Unit)",
       "p/P2.scala" -> "package p\nimport x.*\nfinal case class UseBare(j: Obj)\ntype J = Json.Obj",
     )
-    (foreign(("y.J", Alias)) === "unresolved[Json.Obj (may be imported by foreign.*)]")
-      .and(foreign(("y.UseBare", Class)) === "unresolved[Obj (may be imported by foreign.*)]")
+    (foreign(("y.J", Alias)) === missing("foreign"))
+      .and(foreign(("y.UseBare", Class)) === missing("foreign"))
       .and(named(("p.UseBare", Class)) === "2")
       .and(named(("p.J", Alias)) === "2")
   }
@@ -652,7 +634,8 @@ class NamespaceSpec extends Specification {
 
   // `Q[A]` and `Q2[B]` are alpha-equivalent: each holds `O.P` instantiated at its own parameter,
   // and `P` holds an unsupplied `Schema`. Neither is P's own recursion, so neither borrows P's
-  // solved placeholder: both depend on their parameter and name Schema. `Chain[A]`'s reference to
+  // solved placeholder: both are `?` for the withheld Schema (v1.md §2), whatever their parameter;
+  // the front end names the package `zz` it lacks. `Chain[A]`'s reference to
   // itself inside its own equation is its recursion: Chain = 1 + Chain, least fixed point ω.
   def selfInstantiation = {
     val found = rows(
@@ -665,9 +648,9 @@ class NamespaceSpec extends Specification {
          |final case class Chain[A](next: Option[Chain[A]])
          |""".stripMargin + cardinality.Compiled.withheld("package zz\nclass Schema")
     )
-    (found(("Q", Class)) === s"unresolved[A, $schema]")
-      .and(found(("Q2", Class)) === s"unresolved[B, $schema]")
-      .and(found(("T", Class)) === s"unresolved[A, $schema]")
+    (found(("Q", Class)) === missing("zz"))
+      .and(found(("Q2", Class)) === missing("zz"))
+      .and(found(("T", Class)) === missing("zz"))
       .and(found(("Chain", Class)) === "ω")
   }
 
@@ -685,8 +668,9 @@ class NamespaceSpec extends Specification {
   }
 
   // `P` is not generic: `C[A] extends P` holds an `x: A` for every `A`, so no instantiation of `P`
-  // fixes it (the values range over everything): the family is not summed, and the reason says
-  // why — never `depends on A`, and never the ω a read of `O.P2` used to borrow.
+  // fixes it (the values range over everything): the family is not summed, `?`, and the reason
+  // names the subtype parameter no slot binds, which the front end reads as the value's own choice
+  // (as a path's member) — never `depends on A`, and never the ω a read of `O.P2` used to borrow.
   def childBinders = {
     val found = rows(
       """|sealed trait P
@@ -696,19 +680,17 @@ class NamespaceSpec extends Specification {
          |final case class UsesQ(q: O.P2)
          |""".stripMargin
     )
-    def unpinned(parent: String, child: String) =
-      s"unresolved[sealed family not summed: $parent (sealed subtype binds a parameter to no " +
-        s"slot of its parent: $child (A, of ${parent.split('.').last}))]"
-    (found(("P", Abstract)) === unpinned("P", "C"))
-      .and(found(("O.P2", Abstract)) === unpinned("P2", "C2"))
-      .and(found(("Q", Alias)) === unpinned("O.P2", "C2"))
-      .and(found(("UsesQ", Class)) === unpinned("O.P2", "C2"))
+    (found(("P", Abstract)) === "open[C.A]")
+      .and(found(("O.P2", Abstract)) === "open[C2.A]")
+      .and(found(("Q", Alias)) === "open[C2.A]")
+      .and(found(("UsesQ", Class)) === "open[C2.A]")
   }
 
   // A sealed intermediate is summed in turn (A = |B| = |C| = 2), a parent extended with arguments
-  // through its slots (`Opt[X]` = |X|: a function of the instantiation); an abstract subtype that
-  // is not sealed is open to extension, so its family is not summed: named, never the dash an open
-  // abstraction reads.
+  // through its slots (`Opt[X]` = |X|: a function of the instantiation). An abstract subtype that
+  // is not sealed is a reference to an open trait (closed world): any tuple of its members, and Mid
+  // has none, so it holds one value, apart from K: O2 = 1 + 1 = 2, never the dash an open
+  // abstraction reads. Today the front end does not read a family with an abstract subtype.
   def unsummedFamily = {
     val found = rows(
       "sealed trait A\nsealed trait B extends A\nfinal case class C(b: Boolean) extends B\nsealed trait Opt[X]\nfinal case class Som[X](x: X) extends Opt[X]\nsealed trait O2\ntrait Mid extends O2\ncase object K extends O2"
@@ -716,8 +698,7 @@ class NamespaceSpec extends Specification {
     (found(("A", Abstract)) === "2")
       .and(found(("Opt", Abstract)) === "instantiation[X]")
       .and(
-        found(("O2", Abstract)) ===
-          "unresolved[sealed family not summed: O2 (an abstract subtype open to extension: Mid)]"
+        found(("O2", Abstract)) === "2"
       )
   }
 
@@ -726,7 +707,8 @@ class NamespaceSpec extends Specification {
   // c))`): per lap the label space 2 × 1, an endless Boolean stream, 2^ω = ω, in one body or across
   // an object, and on every row above it. `O.Ks(p: (O.Ks, () => O.Ks))` names itself strictly and
   // lazily in one field, which the ν completion cannot tell apart: not completed, every row on or
-  // above it is `?`. A completed lazy cycle keeps its number: St = νX. 2·X = ω, read through `O`.
+  // above it is `?`, named by the cycle's full name. A completed lazy cycle keeps its number: St =
+  // νX. 2·X = ω, read through `O`.
   def lazyCycle = {
     val found = rows(
       """|final class S(val head: Boolean, tail0: => O.Cell)
@@ -746,8 +728,16 @@ class NamespaceSpec extends Specification {
       .and(found(("UsesCell", Class)) === "ω")
       .and(found(("S2", Class)) === "ω")
       .and(found(("Cell2", Class)) === "ω")
-      .and(found(("O.Ks", Class)) === "unresolved[lazy cycle not completed: Ks]")
-      .and(found(("UsesKs", Class)) === "unresolved[lazy cycle not completed: O.Ks]")
+      .and(
+        found(
+          ("O.Ks", Class)
+        ) === "unresolved[not read from compiled classes yet: lazy cycle not completed: O.Ks]"
+      )
+      .and(
+        found(
+          ("UsesKs", Class)
+        ) === "unresolved[not read from compiled classes yet: lazy cycle not completed: O.Ks]"
+      )
       .and(found(("UsesSt", Class)) === "ω")
   }
 

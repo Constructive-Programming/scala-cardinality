@@ -31,16 +31,10 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       library and Predef results applied again                          $libraryClauses
       clauses a callee takes are its own                                $ownClauses
     Runtime classes, alias chains and verdicts
-      classOf of an array of a type variable reifies the variable       ${Pending.knownLoss(
-      reifiedClasses
-    )}
-      a conversion behind any number of aliases is found                ${Pending.knownLoss(
-      aliasChains
-    )}
+      classOf of an array of a type variable reifies the variable       $reifiedClasses
+      a conversion behind any number of aliases is found                $aliasChains
       a given conversion the body does not apply is no candidate       $doubtedConversions
-      a listed namespace's wildcard binds its own terms only            ${Pending.knownLoss(
-      listedTerms
-    )}
+      a listed namespace's wildcard binds its own terms only            $listedTerms
       a deferred inline member is an inline body's capability          $deferredMembers
       a passing body is eliminated by the solver like its def twin      $solverTwins
       a conversion the body does not apply is never inserted           $privateConversions
@@ -280,7 +274,8 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  inline def fixedArr[A]: Boolean = isIntArr(classOf[Array[Int]])
       |  inline def listOf[A]: Boolean = isIntArr(classOf[List[A]])
       |}""".stripMargin)
-    val reifies = "reifies with classOf the class of Array[A] at run time"
+    // Type reification refuses (v1.md §2, inline methods): each expansion's `A` is another class.
+    val reifies = "reifies the class of Array[A] at run time, which each expansion instantiates"
     refused(found("C.intArr"), reifies)
       .and(refused(found("C.sameArr"), reifies))
       .and(found("C.fixedArr") === Count.Finite(2))
@@ -288,7 +283,9 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
   }
 
   // Fixture aliases: f(1) prints "none", then "abcd" under a call-site given String — nine aliases
-  // deep (review-A6 q depth8: eight were past the old cut-off and counted).
+  // deep (review-A6 q depth8: eight were past the old cut-off and counted). The body `x` is typed
+  // where it is written, through the inline given, whose summonFrom compiles to an inline match: a
+  // compile-time operation, `?` (register D43). The given is named by its line.
   def aliasChains = {
     val aliases = (2 to 9).map(n => s"type A$n[X, Y] = A${n - 1}[X, Y]").mkString("\n")
     val found = rows(s"""import scala.compiletime.summonFrom
@@ -296,7 +293,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |$aliases
       |inline given A9[Int, String] = (x: Int) => summonFrom { case s: String => s; case _ => "none" }
       |object U { inline def f(x: Int): String = x }""".stripMargin)
-    refused(found("U.f"), "may expand the inline conversion given A9[Int, String]")
+    refused(found("U.f"), "calls inline method <given@11>, which uses inline match")
   }
 
   // `forgetful.*` binds the supplied `p.forgetful` (the withheld `zzz` declares no `forgetful`). A
@@ -326,7 +323,8 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
 
   // `scala.quoted.*` declares the terms `Varargs` and `quotes` and no term `ExprMap` (a trait
   // alone): it binds `Varargs` over another file's object of the name, and leaves `ExprMap` the
-  // package's (probes/a7fix1/listed, valid Scala 3.9.0).
+  // package's (probes/a7fix1/listed, valid Scala 3.9.0). `scala.quoted.Varargs` is part of the
+  // quotes API, a compile-time operation: `?`.
   def listedTerms = {
     val found = counts(
       "p/defs.scala" ->
@@ -339,7 +337,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
            |  inline def viaExprMap(x: Boolean): Boolean = { val v = ExprMap; x }
            |}""".stripMargin
     )
-    refused(found("p.U.viaVarargs"), "reads Varargs, which the wildcard import scala.quoted.*")
+    refused(found("p.U.viaVarargs"), "uses scala.quoted.Varargs")
       .and(found("p.U.viaExprMap") === Count.Finite(4))
   }
 

@@ -17,9 +17,7 @@ class GeneralInfixApplicationSpec extends Specification {
       enforces the same source constructor arity                          ${Pending.rejectedFixture(
       arity
     )}
-      reports missing external effect dependencies rather than syntax     ${Pending.knownLoss(
-      externalEffects
-    )}
+      reports missing external effect dependencies rather than syntax     $externalEffects
       reads an infix source trait as the record prefix syntax reads        $effectRepresentation
   """
 
@@ -93,16 +91,15 @@ class GeneralInfixApplicationSpec extends Specification {
     )
     // The callee is read first: with `<` unsupplied, nothing says whether its arguments are types
     // or constructors, so the missing callee is the one true reason, whatever its arguments name.
-    // The fixtures are compiled against these declarations, which the analysis is not given.
+    // The fixtures are compiled against these declarations, which the analysis is not given: an
+    // unsupplied declaration, `?` (v1.md §2), named by the class `<` the classpath lacks.
     val effects = cardinality.Compiled.withheld("class <[A, S]\nclass Env[A]\nclass Var[A]")
     pairs
       .map { (infix, prefix) =>
         (count("", infix, effects) === count("", prefix, effects))
           .and(
             count("", infix, effects) === Count.Unresolved(
-              List(
-                s"declaration not supplied: < (${"not declared in the sources or stdlib-model/1"})"
-              )
+              List("not read from compiled classes yet: a member the classpath does not hold: <")
             )
           )
       }

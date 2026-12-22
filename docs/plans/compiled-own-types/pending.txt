@@ -34,7 +34,6 @@
 (c) known loss | CardinalitySpec | and its row says so, not the placeholder ω
 (c) known loss | CardinalitySpec | sealed parent with abstract child
 (c) known loss | CardinalitySpec | sealed parent without concrete subtypes
-(c) known loss | CompiledSpec | a fixture with withheld support should keep the support out of the analysis: no row of its own, its declaration not supplied
 (c) known loss | ContextBindersSpec | a deeper binder of the same type hides the outer one
 (c) known loss | ContextBindersSpec | a nested using, given or own binder hides the outer one
 (c) known loss | ContextBindersSpec | a parameter an extends clause substitutes is the compiler's
@@ -69,13 +68,9 @@
 (c) known loss | EnvironmentSoundnessSpec | refuse evidence of a type related to another's
 (c) known loss | EnvironmentSoundnessSpec | tell tuples apart by arity, not when a component relates
 (c) known loss | ExistentialInputSpec | reject unimplemented wildcard bounds explicitly
-(c) known loss | GeneralInfixApplicationSpec | reports missing external effect dependencies rather than syntax
 (c) known loss | GroundEnvironmentSpec | a member reading the receiver is refused
 (c) known loss | GroundEnvironmentSpec | a self type's members shadow the builtin
 (c) known loss | HigherKindedBindingSpec | a bounded binder's evidence is not provably unrelated
-(c) known loss | HigherKindedBindingSpec | a foreign callee reports only itself
-(c) known loss | HigherKindedBindingSpec | a foreign evidence names the foreign type
-(c) known loss | HigherKindedBindingSpec | an export of a vocabulary name is not trusted
 (c) known loss | HigherKindedBindingSpec | an opaque argument outside its scope is no readable key
 (c) known loss | HigherKindedBindingSpec | operators are keyed by their eta-long lambda
 (c) known loss | HigherKindedRefusalSpec | a nested wildcard has no key
@@ -89,10 +84,7 @@
 (c) known loss | InlineMethodsSpec | a conversion is read by its type, wherever it may be found
 (c) known loss | InlineMethodsSpec | an import inside the body that the body applies nothing from
 (c) known loss | InlineMethodsSpec | implicit search through extensions, context functions, eta
-(c) known loss | InlineScopesSpec | a conversion behind any number of aliases is found
-(c) known loss | InlineScopesSpec | a listed namespace's wildcard binds its own terms only
 (c) known loss | InlineScopesSpec | a qualified this names its own template
-(c) known loss | InlineScopesSpec | classOf of an array of a type variable reifies the variable
 (c) known loss | KindedIdentitySpec | overloads that differ only in a binder's kind stay apart
 (c) known loss | MethodAnalysisSpec | bind a renamed import, not the name it leaves behind
 (c) known loss | MethodMatchProjectionSpec | do not confuse a case-class product with a tuple
@@ -105,26 +97,8 @@
 (c) known loss | MethodTypePlaceholderSpec | retains upper and lower existential bounds in diagnostics
 (c) known loss | NameLookupSoundnessSpec | refuse a path an unsupplied parent may bind
 (c) known loss | NameLookupSoundnessSpec | read a self type's member before a package member of another file
-(c) known loss | NamespaceScopingSpec | a family with a subtype outside the body is not summed
-(c) known loss | NamespaceScopingSpec | a ground slot the estimate refuses is the row's reason
-(c) known loss | NamespaceScopingSpec | a refusal names its clause, and an unreduced match type once
-(c) known loss | NamespaceScopingSpec | a wildcard over an unsupplied namespace may bind any name
-(c) known loss | NamespaceScopingSpec | an explicitly imported or bound constructor name is not the standard one
-(c) known loss | NamespaceScopingSpec | an export binds its template
 (c) known loss | NamespaceSpec | a family the body does not sum is named
-(c) known loss | NamespaceSpec | a lazy cycle through a strict field, and one not completed
-(c) known loss | NamespaceSpec | a member is read with the reasons its value rests on
-(c) known loss | NamespaceSpec | a qualified foreign name borrows nothing
-(c) known loss | NamespaceSpec | a refused slot names what the estimate stopped at
-(c) known loss | NamespaceSpec | a sealed child's own parameters are not the parent's
-(c) known loss | NamespaceSpec | a slot never lends a size resting on an unknown name
-(c) known loss | NamespaceSpec | a wildcard import names the package a name is read from
 (c) known loss | NamespaceSpec | an enum's class case is the type it names
-(c) known loss | NamespaceSpec | an imported name borrows no same-named source type
-(c) known loss | NamespaceSpec | an imported name is not open because another package's is
-(c) known loss | NamespaceSpec | an object's import and its own types shadow the enclosing body's
-(c) known loss | NamespaceSpec | another file's explicit import is not lost across packages
-(c) known loss | NamespaceSpec | only a definition's own recursion borrows its fixed point
 (c) known loss | NestedScopesSpec | a case clause's binder is refused, never counted
 (c) known loss | NestedScopesSpec | a case pattern or guard leaves the typing context as it is
 (c) known loss | NestedScopesSpec | a comprehension's binder is a lambda parameter
@@ -137,8 +111,6 @@
 (c) known loss | OwnersAndRecordsSpec | an extension, a parent's field, an overload or a later clause too
 (c) known loss | OwnersAndRecordsSpec | an overridable member of the leaf or a parent opens the family
 (c) known loss | OwnersAndRecordsSpec | any other reading, a wider type or an overridden field, refuses
-(c) known loss | PolyLambdaCardinalitySpec | leaves other rank-polymorphic functions unresolved
-(c) known loss | PolyLambdaCardinalitySpec | reads a nested context function as a function
 (c) known loss | PolymorphicMemberSpec | one whose type may be empty is refused
 (c) known loss | PolymorphicMemberSpec | records of unrelated traits are distinct evidence
 (c) known loss | PureCodeSpec | an open subclass's overridable members are reasons
@@ -167,38 +139,13 @@
 (c) known loss | StdlibModelSpec | a fixed receiver's parents are implemented
 (c) known loss | StdlibModelSpec | a listed namespace counts only through the library's head
 (c) known loss | StdlibModelSpec | a listed namespace's member reads the model
-(c) known loss | StdlibModelSpec | a name found nowhere says the information is absent
-(c) known loss | StdlibModelSpec | a named import names the path it binds
-(c) known loss | StdlibModelSpec | a nested object reads its open owner's parents
-(c) known loss | StdlibModelSpec | a package scala of the sources outranks the root package
-(c) known loss | StdlibModelSpec | a renamed import names the path and the name
 (c) known loss | StdlibModelSpec | a sealed template with a subtype something extends is fixed
-(c) known loss | StdlibModelSpec | a selection through an import names the full path
-(c) known loss | StdlibModelSpec | a supplied namespace's missing member names the wildcard
 (c) known loss | StdlibModelSpec | an Array of a singleton needs its widened type's ClassTag
-(c) known loss | StdlibModelSpec | an import's own head may be rebound
-(c) known loss | StdlibModelSpec | an open template's foreign parent is reported
 (c) known loss | StdlibModelSpec | an unresolved path's singleton is the one value it names
-(c) known loss | StdlibModelSpec | dependency namespaces are listed from their artifacts
 (c) known loss | StdlibModelSpec | listed stdlib namespaces shadow no model name
-(c) known loss | StoredValueSoundnessSpec | a bottom pin is the standard library's Nothing
-(c) known loss | StoredValueSoundnessSpec | a bound reads alike only beside its parent
-(c) known loss | StoredValueSoundnessSpec | a case is passed over only when provably disjoint
-(c) known loss | StoredValueSoundnessSpec | a constructor's slots are its declaration's, never its name
-(c) known loss | StoredValueSoundnessSpec | a cycle through a value's type member has no count
-(c) known loss | StoredValueSoundnessSpec | a data constructor is the standard library's
-(c) known loss | StoredValueSoundnessSpec | a match type in a subtype reduces on the parent's arguments
 (c) known loss | StoredValueSoundnessSpec | a match type stuck on its own parameters is theirs
-(c) known loss | StoredValueSoundnessSpec | a parent name an object rebinds names another type
-(c) known loss | StoredValueSoundnessSpec | a reference carries the reasons of what it reads
-(c) known loss | StoredValueSoundnessSpec | a subtype varies as the slot it binds, or is refused
-(c) known loss | StoredValueSoundnessSpec | an anonymous instance, or a subtype reached twice
-(c) known loss | StoredValueSoundnessSpec | an enum case pinned to one instantiation is refused
 (c) known loss | StoredValueSoundnessSpec | context bounds are constructor inputs
 (c) known loss | StoredValueSoundnessSpec | every class of reasons renders, unresolved first
-(c) known loss | StoredValueSoundnessSpec | literals and tuple elements are told apart
-(c) known loss | StoredValueSoundnessSpec | recursion through a function's domain has no count
-(c) known loss | StoredValueSoundnessSpec | unpinned, pinned or bounded subtype parameters
 (c) known loss | SyntaxFeaturesSpec | a dependent function's named parameter is not a field
 (c) known loss | SyntaxFeaturesSpec | a match type is stuck on a named tuple
 (c) known loss | SyntaxFeaturesSpec | a named tuple and its tuple share a runtime class
@@ -229,23 +176,10 @@
 (c) known loss | TargetViewsSpec | an η-expanded method is not run: a possible view
 (c) known loss | TargetViewsSpec | implicit search selecting a given that re-enters
 (c) known loss | TopTypesUnionSpec | Any absorbs a union, even an unresolvable alternative
-(c) known loss | TopTypesUnionSpec | Unit and its products beside an unresolved name; Any is not
-(c) known loss | TopTypesUnionSpec | a case extending through an alias
-(c) known loss | TopTypesUnionSpec | a case shared by two sealed families
-(c) known loss | TopTypesUnionSpec | a constructor's positions are value spaces, not goals
 (c) known loss | TopTypesUnionSpec | a constructor's types are read outside its class's parents
-(c) known loss | TopTypesUnionSpec | a family whose shape misses an enum-case subclass
 (c) known loss | TopTypesUnionSpec | a foreign parent cannot extend the sources
 (c) known loss | TopTypesUnionSpec | a parent an unread parent may declare
-(c) known loss | TopTypesUnionSpec | a result with more values keeps the environment's reason
 (c) known loss | TopTypesUnionSpec | a self type outside the sources
-(c) known loss | TopTypesUnionSpec | a type-parameter alternative
-(c) known loss | TopTypesUnionSpec | an alternative whose declaration was not supplied
-(c) known loss | TopTypesUnionSpec | an enum case that extends the other alternative
-(c) known loss | TopTypesUnionSpec | an import of Any refuses the builtin
-(c) known loss | TopTypesUnionSpec | an opaque alternative outside its scope
-(c) known loss | TopTypesUnionSpec | one union alias applied twice to one runtime class
-(c) known loss | TopTypesUnionSpec | two alternatives of one runtime class
 (c) known loss | TransparentInlineSpec | a closed transparent result is still narrowed at the call site
 (c) known loss | TransparentInlineSpec | a transparent result of an open class may be a subclass
 (c) known loss | TypeMemberBoundarySpec | a member scrutinee is spelled by its path
@@ -273,7 +207,7 @@
 (c) known loss | TypeMemberSpec | an unsupplied parent may define the member
 (c) known loss | TypeMemberSpec | nominal, bounded and bounded-scrutinee projections stay open
 (c) known loss | UnsuppliedWildcardSpec | an enum companion's wildcard binds a case class
-(c) known loss | UnsuppliedWildcardSpec | quotes.reflect, whose members are not listed, may bind any
+(c) known loss | UnsuppliedWildcardSpec | a method under a captured Quotes is outside the model
 (c) known loss | UnsuppliedWildcardSpec | refuses Singleton for the marker where a wildcard may bind it
 rejected fixture, uncompiled support | AliasOverrideIdentitySpec | guards incorrect alias arity
 rejected fixture, uncompiled support | AliasOverrideIdentitySpec | guards mutually recursive aliases

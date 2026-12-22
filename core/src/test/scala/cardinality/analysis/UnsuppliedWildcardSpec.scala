@@ -51,7 +51,7 @@ class UnsuppliedWildcardSpec extends Specification {
     Listed stdlib namespaces bind what the table lists
       CollectionConverters and scala.quoted bind no source name        $listedKeep
       nor a builtin a constructor slot reads, nor `zz.*`               $listedConstructors
-      quotes.reflect, whose members are not listed, may bind any       ${Pending.knownLoss(
+      a method under a captured Quotes is outside the model           ${Pending.knownLoss(
       reflectRefuses
     )}
       quotes.reflect binds no root spelling the model reads            $reflectRoots
@@ -210,9 +210,11 @@ class UnsuppliedWildcardSpec extends Specification {
   }
 
   // `O.type & Singleton` is `O.type` only where `Singleton` is `scala.Singleton`: a `zzz` declaring
-  // `type Singleton = Nothing` would make it empty (scalac: probes/review-A7q/sc), but an unsupplied
-  // namespace is assumed not to (the never-shadowed assumption): 1, as without the wildcard.
-  // `quotes.reflect` does declare its own `Singleton` (probes/review-A7/r4/m.scala): refused.
+  // `type Singleton = Nothing` would make it empty (scalac: probes/review-A7q/sc), but an
+  // unsupplied namespace is assumed not to (the never-shadowed assumption): 1, as without the
+  // wildcard. `quotes.reflect` does declare its own `Singleton` (probes/review-A7/r4/m.scala),
+  // compile-time reflection: outside the model, `?` for that reason (v1.md §2). Today the front end
+  // refuses it as a type it does not read yet.
   def singletonMarker = {
     val single = "def single(o: O.type): O.type & Singleton = o"
     val found = counts(
@@ -238,7 +240,7 @@ class UnsuppliedWildcardSpec extends Specification {
       .and(
         refused(
           found("s.Q.outer.single"),
-          "declaration not supplied: quotes.reflect.Singleton (wildcard import)"
+          "outside the counting model"
         )
       )
   }
@@ -579,8 +581,10 @@ class UnsuppliedWildcardSpec extends Specification {
       .and(found("p.ZPlan.<init>") === Count.Finite(BigInt(2).pow(32)))
   }
 
-  // `quotes.reflect.*` is `Quotes#reflectModule`'s members, which the table does not list: any
-  // name but a root spelling may be one of them.
+  // `quotes.reflect.*` declares no `Two`, so scalac binds the package's `Two` = Boolean (rule T).
+  // But `pick` is a method inside `outer`, whose `using Quotes` it captures: compile-time
+  // reflection, outside the model, `?` for that reason (v1.md §2), as `StdlibModelSpec`'s
+  // listedNamespaces reads `R.m.f`. Today the front end refuses it for the anonymous capture.
   def reflectRefuses = {
     val found = counts(
       two,
@@ -595,7 +599,7 @@ class UnsuppliedWildcardSpec extends Specification {
             |  }
             |}""".stripMargin
     )
-    refused(found("p.R.outer.pick"), "unresolved type: Two (may be imported by quotes.reflect.*)")
+    refused(found("p.R.outer.pick"), "outside the counting model: scala.quoted.Quotes")
   }
 
   // Of the names the root imports bind, reflect declares only `Singleton` and `Symbol` (its 323

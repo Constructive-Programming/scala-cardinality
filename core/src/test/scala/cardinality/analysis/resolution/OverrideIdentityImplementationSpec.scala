@@ -100,6 +100,8 @@ class OverrideIdentityImplementationSpec extends Specification {
       }
     """) === Count.Finite(1)
 
+  // `Foreign` is withheld: an unsupplied declaration whose members may yield the A, `?` (v1.md §2).
+  // Today the front end refuses Instance.get first for inherited members it does not read.
   def imported =
     count("""
       import external.Foreign
@@ -109,7 +111,9 @@ class OverrideIdentityImplementationSpec extends Specification {
       }
     """ + cardinality.Compiled.withheld("package external\nclass Foreign[X, A]")) must beLike {
       case Count.Unresolved(reasons) =>
-        reasons === List("declaration not supplied: external.Foreign (named import Foreign)")
+        reasons === List(
+          "not read from compiled classes yet: a member the classpath does not hold: external"
+        )
     }
 
   // The method binder `A` of `other` is its own, not the class's: `other: ∀A. A` is the empty type

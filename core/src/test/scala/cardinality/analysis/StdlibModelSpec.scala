@@ -53,17 +53,13 @@ class StdlibModelSpec extends Specification {
     )}
       a union discriminates a model sequence's class                $unionClass
     Absent declarations
-      a named import names the path it binds                         ${Pending.knownLoss(
-      namedImport
-    )}
-      a selection through an import names the full path              ${Pending.knownLoss(selected)}
-      a renamed import names the path and the name                   ${Pending.knownLoss(renamed)}
-      a name found nowhere says the information is absent           ${Pending.knownLoss(nowhere)}
+      a named import of a withheld path refuses                     $namedImport
+      a selection through a withheld import refuses                 $selected
+      a renamed withheld import refuses                             $renamed
+      a name found nowhere says the information is absent           $nowhere
       a gap inside the supplied sources stays unresolved            ${Pending.rejectedFixture(gap)}
       a named import of a builtin reads the builtin                 $importedBuiltin
-      an import's own head may be rebound                           ${Pending.knownLoss(
-      importedHead
-    )}
+      an import's own head may be rebound                           $importedHead
     Shadowing
       a source declaration shadows the model                        $sourceShadows
       an import of a model path reads the model                     $importedModel
@@ -77,31 +73,23 @@ class StdlibModelSpec extends Specification {
       listed stdlib namespaces shadow no model name                 ${Pending.knownLoss(
       listedNamespaces
     )}
-      dependency namespaces are listed from their artifacts         ${Pending.knownLoss(
-      dependencyNamespaces
-    )}
+      a dependency wildcard rebinds no root name                    $dependencyNamespaces
       a listed namespace's member reads the model                   ${Pending.knownLoss(
       namespaceMember
     )}
       a listed namespace counts only through the library's head     ${Pending.knownLoss(listedHead)}
       a listed namespace's member outranks another file's member    $listedPrecedence
-      a supplied namespace's missing member names the wildcard      ${Pending.knownLoss(
-      wildcardOrigin
-    )}
-      a package scala of the sources outranks the root package      ${Pending.knownLoss(
-      scalaSubpackage
-    )}
+      a supplied package's withheld member refuses                  $wildcardOrigin
+      a package scala of the sources outranks the root package      $scalaSubpackage
     Foreign parents
-      an open template's foreign parent is reported                 ${Pending.knownLoss(openParent)}
+      an open template's foreign parent is reported                 $openParent
       a fixed receiver's parents are implemented                    ${Pending.knownLoss(
       fixedParent
     )}
       a constructor chooses only its parameters                     ${Pending.knownLoss(
       constructorExempt
     )}
-      a nested object reads its open owner's parents                ${Pending.knownLoss(
-      nestedObject
-    )}
+      a nested object reads its open owner's parents                $nestedObject
       IterableOnce leaves iterator to the sources                   $iterableOnce
       IterableOnce declares no type member                          $iterableTypes
       a model parent under an unsupplied wildcard is the model      $wildcardParent
@@ -531,14 +519,18 @@ class StdlibModelSpec extends Specification {
   def unionClass =
     count("object U { def v(x: Vector[Int] | String): Boolean = ??? }", "U.v") === Count.Power
 
+  // A withheld declaration is an unsupplied one: its values and members are not known, so a
+  // signature over it is `?` (v1.md §2). The TASTy front end names the first member its classpath
+  // does not hold: the package `apache` of `org` for `org.apache.avro.Schema` and for a selection
+  // `Schema.Type` through it, the package `zz` for a renamed `zz.Widget`, and a root `Frame`
+  // itself.
   def namedImport =
     count(
       "import org.apache.avro.Schema\nobject U { def f(s: Schema): Schema = s }" + avro,
       "U.f"
-    ) ===
-      Count.Unresolved(
-        List("declaration not supplied: org.apache.avro.Schema (named import Schema)")
-      )
+    ) === Count.Unresolved(List(s"${Missing}apache"))
+
+  private val Missing = "not read from compiled classes yet: a member the classpath does not hold: "
 
   def selected =
     refused(
@@ -546,7 +538,7 @@ class StdlibModelSpec extends Specification {
         "import org.apache.avro.Schema\nobject U { def g(t: Schema.Type): Boolean = ??? }" + avro,
         "U.g"
       ),
-      "declaration not supplied: org.apache.avro.Schema.Type (selected through named import Schema)"
+      s"${Missing}apache"
     )
 
   def renamed =
@@ -555,25 +547,13 @@ class StdlibModelSpec extends Specification {
         "package zz\nclass Widget"
       ),
       "U.f"
-    ) ===
-      Count.Unresolved(List("declaration not supplied: zz.Widget (renamed import W)"))
+    ) === Count.Unresolved(List(s"${Missing}zz"))
 
-  // With nothing in scope that could bind it, and beside a wildcard of a listed dependency
-  // namespace: kyo is listed from its artifacts (kyo 1.0.0-RC7), so the wildcard's doubt names
-  // the declaration it binds instead of the whole namespace.
+  // A `kyo.*` wildcard beside it (a namespace the deleted front end listed from its artifacts) is
+  // gone: kyo is not on the classpath fixtures compile against, so scalac rejects it.
   def nowhere =
-    (count("object U { def f(x: Frame): Boolean = ??? }" + withheld("class Frame"), "U.f") ===
-      Count.Unresolved(
-        List(
-          s"declaration not supplied: Frame (${"not declared in the sources or stdlib-model/1"})"
-        )
-      ))
-      .and(
-        refused(
-          count("import kyo.*\nobject U { def f(x: Frame): Boolean = ??? }", "U.f"),
-          "declaration not supplied: kyo.Frame (wildcard import)"
-        )
-      )
+    count("object U { def f(x: Frame): Boolean = ??? }" + withheld("class Frame"), "U.f") ===
+      Count.Unresolved(List(s"${Missing}Frame"))
 
   // `Hidden` is declared — in a package `b` does not open: a reading gap, not absent information.
   def gap =
@@ -601,7 +581,8 @@ class StdlibModelSpec extends Specification {
       .and(count(code, "T.p") === Count.Finite(1))
   }
 
-  // `import lib.scala` rebinds the head of the next import: its `List` is `lib.scala`'s, absent.
+  // `import lib.scala` rebinds the head of the next import: its `List` is `lib.scala`'s, withheld,
+  // an unsupplied declaration, `?` (v1.md §2); the front end names the package `lib` it lacks.
   def importedHead =
     count(
       "import lib.scala\nimport scala.collection.immutable.List\n" +
@@ -610,12 +591,7 @@ class StdlibModelSpec extends Specification {
           "package lib\nobject scala { object collection { object immutable { class List[A] } } }"
         ),
       "T.l"
-    ) === Count.Unresolved(
-      List(
-        "declaration not supplied: lib.scala.collection.immutable.List " +
-          "(selected through named import scala)"
-      )
-    )
+    ) === Count.Unresolved(List(s"${Missing}lib"))
 
   // The program's `List` holds exactly one A: a.
   def sourceShadows =
@@ -706,7 +682,8 @@ class StdlibModelSpec extends Specification {
   }
 
   // `Quotes` under `scala.quoted.*` is the library's: excluded. `TypeRepr` under `quotes.reflect.*`
-  // is not enumerated: absent, with the namespace named.
+  // is `quotes.reflect.TypeRepr`, compile-time reflection: outside the model, `?` for that reason
+  // (v1.md §2). Today the front end refuses `t` first for `m`'s anonymous `using Quotes`.
   def namespaceMember = {
     val code = """import scala.quoted.*
       |object Q {
@@ -719,11 +696,7 @@ class StdlibModelSpec extends Specification {
       |}""".stripMargin
     refused(count(code, "Q.g"), "outside the counting model: scala.quoted.Quotes")
       .and(
-        refused(
-          count(code, "Q.m.t"),
-          "declaration not supplied: TypeRepr (" + "not declared in the sources or stdlib-model/1" +
-            ", may be a member of quotes.reflect (compile-time reflection)"
-        )
+        refused(count(code, "Q.m.t"), "outside the counting model")
       )
   }
 
@@ -786,21 +759,17 @@ class StdlibModelSpec extends Specification {
       .and(use("q1.O.g") === Count.Finite(2))
   }
 
-  // The dependency namespaces the corpora's wildcards open, listed from their artifacts
-  // (cats-core 2.13.0, kyo 1.0.0-RC7): the root spellings survive their wildcards — Int's
-  // 2^32 values and b's 2 give Boolean^(2^33) — a member a namespace declares is refused as
-  // imported, and a name it does not declare is not shadowed.
+  // A wildcard into a dependency on the classpath (cats-core 2.13.0) declares no `Int` or
+  // `Boolean`: the root spellings survive it, and Int's 2^32 values and b's 2 give
+  // Boolean^(2^33). The kyo wildcards beside it were a namespace the deleted front end listed from
+  // its artifacts; kyo is not on the classpath fixtures compile against, so they are gone.
   def dependencyNamespaces = {
     val cats = "import cats.syntax.functor.*\nobject C { def f(i: Int, b: Boolean): Boolean = ??? }"
-    val kyo = "import _root_.kyo.*\nobject K { def f(i: Int, b: Boolean): Boolean = ??? }"
-    val member = "import _root_.kyo.*\nobject K { def f(s: Stream[Int, Any]): Boolean = ??? }"
-    (count(cats, "C.f") === Count.Symbolic(pow(2, BigInt("8589934592"))))
-      .and(count(kyo, "K.f") === Count.Symbolic(pow(2, BigInt("8589934592"))))
-      .and(refused(count(member, "K.f"), "declaration not supplied: kyo.Stream (wildcard import)"))
+    count(cats, "C.f") === Count.Symbolic(pow(2, BigInt("8589934592")))
   }
 
-  // `lib.sub` is a package the sources supply, `Missing` a member of it they do not: absent,
-  // through the wildcard that reached the package.
+  // `lib.sub` is a package the sources supply, `Missing` a member of it they withhold: an
+  // unsupplied declaration, `?` (v1.md §2), the front end naming `Missing`.
   def wildcardOrigin =
     refused(
       countIn(
@@ -808,11 +777,12 @@ class StdlibModelSpec extends Specification {
         "Use.scala" -> ("package app\nimport lib.*\nobject U { def f(t: sub.Missing): Boolean = ??? }" +
           withheld("package lib.sub\nclass Missing"))
       )("app.U.f"),
-      "declaration not supplied: lib.sub.Missing (selected through wildcard import)"
+      s"${Missing}Missing"
     )
 
-  // A supplied package `r7.scala` is what `scala` names inside `package r7` (its unsupplied part
-  // may declare `Option`): refused. Without one, no package outside the sources is assumed to be
+  // A supplied package `r7.scala` is what `scala` names inside `package r7`: scalac binds
+  // `scala.Option` to the withheld `r7.scala.Option`, an unsupplied declaration, `?` (v1.md §2),
+  // the front end naming `Option`. Without one, no package outside the sources is assumed to be
   // named `scala` inside a source package.
   def scalaSubpackage =
     refused(
@@ -821,19 +791,20 @@ class StdlibModelSpec extends Specification {
         "Use.scala" -> ("package r7\nobject T { def h[A](a: A): scala.Option[A] = ??? }" +
           withheld("package r7.scala\nclass Option[A]"))
       )("r7.T.h"),
-      "builtin name scala.Option may be shadowed by a declaration: package r7.scala (a package of the sources)"
+      s"${Missing}Option"
     )
 
   // `Base` may declare abstract members a subclass of the trait provides: capabilities nobody can
-  // list.
+  // list, so the withheld parent leaves `f` `?` (v1.md §2), the front end naming the package `lib`
+  // it lacks, or the root `Base` itself.
   def openParent =
     refused(
       count("import lib.Base\ntrait T extends Base { def f[A](a: A): A = ??? }" + libBase, "T.f"),
-      "inherited parent declaration not supplied: lib.Base (named import Base)"
+      s"${Missing}lib"
     ).and(
       refused(
         count("trait T extends Base { def f[A](a: A): A = ??? }" + withheld("trait Base"), "T.f"),
-        s"inherited parent declaration not supplied: Base (${"not declared in the sources or stdlib-model/1"})"
+        s"${Missing}Base"
       )
     )
 
@@ -853,9 +824,11 @@ class StdlibModelSpec extends Specification {
       )
 
   // `Err(m: Boolean)` has 2 values whatever RuntimeException declares: its parameters are read
-  // outside its body. `In(b: Boolean)` is read inside `Outer`'s, where the unsupplied `lib.Base` may
-  // declare `type Boolean = Int` (2^32), so no number stands (it was 2 before register D29). A
-  // non-final case class's method is not exempt.
+  // outside its body. `In(b: Boolean)` is read inside `Outer`'s, whose parent `lib.Base` is
+  // withheld, and an unsupplied parent rebinds no root-import name (v1.md §2; scalac typed `b` as
+  // scala.Boolean): 2, as before register D29. The front end refuses it for the package `lib` it
+  // lacks. A non-final case class's method is not exempt: K2 extends K, so Base's members are
+  // capabilities nobody lists, `?` (v1.md §2), the front end naming `lib`.
   def constructorExempt = {
     val code = "import lib.Base\nfinal class Err(m: Boolean) extends RuntimeException\n" +
       "case class K[A](a: A) extends Base { def g(x: A): A = ??? }\nclass K2 extends K[Int](1)\n" +
@@ -863,14 +836,13 @@ class StdlibModelSpec extends Specification {
     (count(code, "Err.<init>") === Count.Finite(2))
       .and(count(code, "K.<init>") === Count.Finite(1))
       .and(
-        refused(
-          count(code, "Outer.In.<init>"),
-          "inherited type member not resolved: Boolean (unsupplied parent Base)"
-        )
+        count(code, "Outer.In.<init>") === Count.Finite(2)
       )
-      .and(refused(count(code, "K.g"), "inherited parent declaration not supplied: lib.Base"))
+      .and(refused(count(code, "K.g"), s"${Missing}lib"))
   }
 
+  // Outer is open and extends the withheld `lib.Base`: In's environment holds Base's members, which
+  // nothing supplied lists, so `h` is `?` (v1.md §2), the front end naming the package `lib`.
   def nestedObject =
     refused(
       count(
@@ -878,7 +850,7 @@ class StdlibModelSpec extends Specification {
           "class Outer2 extends Outer" + libBase,
         "Outer.In.h"
       ),
-      "inherited parent declaration not supplied: lib.Base"
+      s"${Missing}lib"
     )
 
   // Without `iterator` the trait leaves an Iterator-valued member abstract: a capability of the

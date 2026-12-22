@@ -28,13 +28,15 @@ class CompiledSpec extends Specification {
   private lazy val withheld = rows(user._1 -> (user._2 + Compiled.withheld(schema)))
 
   "a fixture with withheld support" should {
-    "keep the support out of the analysis: no row of its own, its declaration not supplied" in Pending
-      .knownLoss {
-        (withheld.map(_.path).distinct === List("U.scala"))
-          .and(withheld.find(_.name == "U.keep").map(_.count) must beSome(beLike[Count] {
-            case Count.Unresolved(reasons) => reasons.mkString must contain("Schema")
-          }))
-      }
+    // The withheld `ext.Schema` is an unsupplied declaration: `?` (v1.md §2), named by the package
+    // `ext` the classpath the analysis reads lacks.
+    "keep the support out of the analysis: no row of its own, its declaration not supplied" in {
+      (withheld.map(_.path).distinct === List("U.scala"))
+        .and(withheld.find(_.name == "U.keep").map(_.count) must beSome(beLike[Count] {
+          case Count.Unresolved(reasons) =>
+            reasons.mkString must contain("a member the classpath does not hold: ext")
+        }))
+    }
 
     "read the same declaration when it is supplied as a source: 4" in {
       val supplied = rows(user, "ext/Schema.scala" -> schema)

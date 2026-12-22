@@ -25,8 +25,8 @@ class PolyLambdaCardinalitySpec extends Specification {
       application adds no choices or opaque iteration             $application
       does not supply an arbitrary missing result                  $missing
       keeps poly binder shadowing separate from outer binders      $polyShadowing
-      leaves other rank-polymorphic functions unresolved           ${Pending.knownLoss(rankN)}
-      reads a nested context function as a function               ${Pending.knownLoss(evidence)}
+      a rank-n function over one value returns that value          $rankN
+      reads a nested context function as a function               $evidence
       retains unknown external dependencies                       $dependency
       refuses incomplete environments beside an identity result    $environment
   """
@@ -97,27 +97,29 @@ class PolyLambdaCardinalitySpec extends Specification {
   def polyShadowing =
     count("def use[A](id: [A] => A => A, x: A): A = id[A](x)") === Count.Finite(1)
 
+  // By parametricity `f` returns one of its two arguments, and the only A to give it is x, so
+  // `f[A](x, x)` is x: one implementation.
   def rankN =
-    unresolved(
-      "def use[A](f: [a] => (a, a) => a, x: A): A = ???",
-      "outside the closed identity fragment"
-    )
+    count("def use[A](f: [a] => (a, a) => a, x: A): A = ???") === Count.Finite(1)
 
-  // The context function reads as a function: no reason is about it, and the names no source
-  // declares still refuse. With nothing undeclared, `[b] => b => b ?=> b` is outside the closed
-  // identity fragment (a rank-n function), not a context function the reading stops at.
+  // The context function reads as a function: no reason is about it, and the withheld names still
+  // refuse (an unsupplied declaration, v1.md §2). With nothing withheld, `[b] => b => b ?=> b`
+  // returns its argument or the contextual b: 2, not a context function the reading stops at.
   def evidence = {
     val quoted = "def use: [b] => b => Type[b] ?=> Expr[Any] = ???" +
       withheld("class Type[A]\nclass Expr[A]")
     val unnamed = count(quoted)
     val declared = count("def use: [b] => b => b ?=> b = ???")
-    unresolved(quoted, "declaration not supplied: Type")
+    unresolved(
+      quoted,
+      "not read from compiled classes yet: a member the classpath does not hold: Type"
+    )
       .and(
         List(unnamed, declared)
           .flatMap(reasons)
           .exists(_.contains("context function")) must beFalse
       )
-      .and(reasons(declared).exists(_.contains("outside the closed identity fragment")) must beTrue)
+      .and(declared === Count.Finite(2))
   }
 
   private def reasons(count: Count): List[String] = count match {

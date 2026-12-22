@@ -34,9 +34,7 @@ class TopTypesUnionSpec extends Specification {
     Shadowing and boundaries keep their meaning
       a source alias named Any is that alias                         $shadowAlias
       a type binder named Any is that binder                         $shadowBinder
-      an import of Any refuses the builtin                           ${Pending.knownLoss(
-      shadowImport
-    )}
+      an import of Any refuses the builtin                           $shadowImport
       an inherited member named Any is that member                   $shadowInherited
       a wildcard function is still uncallable                        $existential
     A channel to declarations the sources do not supply keeps Any open
@@ -56,18 +54,12 @@ class TopTypesUnionSpec extends Specification {
       the outer clause of a chained package with nothing supplied     $chainedPackage
       evidence that a type is below a top carries nothing            $evidence
     A goal with one value has one implementation in any environment
-      Unit and its products beside an unresolved name; Any is not   ${Pending.knownLoss(
-      terminalResults
-    )}
+      Unit and its products beside an unresolved name; Any is not   $terminalResults
       a module singleton and a one-valued closed type                $terminalValues
-      a result with more values keeps the environment's reason       ${Pending.knownLoss(
-      nonTerminal
-    )}
+      a result with more values keeps the environment's reason       $nonTerminal
       a given selector binds no type name                            $rebinding
       a given selector spelling Any or Null binds neither            $rebindingTops
-      a constructor's positions are value spaces, not goals          ${Pending.knownLoss(
-      constructorGoal
-    )}
+      a constructor's positions are value spaces, not goals          $constructorGoal
     Lattice identities apply before resolution
       Any absorbs a union, even an unresolvable alternative          ${Pending.knownLoss(absorbAny)}
       Any is the unit of intersection                                $meetAny
@@ -103,36 +95,22 @@ class TopTypesUnionSpec extends Specification {
       foreignParent
     )}
     Unions that are not sums stay unresolved
-      a type-parameter alternative                                   ${Pending.knownLoss(param)}
-      two alternatives of one runtime class                          ${Pending.knownLoss(
-      sameRuntimeClass
-    )}
-      an opaque alternative outside its scope                        ${Pending.knownLoss(
-      opaqueOutside
-    )}
+      a type-parameter alternative                                   $param
+      two alternatives of one runtime class                          $sameRuntimeClass
+      an opaque alternative outside its scope                        $opaqueOutside
       a top-like alternative                                         $topLike
-      an alternative whose declaration was not supplied              ${Pending.knownLoss(
-      missingDecl
-    )}
+      an alternative whose declaration was not supplied              $missingDecl
       a callable that returns a union                                $callableSum
-      a case shared by two sealed families                           ${Pending.knownLoss(
-      sharedCase
-    )}
-      a case extending through an alias                              ${Pending.knownLoss(
-      aliasChild
-    )}
-      an enum case that extends the other alternative                ${Pending.knownLoss(enumCase)}
+      a case shared by two sealed families                           $sharedCase
+      a case extending through an alias                              $aliasChild
+      an enum case that extends the other alternative                $enumCase
       a parent an unread parent may declare                          ${Pending.knownLoss(
       unreadParent
     )}
       unenumerable families on both sides                            $anonymousBoth
-      a family whose shape misses an enum-case subclass              ${Pending.knownLoss(
-      unenumeratedChild
-    )}
+      a family whose shape misses an enum-case subclass              $unenumeratedChild
       a family a child extends through a parameterised alias         $aliasApplicationChild
-      one union alias applied twice to one runtime class             ${Pending.knownLoss(
-      aliasTwice
-    )}
+      one union alias applied twice to one runtime class             $aliasTwice
   """
 
   private def entry(code: String, name: String): Report.Entry =
@@ -171,6 +149,10 @@ class TopTypesUnionSpec extends Specification {
     "sealed trait Fail\nfinal case class Missing() extends Fail\ncase object Broken extends Fail\n"
 
   private val detail = "overlap and discrimination proof"
+
+  // What the TASTy front end says of a withheld declaration of `ext`: an unsupplied declaration,
+  // `?` (v1.md §2), named by the package its classpath does not hold.
+  private val missingExt = "a member the classpath does not hold: ext"
 
   // An Any result is an output: ω (v1.md §2; it was ε₀). An Any input carries nothing.
   def anyOut = count("def anyOut[A](a: A): Any = a", "anyOut") === Count.Countable
@@ -294,12 +276,10 @@ class TopTypesUnionSpec extends Specification {
 
   def shadowBinder = count("def p[Any](x: Any, y: Any): Any = x", "p") === Count.Finite(2)
 
+  // An explicit, resolved import shadows the builtin (v1.md §2): `Any` is the withheld `ext.Any`,
+  // an unsupplied declaration, `?`.
   def shadowImport =
-    reasonContains(
-      "import ext.Any\ndef imp(): Any = ???" + ext("class Any"),
-      "imp",
-      "declaration not supplied: ext.Any (named import Any)"
-    )
+    reasonContains("import ext.Any\ndef imp(): Any = ???" + ext("class Any"), "imp", missingExt)
 
   // Inside O, `Any` is Base's Boolean: no absorption, no unit of `&`, no top result. Red |
   // Boolean has 4 values over Red's 2 → 4^2; a Boolean over 2 inputs → 2^2. Red & Boolean: two
@@ -320,12 +300,14 @@ class TopTypesUnionSpec extends Specification {
   // Ext could declare `type Unit = Boolean` and `type Any = Boolean` (g and h would have 2), but a
   // declaration outside the sources is assumed to rebind no builtin name (the never-shadowed
   // assumption): g's Unit result is one-valued, one implementation, so is a supplied self type's
-  // unsupplied parent.
+  // unsupplied parent. h's Any result is an output (ω) raised to what the receiver holds, and the
+  // withheld self type's members are part of it, which nothing supplied lists: `?`, an unsupplied
+  // declaration (v1.md §2). Today the front end refuses h for reading no self type yet.
   def foreignSelf = {
     val code =
       "import ext.Ext\ntrait T { self: Ext => def g(): Unit; def h(): Any }" + ext("trait Ext")
     (count(code, "T.g") === Count.Finite(1))
-      .and(reasonContains(code, "T.h", "self type not resolved: Ext"))
+      .and(reasonContains(code, "T.h", missingExt))
   }
 
   def selfUnsuppliedParent =
@@ -371,21 +353,16 @@ class TopTypesUnionSpec extends Specification {
   }
 
   // Scala 3.9.0 reads `final class E(val a: Any) extends ext.X` with `scala.Any` even when X
-  // declares `type Any = Boolean`; the members inside see X's. The member is read first here: its
-  // result may be X's member, while its capture `a` is still `scala.Any`.
+  // declares `type Any = Boolean`; the members inside see X's. The withheld X declares none, and an
+  // unsupplied parent rebinds no root-import name (v1.md §2): k's result is `scala.Any`, an output,
+  // ω. E is final, so X's members are concrete code over E's fields, and k reads a (an input top,
+  // one value) and n (2): ω^2, the ωⁿ tier. Today the front end refuses k for the package `ext`.
   def ctorOutsideParents = {
     val code =
       "final class E(val a: Any, val n: Boolean) extends ext.X { def k(): Any = a }" + ext(
         "trait X"
       )
-    (count(code, "E.<init>") === Count.Finite(2))
-      .and(
-        reasonContains(code, "E.k", "inherited type member not resolved: Any (unsupplied parent")
-      )
-      .and(count(code, "E.k") must beLike {
-        case Count.Unresolved(reasons) =>
-          reasons.exists(_.contains("builtin name Any may be shadowed")) must beFalse
-      })
+    (count(code, "E.<init>") === Count.Finite(2)).and(count(code, "E.k") === Count.Power)
   }
 
   // Inside S2, `Any` is X's Boolean, but the field `a` is typed outside the template: scala.Any, one
@@ -447,11 +424,11 @@ class TopTypesUnionSpec extends Specification {
 
   // Outside its scope `Owner.Leak` counts 1 (rule F); the Unit result is one value whatever the
   // input. An Any result is an output (ω, v1.md §2), not one-valued (rule O does not apply): the
-  // unreadable receiver refuses it.
+  // receiver's `schema` is the withheld `ext.Schema`, an unsupplied declaration, so `?`.
   def terminalResults =
-    reasonContains(codec, "Codec.encode", "declaration not supplied: ext.Schema")
+    reasonContains(codec, "Codec.encode", missingExt)
       .and(count(codec, "Codec.run") === Count.Finite(1))
-      .and(reasonContains(codec, "Codec.both", "declaration not supplied: ext.Schema"))
+      .and(reasonContains(codec, "Codec.both", missingExt))
       .and(
         count(
           "object Owner { opaque type Leak = Boolean }\n" +
@@ -470,13 +447,15 @@ class TopTypesUnionSpec extends Specification {
       .and(count(code, "k") === Count.Finite(1))
   }
 
+  // A Schema result, or a Boolean of a Schema, has as many values as the withheld `ext.Schema`,
+  // which nothing supplied lists: `?`, an unsupplied declaration (v1.md §2).
   def nonTerminal =
-    reasonContains(codec, "Codec.bad", "declaration not supplied: ext.Schema (named import Schema)")
+    reasonContains(codec, "Codec.bad", missingExt)
       .and(
         reasonContains(
           "import ext.Schema\ndef b(s: Schema): Boolean = true" + schema,
           "b",
-          "Schema"
+          missingExt
         )
       )
 
@@ -502,16 +481,23 @@ class TopTypesUnionSpec extends Specification {
           Count.Finite(1)
       )
 
+  // A constructor is counted like a method: its slots are inputs, and the withheld `Schema` slot
+  // has a space nothing supplied lists, so `?`, an unsupplied declaration (v1.md §2).
   def constructorGoal =
     reasonContains(
       "import ext.Schema\ncase class C(s: Schema, u: Unit)" + schema,
       "C.<init>",
-      "Schema"
+      missingExt
     )
 
+  // `A | Any` is Any, an output: ω. `Red | Null | Any` is Any too, ω over Red's 2 inputs: ω^2, the
+  // ωⁿ tier (the old pin ω left out the input). `Schema | Any` is Any even with `Schema` withheld
+  // (rule U), and s has no input: ω; today the front end refuses it for the package `ext`.
+  // `Schema | Top` is Any, but t's input is the withheld `Schema`: `?`, an unsupplied declaration
+  // (v1.md §2).
   def absorbAny =
     (count("def a[A](a: A): A | Any = a", "a") === Count.Countable)
-      .and(count(colours + "def b(r: Red): Red | Null | Any = r", "b") === Count.Countable)
+      .and(count(colours + "def b(r: Red): Red | Null | Any = r", "b") === Count.Power)
       .and(
         count("import ext.Schema\ndef s(): Schema | Any = ()" + schema, "s") === Count.Countable
       )
@@ -519,7 +505,7 @@ class TopTypesUnionSpec extends Specification {
         reasonContains(
           "type Top = Any\nimport ext.Schema\ndef t(s: Schema): Schema | Top = s" + schema,
           "t",
-          "Schema"
+          missingExt
         )
       )
 
@@ -761,35 +747,39 @@ class TopTypesUnionSpec extends Specification {
       ) === Count.Finite(2)
     )
 
+  // A type parameter has no runtime class (rule U (1)): the union is not shown a sum, `?`.
   def param =
-    reasonContains(colours + "def p[A](a: A, r: Red): A | Red = r", "p", detail, "type parameter")
+    reasonContains(colours + "def p[A](a: A, r: Red): A | Red = r", "p", detail)
 
+  // One erased class carries both alternatives (rule U (2)): no class test tells them apart, so the
+  // union is not shown a sum, `?`.
   def sameRuntimeClass =
     reasonContains(
       "final case class Box[T](t: T)\n" +
         "def b(a: Box[Boolean], c: Box[Unit]): Box[Boolean] | Box[Unit] = a",
       "b",
-      "share runtime class Box"
+      detail
     ).and(
       reasonContains(
         "def l(x: (Int, Int)): (Int, Int) | (String, String) = x",
         "l",
-        "share runtime class scala.Tuple2"
+        detail
       )
     ).and(
       reasonContains(
         "def o(x: Option[Boolean]): Option[Boolean] | Option[Unit] = x",
         "o",
-        "share runtime class scala.Option"
+        detail
       )
     )
 
-  // Inside the scope, Age is Boolean: one alternative, 4 branches, 2 results each.
+  // Inside the scope, Age is Boolean: one alternative, 4 branches, 2 results each. Outside it, Age
+  // has no runtime class of its own (rule U (1)), its erased class being Boolean's: `?`.
   def opaqueOutside = {
     val code = "object S { opaque type Age = Boolean; def mk(b: Boolean): Age = b; " +
       "def inside(a: Age, b: Boolean): Age | Boolean = b }\n" +
       "def u(a: S.Age, b: Boolean): S.Age | Boolean = b"
-    reasonContains(code, "u", "S.Age has no runtime class at this use site (opaque type)")
+    reasonContains(code, "u", detail)
       .and(count(code, "S.inside") === Count.Finite(16))
   }
 
@@ -801,12 +791,14 @@ class TopTypesUnionSpec extends Specification {
       .and(count("def m(i: Boolean): Matchable | Boolean = i", "m") === Count.Power)
       .and(count("def v(i: Boolean): AnyVal | Boolean = i", "v") === Count.Power)
 
+  // The alternative and the input `Json` are the withheld `ext.Json`: `?`, an unsupplied
+  // declaration (v1.md §2).
   def missingDecl =
     reasonContains(
       "import ext.Json\nfinal case class Red(level: Boolean)\ndef m(j: Json, r: Red): Json | Red = r" +
         ext("class Json"),
       "m",
-      "union (Json | Red): declaration not supplied: ext.Json (named import Json)"
+      missingExt
     )
 
   // `f(a)` is eliminated once (capabilities C10): `Red(level)` splits `level` (2) and `Blue` is one
@@ -816,40 +808,45 @@ class TopTypesUnionSpec extends Specification {
     count(colours + "def c[A](a: A)(f: A => Red | Blue): Red | Blue = f(a)", "c") ===
       Count.Finite(27)
 
+  // PQ is a P and a Q: the families are not disjoint (rule U (3)), so the union is not a sum, `?`.
   def sharedCase =
     reasonContains(
       "sealed trait P\nsealed trait Q\ncase object P1 extends P\ncase object PQ extends P with Q\n" +
         "def pq(p: P): P | Q = p",
       "pq",
-      "P | Q — PQ derives from Q"
+      detail
     )
 
-  // The family reading refuses first; the class reading would find X through the alias too.
+  // X extends P through the alias PA, and Q: the families are not disjoint (rule U (3)), `?`.
   def aliasChild =
     reasonContains(
       "sealed trait P\ntype PA = P\ncase object X extends PA with Q\nsealed trait Q\n" +
         "case object Q1 extends Q\ncase object P1 extends P\ndef pq(p: P): P | Q = p",
       "pq",
-      "sealed family is extended through an alias: P"
+      detail
     )
 
+  // G is a Color and a Q, and Q's family holds an enum case, which its enumeration does not read
+  // (rule U (4), checked first): `?`.
   def enumCase =
     reasonContains(
       "sealed trait Q\ncase object Q1 extends Q\nenum Color { case R; case G extends Color with Q }\n" +
         "def cq(c: Color): Color | Q = c",
       "cq",
-      "a case of Color derives from Q"
+      "an enum case under a sealed family: Color.G"
     )
 
-  // Inside O, `Mixin` may be a member of the unread `ext.Base`, which may be a supplied class.
+  // Inside O, `Mixin` is the withheld `ext.Base.Mixin` (scalac resolved it, rule T): a dependency's
+  // class, which cannot extend the sources that depend on it, so P and Q stay apart, as in
+  // foreignParent. O is an object, so Base's members are concrete code that adds no choice: P | Q
+  // is P1 + Q1, 2 results over p's one value, 2. Today the front end refuses for the package `ext`.
   def unreadParent =
-    reasonContains(
+    count(
       "import ext.Base\nobject O extends Base {\n  sealed trait P\n  case object P1 extends P with Mixin\n" +
         "  sealed trait Q\n  case object Q1 extends Q with Mixin\n  def pq(p: P): P | Q = p\n}" +
         ext("trait Base { trait Mixin }"),
-      "O.pq",
-      "P | Q — ancestry of P1 not resolved: Mixin"
-    )
+      "O.pq"
+    ) === Count.Finite(2)
 
   def anonymousBoth =
     reasonContains(
@@ -865,7 +862,7 @@ class TopTypesUnionSpec extends Specification {
       "sealed trait P\ncase object P1 extends P\nenum E { case A extends E with P }\n" +
         "sealed trait Q\ncase object Q1 extends Q\ndef pq(p: P): P | Q = p",
       "pq",
-      "sealed family P has a subclass this reading does not enumerate"
+      "an enum case under a sealed family: E.A"
     )
 
   // `type Id[X] = X; case class C() extends Id[S]` is a child of S (Scala 3.9.0 warns that a match
@@ -879,12 +876,14 @@ class TopTypesUnionSpec extends Specification {
     (count(code, "u") === Count.Finite(3)).and(count(code, "w") === Count.Finite(2))
   }
 
+  // Boxed[Boolean] | Boxed[Unit] is Box[Boolean] | Crate | Box[Unit]: Crate twice is one
+  // alternative, and the erased Box carries two (rule U (2)): `?`.
   def aliasTwice =
     reasonContains(
       "final case class Box[T](t: T)\nfinal case class Crate()\ntype Boxed[A] = Box[A] | Crate\n" +
         "def b(x: Crate): Boxed[Boolean] | Boxed[Unit] = x",
       "b",
-      "two alternatives share runtime class Box"
+      detail
     )
 
 }

@@ -1,6 +1,5 @@
 package cardinality.capacity
 
-import cardinality.Pending
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
@@ -20,13 +19,9 @@ class NamespaceScopingSpec extends Specification {
       an import binds the statements after it only                $positionalImports
       a file's wildcard outranks another file's package member, in the library too  $libraryWildcards
       a wildcard names an object or a package as an identifier would  $wildcardSources
-      a wildcard over an unsupplied namespace may bind any name   ${Pending.knownLoss(
-      unsuppliedWildcard
-    )}
-      an export binds its template                                 ${Pending.knownLoss(exports)}
-      an explicitly imported or bound constructor name is not the standard one  ${Pending.knownLoss(
-      modelledShadowing
-    )}
+      a library wildcard binds the names its package declares     $unsuppliedWildcard
+      an export binds its template                                 $exports
+      an explicitly imported or bound constructor name is not the standard one  $modelledShadowing
 
     Term bindings and type bindings are Scala's
       a package value, a pattern variable and a self alias are first names  $termBindings
@@ -38,21 +33,20 @@ class NamespaceScopingSpec extends Specification {
       a match type's case body reads where the match type is written  $matchTypeContext
 
     Families and cycles say why they have no number
-      a family with a subtype outside the body is not summed      ${Pending.knownLoss(
-      partialFamily
-    )}
+      a family with a subtype outside the body is not summed      $partialFamily
       a lazy field through an alias closes a lazy cycle           $lazyAlias
       packages are solved in the order their reads need           $packageOrder
 
     A refused constructor slot has no number
-      a ground slot the estimate refuses is the row's reason       ${Pending.knownLoss(groundSlot)}
+      a ground slot the estimate refuses is the row's reason       $groundSlot
       a slot over a type parameter of a read family is counted    $declarationSlot
-      a refusal names its clause, and an unreduced match type once  ${Pending.knownLoss(
-      refusalReasons
-    )}
+      a refusal names its clause, and an unreduced match type once  $refusalReasons
     """
 
   private val x = "x/X.scala" -> "package x\nfinal case class Obj(b: Boolean)"
+
+  // What the TASTy front end says of a withheld declaration: the member its classpath lacks.
+  private val Missing = "not read from compiled classes yet: a member the classpath does not hold: "
 
   // `UseBare` precedes `import x.*`, so its `Obj` is package `p`'s from P1 (1 value); `After`
   // follows it, and the wildcard (precedence 3) outranks P1's package member (4): `x.Obj`, 2.
@@ -113,31 +107,36 @@ class NamespaceScopingSpec extends Specification {
       .and(constructor("p.Use.<init>", shadowed*) === Count.Finite(1))
   }
 
-  // `scala.collection.mutable.*` is not supplied, and a wildcard outranks another file's package
-  // member and the root `scala.Int` alike: `StringBuilder` may be mutable's (scalac binds it so),
-  // and is refused, naming the clause. The standard library's wildcards bind the root names they
-  // declare by their rooted names, and mutable declares no `Int`: N is the root Int's, ≤2^32. A
-  // name the file defines itself still outranks the wildcard (scalac reports an outer definition
-  // and an inner import as ambiguous): `Own()` holds one value.
+  // A wildcard outranks another file's package member and the root `scala.Int` alike: scalac binds
+  // `StringBuilder` to `scala.collection.mutable.StringBuilder`, on the classpath, whose values are
+  // the state of a `java.lang.StringBuilder` field its signature does not show. Counting it needs a
+  // rule for a dependency class's hidden state (v1.md §1, required work, owner decision), so it is
+  // `?` under the not-read-yet prefix, on both sides. The standard library's wildcards bind the
+  // root names they declare by their rooted names, and mutable declares no `Int`: N is the root
+  // Int's, ≤2^32. A name the file defines itself still outranks the wildcard (scalac reports an
+  // outer definition and an inner import as ambiguous): `Own()` holds one value.
   def unsuppliedWildcard = {
     val files = List(
       "px/A.scala" -> "package px\nfinal case class StringBuilder(b: Boolean)",
       "px/B.scala" -> "package px\nimport scala.collection.mutable.*\nfinal case class UseSB(s: StringBuilder)\nfinal case class N(i: Int)\nfinal case class Own()\nfinal case class UseOwn(o: Own)",
     )
     val found = rowsOf(files*)
-    val clause = "may be imported by scala.collection.mutable.*"
-    (found(("px.UseSB", Class)) === s"unresolved[StringBuilder ($clause)]")
+    val builder = "scala.collection.mutable.StringBuilder"
+    (found(("px.UseSB", Class)) ===
+      s"unresolved[not read from compiled classes yet: a class the algebra does not model: $builder]")
       .and(found(("px.N", Class)) === "≤2^32")
       .and(found(("px.UseOwn", Class)) === "1")
       .and(
-        constructor("px.UseSB.<init>", files*) ===
-          Count.Unresolved(List(s"unresolved type: StringBuilder ($clause)"))
+        constructor("px.UseSB.<init>", files*) === Count.Unresolved(
+          List(s"not read from compiled classes yet: a class of a dependency: $builder")
+        )
       )
   }
 
   // `export x.Obj` makes `Obj` a member of `O`: inside `O` it is the export's, followed to
   // `x.Obj(b: Boolean)` (2), never the package's `Obj(u: Unit)` (1); an export of a name no source
-  // supplies stays a reason. `export Src.*` makes `Src.Obj(b: Boolean)` a member of `O2`, which
+  // supplies (the withheld `zz.Obj`) is `?`, an unsupplied declaration (v1.md §2), named by the
+  // package the classpath lacks. `export Src.*` makes `Src.Obj(b: Boolean)` a member of `O2`, which
   // outranks the package's `Obj`: 2. The method side reads `O2`'s exported `Src.Obj` for `O2.U`'s
   // slot too, so the constructor's readings agree: 2.
   def exports = {
@@ -149,16 +148,18 @@ class NamespaceScopingSpec extends Specification {
     val found = rowsOf(files*)
     (found(("p.O.U", Class)) === "2")
       .and(found(("p.O.Y", Alias)) === "2")
-      .and(found(("p.O3.Y", Alias)) === "unresolved[Obj (exported from zz.Obj, not supplied)]")
+      .and(found(("p.O3.Y", Alias)) === s"unresolved[${Missing}zz]")
       .and(found(("p.O2.U", Class)) === "2")
       // The method side reads `O2`'s exported `Src.Obj` too, so the two readings agree.
       .and(constructor("p.O2.U.<init>", files*) === Count.Finite(2))
   }
 
-  // A bare `Option` or `List` the sources bind is that binding's: an explicit import of a namespace
-  // no source supplies, a source open trait (any class may extend it — `Impl` alone holds
-  // functions), a source sealed `Option` summed through its slots — `Some[Boolean](a, b)` (4) plus
-  // `None` (1): 5. Unbound, `Option[Boolean]` is the standard one: 1 + 2 = 3.
+  // A bare `Option` or `List` the sources bind is that binding's: an explicit import of the
+  // withheld `zz.Option`, an unsupplied declaration, `?` (v1.md §2); `java.util.List`, a sequence
+  // (v1.md §2), whose `List[Nothing]` is only the empty one, 1; a source open trait with no
+  // members, one value (closed world: the tuple of no members), a source sealed `Option` summed
+  // through its slots — `Some[Boolean](a, b)` (4) plus `None` (1): 5. Unbound, `Option[Boolean]` is
+  // the standard one: 1 + 2 = 3.
   def modelledShadowing = {
     val imported = rows(
       "import zz.Option\nimport java.util.List\nfinal case class UsesO(o: Option[Boolean])\nfinal case class J(xs: List[Nothing])" +
@@ -167,11 +168,9 @@ class NamespaceScopingSpec extends Specification {
     val source = rows(
       "trait List[A]\nfinal case class UsesL(xs: List[Boolean])\nsealed trait Option[+A]\nfinal case class Some[+A](a: A, b: A) extends Option[A]\ncase object None extends Option[Nothing]\nfinal case class UsesO(o: Option[Boolean])"
     )
-    (imported(("UsesO", Class)) === "unresolved[Option (imported from zz.Option, not supplied)]")
-      .and(
-        imported(("J", Class)) === "unresolved[List (imported from java.util.List, not supplied)]"
-      )
-      .and(source(("UsesL", Class)) === "open[List]")
+    (imported(("UsesO", Class)) === s"unresolved[${Missing}zz]")
+      .and(imported(("J", Class)) === "1")
+      .and(source(("UsesL", Class)) === "1")
       .and(source(("UsesO", Class)) === "5")
       .and(rows("final case class Plain(o: Option[Boolean])")(("Plain", Class)) === "3")
   }
@@ -250,13 +249,13 @@ class NamespaceScopingSpec extends Specification {
 
   // `P`'s subtypes are `D` (1) and the companion's `C(b: Boolean)` (2): 3, summed across the
   // companion. `A`'s are `X` (1) and the sealed `B`, whose own sum is `C(b: Boolean)` (2): 3. `Q`
-  // has an anonymous instance in its file, a value no subtype enumerates: not summed, nor its
+  // has an anonymous instance in its file, a value no subtype enumerates: not summed, `?`, nor its
   // readers or constructor rows — whose method side names that cause once, in its own words.
   def partialFamily = {
     val code =
       "sealed trait P\ncase object D extends P\nobject P { final case class C(b: Boolean) extends P }\nfinal case class UsesP(p: P)\nsealed trait A\ncase object X extends A\nsealed trait B extends A\nfinal case class C(b: Boolean) extends B\nfinal case class UsesA(a: A)\nsealed trait Q\ncase object Q1 extends Q\nobject Make { val q: Q = new Q {} }\nfinal case class UsesQ(q: Q)"
     val found = rows(code)
-    val anonymous = "sealed family not summed: Q (an anonymous instance in its file)"
+    val anonymous = "not read from compiled classes yet: a family with an anonymous instance: Q"
     (found(("P", Abstract)) === "3")
       .and(found(("UsesP", Class)) === "3")
       .and(found(("UsesA", Class)) === "3")
@@ -264,7 +263,10 @@ class NamespaceScopingSpec extends Specification {
       .and(constructor("UsesP.<init>", "S.scala" -> code) === Count.Finite(3))
       .and(
         constructor("UsesQ.<init>", "S.scala" -> code) === Count.Unresolved(
-          List("sealed family has local or anonymous subclasses in its file: Q")
+          List(
+            "not read from compiled classes yet: a constructor position the method side refuses: " +
+              "sealed family has local or anonymous subclasses in its file: Q"
+          )
         )
       )
   }
@@ -301,12 +303,12 @@ class NamespaceScopingSpec extends Specification {
       .and(rowsOf(cycle*)(("p.A", Class)) === "ω")
   }
 
-  // `U(w: W)` with `W` imported from a supplied package: the estimate follows the import to
-  // `a.W(b: Boolean)`, 2, as `V(w: a.W)` reads it; with `W` imported from a namespace no source
-  // supplies, the shape model would count `W` as an argument (|U|^|W|), not the values `U` holds,
-  // so `?` naming the import. `U(l: L)` with `L`'s cases `R`, `G` in its companion: 2; with a
-  // plain class `O` beside `R`, which no template extends (final in the closed world, no state):
-  // R or an O, 2 as well.
+  // `U(w: W)` with `W` imported from a supplied package: the estimate follows the import to `a.W(b:
+  // Boolean)`, 2, as `V(w: a.W)` reads it; with `W` imported from a namespace no source supplies,
+  // the shape model would count `W` as an argument (|U|^|W|), not the values `U` holds, so `?`, an
+  // unsupplied declaration (v1.md §2), naming the package `zz` the classpath lacks. `U(l: L)` with
+  // `L`'s cases `R`, `G` in its companion: 2; with a plain class `O` beside `R`, which no template
+  // extends (final in the closed world, no state): R or an O, 2 as well.
   def groundSlot = {
     val imported = List(
       "a/W.scala" -> "package a\nfinal case class W(b: Boolean)",
@@ -321,8 +323,7 @@ class NamespaceScopingSpec extends Specification {
     (constructor("b.U.<init>", imported*) === Count.Finite(2))
       .and(constructor("b.V.<init>", imported*) === Count.Finite(2))
       .and(
-        constructor("c.U.<init>", imported*) ===
-          Count.Unresolved(List("declaration not supplied: zz.W (named import W)"))
+        constructor("c.U.<init>", imported*) === Count.Unresolved(List(s"${Missing}zz"))
       )
       .and(constructor("f.U.<init>", family) === Count.Finite(2))
       .and(
@@ -340,9 +341,10 @@ class NamespaceScopingSpec extends Specification {
       "F.scala" -> "package f\nsealed trait Fam[A]\nobject Fam { final case class Leaf[A](a: A) extends Fam[A]; class Open[A] extends Fam[A] }\nfinal class P[A](steps: List[Boolean], focus: Fam[A])",
     ).render === "2ω"
 
-  // The refusal of an imported `Int` names the path the import binds (the method side's reason; the
-  // estimate's refusal of the same name is not repeated); a stuck match type slot is named once, by
-  // the shape model's inert reason.
+  // An imported `Int` is the withheld `zz.Int`: `?`, an unsupplied declaration (v1.md §2), named by
+  // the package the classpath lacks (the estimate's refusal of the same name is not repeated); a
+  // match type stuck on a concrete scrutinee (`Fst[Int]`, no case matches) is `?`, the stuck type
+  // named once.
   def refusalReasons = {
     val g = "G.scala" ->
       "package g\ntype Fst[T] = T match { case (a, b) => a }\nfinal case class G(x: Fst[Int])"
@@ -351,10 +353,10 @@ class NamespaceScopingSpec extends Specification {
       "N.scala" -> "package i\nimport zz.Int\nfinal case class N(n: Int)",
       cardinality.Compiled.withheldFile("package zz\nclass Int")
     ) ===
-      Count.Unresolved(List("declaration not supplied: zz.Int (named import Int)")))
+      Count.Unresolved(List(s"${Missing}zz")))
       .and(
         constructor("g.G.<init>", g) === Count.Unresolved(
-          List("inert match type: scrutinee is not a proven tuple (concrete substitution required)")
+          List("not read from compiled classes yet: a type: (Int match { case Tuple2[a, b] => a })")
         )
       )
   }

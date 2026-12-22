@@ -151,7 +151,9 @@ class ContextualOverrideIdentitySpec extends Specification {
 
   // Both signatures spell `Evidence` under one import, so the parameters are one key
   // (`foreign:external.Evidence`) and Base.get is the measured declaration; what stays unknown is
-  // the evidence's own declaration, which was not supplied (capabilities C9 (b)).
+  // the evidence's own declaration, which was not supplied (capabilities C9 (b)): `?` (v1.md §2),
+  // named by the package `external` the classpath lacks, as Base.get already reads. Today the front
+  // end refuses Instance.get first for inherited members it does not read.
   def imported =
     count("""
       import external.Evidence
@@ -161,7 +163,9 @@ class ContextualOverrideIdentitySpec extends Specification {
       }
     """ + cardinality.Compiled.withheld("package external\nclass Evidence[A]")) must beLike {
       case Count.Unresolved(reasons) =>
-        reasons === List("declaration not supplied: external.Evidence (named import Evidence)")
+        reasons === List(
+          "not read from compiled classes yet: a member the classpath does not hold: external"
+        )
     }
 
   def contextOnly =

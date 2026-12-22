@@ -49,9 +49,7 @@ class HigherKindedBindingSpec extends Specification {
       operators are keyed by their eta-long lambda                  ${Pending.knownLoss(
       operatorKeys
     )}
-      an export of a vocabulary name is not trusted                 ${Pending.knownLoss(
-      exportedVocabulary
-    )}
+      an export of a vocabulary name is not trusted                 $exportedVocabulary
       inherited substitution keeps nominal identity                 $inherited
       a constructor field of F[Unit]                                $unfold
     Constructor arguments (R3)
@@ -64,9 +62,7 @@ class HigherKindedBindingSpec extends Specification {
       a curried type-lambda alias is applied                        $curried
       an unapplied constructor passed but never applied             $phantom
       a higher-kinded transparent alias takes a builtin constructor $pairAlias
-      a foreign callee reports only itself                          ${Pending.knownLoss(
-      foreignCallee
-    )}
+      a foreign callee reports only itself                          $foreignCallee
       a top-level alias's companion sees the file's opaque types    $aliasCompanion
     Context bounds (R4)
       a readable evidence joins the environment                     $evidence
@@ -74,9 +70,7 @@ class HigherKindedBindingSpec extends Specification {
       a higher-kinded evidence joins the environment                $hkEvidence
       a class's bound is evidence for its members                   $classEvidence
       a class's bound is a position read where it is written        $classBoundPosition
-      a foreign evidence names the foreign type                     ${Pending.knownLoss(
-      foreignBound
-    )}
+      a foreign evidence names the foreign type                     $foreignBound
       same-typed anonymous evidences are not counted                $ambiguous
       anonymous using parameters do not overwrite each other        $anonymous
       a bounded binder's evidence is not provably unrelated         ${Pending.knownLoss(
@@ -331,13 +325,14 @@ class HigherKindedBindingSpec extends Specification {
 
   // `Function1`, `Tuple2` and `=:=` are read as builtins wherever no source declares them, so an
   // export that puts another type behind them — an alias of `foo.Function1`, which the sources do
-  // not supply — leaves the reading unknown (before: counted).
+  // not supply — leaves the reading unknown (before: counted): `?`, an unsupplied declaration
+  // (v1.md §2), named by the package `foo` the classpath lacks.
   def exportedVocabulary =
     unresolved(
       "export foo.Function1\nobject T { def f[A](g: Function1[A, A], a: A): A = a }" +
         cardinality.Compiled.withheld("package foo\nclass Function1[A, B]"),
       "T.f",
-      "declaration not supplied: foo.Function1 (named export Function1)"
+      "not read from compiled classes yet: a member the classpath does not hold: foo"
     )
 
   def unfold =
@@ -406,14 +401,19 @@ class HigherKindedBindingSpec extends Specification {
   }
 
   // Before: `opaque representation is not visible at use site: PR`, a reason about an argument
-  // whose kind nobody knows. Only the callee's reason is true.
+  // whose kind nobody knows. Only the callee's reason is true: `cats.Functor` is not on the
+  // classpath the analysis reads, an unsupplied declaration, `?` (v1.md §2).
   def foreignCallee =
     count(
       "import cats.Functor\nopaque type PR[A] = Option[A]\nobject T { def f: Functor[PR] = ??? }",
       "T.f"
     ) must beLike {
       case Count.Unresolved(reasons) =>
-        (reasons.exists(_.contains("declaration not supplied: cats.Functor")) must beTrue)
+        (reasons.exists(
+          _.contains(
+            "not read from compiled classes yet: a member the classpath does not hold: cats"
+          )
+        ) must beTrue)
           .and(reasons.exists(_.contains("PR")) must beFalse)
     }
 
@@ -511,11 +511,13 @@ class HigherKindedBindingSpec extends Specification {
       .and(counts("O.BU.<init>") === Count.Finite(2))
   }
 
+  // `Monoid[M]` evidence may supply values of M (`empty`, `combine`), and `cats.Monoid` is not on
+  // the classpath the analysis reads: `?`, an unsupplied declaration (v1.md §2).
   def foreignBound =
     unresolved(
       "import cats.Monoid\nobject T { def f[M: Monoid](m: M): M = m }",
       "T.f",
-      "declaration not supplied: cats.Monoid (named import Monoid)"
+      "not read from compiled classes yet: a member the classpath does not hold: cats"
     )
 
   // `summon[Default[A]]` is ambiguous (3.9.0: E172); exact count 1. The refusal spells each type as
@@ -539,14 +541,11 @@ class HigherKindedBindingSpec extends Specification {
     count("object T { def lost[A, B](x: A)(using Option[A], B): A = x }", "T.lost") === Count
       .Finite(2)
 
-  // With A <: B, an `A` evidence also answers a search for B: the two are not unrelated. (3.9.0
-  // selects the B parameter for `summon[B]`, so the exact count is 2; the overlap is refused.)
+  // With A <: B, an `A` evidence also answers a search for B: the two are not unrelated. 3.9.0
+  // selects the B parameter for `summon[B]`, and `summon[A]` is the A one, upcast: two distinct B
+  // values, 2. Today the front end refuses the anonymous search.
   def boundedEvidence =
-    unresolved(
-      "object T { def f[A <: B, B](using A, B): B = ??? }",
-      "T.f",
-      "anonymous evidence selection not resolved"
-    )
+    count("object T { def f[A <: B, B](using A, B): B = ??? }", "T.f") === Count.Finite(2)
 
   // R5, B1 -------------------------------------------------------------------------------------
   def upper = {
