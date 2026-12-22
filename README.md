@@ -310,7 +310,7 @@ For Mill (1.3 or later), load the plugin in `build.mill`'s header and mix
 //| mvnDeps: ["dev.constructive::mill-cardinality_mill1:0.1.0"]
 import millcardinality.CardinalityModule
 
-object foo extends ScalaModule with CardinalityModule { def scalaVersion = "3.9.0" }
+object foo extends ScalaModule with CardinalityModule { def scalaVersion = "3.10.1" }
 ```
 
 `mill foo.cardinalityReport`, `mill foo.cardinalityReportOf <path>...` and
@@ -421,7 +421,7 @@ The plugin also measures this repository itself: with `-Dcardinality.self=<versi
 `sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport` reports on every aggregated module:
 `core`, `plugin`, `sbt1Plugin` and `millPlugin`, each under
 `target/out/jvm/scala-<version>/<name>/cardinality/report.txt` (`plugin` and `sbt1Plugin` are both
-named `sbt-cardinality`, under `scala-3.9.0` and `scala-2.12.20`). That self-measurement is checked in at
+named `sbt-cardinality`, under `scala-3.9.0` and `scala-2.12.21`). That self-measurement is checked in at
 [`docs/baselines/self-2026-11-06.txt`](docs/baselines/self-2026-11-06.txt); the reduction
 workflow that consumes it — including the ranked stage hierarchy from the TPC articles — is in
 [`.claude/skills/cardinality-reduction/SKILL.md`](.claude/skills/cardinality-reduction/SKILL.md).

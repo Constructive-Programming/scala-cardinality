@@ -7,16 +7,16 @@ addSbtPlugin("org.scalameta" % "sbt-scalafmt" % "2.6.2")
 // Developers run `sbt scalafixAll` to auto-fix; CI runs
 // `sbt scalafixAll --check` so rule drift fails the build without
 // rewriting files.
-addSbtPlugin("ch.epfl.scala" % "sbt-scalafix" % "0.14.9")
+addSbtPlugin("ch.epfl.scala" % "sbt-scalafix" % "0.14.10")
 
 // Statement / branch coverage for the test suite. CI runs the `coverageAll`
 // alias (defined in build.sbt); the HTML report is uploaded as an artifact.
-addSbtPlugin("org.scoverage" % "sbt-scoverage" % "2.4.4")
+addSbtPlugin("org.scoverage" % "sbt-scoverage" % "2.4.5")
 
 // Mutation testing. Heavy — a full sandbox build plus a test run per mutant —
 // so it runs on demand and at release via `mutationAll`, never as a per-PR
 // gate. Cross-cutting knobs live in `stryker4s.conf`.
-addSbtPlugin("io.stryker-mutator" % "sbt-stryker4s" % "1.1.1")
+addSbtPlugin("io.stryker-mutator" % "sbt-stryker4s" % "1.1.2")
 
 // Documentation site. Laika renders the markdown in `docs/` into a static site with
 // its Helium theme; the `siteRender` task in build.sbt calls it, and `project/
@@ -40,7 +40,7 @@ libraryDependencies +=
 addSbtPlugin("pl.project13.scala" % "sbt-jmh" % "0.4.8")
 
 // Signing for Maven Central (`publishSigned`; the release workflow imports the key).
-addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.3.2")
+addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.4.0")
 
 // Self-measurement: this build runs its own plugin on itself, on request only, so a clean
 // checkout (CI) never needs a plugin it has not published. Run `sbt publishLocal`, then
@@ -51,4 +51,4 @@ sys.props
   .map(v => addSbtPlugin("dev.constructive" % "sbt-cardinality" % v))
 
 // Experimental: `core` as a Scala Native binary (`coreNative` in build.sbt). Opt-in per project.
-addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.12")
+addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.14")

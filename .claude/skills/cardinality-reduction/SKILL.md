@@ -33,7 +33,7 @@ sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport   # target/**/<module>/c
   | --- | --- |
   | `core` | `scala-3.10.1/scala-cardinality` |
   | `plugin` (sbt 2) | `scala-3.9.0/sbt-cardinality` |
-  | `sbt1Plugin` (sbt 1) | `scala-2.12.20/sbt-cardinality` |
+  | `sbt1Plugin` (sbt 1) | `scala-2.12.21/sbt-cardinality` |
   | `millPlugin` | `scala-3.9.0/mill-cardinality_mill1` |
 
   Two modules are named `sbt-cardinality`: tell them apart by the `scala-*` directory. Run one

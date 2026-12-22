@@ -92,7 +92,7 @@ For Mill 1.3 or later, load the plugin in `build.mill`'s header and mix
 //| mvnDeps: ["dev.constructive::mill-cardinality_mill1:0.1.0"]
 import millcardinality.CardinalityModule
 
-object foo extends ScalaModule with CardinalityModule { def scalaVersion = "3.9.0" }
+object foo extends ScalaModule with CardinalityModule { def scalaVersion = "3.10.1" }
 ```
 
 `mill foo.cardinalityReport`, `mill foo.cardinalityReportOf <path>...` and

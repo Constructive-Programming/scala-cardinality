@@ -1,4 +1,4 @@
-scalaVersion := "3.9.0"
+scalaVersion := "3.10.1"
 
 libraryDependencies += "org.typelevel" %% "cats-core" % "2.13.0"
 

@@ -21,7 +21,7 @@ developers := List(
 // artifacts here, `sonaRelease` uploads and releases them (SONATYPE_USERNAME / SONATYPE_PASSWORD).
 publishTo := localStaging.value
 
-// The Scala sbt 2.x itself runs on (sbt 2.1.0-RC1's metabuild is 3.9.0, matching cats-eo 1.3.0).
+// The Scala sbt 2.x itself runs on (sbt 2.1.4's metabuild is 3.9.0, matching cats-eo 1.3.0).
 // The sbt 2 plugin must be binary-loadable inside sbt, and Scala 3 binary compatibility is backward
 // only. `core` no longer has to follow: the plugins load it apart (`loaderSettings` below).
 scalaVersion := "3.9.0"
@@ -249,7 +249,7 @@ lazy val sbt1Plugin = (project in file("sbt1-plugin"))
   .settings(
     sbtPluginSettings,
     description := "sbt 1 plugin reporting the cardinality of a project's definitions and methods",
-    scalaVersion := "2.12.20",
+    scalaVersion := "2.12.21",
     pluginCrossBuild / sbtVersion := "1.10.0",
     // The Scala 3 flags in ThisBuild / scalacOptions are not 2.12 flags.
     scalacOptions := Seq(
@@ -265,7 +265,7 @@ lazy val sbt1Plugin = (project in file("sbt1-plugin"))
     coverageEnabled := false
   )
 
-// The Mill plugin: `CardinalityModule`, mixed into a `ScalaModule`. Built with the Scala Mill 1.3
+// The Mill plugin: `CardinalityModule`, mixed into a `ScalaModule`. Built with the Scala Mill 1.4
 // compiles builds with; the `_mill1` suffix is Mill's convention for plugins on its 1.x API.
 lazy val millPlugin = (project in file("mill-plugin"))
   .settings(
@@ -286,7 +286,7 @@ lazy val millPlugin = (project in file("mill-plugin"))
     Test / compile := (Test / compile).dependsOn(core / publishLocal).value
   )
 
-lazy val millVersion = "1.3.1"
+lazy val millVersion = "1.4.1"
 
 // `core`'s Scala: tasty-query's (above). The plugins stay on their tools' Scala.
 lazy val coreScalaVersion = "3.10.1"
@@ -340,7 +340,7 @@ scalacOptions ++= (CrossVersion.partialVersion(scalaVersion.value) match {
 // scalafix rules run in the scalafix classloader, not the project's.
 ThisBuild / semanticdbEnabled := true
 ThisBuild / scalafixDependencies +=
-  "org.typelevel" %% "typelevel-scalafix" % "0.5.0"
+  "org.typelevel" %% "typelevel-scalafix" % "0.6.0"
 
 // ----------------------------------------------------------------
 // Coverage (scoverage)

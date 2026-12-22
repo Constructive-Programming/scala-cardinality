@@ -2,7 +2,7 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.util.zip.{ZipEntry, ZipOutputStream}
 
-scalaVersion := "3.8.4"
+scalaVersion := "3.10.1"
 
 // The report artifact lands next to the test project, where the script can mirror it.
 cardinalityReportFile := baseDirectory.value / "report.txt"
@@ -37,7 +37,7 @@ lazy val root = project.in(file("."))
 // Stand-in for the library's binary jar, compiled here from the same sources: the report
 // reads it beside the sources jar.
 lazy val lib = project.settings(
-  scalaVersion := "3.8.4",
+  scalaVersion := "3.10.1",
   Compile / unmanagedSourceDirectories := Seq((ThisBuild / baseDirectory).value / "vendor" / "library-sources")
 )
 

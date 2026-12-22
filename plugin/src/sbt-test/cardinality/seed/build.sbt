@@ -1,4 +1,4 @@
-scalaVersion := "3.8.4"
+scalaVersion := "3.10.1"
 
 // The skill lands inside the fixture, where the check tasks can inspect it.
 cardinalitySkillFile := baseDirectory.value / "seeded" / "SKILL.md"
