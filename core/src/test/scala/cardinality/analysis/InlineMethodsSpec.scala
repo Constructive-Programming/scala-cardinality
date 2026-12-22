@@ -29,18 +29,15 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       a given the compiler resolved, summon, valueOf                 $searches
       an abstract inline declaration and its implementation          $abstractInline
       the A5 fixtures stay refused                                   $a5Fixtures
-      names the reading cannot resolve                               ${Pending.knownLoss(
-      unresolved
+      an unsupplied callee refuses, a supplied extension counts      $unresolved
+      an import inside the body that the body applies nothing from   ${Pending.knownLoss(
+      bodyImport
     )}
       a package's synthetic object inherits Any's members            $packageMembers
       compile-time operations in types the body writes               $compileTimeTypes
-      a member that does not apply falls back to an extension        ${Pending.knownLoss(
-      extensionFallback
-    )}
+      a member that does not apply falls back to an extension        $extensionFallback
       the member or extension the compiler applied (P2)              $restatedExtension
-      an extension on its own type parameter may answer anything     ${Pending.knownLoss(
-      binderExtension
-    )}
+      an extension on its own type parameter may answer anything     $binderExtension
       a member an argument's or a subclass's class may override      $overriddenMembers
       implicit search through extensions, context functions, eta     ${Pending.knownLoss(
       searchForms
@@ -290,24 +287,30 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       .and(refused(found("T.f.g"), "definition inside an inline method: f uses inline match"))
   }
 
-  // A name bound outside the sources, an extension and an unlisted library member are not
-  // resolved, so the body is not shown free of compile-time operations.
+  private val withheldLib = """import ext.Lib
+    |object L {
+    |  inline def foreign(x: Int): Int = Lib.g(x)
+    |  inline def ext(x: Int): Int = x.plusOne
+    |  extension (x: Int) def plusOne: Int = x + 1
+    |  inline def local(x: Int): Int = { import Lib.*; x }
+    |}""".stripMargin + cardinality.Compiled.withheld(
+    "package ext\nobject Lib { def g(x: Int): Int = x }"
+  )
+
+  // foreign calls `Lib.g`, a declaration the classes read do not hold: an unsupplied declaration,
+  // `?` (v1.md §2), never taken for a harmless callee. ext applies the supplied `plusOne`, which is
+  // neither inline nor contextual, so it is its `def` twin: every Int => Int, 2^(2^37).
   def unresolved = {
-    val found = rows(
-      """import ext.Lib
-      |object L {
-      |  inline def foreign(x: Int): Int = Lib.g(x)
-      |  inline def ext(x: Int): Int = x.plusOne
-      |  extension (x: Int) def plusOne: Int = x + 1
-      |  inline def local(x: Int): Int = { import Lib.*; x }
-      |}""".stripMargin + cardinality.Compiled.withheld(
-        "package ext\nobject Lib { def g(x: Int): Int = x }"
-      )
-    )
-    refused(found("L.foreign"), "reads Lib, a declaration not supplied: ext.Lib (import of Lib)")
-      .and(refused(found("L.ext"), "selects plusOne on scala.Int"))
-      .and(refused(found("L.local"), "imports inside the body"))
+    val found = rows(withheldLib)
+    refused(found("L.foreign"), "names ext, which the classes read do not hold")
+      .and(found("L.ext") === pow2(37))
   }
+
+  // local imports the unsupplied `Lib` and applies nothing from it: the compiled body is `x`, and
+  // an unused wildcard adds no conversion or extension to it (as `channels`, D43) and shadows no
+  // root-import name. It is its `def` twin, every Int => Int: 2^(2^37). Today the front end
+  // refuses it for naming `ext` in the import.
+  def bodyImport = rows(withheldLib)("L.local") === pow2(37)
 
   // Top-level definitions live in a synthetic object, whose members include `Any`'s: `toString` is
   // that object's, bound before the root imports, as in any package scope. The inline method
@@ -336,8 +339,8 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
   }
 
   // Fixture a6 fb: `r.m(5)` takes the extension, R's member m wanting a String — call prints 2,
-  // and 9 under a call-site `given Int = 9`. A member found is the one applied only when it
-  // accepts the arguments, which this reading does not type.
+  // and 9 under a call-site `given Int = 9`. The compiled body applies the extension (D2), whose
+  // summonFrom (an inline match in the compiled tree) refuses, as `restatedExtension`'s callQ.
   def extensionFallback = {
     val found = rows("""import scala.compiletime.summonFrom
       |final class R { def m(x: String): Int = 1 }
@@ -349,7 +352,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def call(r: R): Int = r.m(5)
       |  inline def plain(q: Q, x: Int): Int = q.k(x)
       |}""".stripMargin)
-    refused(found("Use.call"), "applies m, which an extension of that name may answer")
+    refused(found("Use.call"), "calls inline method R.m, which uses inline match")
       .and(found("Use.plain") === pow2(37))
   }
 
@@ -415,7 +418,8 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
 
   // The extension's receiver type is its own binder `Other`, not the class of that name: it applies
   // to any value, so where C's get(s: Int) rejects an A it answers, and its inline match on B = A
-  // reveals A (3.9.0 run: U.f[Int] and U.f[String] print true and false). Refused, never 2.
+  // reveals A (3.9.0 run: U.f[Int] and U.f[String] print true and false). The compiled body applies
+  // that extension, so its inline match refuses U.f, never 2.
   def binderExtension = {
     val found = rows("""import scala.compiletime.erasedValue
       |class Other
@@ -423,7 +427,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |extension [Other](x: Other)
       |  inline def get[B](s: B): Boolean = inline erasedValue[B] match { case _: Int => true; case _ => false }
       |object U { inline def f[A](c: C, a: A): Boolean = c.get(a) }""".stripMargin)
-    refused(found("U.f"), "applies get, which an extension of that name may answer")
+    refused(found("U.f"), "calls inline method get, which uses inline match")
   }
 
   // An unsupplied wildcard may bring a conversion the compiler inserts where a type does not

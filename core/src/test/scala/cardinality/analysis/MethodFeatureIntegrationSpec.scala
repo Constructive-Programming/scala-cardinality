@@ -23,17 +23,13 @@ class MethodFeatureIntegrationSpec extends Specification {
     )}
     Syntax-preserving aliases and polymorphic binders
       keep a polymorphic identity binder distinct from alias args $polyAliasShadowing
-      substitute free outer types inside polymorphic bodies       ${Pending.knownLoss(
-      polyAliasOuter
-    )}
+      substitute free outer types inside polymorphic bodies       $polyAliasOuter
       protect nested type-lambda binders during alias substitution $lambdaAliasShadowing
       substitute fixed match patterns for stored-value analysis    $fixedMatchPattern
       reject private singleton leaks through refined members       ${Pending.rejectedFixture(
       privateRefinedMember
     )}
-      avoid capture by user binders resembling internal tokens     ${Pending.knownLoss(
-      internalTokenShadowing
-    )}
+      avoid capture by user binders resembling internal tokens     $internalTokenShadowing
   """
 
   private val a = Atom("A")
@@ -110,11 +106,11 @@ class MethodFeatureIntegrationSpec extends Specification {
     methodCount("type Id[A] = [A] => A => A; def f: Id[(Boolean, Boolean)] = ???") ===
       Count.Finite(1)
 
+  // `Outer[A]` is `[B] => A => A` with the outer A substituted: a polymorphic function that sees
+  // the captured `x: A` and its own `a: A`, and never a B. It returns `a` or `x`: 2.
   def polyAliasOuter =
-    methodCount("type Outer[A] = [B] => A => A; def f[A](x: A): Outer[A] = ???") must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("outside the closed identity fragment")) must beTrue
-    }
+    methodCount("type Outer[A] = [B] => A => A; def f[A](x: A): Outer[A] = ???") ===
+      Count.Finite(2)
 
   def lambdaAliasShadowing =
     methodCount(
@@ -142,13 +138,11 @@ class MethodFeatureIntegrationSpec extends Specification {
         reasons.exists(_.contains("singleton")) must beTrue
     }
 
+  // polyAliasOuter with a binder spelled like an internal token: the same `a` or `x`, 2.
   def internalTokenShadowing =
     methodCount(
       "type Outer[A] = [`$cardinalityProjection1`] => A => A; " +
         "def f[A](x: A): Outer[A] = ???"
-    ) must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("outside the closed identity fragment")) must beTrue
-    }
+    ) === Count.Finite(2)
 
 }

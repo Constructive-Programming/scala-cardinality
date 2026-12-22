@@ -86,21 +86,15 @@
 (c) known loss | ImportClausesSpec | a listed namespace binds only the names it declares
 (c) known loss | ImportClausesSpec | an import of an inherited member reads it at its prefix
 (c) known loss | InferredResultsSpec | a companion apply or a nearer term is the callee
-(c) known loss | InferredResultsSpec | a dependent, extension or context-bound override
-(c) known loss | InferredResultsSpec | an instance of a class outside the sources is read as written
 (c) known loss | InlineMethodsSpec | a conversion is read by its type, wherever it may be found
-(c) known loss | InlineMethodsSpec | a member that does not apply falls back to an extension
-(c) known loss | InlineMethodsSpec | an extension on its own type parameter may answer anything
+(c) known loss | InlineMethodsSpec | an import inside the body that the body applies nothing from
 (c) known loss | InlineMethodsSpec | implicit search through extensions, context functions, eta
-(c) known loss | InlineMethodsSpec | names the reading cannot resolve
 (c) known loss | InlineScopesSpec | a conversion behind any number of aliases is found
 (c) known loss | InlineScopesSpec | a listed namespace's wildcard binds its own terms only
 (c) known loss | InlineScopesSpec | a qualified this names its own template
 (c) known loss | InlineScopesSpec | classOf of an array of a type variable reifies the variable
 (c) known loss | KindedIdentitySpec | overloads that differ only in a binder's kind stay apart
 (c) known loss | MethodAnalysisSpec | bind a renamed import, not the name it leaves behind
-(c) known loss | MethodFeatureIntegrationSpec | avoid capture by user binders resembling internal tokens
-(c) known loss | MethodFeatureIntegrationSpec | substitute free outer types inside polymorphic bodies
 (c) known loss | MethodMatchProjectionSpec | do not confuse a case-class product with a tuple
 (c) known loss | MethodMatchProjectionSpec | do not guess fixed-pattern identity or skip an unknown case
 (c) known loss | MethodMatchProjectionSpec | do not skip a nested pattern on an abstract component
@@ -147,7 +141,6 @@
 (c) known loss | PolyLambdaCardinalitySpec | reads a nested context function as a function
 (c) known loss | PolymorphicMemberSpec | one whose type may be empty is refused
 (c) known loss | PolymorphicMemberSpec | records of unrelated traits are distinct evidence
-(c) known loss | PureCodeSpec | a bound may supply a binder: such a member is kept
 (c) known loss | PureCodeSpec | an open subclass's overridable members are reasons
 (c) known loss | ReceiverConstructorsSpec | a hidden leaf built inside a family-typed factory is its space
 (c) known loss | ReentrySpec | a creator application or `copy` builds as `new` does

@@ -26,9 +26,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       unsuppliedOverride
     )}
       an implicit parent's member is typed by the parent             $implicitParents
-      a dependent, extension or context-bound override               ${Pending.knownLoss(
-      overrideRefusals
-    )}
+      a dependent, extension or context-bound override               $overrideRefusals
       a call of a declared method with explicit type arguments       $calls
       a call needing inference reads the inferred result             $callRefusals
       a source that does not compile refuses its untyped members     ${Pending.rejectedFixture(
@@ -40,9 +38,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
     )}
       a singleton ascription, written or aliased, is widened         $singletonAscriptions
       a call's singleton result is widened                           $singletonCalls
-      an instance of a class outside the sources is read as written  ${Pending.knownLoss(
-      outsideCreation
-    )}
+      an instance of a class outside the sources is read as written  $outsideCreation
       a transparent inline method's result is refused                $transparentInline
   """
 
@@ -149,8 +145,11 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
   }
 
   // scalac types `OD.f` by the dependent `x.type`: x (1); `O`'s extension `f` by `P`'s `Any`, an
-  // output: ω; `OB.g` by `Any` too, but its context bound names `Ordering`, which no source or the
-  // stdlib model declares: refused, as with the result written.
+  // output of an Int: ω^(2^32), the ωⁿ tier (as `D.h` above; the old pin ω left out the receiver).
+  // `OB.g` is typed `Any` too, but its evidence `Ordering[A]` is an input the body observes
+  // (`compare(x, x)` is any Int), so it is at least ω^(2^32), never ω; its exact count needs
+  // `scala.math.Ordering`'s members, a class of a dependency the front end does not read yet
+  // (v1.md §1, required work): `?` under the not-read-yet prefix.
   def overrideRefusals = {
     val found = rows("""trait PD { def f(x: Any): x.type }
       |object OD extends PD { def f(x: Any) = x }
@@ -159,8 +158,13 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       |trait PB { def g[A: Ordering](x: A): Any }
       |object OB extends PB { def g[A: Ordering](x: A) = true }""".stripMargin)
     (found("OD.f") === Count.Finite(1))
-      .and(refused(found("OB.g"), "declaration not supplied: Ordering"))
-      .and(found("O.<extension@4>.f") === Count.Countable)
+      .and(
+        refused(
+          found("OB.g"),
+          "not read from compiled classes yet: a class of a dependency: scala.math.Ordering"
+        )
+      )
+      .and(found("O.<extension@4>.f") === Count.Power)
   }
 
   def unsuppliedOverride = {
@@ -307,15 +311,21 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       .and(found("O.kk") === Count.Infinite(Card.Omega + Card.exact(BigInt(2).pow(32))))
   }
 
-  // `new Object` is an Object (a top in an output: ω, v1.md §2); `new StringBuilder` a
-  // `scala.collection.mutable.StringBuilder`, which no source or the stdlib model declares; `new
-  // Some(1)` a `Some[Int]` (2^32).
+  // `new Object` is an Object (a top in an output: ω, v1.md §2); `new Some(1)` a `Some[Int]`
+  // (2^32). `new StringBuilder` is a `scala.collection.mutable.StringBuilder`, on the classpath:
+  // its values are the state of its `java.lang.StringBuilder` field, which its signature does not
+  // show. Counting it needs a rule for a dependency class's hidden state (v1.md §1, required
+  // work, owner decision), so it is `?` under the not-read-yet prefix.
   def outsideCreation = {
     val found =
       rows("object O { def f = new Object; def g = new StringBuilder; def h = new Some(1) }")
     (found("O.f").render === "ω")
       .and(
-        refused(found("O.g"), "declaration not supplied: scala.collection.mutable.StringBuilder")
+        refused(
+          found("O.g"),
+          "not read from compiled classes yet: a class of a dependency: " +
+            "scala.collection.mutable.StringBuilder"
+        )
       )
       .and(found("O.h") === Count.Finite(BigInt(2).pow(32)))
   }

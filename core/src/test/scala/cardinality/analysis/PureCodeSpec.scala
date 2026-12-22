@@ -38,9 +38,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       one of an empty type reads as its abstract twin: vacuous      $unimplementable
       at the record's or receiver's type arguments                  $appliedTwins
       a subclass's instance is its parent's: both vacuous           $subclassTwins
-      a bound may supply a binder: such a member is kept            ${Pending.knownLoss(
-      boundedBinder
-    )}
+      a bound may supply a binder: such a member is kept            $boundedBinder
       a member without a result type that may override is kept      $overridingResult
       an empty type is read from its structure                      $emptyTypes
       a constructor that only throws builds no instance             $construction
@@ -335,7 +333,8 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   }
 
   // `zero[A >: Int]` has an override (`1`), and `unit[A: Ordering]` is `unit[A](using Ordering[A])`,
-  // whose evidence the stdlib model does not declare (it was refused as bounded). `pick[A,
+  // whose evidence is `scala.math.Ordering`, a class of a dependency the front end does not read
+  // yet (v1.md §1, required work): `?` under the not-read-yet prefix. `pick[A,
   // B <: A](x: B, y: B): A` returns x or y (B is an A), `first[A, B <: (A, A)](b: B): A` b._1 or
   // b._2, and `pick[A, B >: A <: A]` x or y: each is a Boolean an override chooses, so Use.g ranges
   // over all 2^(2·2) = 16 functions of (pick, a). None is dropped, so each keeps the bounded binder's
@@ -359,7 +358,12 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |}""".stripMargin
     )
     refused(found("Lower.m"), "polymorphic capability binder")
-      .and(refused(found("Evidence.m"), "declaration not supplied: Ordering"))
+      .and(
+        refused(
+          found("Evidence.m"),
+          "not read from compiled classes yet: a class of a dependency: scala.math.Ordering"
+        )
+      )
       .and(refused(found("Use.g"), "polymorphic capability binder: B"))
       .and(refused(found("Use.h"), "polymorphic capability binder: B"))
       .and(refused(found("Use.eqb"), "polymorphic capability binder: B"))
