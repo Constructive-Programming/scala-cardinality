@@ -177,6 +177,9 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
   // The polymorphic function types `polyFunction` reads, each parameter a binder of its own.
   private val polys = scala.collection.mutable.ListBuffer.empty[PolyType]
 
+  /** How many witnesses and polymorphic functions have a name of their own so far. */
+  def named: Int = witnesses.size + polys.size
+
   private def polyBinder(index: Int, name: String) =
     Inhabitation.Binder(s"poly:$index", name)
 

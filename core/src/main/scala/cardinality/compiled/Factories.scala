@@ -135,7 +135,13 @@ final private[compiled] class Factories(world: World)(using Context) {
     * body may read (`mentionedOutside`), and every field of a case class, which a pattern may
     * extract.
     */
-  def observed(tree: ClassDef, site: Symbol, outside: Boolean = false): List[ValDef] = {
+  def observed(tree: ClassDef, site: Symbol, outside: Boolean = false): List[ValDef] =
+    observing.getOrElseUpdate((tree.symbol, site, outside), observedOf(tree, site, outside))
+
+  private val observing =
+    scala.collection.mutable.Map.empty[(ClassSymbol, Symbol, Boolean), List[ValDef]]
+
+  private def observedOf(tree: ClassDef, site: Symbol, outside: Boolean): List[ValDef] = {
     val members = tree.rhs.body.collect { case m: ValOrDefDef => m }
     val runs = new Factories.Runs(tree)
     val open = members.filter(shown(_, site)) ++ inherited(tree, site)

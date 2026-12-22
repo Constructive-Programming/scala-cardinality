@@ -9,8 +9,10 @@ import scala.util.DynamicVariable
   */
 private[cardinality] object Estimates {
 
-  // Each reason logged, and whether its site had a reading the other way (`ranged`).
-  private val log = new DynamicVariable[Option[ListBuffer[(String, Boolean)]]](None)
+  /** Each reason logged, and whether its site had a reading the other way (`ranged`). */
+  type Entry = (String, Boolean)
+
+  private val log = new DynamicVariable[Option[ListBuffer[Entry]]](None)
 
   /** Which way a site with both readings reads (`ranged`): up, its upper bound, or down. */
   enum Direction {
@@ -35,7 +37,7 @@ private[cardinality] object Estimates {
   def collected[A](body: => A): (A, List[String], Boolean) =
     if (off.value) (body, Nil, false)
     else {
-      val reasons = ListBuffer.empty[(String, Boolean)]
+      val reasons = ListBuffer.empty[Entry]
       val result = log.withValue(Some(reasons))(body)
       (result, reasons.map(_._1).distinct.toList, reasons.exists(_._2))
     }
@@ -73,9 +75,25 @@ private[cardinality] object Estimates {
   def ranged[A](upper: String, up: => A, lower: String, down: => A): Option[A] =
     if (direction.value == Direction.Up) logged(upper -> true)(up) else logged(lower -> true)(down)
 
+  /** How a site with a fallback reads here: which way, or not at all where no row is collecting. */
+  def mode: Option[Direction] = collector.map(_ => direction.value)
+
+  /** Runs `body`; its result and the distinct entries it would log, for `replay` to log. */
+  def recording[A](body: => A): (A, List[Entry]) =
+    collector.fold((body, Nil)) { _ =>
+      val entries = ListBuffer.empty[Entry]
+      val result = log.withValue(Some(entries))(body)
+      (result, entries.distinct.toList)
+    }
+
+  /** Logs what `recording` found, where a row is collecting. */
+  def replay(entries: List[Entry]): Unit = collector.foreach(_ ++= entries)
+
+  private def collector: Option[ListBuffer[Entry]] = log.value.filterNot(_ => off.value)
+
   // `value`, with `entry` logged, where a row is collecting.
-  private def logged[A](entry: (String, Boolean))(value: => A): Option[A] =
-    log.value.filterNot(_ => off.value).map { reasons =>
+  private def logged[A](entry: Entry)(value: => A): Option[A] =
+    collector.map { reasons =>
       reasons += entry
       value
     }
