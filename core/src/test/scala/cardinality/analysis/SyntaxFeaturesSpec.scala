@@ -88,10 +88,13 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |""".stripMargin)("M.map") === Count.Finite(1)
 
   // Scala 3.9.0 reduces neither `case (a, b)` nor `case Int` on `(x: Int, y: String)` and proves
-  // neither disjoint (fixtures m1, m4): stuck, never the projection's 1, concrete fields included
-  // (nothing is left to substitute), and so is a named tuple a nested tuple pattern meets. The tuple
-  // twin reduces. The stored-value side reads the same match: `Fst[(x: Boolean, y: Int)]` is stuck
-  // on its match type, never a Boolean bound to a named field; its positional twin is a Boolean.
+  // neither disjoint (fixtures m1, m4; 3.10.1 still rejects `p.x` and `true` as such a Fst): stuck,
+  // concrete fields included (nothing is left to substitute), and so is a named tuple a nested
+  // tuple pattern meets. A stuck goal is a rigid atom no term builds from p: 0 each, never the
+  // projection's 1 (the front end refuses them today). `p match { case t: (a, b) => t._1 }`
+  // compiles (3.10.1), but is a runtime type test, outside the model. The tuple twin reduces. The
+  // stored-value side reads the same match: `Fst[(x: Boolean, y: Int)]` is stuck on a concrete
+  // scrutinee, `?`, never a Boolean bound to a named field; its positional twin is a Boolean.
   def namedStuck = {
     val code = """type Fst[T] = T match { case (a, b) => a }
       |type Fst2[T] = T match { case ((a, b), c) => a }
@@ -108,12 +111,16 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       .definitions(code)
       .map(d => d.name -> (d.size, d.unbound.map(_.render)))
       .toMap
-    val stuck = "match type stuck on a named tuple"
-    refused(found("S.stuck"), s"$stuck: (x: A, y: B) (Scala reduces no case on it)")
-      .and(refused(found("S.stuckConcrete"), s"$stuck: (x: Boolean, y: Int)"))
-      .and(refused(found("S.nested"), s"$stuck: (x: Int, y: Int)"))
+    (found("S.stuck") === Count.Finite(0))
+      .and(found("S.stuckConcrete") === Count.Finite(0))
+      .and(found("S.nested") === Count.Finite(0))
       .and(found("S.reduces") === Count.Finite(1))
-      .and(stored("NamedFst")._2 === List("a match type"))
+      .and(
+        stored("NamedFst")._2 === List(
+          "not read from compiled classes yet: a type: (scala.NamedTuple.NamedTuple[" +
+            "Tuple2[\"x\", \"y\"], Tuple2[Boolean, Int]] match { case Tuple2[a, b] => a })"
+        )
+      )
       .and(stored("PlainFst") === (Some(BooleanSize), Nil))
   }
 
@@ -139,11 +146,10 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       "two alternatives share runtime class scala.Tuple2"
     )
 
+  // `(x: A) => A` depends on nothing of x: it is `A => A`, whose one implementation is the identity
+  // — 1. The front end refuses the refinement the compiler writes for it today.
   def dependentFunction =
-    refused(
-      rows("object D { def dep[A]: (x: A) => A = x => x }")("D.dep"),
-      "unsupported type: x: A"
-    )
+    rows("object D { def dep[A]: (x: A) => A = x => x }")("D.dep") === Count.Finite(1)
 
   // One value each: the constant itself.
   def literalGoals = {
@@ -309,7 +315,8 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
   }
 
   // Fixture cf: `g(using 1)(using 2)` prints 2, the binder hiding the outer anonymous evidence,
-  // so g has 1 implementation, never the 2 a plain function would give (h); the reading refuses.
+  // so g has 1 implementation, never the 2 a plain function would give (h); curried and nested
+  // alike, 1 (the front end refuses the three today).
   // An alias of an alias applied to a context function wraps the body too (fixture p6 prints the
   // binder's 5).
   def contextShadowing = {
@@ -321,10 +328,10 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  def curried[A](using A): A ?=> A ?=> A = summon[A]
       |  def nested[A](using A): K[A ?=> A] = summon[A]
       |}""".stripMargin)
-    refused(found("S.g"), "overlaps context function binder A")
+    (found("S.g") === Count.Finite(1))
       .and(found("S.h") === Count.Finite(2))
-      .and(refused(found("S.curried"), "overlaps context function binder A"))
-      .and(refused(found("S.nested"), "overlaps context function binder A"))
+      .and(found("S.curried") === Count.Finite(1))
+      .and(found("S.nested") === Count.Finite(1))
   }
 
   // A binder of type B does not answer `summon[A]`: the outer evidence is the one A (1).
@@ -339,7 +346,8 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
     ) === Count.Finite(2)
 
   // Fixture cf3 `local`: a local definition of a wrapped body reads the binder (1; the reading gave
-  // 0 before). Through an alias as well; an unrelated binder leaves the capture alone (1).
+  // 0 before). Through an alias as well; an unrelated binder leaves the capture alone (1). outer's
+  // binder hides its evidence from l2's search: 1 (the front end refuses it today).
   def contextLocals = {
     val found = rows("""type K[A] = A ?=> A
       |object L {
@@ -351,7 +359,7 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
     (found("L.f.g") === Count.Finite(1))
       .and(found("L.viaAlias.l") === Count.Finite(1))
       .and(found("L.f2.g2") === Count.Finite(1))
-      .and(refused(found("L.outer.l2"), "overlaps context function binder A"))
+      .and(found("L.outer.l2") === Count.Finite(1))
   }
 
   // The compiled tree holds the context function the compiler built, however the result spells it —

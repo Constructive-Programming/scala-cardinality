@@ -76,13 +76,15 @@ class MethodRefinementSpec extends Specification {
       case Count.Unresolved(reasons) => reasons.mkString must contain("recursive refined member")
     }
 
+  // Nothing supplied extends P, so it is final in the closed world, and P declares no X: no value
+  // of P[A] has the refinement's member, and the body may not extend the concrete P (AGENTS.md,
+  // closed world). The goal is empty: 0, never the 1 of P(x) with the refinement erased. The front
+  // end refuses it as a type it does not read yet.
   def noProductErasure =
     count(
       "case class P[A](value: A); " +
         "def choose[A](x: A): P[A] { type X = A } = ???"
-    ) must beLike {
-      case Count.Unresolved(reasons) => reasons.mkString must contain("constraints not erased")
-    }
+    ) === Count.Finite(0)
 
   // The body may implement the abstract Optic (`new Optic[A] { type X = A }`), and a value of it
   // has no term member to observe: one value, whatever x is — 1.

@@ -39,16 +39,12 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       the member or extension the compiler applied (P2)              $restatedExtension
       an extension on its own type parameter may answer anything     $binderExtension
       a member an argument's or a subclass's class may override      $overriddenMembers
-      implicit search through extensions, context functions, eta     ${Pending.knownLoss(
-      searchForms
-    )}
+      implicit search through extensions, context functions, eta     $searchForms
       a type test on an array reads its element type                 $arrayTests
     Code the compiler may insert around the body
       an unsupplied wildcard the compiler took nothing from          $channels
       an inline conversion refuses only the bodies it is applied in  $inlineConversion
-      a conversion is read by its type, wherever it may be found     ${Pending.knownLoss(
-      conversionTypes
-    )}
+      a conversion is read by its type, wherever it may be found     $conversionTypes
       a conversion local to another method is found nowhere else     $conversionScope
       an exported or a local conversion the body does not apply      $conversionVisibility
     Verdicts and reasons
@@ -522,12 +518,14 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
 
   // Fixtures review-A6 h4 and h7: the given chosen where the body is written is an inline one
   // whose summonFrom reads the call site ("plain", then "abcd"; 1, then 5): an extension group's
-  // using clause, a context function read as its result, an eta-expanded method with a using
-  // clause, and a callee taking a context function all leave a given to implicit search. With its
-  // given written, viaExtensionExplicit is countably many Strings (review-A6 q pins3). Compiled,
-  // `literal`'s local `g` has scalac's type, `Int ?=> Int`, which the reading meets before the
-  // right-hand side: `literal` is refused for that type, and `applied`, where no `val` takes the
-  // literal's type, for the literal itself.
+  // using clause, a context function read as its result and an eta-expanded method with a using
+  // clause each apply aShow or anInt, an inline method that uses a compile-time operation, so each
+  // is `?` for it (AGENTS.md, inline methods). With its given written, viaExtensionExplicit is a
+  // String computed from x and s.show, a String-valued function over 2^32 Ints: an infinite base
+  // raised to an infinite exponent, ε₀ (omega-polynomials.md; the old pin's ω predates the tiers).
+  // scalac 3.10.1's typer output searches nothing in contextCallee (`twice((g: (Int) ?=> Int) =>
+  // x)`), literal or applied (`g.apply(using 1)`): no given is left to search, so each is every
+  // Int => Int, 2^(2^37), as explicitPlus.
   def searchForms = {
     val found = rows("""import scala.compiletime.summonFrom
       |trait Show[A] { def show(a: A): String }
@@ -552,16 +550,17 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def literal(x: Int): Int = { val g = (n: Int) ?=> n + x; g(using 1) }
       |  inline def applied(x: Int): Int = ((n: Int) ?=> n + x)(using 1)
       |}""".stripMargin)
-    refused(found("E.viaExtension"), "leaves a given of shown to implicit search")
-      .and(refused(found("E.viaContextFunction"), "reads f, of the context function type"))
-      .and(refused(found("E.viaEta"), "leaves a given of plus to implicit search"))
+    val inlineMatch = "which uses inline match"
+    refused(found("E.viaExtension"), s"calls inline method Givens.aShow, $inlineMatch")
       .and(
-        refused(found("E.contextCallee"), "calls twice, whose signature has the context function")
+        refused(found("E.viaContextFunction"), s"calls inline method Givens.anInt, $inlineMatch")
       )
-      .and(refused(found("E.literal"), "writes the context function type"))
-      .and(refused(found("E.applied"), "writes a context function literal"))
+      .and(refused(found("E.viaEta"), s"calls inline method Givens.anInt, $inlineMatch"))
+      .and(found("E.contextCallee") === pow2(37))
+      .and(found("E.literal") === pow2(37))
+      .and(found("E.applied") === pow2(37))
       .and(found("E.explicitPlus") === pow2(37))
-      .and(found("E.viaExtensionExplicit") === Count.Countable)
+      .and(found("E.viaExtensionExplicit") === Count.Epsilon)
   }
 
   // Fixture review-A6 h5: `isArr[Int](Array("a"))` is false and `isArr[String]` true — an array's
@@ -586,8 +585,9 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
   // Fixture review-A6 h10 (tag prints "none", then "abcd" under a given String): a `given … with`
   // whose apply is inline, an inline given spelled through an alias or a renaming import, and a
   // non-inline implicit object are conversions; `ConversionRate` is no conversion. The inline ones
-  // here use a compile-time operation, so each refuses; the implicit object is typed where the body
-  // is written, a call like any other: succ is every Int => Int, as with no conversion.
+  // here use a compile-time operation, so each is `?` for it (summonFrom is an inline match in the
+  // compiled tree); the implicit object is typed where the body is written, a call like any other:
+  // succ is every Int => Int, as with no conversion.
   def conversionTypes = {
     def file(code: String): Map[String, Count] = rows(code)
     val withApply = file("""import scala.compiletime.summonFrom
@@ -613,12 +613,11 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  given ConversionRate = new ConversionRate {}
       |  inline def succ(x: Int): Int = x + 1
       |}""".stripMargin)
-    refused(withApply("U.tag"), "may expand the inline conversion toTag")
-      .and(
-        refused(withApply("Conv.toTag.apply"), "inline method: uses scala.compiletime.summonFrom")
-      )
-      .and(refused(aliased("U.f"), "may expand the inline conversion given Into[Int, String]"))
-      .and(refused(renamed("U.f"), "may expand the inline conversion given C[Int, String]"))
+    val codeOf = "which uses scala.compiletime.codeOf"
+    refused(withApply("U.tag"), "calls inline method Conv.toTag.apply, which uses inline match")
+      .and(refused(withApply("Conv.toTag.apply"), "inline method: uses inline match"))
+      .and(refused(aliased("U.f"), s"calls inline method <given@2>, $codeOf"))
+      .and(refused(renamed("U.f"), s"calls inline method <given@2>, $codeOf"))
       .and(implicitObject("U.succ") === pow2(37))
       .and(named("U.succ") === pow2(37))
   }

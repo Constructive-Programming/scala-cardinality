@@ -277,9 +277,11 @@ class PolymorphicMemberSpec extends Specification {
   // which is a base of the other never competes, whatever the arguments: scalac 3.9.0 compiles
   // `summon[Acc[F]].get(fa)` and `summon[Mark[A]].mark(a)` beside the other (probes/b4fix2/overlap
   // o3). `apart` counts tag(a) and mark(a), each case a Boolean: 2^4; `both` keeps only its member's
-  // own reason. `Sub[A] extends Tag[A]` is a candidate for a search of `Tag[A]`: refused, and so is
-  // `Wide`, whose record is the wider product (o4: 3.9.0 selects the `T1` evidence, a ranking the
-  // reading never relies on).
+  // own reason. `Sub[A] extends Tag[A]` is a candidate for a search of `Tag[A]`, but scalac 3.10.1
+  // selects the wider `Tag[A]` evidence (typer output; o4 saw 3.9.0 select `T1` over `Wide`), and a
+  // search of `Sub[A]` finds Sub's alone: both are reached, sub is a Boolean of the two tags of a,
+  // 2^4 = 16. wide reads T1's a and Wide's a and b: 2^(2^3) = 256. The front end refuses both
+  // today.
   def unrelatedEvidence = {
     val found = counts("""trait Acc[F[_, _]] { def get[X, A](fa: F[X, A]): A }
       |trait RevAcc[F[_, _]] { def rev[X, A](a: A): F[X, A] }
@@ -298,15 +300,8 @@ class PolymorphicMemberSpec extends Specification {
       .and(found("T.both") must beLike {
         case Count.Unresolved(reasons) => reasons.exists(_.contains("overlaps")) must beFalse
       })
-      .and(
-        refused(
-          found("T.sub"),
-          "anonymous evidence selection not resolved: Tag[A] (overlaps Sub[A])"
-        )
-      )
-      .and(
-        refused(found("T.wide"), "anonymous evidence selection not resolved: T1 (overlaps Wide)")
-      )
+      .and(found("T.sub") === Count.Finite(16))
+      .and(found("T.wide") === Count.Finite(256))
   }
 
   private lazy val paths = counts("""package paths

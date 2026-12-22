@@ -24,14 +24,14 @@ class TypeMemberSpec extends Specification {
       a type-only structural value has one value                 ${Pending.knownLoss(structural)}
       a bounded or higher-kinded member stays a diagnostic       ${Pending.knownLoss(boundedMember)}
       a member no one may pick stays a diagnostic                ${Pending.knownLoss(fixedMember)}
-      a value path is a choice only where it can be overridden    ${Pending.knownLoss(valuePaths)}
+      a value path's member is abstract unless no value exists    ${Pending.knownLoss(valuePaths)}
       the compiler keeps paths apart and aliases together         $pathFacts
     Members of the receiver
       inherited declarations read the receiver's alias            $inheritedAlias
       an inherited alias body reads the receiver's members        $aliasThroughReceiver
       a parent's alias reads the receiver's instantiation         $parentInstantiation
       an inherited member shadows an outer alias                  $precedence
-      an unsupplied parent may define the member                 ${Pending.knownLoss(foreignParent)}
+      an unsupplied parent may define the member                 $foreignParent
       override identity keys a member as the receiver's           $overrideIdentity
     Stuck projection match types
       a stuck projection is its own atom                         $projections
@@ -41,7 +41,7 @@ class TypeMemberSpec extends Specification {
       projections on a member path                               $projOnPath
       a sealed family with projected fields                      $affineFamily
       tuple arguments reduce through the family (MT1′)           $affineConcrete
-      nominal, bounded and bounded-scrutinee projections stay open ${Pending.knownLoss(stuckLimits)}
+      nominal, bounded and bounded-scrutinee projections are atoms ${Pending.knownLoss(stuckLimits)}
       the compiler reads projections as the atoms do              $projectionFacts
     Gates
       a sealed receiver is not left unsplit (G2)                 $sealedReceiver
@@ -153,7 +153,9 @@ class TypeMemberSpec extends Specification {
   }
 
   // `{ type X }` asks nothing of a value: p adds no Boolean, so s has the 4 functions of b; t: x, y
-  // — 2. A term member is selected through reflection, which the model excludes.
+  // — 2. A term member is selected through runtime reflection, outside the model (v1.md §2,
+  // final-refusal list): u is `?` for that reason. The front end refuses it as a type it does not
+  // read yet.
   def structural = {
     val found = entries("""
       def s(p: { type X }, b: Boolean): Boolean = ???
@@ -162,7 +164,7 @@ class TypeMemberSpec extends Specification {
     """)
     (found("s") === Count.Finite(4))
       .and(found("t") === Count.Finite(2))
-      .and(refused(found("u"), "structural refinement with term members"))
+      .and(refused(found("u"), "outside the counting model"))
   }
 
   def boundedMember = {
@@ -203,11 +205,12 @@ class TypeMemberSpec extends Specification {
       .and(refused(found("onSealed"), "is fixed by the cases of sealed S"))
   }
 
-  // An object's `lazy val p: R` is fixed by its definition: no one can supply its X — refused
-  // (true count 1, vacuous). A strict `val p: R = ???` throws while the object is built, so Strict
-  // is never built and v never called: 1 (register D26). An open template's abstract or `val`
-  // field may be narrowed by a subclass (`override val p: R { type X = Int }`): x, y — 2. A final
-  // class's field cannot.
+  // An object's `lazy val p: R = ???` supplies no value (a throw supplies nothing), so no value of
+  // p.X exists and v is vacuous: 1. A strict `val p: R = ???` throws while the object is built, so
+  // Strict is never built and v never called: 1 (register D26). An open template's abstract or
+  // `val` field may be narrowed by a subclass (`override val p: R { type X = Int }`): x, y — 2. A
+  // class's `val p: R` holds whatever R its constructor got, whose X is abstract at v: x, y — 2,
+  // in C (final in the closed world) and F alike. The front end refuses all but Strict today.
   def valuePaths = {
     val found = entries(member + """
       object Vals:
@@ -224,11 +227,11 @@ class TypeMemberSpec extends Specification {
       final class F(val p: R):
         def v(x: p.X, y: p.X): p.X = ???
       """)
-    refused(found("Vals.v"), "p is not overridable in Vals")
+    (found("Vals.v") === Count.Finite(1))
       .and(found("Strict.v") === Count.Finite(1))
       .and(found("Open.v") === Count.Finite(2))
-      .and(refused(found("C.v"), "p is not overridable in C"))
-      .and(refused(found("F.v"), "p is not overridable in F"))
+      .and(found("C.v") === Count.Finite(2))
+      .and(found("F.v") === Count.Finite(2))
   }
 
   def pathFacts =
@@ -312,7 +315,8 @@ class TypeMemberSpec extends Specification {
   }
 
   // An unsupplied parent may declare X, or define the member a supplied parent leaves abstract
-  // (`foreign.Base` is a dependency the sources do not supply).
+  // (`foreign.Base` is a dependency the sources do not supply): `?` for the unsupplied declaration
+  // (v1.md §2), which the front end words as the package it does not hold.
   def foreignParent = {
     val found = entries("""
       import foreign.Base
@@ -324,8 +328,8 @@ class TypeMemberSpec extends Specification {
       abstract class D extends HasX with Base:
         def g(x: X, y: X): X = ???
     """ + cardinality.Compiled.withheld("package foreign\ntrait Base"))
-    refused(found("C.g"), "unsupplied parent Base")
-      .and(refused(found("D.g"), "type member X of D.this may be defined by unsupplied parent"))
+    refused(found("C.g"), "a member the classpath does not hold: foreign")
+      .and(refused(found("D.g"), "a member the classpath does not hold: foreign"))
   }
 
   // Mid.to overrides Q.to: both signatures key X as Mid's alias A, so the override is found. MidO
@@ -446,6 +450,10 @@ class TypeMemberSpec extends Specification {
     (found("Ops.same") === Count.Finite(12)).and(found("Ops.back") === Count.Finite(2))
   }
 
+  // `Pair` is no tuple and both are classes, so `Fst[Pair[A, B]]` matches no case and never reduces
+  // (scalac 3.10.1: "matches none of the cases"); `Fst[T]` under `T <: (Int, String)` stays stuck
+  // too (3.10.1 rejects `x: Int`). Each is a rigid atom whose one value at hand is x: 1, as
+  // boundedMatch is. The front end refuses nominal and boundedScrutinee today.
   def stuckLimits = {
     val found = entries(projectionTypes + """
       case class Pair[A, B](x: A, y: B)
@@ -454,9 +462,9 @@ class TypeMemberSpec extends Specification {
       def boundedMatch[T](x: BFst[T]): BFst[T] = x
       def boundedScrutinee[T <: (Int, String)](x: Fst[T]): Fst[T] = x
     """)
-    refused(found("nominal"), "inert match type")
-      .and(refused(found("boundedMatch"), "a bounded match type stays stuck on T"))
-      .and(refused(found("boundedScrutinee"), "inert match type"))
+    (found("nominal") === Count.Finite(1))
+      .and(found("boundedMatch") === Count.Finite(1))
+      .and(found("boundedScrutinee") === Count.Finite(1))
   }
 
   def projectionFacts =

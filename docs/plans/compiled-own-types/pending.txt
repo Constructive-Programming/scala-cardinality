@@ -37,7 +37,7 @@
 (c) known loss | ContextBindersSpec | a deeper binder of the same type hides the outer one
 (c) known loss | ContextBindersSpec | a nested using, given or own binder hides the outer one
 (c) known loss | ContextBindersSpec | a parameter an extends clause substitutes is the compiler's
-(c) known loss | ContextBindersSpec | a projection or a refinement of one is refused
+(c) known loss | ContextBindersSpec | a projection or a refinement declaring apply wraps
 (c) known loss | ContextBindersSpec | an alias applied twice reduces its lambda
 (c) known loss | ContextBindersSpec | an infix alias and an applied type lambda wrap
 (c) known loss | ContextBindersSpec | the subclass's alias of an abstract member wraps
@@ -55,38 +55,31 @@
 (c) known loss | EnvironmentCompletenessSpec | a path through a value is never read as an object
 (c) known loss | EnvironmentCompletenessSpec | an object with a parent outside the sources refuses the name
 (c) known loss | EnvironmentSoundnessSpec | an enum case pinned to one instantiation adds no value
+(c) known loss | EnvironmentSoundnessSpec | an inherited given loses to the class's own evidence
+(c) known loss | EnvironmentSoundnessSpec | evidence a later given of the block shadows adds no value
+(c) known loss | EnvironmentSoundnessSpec | evidence a named import or an export shadows adds no value
+(c) known loss | EnvironmentSoundnessSpec | evidence a nearer or same-level value shadows adds no value
+(c) known loss | EnvironmentSoundnessSpec | evidence beside an implicit, a given import or an unread parent
+(c) known loss | EnvironmentSoundnessSpec | evidence of a type related to another's: the wider one wins
 (c) known loss | EnvironmentSoundnessSpec | keep a capture a final implementation reads past a shadow
+(c) known loss | EnvironmentSoundnessSpec | read a parent reached with two instantiations
 (c) known loss | EnvironmentSoundnessSpec | read a parent that is an inherited member class
-(c) known loss | EnvironmentSoundnessSpec | refuse a name an unsupplied parent may declare
-(c) known loss | EnvironmentSoundnessSpec | refuse a parent reached with two instantiations
-(c) known loss | EnvironmentSoundnessSpec | refuse a self type this reading does not enumerate
-(c) known loss | EnvironmentSoundnessSpec | refuse an inherited given as an overlap, not an ambiguity
-(c) known loss | EnvironmentSoundnessSpec | refuse evidence a later given of the block shadows
-(c) known loss | EnvironmentSoundnessSpec | refuse evidence a named import or an export may beat
-(c) known loss | EnvironmentSoundnessSpec | refuse evidence a nearer or same-level value shadows
-(c) known loss | EnvironmentSoundnessSpec | refuse evidence an implicit, import or unread parent may beat
-(c) known loss | EnvironmentSoundnessSpec | refuse evidence of a type related to another's
-(c) known loss | EnvironmentSoundnessSpec | tell tuples apart by arity, not when a component relates
+(c) known loss | EnvironmentSoundnessSpec | read a self type's member as a value
+(c) known loss | EnvironmentSoundnessSpec | tell tuples apart by arity; evidence of an empty tuple is absurd
 (c) known loss | ExistentialInputSpec | reject unimplemented wildcard bounds explicitly
 (c) known loss | GroundEnvironmentSpec | a member reading the receiver is refused
 (c) known loss | GroundEnvironmentSpec | a self type's members shadow the builtin
 (c) known loss | HigherKindedBindingSpec | a bounded binder's evidence is not provably unrelated
 (c) known loss | HigherKindedBindingSpec | an opaque argument outside its scope is no readable key
 (c) known loss | HigherKindedBindingSpec | operators are keyed by their eta-long lambda
-(c) known loss | HigherKindedRefusalSpec | a nested wildcard has no key
+(c) known loss | HigherKindedRefusalSpec | a nested wildcard argument is the parameter's own type
 (c) known loss | HigherKindedRefusalSpec | a structural bound beside a proof
 (c) known loss | HigherKindedRefusalSpec | a wildcard where a constructor is expected
-(c) known loss | HigherKindedRefusalSpec | distinct union alternatives have no key
-(c) known loss | ImportClausesSpec | a clause the sources do not supply stays its reason
-(c) known loss | ImportClausesSpec | a listed namespace binds only the names it declares
 (c) known loss | ImportClausesSpec | an import of an inherited member reads it at its prefix
 (c) known loss | InferredResultsSpec | a companion apply or a nearer term is the callee
-(c) known loss | InlineMethodsSpec | a conversion is read by its type, wherever it may be found
 (c) known loss | InlineMethodsSpec | an import inside the body that the body applies nothing from
-(c) known loss | InlineMethodsSpec | implicit search through extensions, context functions, eta
 (c) known loss | InlineScopesSpec | a qualified this names its own template
 (c) known loss | KindedIdentitySpec | overloads that differ only in a binder's kind stay apart
-(c) known loss | MethodAnalysisSpec | bind a renamed import, not the name it leaves behind
 (c) known loss | MethodMatchProjectionSpec | do not confuse a case-class product with a tuple
 (c) known loss | MethodMatchProjectionSpec | do not guess fixed-pattern identity or skip an unknown case
 (c) known loss | MethodMatchProjectionSpec | do not skip a nested pattern on an abstract component
@@ -95,7 +88,6 @@
 (c) known loss | MethodRefinementSpec | do not erase refinements on a known product
 (c) known loss | MethodRefinementSpec | preserve non-exact Tuple bounds as diagnostics
 (c) known loss | MethodTypePlaceholderSpec | retains upper and lower existential bounds in diagnostics
-(c) known loss | NameLookupSoundnessSpec | refuse a path an unsupplied parent may bind
 (c) known loss | NameLookupSoundnessSpec | read a self type's member before a package member of another file
 (c) known loss | NamespaceSpec | a family the body does not sum is named
 (c) known loss | NamespaceSpec | an enum's class case is the type it names
@@ -107,8 +99,7 @@
 (c) known loss | OverrideIdentityImplementationSpec | keys an imported constructor by the path its import binds
 (c) known loss | OwnersAndRecordsSpec | a local definition around the target holds what it reads
 (c) known loss | OwnersAndRecordsSpec | a parent is the declaration its name resolves to where written
-(c) known loss | OwnersAndRecordsSpec | a private constructor or a later clause gives its own reason
-(c) known loss | OwnersAndRecordsSpec | an extension, a parent's field, an overload or a later clause too
+(c) known loss | OwnersAndRecordsSpec | a private constructor, a later clause or an overridden member
 (c) known loss | OwnersAndRecordsSpec | an overridable member of the leaf or a parent opens the family
 (c) known loss | OwnersAndRecordsSpec | any other reading, a wider type or an overridden field, refuses
 (c) known loss | PolymorphicMemberSpec | one whose type may be empty is refused
@@ -128,7 +119,6 @@
 (c) known loss | ReentrySpec | inside a match arm, a try, an interpolation or a loop: `?`
 (c) known loss | ReentrySpec | strict initializers and template statements
 (c) known loss | ReportHygieneSpec | a report tallies a union under the reason it stopped on
-(c) known loss | ReportHygieneSpec | every reason spells a refinement as the row does
 (c) known loss | ReportSpec | a function space over an unmodelled type names it
 (c) known loss | ReportSpec | a match type that does not reduce stays unread
 (c) known loss | ReportSpec | a member the sources do not give reads as written
@@ -185,8 +175,8 @@
 (c) known loss | TypeMemberBoundarySpec | a member scrutinee is spelled by its path
 (c) known loss | TypeMemberBoundarySpec | a nested class's fields are what a member builds
 (c) known loss | TypeMemberBoundarySpec | a parent's private alias is that parent's own
-(c) known loss | TypeMemberBoundarySpec | a refinement no value of its base may have is refused
-(c) known loss | TypeMemberBoundarySpec | a type pattern before `case _` still needs a proof
+(c) known loss | TypeMemberBoundarySpec | a refinement no value of its base may have is vacuous
+(c) known loss | TypeMemberBoundarySpec | a type pattern before `case _` leaves the type stuck
 (c) known loss | TypeMemberBoundarySpec | a type projection of an abstract member has no path
 (c) known loss | TypeMemberBoundarySpec | a type-only template with no constructor input is one value
 (c) known loss | TypeMemberBoundarySpec | a value class or a private constructor fixes its members
@@ -203,9 +193,8 @@
 (c) known loss | TypeMemberSpec | a bounded or higher-kinded member stays a diagnostic
 (c) known loss | TypeMemberSpec | a member no one may pick stays a diagnostic
 (c) known loss | TypeMemberSpec | a type-only structural value has one value
-(c) known loss | TypeMemberSpec | a value path is a choice only where it can be overridden
-(c) known loss | TypeMemberSpec | an unsupplied parent may define the member
-(c) known loss | TypeMemberSpec | nominal, bounded and bounded-scrutinee projections stay open
+(c) known loss | TypeMemberSpec | a value path's member is abstract unless no value exists
+(c) known loss | TypeMemberSpec | nominal, bounded and bounded-scrutinee projections are atoms
 (c) known loss | UnsuppliedWildcardSpec | an enum companion's wildcard binds a case class
 (c) known loss | UnsuppliedWildcardSpec | a method under a captured Quotes is outside the model
 (c) known loss | UnsuppliedWildcardSpec | refuses Singleton for the marker where a wildcard may bind it
@@ -226,6 +215,7 @@ rejected fixture, uncompiled support | ExistentialInputSpec | capture one wildca
 rejected fixture, uncompiled support | GeneralInfixApplicationSpec | enforces the same source constructor arity
 rejected fixture, uncompiled support | GroundEnvironmentSpec | a name no builtin spells keeps lookup's own reason
 rejected fixture, uncompiled support | GroundTypesSpec | a function type's repeated parameter is a sequence (no Scala)
+(c) known loss | HigherKindedRefusalSpec | an abstract F relates no union to one alternative
 rejected fixture, uncompiled support | HigherKindedRefusalSpec | a builtin applied at a wrong arity says so in both readings
 rejected fixture, uncompiled support | HigherKindedRefusalSpec | a constructor argument of another kind is not counted
 rejected fixture, uncompiled support | HigherKindedRefusalSpec | a higher-kinded name or a lambda where a type is expected

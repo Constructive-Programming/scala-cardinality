@@ -50,9 +50,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       refuse a builtin an import could shadow                     $shadowedBuiltin
       bind an imported type from a sibling package               $importedType
       anchor a package-relative import prefix                    $relativeImport
-      bind a renamed import, not the name it leaves behind        ${Pending.knownLoss(
-      renamedImport
-    )}
+      bind a renamed import, not the name it leaves behind        $renamedImport
       bind the types a wildcard import opens                     $wildcardImport
       bind a companion wildcard across files                     $companionImport
       deny the builtin a type import shadows                     $importedBuiltin
@@ -490,7 +488,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
 
   def renamedImport = {
     // `as` binds the new name only: through `V` the product reads, while the original name is
-    // left behind in the using file's scope — reaching it stays the name that cannot be found.
+    // left behind in the using file's scope: `Vec` there is the withheld `example.Vec`, `?` for the
+    // unsupplied declaration (v1.md §2), which the front end words as the name it does not hold.
     val source = inputs(
       "Vec.scala" -> "package example.data\ncase class Vec[A](head: A, tail: A)",
       "Use.scala" -> (
@@ -503,7 +502,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     (entries.find(_.name == "example.half").get.count === Count.Finite(2)).and {
       entries.find(_.name == "example.other").get.count must beLike {
         case Count.Unresolved(reasons) =>
-          reasons.exists(_.contains("unresolved type: Vec")) must beTrue
+          reasons.exists(_.contains("a member the classpath does not hold: Vec")) must beTrue
       }
     }
   }

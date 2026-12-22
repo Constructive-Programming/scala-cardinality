@@ -30,9 +30,7 @@ class OwnersAndRecordsSpec extends Specification {
       an overridable member of the leaf or a parent opens the family   ${Pending.knownLoss(
       openLeaf
     )}
-      an extension, a parent's field, an overload or a later clause too ${Pending.knownLoss(
-      openLeafMembers
-    )}
+      an extension, a parent's field, an overload or a later clause too $openLeafMembers
       a parent is the declaration its name resolves to where written   ${Pending.knownLoss(
       resolvedParents
     )}
@@ -40,7 +38,7 @@ class OwnersAndRecordsSpec extends Specification {
       an abstract member of the empty type empties the family          $emptyFamily
     Records
       a final case class with members or a marker parent is a record   $caseRecords
-      a private constructor or a later clause gives its own reason     ${Pending.knownLoss(
+      a private constructor, a later clause or an overridden member   ${Pending.knownLoss(
       caseRefusals
     )}
       a match-type field reduces on the record's tuple argument        $matchField
@@ -263,8 +261,10 @@ class OwnersAndRecordsSpec extends Specification {
   // compiles), L.foo (the leaf's second-clause foo is a parameter, no member), the parent's
   // d(s: String) (a final overload d(i: Int) fixes nothing), PP.d (GP's private d is no member of
   // PP's subclasses) and an overload of `==`: 3.9.0 runs observe each override. Each leaf here has
-  // a supplied subclass (`…X`), so every family is refused (each read 8); with none, the closed
-  // world closes the leaf: 8.
+  // a supplied subclass (`…X`), so every family is `?`: a case-class leaf a supplied class extends
+  // is no closed summand when a subclass may override a member it has (register D15, "Boundary";
+  // each read 8). The front end names the extended leaf. With no subclass, the closed world closes
+  // the leaf: E1(x) for each x and E2, 3 values, 2^3 = 8.
   def openLeafMembers = {
     val code = """
       sealed trait E
@@ -304,13 +304,13 @@ class OwnersAndRecordsSpec extends Specification {
       class Y1X extends Y1(true) { override def ==(i: Int): Boolean = false }
     """
     )
-    val open = "sealed family leaf may be extended"
-    refused(found("Use.e"), s"$open: E1 (overridable member foo)")
-      .and(refused(found("Use.l"), s"$open: L1 (overridable member L.foo)"))
-      .and(refused(found("Use.f"), s"$open: F1 (overridable member FP.d)"))
-      .and(refused(found("Use.o"), s"$open: O1 (overridable member OP.d)"))
-      .and(refused(found("Use.r"), s"$open: R1 (overridable member PP.d)"))
-      .and(refused(found("Use.y"), s"$open: Y1 (overridable member ==)"))
+    val open = "not read from compiled classes yet: a sealed subtype something extends"
+    refused(found("Use.e"), s"$open: E1")
+      .and(refused(found("Use.l"), s"$open: L1"))
+      .and(refused(found("Use.f"), s"$open: F1"))
+      .and(refused(found("Use.o"), s"$open: O1"))
+      .and(refused(found("Use.r"), s"$open: R1"))
+      .and(refused(found("Use.y"), s"$open: Y1"))
       .and(one(code)("Use.e") === Count.Finite(8))
   }
 
@@ -411,9 +411,11 @@ class OwnersAndRecordsSpec extends Specification {
       .and(found("Use.j") === Count.Finite(4))
   }
 
-  // CP's private constructor is callable in its companion (rule B), so `CP.mk` is 2^2 = 4; a second
-  // clause is no field; a case class no `final` closes may be extended by a class overriding hit —
-  // each says so instead of the generic reason.
+  // CP's private constructor is callable in its companion (rule B), so `CP.mk` is 2^2 = 4. C2's
+  // second clause is no field and nothing at the site reads b: one value (ruling 1), so a C2 is its
+  // a and h is one of the 2^2 functions of x, 4. NCX overrides NC's hit, so hit is a free Boolean
+  // beside a (closed world): an NC is one of 4 values, and i one of 4^2 = 16 (the plan's group g4
+  // names this count and leaves it unread). The front end refuses h and i today.
   def caseRefusals = {
     val found = one("""
       final case class CP private (a: Boolean)
@@ -424,8 +426,8 @@ class OwnersAndRecordsSpec extends Specification {
       object Use { def h(x: Boolean): C2 = C2(x)(x); def i(x: Boolean): NC = NC(x) }
     """)
     (found("CP.mk") === Count.Finite(4))
-      .and(refused(found("Use.h"), "final class field not observable injectively: C2.b"))
-      .and(refused(found("Use.i"), "case class open to extension: NC (overridable member hit)"))
+      .and(found("Use.h") === Count.Finite(4))
+      .and(found("Use.i") === Count.Finite(16))
   }
 
   // Miss[(Unit, Unit)]'s field is Fst[(Unit, Unit)] = Unit: one value, 1; Miss[(Boolean, Unit)]'s

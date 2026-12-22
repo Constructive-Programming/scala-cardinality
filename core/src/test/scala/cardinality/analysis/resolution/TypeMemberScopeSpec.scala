@@ -96,7 +96,8 @@ class TypeMemberScopeSpec extends Specification {
   }
 
   // W is declared by neither, so it is A's Boolean: (Boolean, Boolean) => Boolean — 16. A term
-  // member of the base (`q`) starts a path through the refined value, which is not followed.
+  // member of the base (`q`) starts a path through the refined value: p.X is p.q.Y, abstract (T's
+  // Y), so valMember is x or y — 2. The front end refuses that path today.
   def refinedOuter = {
     val found = entries(members + """
       trait V:
@@ -108,7 +109,7 @@ class TypeMemberScopeSpec extends Specification {
         def valMember(p: V { type X = q.Y }, x: p.X, y: p.X): p.X = ???
     """)
     (found("A.outer") === Count.Finite(16))
-      .and(refused(found("A.valMember"), "path through member q of refined p"))
+      .and(found("A.valMember") === Count.Finite(2))
   }
 
   // In a projection `R#X` the refined value has no path: R#X is R#Y = Unit (scalac accepts `: Unit

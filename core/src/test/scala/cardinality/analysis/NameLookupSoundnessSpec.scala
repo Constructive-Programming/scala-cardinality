@@ -26,9 +26,7 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
       resolve a parent clause through a wildcard import                 $wildcardParent
     Inherited member objects
       read a path through an object the template inherits               $inheritedObjectPath
-      refuse a path an unsupplied parent may bind                       ${Pending.knownLoss(
-      unsuppliedObjectPath
-    )}
+      refuse a path an unsupplied parent may bind                       $unsuppliedObjectPath
     Scopes Scala does not open
       read the package's member, not the companion's, in a class        $companionMember
       read a self type's member before a package member of another file ${Pending.knownLoss(
@@ -171,9 +169,10 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
   }
 
   // `lib.Base` is not supplied and may declare an `object c` (3.9.0: with `trait Base { object c {
-  // type X = Boolean } }`, `def g(): c.X = true` compiles beside `w.c.X = Unit`), so the path is
-  // refused with the parent named — `c` is a term member it may declare — rather than read as
-  // `w.c.X` (it read 1).
+  // type X = Boolean } }`, `def g(): c.X = true` compiles beside `w.c.X = Unit`). The compiler
+  // names the path (rule T), but g's body reads `this`'s members, which Base may add: `?` for the
+  // unsupplied declaration (v1.md §2), never `w.c.X`'s 1. The front end words it as the package it
+  // does not hold.
   def unsuppliedObjectPath =
     refused(
       counts(
@@ -181,7 +180,7 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
         "w.scala" -> ("package w\nclass W extends lib.Base { def g(): c.X = ??? }" +
           cardinality.Compiled.withheld("package lib\ntrait Base"))
       )("w.W.g"),
-      "inherited term member not resolved: c (unsupplied parent lib.Base)"
+      "a member the classpath does not hold: lib"
     )
 
   // Scala does not bring a companion's members into the class's scope, or the other way round:

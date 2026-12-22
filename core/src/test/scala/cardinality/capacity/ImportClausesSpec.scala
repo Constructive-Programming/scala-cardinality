@@ -16,9 +16,7 @@ class ImportClausesSpec extends Specification {
   def is = s2"""
     Explicit imports are followed into the supplied sources
       an import names the member of the path it reads             $importsFollowed
-      a clause the sources do not supply stays its reason          ${Pending.knownLoss(
-      importsRefused
-    )}
+      a clause the sources do not supply stays its reason          $importsRefused
       an import of an inherited member reads it at its prefix     ${Pending.knownLoss(
       inheritedImport
     )}
@@ -27,9 +25,7 @@ class ImportClausesSpec extends Specification {
       a renamed member leaves its importer's wildcard             $renamedHidden
       a selector binds only the namespaces its member has         $namespaces
     Wildcards read through the shared table of stdlib namespaces
-      a listed namespace binds only the names it declares          ${Pending.knownLoss(
-      listedWildcards
-    )}
+      a listed namespace binds only the names it declares          $listedWildcards
       a supplied member keeps the name against a wildcard beside it $sameBodyWildcards
       a `given` selector, and a package spelled only as a prefix      $openNamespaces
       what parents, exports or privacy add to a namespace is read     $unreadMembers
@@ -68,11 +64,13 @@ class ImportClausesSpec extends Specification {
       .and(found(("o2.P", Class)) === "8")
   }
 
-  // A namespace no source supplies, a member a supplied package does not define, a path whose
-  // first name an unsupplied wildcard may bind (it might still name `a.Widget`), and a type through
-  // a value: each a reason that says which — never a source type of the same name. A listed stdlib
-  // namespace binds only what it declares: `scala.jdk.CollectionConverters` has no term `a`, so
-  // there `a.Widget` is read (2).
+  // A namespace no source supplies and a member a supplied package does not define are `?` for the
+  // unsupplied declaration (v1.md §2), worded as the name the classpath does not hold — never a
+  // source type of the same name. A listed stdlib namespace binds only what it declares:
+  // `scala.jdk.CollectionConverters` has no term `a`, so there `a.Widget` is read (2). The withheld
+  // `zz` declares no `a`, so the compiler binds `a.Widget` after `import zz.*` (rule T, D3): 2 (the
+  // old pin refused it). `x.T` through the final C's `val x` is C's alias Boolean: 2 (the old pin
+  // refused the path).
   def importsRefused = {
     val found = rowsOf(
       (widgets ++ List(
@@ -84,23 +82,21 @@ class ImportClausesSpec extends Specification {
         "e/H.scala" -> "package e\nfinal class C { type T = Boolean }\nfinal class H(val x: C) { import x.T; type Y = T }",
       ))*
     )
-    (found(("c.Use", Class)) === "unresolved[Widget (imported from zz.Widget, not supplied)]")
-      .and(
-        found(("c.Use2", Class)) === "unresolved[Missing (imported from a.Missing, not supplied)]"
-      )
+    val unsupplied =
+      "unresolved[not read from compiled classes yet: a member the classpath does not hold"
+    (found(("c.Use", Class)) === s"$unsupplied: zz]")
+      .and(found(("c.Use2", Class)) === s"$unsupplied: Missing]")
       .and(found(("d.Use", Class)) === "2")
-      .and(
-        found(("d2.Use", Class)) ===
-          "unresolved[Widget (imported from a.Widget, a may be imported by zz.*)]"
-      )
-      .and(found(("e.H#Y", Alias)) === "unresolved[T (imported from x.T, not followed)]")
+      .and(found(("d2.Use", Class)) === "2")
+      .and(found(("e.H#Y", Alias)) === "2")
   }
 
   // As on the method side, `scala.jdk.CollectionConverters` declares its conversion classes and
   // `scala.quoted` six types (scala-library 3.9.0), none a root spelling, so `Int` stays the base
-  // type (its capacity, ≤2^32) under both, while `Expr` is the library's declaration, not
-  // supplied. `zz.*`, which no source supplies, may bind `Int` too (Scala 3.9.0 binds a wildcard's
-  // name over a root import).
+  // type (its capacity, ≤2^32) under both. `Expr` is compile-time reflection, outside the counting
+  // model (v1.md, macro implementation methods): `?`, which the stored side words as a class it
+  // does not model. `zz.*`, which no source supplies, rebinds no builtin name (AGENTS.md): Z is its
+  // Int, ≤2^32 (the old pin refused it).
   def listedWildcards = {
     val found = rowsOf(
       "l/A.scala" -> "package l\nimport scala.jdk.CollectionConverters.*\nfinal case class Framed(id: Int)",
@@ -110,11 +106,11 @@ class ImportClausesSpec extends Specification {
     (found(("l.Framed", Class)) === "≤2^32")
       .and(found(("l2.I", Class)) === "≤2^32")
       .and(
-        found(
-          ("l2.E", Class)
-        ) === "unresolved[Expr (imported from scala.quoted.Expr, not supplied)]"
+        found(("l2.E", Class)) ===
+          "unresolved[not read from compiled classes yet: a class the algebra does not model: " +
+          "scala.quoted.Expr]"
       )
-      .and(found(("l3.Z", Class)) === "unresolved[Int (may be imported by zz.*)]")
+      .and(found(("l3.Z", Class)) === "≤2^32")
   }
 
   // Two wildcards of one body that both bind a name are E049 (scalac 3.9.0, probes/a7/prec/neg/n3),

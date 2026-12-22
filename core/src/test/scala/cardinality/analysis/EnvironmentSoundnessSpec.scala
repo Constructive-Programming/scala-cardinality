@@ -19,27 +19,27 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       count unrelated anonymous evidence once each                 $anonymousDistinct
       refuse same-typed evidence a search cannot tell apart        $anonymousAmbiguous
       read an extension's clauses at its method's level            $anonymousExtension
-      refuse evidence a nearer or same-level value shadows         ${Pending.knownLoss(
+      evidence a nearer or same-level value shadows adds no value  ${Pending.knownLoss(
       anonymousShadowed
     )}
-      refuse evidence a later given of the block shadows           ${Pending.knownLoss(
+      evidence a later given of the block shadows adds no value    ${Pending.knownLoss(
       anonymousLaterGiven
     )}
       leave a shallower given out of the question                  $anonymousOuterGiven
-      refuse evidence an implicit, import or unread parent may beat ${Pending.knownLoss(
+      evidence beside an implicit, a given import or an unread parent ${Pending.knownLoss(
       anonymousUnseen
     )}
-      refuse evidence a named import or an export may beat         ${Pending.knownLoss(
+      evidence a named import or an export shadows adds no value   ${Pending.knownLoss(
       anonymousNamedImports
     )}
-      refuse an inherited given as an overlap, not an ambiguity    ${Pending.knownLoss(
+      an inherited given loses to the class's own evidence         ${Pending.knownLoss(
       anonymousInherited
     )}
-      refuse evidence of a type related to another's               ${Pending.knownLoss(
+      evidence of a type related to another's: the wider one wins  ${Pending.knownLoss(
       anonymousRelated
     )}
       count evidence of distinct final classes that share a shape   $anonymousSameShape
-      tell tuples apart by arity, not when a component relates     ${Pending.knownLoss(
+      tell tuples apart by arity; evidence of an empty tuple is absurd ${Pending.knownLoss(
       anonymousTuples
     )}
       count named evidence of one type by name                     $namedEvidence
@@ -47,7 +47,7 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       substitute through two levels of inheritance                 $twoLevels
       read a diamond's shared parent once                          $diamond
       keep an unrelated instantiation empty                        $unrelatedInstantiation
-      refuse a parent reached with two instantiations              ${Pending.knownLoss(
+      read a parent reached with two instantiations                ${Pending.knownLoss(
       conflictingInstantiations
     )}
       give each receiver its own copy of a shared parent           $twoReceivers
@@ -67,13 +67,11 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       keep a lexically enclosing member apart from an inner one    $enclosingMember
       read a type alias the template inherits before an outer one  $inheritedAlias
       keep nearer declarations and private members as they were    $inheritedAliasPrecedence
-      refuse a name an unsupplied parent may declare               ${Pending.knownLoss(
-      unsuppliedParentName
-    )}
+      refuse a member an unsupplied parent may declare             $unsuppliedParentName
       key an override through an inherited name as the member $inheritedOverride
     Templates and families
       read a `var` as the value it holds                           $varParameter
-      refuse a self type this reading does not enumerate           ${Pending.knownLoss(selfType)}
+      read a self type's member as a value                         ${Pending.knownLoss(selfType)}
       an enum case pinned to one instantiation adds no value       ${Pending.knownLoss(enumPin)}
       read enum cases that bind or bottom-pin the parameters       $enumBinds
       read enum cases that take parameters through `extends`       $enumBindsByExtends
@@ -152,30 +150,29 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
     )
 
   // A class's anonymous evidence competes with the method's own (nested deeper, it wins every
-  // search) and with a given of its own body (same level: ambiguous). Neither is counted.
+  // search) and with a given of its own body (same level: ambiguous, scalac 3.10.1 E172). C.f has
+  // x alone (the given is None): 1; D.f has x or the value in the method's own evidence: 2. The
+  // front end refuses both today.
   def anonymousShadowed = {
     val found = counts("Shadowed.scala" -> """class C[A](using Option[A]) {
       |  given Option[A] = None
       |  def f(x: A): A = ???
       |}
       |class D[A](using Option[A]) { def f(x: A)(using Option[A]): A = ??? }""".stripMargin)
-    refused(found("C.f"), "ambiguous anonymous evidence: Option[A]")
-      .and(refused(found("D.f"), "anonymous evidence selection not resolved: Option[A]"))
+    (found("C.f") === Count.Finite(1)).and(found("D.f") === Count.Finite(2))
   }
 
   // A block's given is in scope before its own position: `inner`'s `summon[A]` selects the given
   // written after it (3.9.0, run: `outer[String](using "evidence")("param")` prints `param`), so
-  // the outer evidence is unreachable — exact 1 (a2); reading only earlier statements said 2.
+  // the outer evidence is unreachable — exact 1 (a2); reading only earlier statements said 2. The
+  // front end refuses it today.
   def anonymousLaterGiven =
-    refused(
-      count(
-        """object O {
-          |  def outer[A](using A)(a2: A): A = { def inner(): A = ???; given A = a2; inner() }
-          |}""".stripMargin,
-        "O.outer.inner"
-      ),
-      "anonymous evidence selection not resolved: A (overlaps given A = a2)"
-    )
+    count(
+      """object O {
+        |  def outer[A](using A)(a2: A): A = { def inner(): A = ???; given A = a2; inner() }
+        |}""".stripMargin,
+      "O.outer.inner"
+    ) === Count.Finite(1)
 
   // A given of the enclosing object sits outside the method: the parameter, nested deeper, wins.
   // x, or the value inside the evidence: 2.
@@ -185,8 +182,11 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       "T.f"
     ) === Count.Finite(2)
 
-  // An implicit value of the parameter's type in the class body is a same-level competitor; a
-  // `given` import, or a parent outside the source set, brings candidates of unread types.
+  // An implicit value of the parameter's type in the class body is a same-level competitor
+  // (scalac 3.10.1 E172): G.f has x alone (other is None), 1. `import Helpers.given` brings a given
+  // Unit, no candidate for Option[A]: H.f has x or the evidence's value, 2. `lib.Base` is not
+  // supplied and may declare any given: E.f is `?` for the unsupplied parent (v1.md §2). The front
+  // end refuses G.f and H.f today.
   def anonymousUnseen = {
     val found = counts(
       "Unseen.scala" -> ("""import lib.Base
@@ -196,14 +196,14 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       |class E[A](using Option[A]) extends Base { def f(x: A): A = ??? }""".stripMargin +
         cardinality.Compiled.withheld("package lib\ntrait Base"))
     )
-    refused(found("G.f"), "ambiguous anonymous evidence: Option[A]")
-      .and(refused(found("H.f"), "(overlaps import Helpers.given)"))
-      .and(refused(found("E.f"), "(overlaps unsupplied parent Base)"))
+    (found("G.f") === Count.Finite(1))
+      .and(found("H.f") === Count.Finite(2))
+      .and(refused(found("E.f"), "a member the classpath does not hold: lib"))
   }
 
   // `import H.s` and `export H.s` bring the given `s` into the class body (3.9.0: E172 against the
   // class's `x$1` for both), so the anonymous evidence is unreachable — exact 1 (x, since s is
-  // None). A named selector is read as a candidate of unread type.
+  // None). The front end refuses both today.
   def anonymousNamedImports = {
     val found = counts("Named.scala" -> """class C4[A](using Option[A]) {
       |  object H { given s: Option[A] = None }
@@ -215,45 +215,41 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       |  export H.s
       |  def f(x: A): A = ???
       |}""".stripMargin)
-    refused(found("C4.f"), "(overlaps import H.s)").and(
-      refused(found("C6.f"), "(overlaps export H.s)")
-    )
+    (found("C4.f") === Count.Finite(1)).and(found("C6.f") === Count.Finite(1))
   }
 
   // A given inherited from a parent loses to the class's own parameter (3.9.0, run: `flat:
-  // evidence`) — no ambiguity; the true count is 2. The ranking is not modelled, so the reading
-  // refuses, naming the overlap rather than claiming an ambiguity.
-  def anonymousInherited = {
-    val found = count(
+  // evidence`; 3.10.1 selects `Flat.this.x$1`) — no ambiguity: x or the evidence's value, 2. The
+  // front end refuses it today.
+  def anonymousInherited =
+    count(
       """trait GivesOpt[A] { given Option[A] = None }
         |class Flat[A](using Option[A]) extends GivesOpt[A] { def f(x: A): A = ??? }""".stripMargin,
       "Flat.f"
-    )
-    refused(found, "anonymous evidence selection not resolved: Option[A] (overlaps given")
-      .and(found must beLike {
-        case Count.Unresolved(reasons) =>
-          reasons.exists(_.contains("ambiguous")) must beFalse
-      })
-  }
+    ) === Count.Finite(2)
 
   // `A => B <: Nothing => B` (functions are contravariant in the argument), so a search for
-  // `Nothing => B` finds both and the second may lose it: refused. `A => B` and `B => A`, with
-  // unrelated binders on either side, are not related, and count ω as in `anonymousApart`.
+  // `Nothing => B` finds both; scalac 3.10.1 selects the wider `Nothing => B` (typer output), and a
+  // search for `A => B` finds the first alone. No value of Nothing applies the second, so the one B
+  // is the first applied to x: 1, whichever wins. `A => B` and `B => A`, with unrelated binders on
+  // either side, are not related, and count ω as in `anonymousApart`. The front end refuses today.
   def anonymousRelated =
-    refused(
-      count("object T { def f[A, B](x: A)(using A => B, Nothing => B): B = ??? }", "T.f"),
-      "anonymous evidence selection not resolved: Nothing => B"
-    )
+    count(
+      "object T { def f[A, B](x: A)(using A => B, Nothing => B): B = ??? }",
+      "T.f"
+    ) === Count.Finite(1)
 
   // `(A, B)` and `(A, B, B)` differ in arity: each search selects its own, and A has x and the two
-  // first components — 3. `(A, Nothing) <: (A, B)`: related, refused.
+  // first components — 3. `(A, Nothing)` has no value, so `related` is a function from an empty
+  // domain: 1 (absurd elimination), whichever evidence a search selects. The front end refuses
+  // `related` today.
   def anonymousTuples = {
     val found = counts("Tup.scala" -> """object Tup {
       |  def arity[A, B](x: A)(using (A, B), (A, B, B)): A = ???
       |  def related[A, B](x: A)(using (A, B), (A, Nothing)): A = ???
       |}""".stripMargin)
     (found("Tup.arity") === Count.Finite(3))
-      .and(refused(found("Tup.related"), "anonymous evidence selection not resolved: (A, B)"))
+      .and(found("Tup.related") === Count.Finite(1))
   }
 
   // `P1[A]` and `P2[A]` are unrelated final classes with one shape: each `summon` selects its own
@@ -304,18 +300,17 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
     ) === Count.Finite(0)
 
   // Covariant `CovA` reached as `CovA[Y]` and `CovA[Option[Y]]`: Scala gives `seed` the type
-  // `Y & Option[Y]`, which neither path alone describes. Refused, not read through the first.
+  // `Y & Option[Y]`, which neither path alone describes. pick's Y is seed itself, or the value in
+  // seed when it is a Some: seed when None, seed or that value when Some — 1 · 2 = 2, never read
+  // through the first path alone (1). The front end refuses it today.
   def conflictingInstantiations =
-    refused(
-      count(
-        """trait CovA[+X] { def seed: X }
-          |trait CovB[Y] extends CovA[Y]
-          |trait CovC[Y] extends CovA[Option[Y]]
-          |trait CovD[Y] extends CovB[Y] with CovC[Y] { def pick: Y = ??? }""".stripMargin,
-        "CovD.pick"
-      ),
-      "inherited parent instantiated twice"
-    )
+    count(
+      """trait CovA[+X] { def seed: X }
+        |trait CovB[Y] extends CovA[Y]
+        |trait CovC[Y] extends CovA[Option[Y]]
+        |trait CovD[Y] extends CovB[Y] with CovC[Y] { def pick: Y = ??? }""".stripMargin,
+      "CovD.pick"
+    ) === Count.Finite(2)
 
   // `seed` (Inner.this) and `Outer.this.seed` are two receivers' slots: 2, as for the declared
   // members of `enclosingMember`. With `Inner2 extends P[(A, A)]`: Outer2.this.seed and the two
@@ -402,7 +397,8 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
 
   // Inside `m(a1: A)` the parameter hides `mk`'s a1, which no prefix can name; `seed` is that a1.
   // So m has x, a2 and seed — 3 (mk(1, 2).m(3) can give 3, 2 or 1; dropping seed read 2). A local
-  // object alike. A body that only computes from the hidden capture is refused (true count 3). The
+  // object alike. A body that only computes from the hidden capture is the same: 3 (the front end
+  // refuses it today). The
   // class-member twin reaches `G.this.a1` anyway — 3; `H`'s object reads it through `seed` — 2.
   def hiddenCapture = {
     val found = counts("Hidden.scala" -> """trait P[A] { def seed: A }
@@ -428,7 +424,7 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       |""".stripMargin)
     (found("M2.mk.F.m") === Count.Finite(3))
       .and(found("M2.mo.F.m") === Count.Finite(3))
-      .and(refused(found("M2.mi.F.m"), "final implementation reads a hidden capture: a1"))
+      .and(found("M2.mi.F.m") === Count.Finite(3))
       .and(found("G.F.m") === Count.Finite(3))
       .and(found("H.F.m") === Count.Finite(2))
   }
@@ -527,14 +523,13 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       .and(found("w.R.g") === Count.Finite(1))
   }
 
-  // `lib.Base` is not supplied and may declare `X` (3.9.0: with `trait Base { type X = Boolean }`,
-  // `def g(): X = true` compiles beside the package's `type X = Unit`), so `X` is refused rather
-  // than read as `Unit`; so are the builtin `Boolean` and a name `import q.Y` binds, which a member
-  // `Boolean` or `Y` would shadow just as well. A declaration of an enclosing object keeps its
-  // meaning — an inherited one there would be ambiguous (E049): Box(true), Box(false) — 2. A
-  // marker parent declares no type member: 2. But `import lib.Serializable` binds that name to an
-  // unsupplied type, not the marker (3.9.0: with `trait Serializable { type X = Boolean }` there,
-  // `def g(): X = true` compiles), so it is refused like any unsupplied parent.
+  // `lib.Base` is not supplied. The compiler names every type (rule T), but Base may declare any
+  // member, and a body reads `this`'s members: with `def flag: Boolean` in Base, `Box(flag)` is one
+  // more implementation of Impl.g. So each method of a class extending Base is `?` for the
+  // unsupplied declaration (v1.md §2): C.g, C.b, I.g and Impl.g (the old pin read Impl.g as 2,
+  // Box(true) and Box(false), with Base's members left out). `import lib.Serializable` names an
+  // unsupplied type, not the marker: S.g alike. The marker `scala.Serializable` declares nothing:
+  // M.g is true or false, 2. The front end words the unsupplied package.
   def unsuppliedParentName = {
     val found = counts(
       "Unread.scala" -> """package w
@@ -553,23 +548,13 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
         |final class S extends Serializable { def g(): X = ??? }""".stripMargin +
         cardinality.Compiled.withheld("package lib\ntrait Base\ntrait Serializable"))
     )
-    refused(found("w.C.g"), "inherited type member not resolved: X (unsupplied parent Base)")
-      .and(
-        refused(found("w.C.b"), "inherited type member not resolved: Boolean (unsupplied parent")
-      )
-      .and(
-        refused(found("w.I.g"), "inherited type member not resolved: Y (unsupplied parent Base)")
-      )
-      .and(found("w.Holder.Impl.g") === Count.Finite(2))
+    val unsupplied = "a member the classpath does not hold: lib"
+    List("w.C.g", "w.C.b", "w.I.g", "w.Holder.Impl.g", "v.S.g")
+      .map(name => refused(found(name), unsupplied))
+      .reduce(_ and _)
       .and(
         count("final class M extends Serializable { def g(): Boolean = ??? }", "M.g") ===
           Count.Finite(2)
-      )
-      .and(
-        refused(
-          found("v.S.g"),
-          "inherited type member not resolved: X (unsupplied parent Serializable)"
-        )
       )
   }
 
@@ -597,14 +582,14 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       .and(found("VarParam.<init>") === Count.Finite(4))
   }
 
-  // `self.get` is a value of `A` the reading does not enumerate (the true count is 1). A self
+  // `self.get` is the one value of `A`: 1 (the front end refuses it today). A self
   // alias without a type adds nothing; a constructor's own self type is not yet a `this`.
   def selfType = {
     val found = counts("Self.scala" -> """trait Cap[A] { def get: A }
       |trait SelfT[A] { self: Cap[A] => def again: A = ??? }
       |trait Alias[A] { outer => def same(a: A): A = ??? }
       |class SelfC[A](val a: A) { self: Cap[A] => }""".stripMargin)
-    refused(found("SelfT.again"), "self type not resolved: Cap[A]")
+    (found("SelfT.again") === Count.Finite(1))
       .and(found("Alias.same") === Count.Finite(1))
       .and(found("SelfC.<init>") === Count.Finite(1))
   }

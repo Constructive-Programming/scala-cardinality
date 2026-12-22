@@ -34,7 +34,7 @@ class TypeMemberBoundarySpec extends Specification {
       a type-only template with no constructor input is one value  ${Pending.knownLoss(typesOnly)}
       a type projection of an abstract member has no path           ${Pending.knownLoss(projection)}
     Refinements
-      a refinement no value of its base may have is refused         ${Pending.knownLoss(
+      a refinement no value of its base may have is vacuous         ${Pending.knownLoss(
       unsatisfiable
     )}
       the compiler rejects the refused refinements                  $refinementFacts
@@ -43,7 +43,7 @@ class TypeMemberBoundarySpec extends Specification {
       spelledMember
     )}
       a bound mentioning the scrutinee refuses                      $boundedScrutinee
-      a type pattern before `case _` still needs a proof            ${Pending.knownLoss(
+      a type pattern before `case _` leaves the type stuck          ${Pending.knownLoss(
       typePattern
     )}
     Gate G1
@@ -243,9 +243,11 @@ class TypeMemberBoundarySpec extends Specification {
 
   // Each parameter type has no value (scalac rejects true, false, new F, and every subclass or
   // instance of the bad bounds — `refinementFacts`): every implementation is vacuously one, where
-  // reading the base gave 16, 4, ω, 4, 4. Refused, as is `String <: X <: Int` across L and its
-  // refinement. A refinement an open template may satisfy stays its base: p.X = A — 2; `X <: Tuple`
-  // is met by Nothing, so p is an R (one value) beside b — 4.
+  // reading the base gave 16, 4, ω, 4, 4 (absurd elimination: a function from an empty domain is
+  // 1; the old pins refused them). So is `String <: X <: Int` across L and its refinement (clash):
+  // 1. The front end refuses each as a type it does not read yet. A refinement an open template
+  // may satisfy stays its base: p.X = A — 2; `X <: Tuple` is met by Nothing, so p is an R (one
+  // value) beside b — 4.
   def unsatisfiable = {
     val found = entries("""
       final class F:
@@ -266,15 +268,11 @@ class TypeMemberBoundarySpec extends Specification {
       def upper(p: R { type X <: Tuple }, b: Boolean): Boolean = ???
       def clash(p: L { type X <: Int }, b: Boolean): Boolean = ???
     """)
-    refused(found("onBoolean"), "Boolean { type X } (Boolean is not a supplied template)")
-      .and(refused(found("onFinal"), "F { type X = String } (F is final)"))
-      .and(refused(found("onFinalPath"), "(F is final)"))
-      .and(refused(found("conflict"), "T { type X = String } (T already defines X)"))
-      .and(refused(found("structural"), "non-exact bounds: type X >: Int <: String"))
-      .and(refused(found("based"), "non-exact bounds: type X >: Int <: String"))
+    List("onBoolean", "onFinal", "onFinalPath", "conflict", "structural", "based", "clash")
+      .map(name => found(name) === Count.Finite(1))
+      .reduce(_ and _)
       .and(found("open") === Count.Finite(2))
       .and(found("upper") === Count.Finite(4))
-      .and(refused(found("clash"), "L { type X <: Int } (L already defines X)"))
   }
 
   def refinementFacts =
@@ -325,17 +323,16 @@ class TypeMemberBoundarySpec extends Specification {
     )
 
   // `case Int` before `case _` needs a disjointness proof the reading does not have (MT2 reduces
-  // only a first `case _`): with A = Int, K2[A] is Boolean, otherwise Option[A].
+  // only a first `case _`): with A = Int, K2[A] is Boolean, otherwise Option[A]. At an abstract A
+  // it is stuck, a rigid atom no term of `later` builds from x without a runtime type test, which
+  // is outside the model: 0. The front end refuses it today.
   def typePattern =
-    refused(
-      entries("""
-        type K2[T] = T match
-          case Int => Boolean
-          case _   => Option[T]
-        def later[A](x: A): K2[A] = ???
-      """)("later"),
-      "inert match type"
-    )
+    entries("""
+      type K2[T] = T match
+        case Int => Boolean
+        case _   => Option[T]
+      def later[A](x: A): K2[A] = ???
+    """)("later") === Count.Finite(0)
 
   // Mid's `var get: A = a` holds a (mutation is excluded), so in the final D it is that code, as
   // Mid2's `val` is: other has a — 1 (left free, get: A gave 2).

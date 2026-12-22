@@ -38,10 +38,10 @@ class HigherKindedRefusalSpec extends Specification {
       a wildcard where a constructor is expected                    ${Pending.knownLoss(
       wildConstructor
     )}
-      a nested wildcard has no key                                  ${Pending.knownLoss(
+      a nested wildcard argument is the parameter's own type        ${Pending.knownLoss(
       nestedWildcard
     )}
-      distinct union alternatives have no key                       ${Pending.knownLoss(unionKeys)}
+      an abstract F relates no union to one alternative             ${Pending.knownLoss(unionKeys)}
       variance on a rigid hole                                      $variant
       a bounded higher-kinded binder                                $boundedHk
       abstract members, paths and inherited members key as members  $members
@@ -170,19 +170,16 @@ class HigherKindedRefusalSpec extends Specification {
       "existential type constructor requires witness-kind analysis"
     )
 
+  // The goal is x's own type, and nothing else yields an F[Option[?]] for an abstract F: x — 1. The
+  // front end refuses the wildcard argument today.
   def nestedWildcard =
-    unresolved(
-      "object T { def f[F[_]](x: F[Option[?]]): F[Option[?]] = ??? }",
-      "T.f",
-      "nominal identity of argument not established: ?"
-    )
+    count("object T { def f[F[_]](x: F[Option[?]]): F[Option[?]] = ??? }", "T.f") ===
+      Count.Finite(1)
 
+  // An abstract F relates no two applications, so x is no F[A], and nothing else yields one: 0. The
+  // front end refuses the union argument today.
   def unionKeys =
-    unresolved(
-      "object T { def f[F[_], A, B](x: F[A | B]): F[A] = ??? }",
-      "T.f",
-      "nominal identity of argument not established: A | B"
-    )
+    count("object T { def f[F[_], A, B](x: F[A | B]): F[A] = ??? }", "T.f") === Count.Finite(0)
 
   // Exact count 1 once covariant views exist; the invariant twin is 0.
   def variant =

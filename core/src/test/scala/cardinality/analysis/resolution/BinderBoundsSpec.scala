@@ -233,10 +233,12 @@ class BinderBoundsSpec extends Specification {
   private val classReason = "structural lower bound under a class bound requires class analysis: "
 
   // `[A >: Flag <: AnyVal]` and `[A >: Boolean <: AnyRef]`: 3.9.0 accepts both and rejects every
-  // call (E057), a vacuous context (before: 3 each). A conforming lower bound leaves the class
-  // bound a no-op: x, On, Off (3); x, true, false (3). A trait is an AnyRef through a parent that is
-  // one (`Sub` has no cases: x alone; `Explicit`: x or E1); one extending only a universal trait is
-  // not (`U1 <: U0 <: Any`). Without a lower bound: a or b.
+  // call (E057; 3.10.1 too), a vacuous context: 1 each (before: 3 each; the front end refuses both
+  // today). A conforming lower bound leaves the class bound a no-op: x, On, Off (3); x, true, false
+  // (3). A trait is an AnyRef through a parent that is one (`Sub` has no cases: x alone;
+  // `Explicit`: x or E1). `U1 <: U0 <: Any` conforms to AnyRef too (3.10.1 compiles
+  // `summon[U1 <:< AnyRef]` and `universal[U1](U1a)`; not `U0 <:< AnyRef`): x or U1a, 2 (the old
+  // pin refused it). Without a lower bound: a or b.
   // A wildcard over a namespace no source supplies never rebinds a builtin name (the never-shadowed
   // assumption), so `<: AnyRef` and `<: Any` under `import zzz.*` are the root imports' tops, as
   // without the wildcard: the twins are the class bound and the no-op, x, On, Off (3). `zzz` is
@@ -282,14 +284,14 @@ class BinderBoundsSpec extends Specification {
         def noLower[A <: AnyVal](a: A, b: A): A = a
       }
     """)
-    refused(counts, "K.anyval", classReason + "A >: Flag <: AnyVal")
-      .and(refused(counts, "K.anyref", classReason + "A >: Boolean <: AnyRef"))
+    (counts("K.anyval") === Count.Finite(1))
+      .and(counts("K.anyref") === Count.Finite(1))
       .and(counts("K.ok") === Count.Finite(3))
       .and(counts("K.boolVal") === Count.Finite(3))
       .and(counts("K.matchable") === Count.Finite(3))
       .and(counts("K.withParents") === Count.Finite(1))
       .and(counts("K.explicitRef") === Count.Finite(2))
-      .and(refused(counts, "K.universal", classReason + "A >: U1 <: AnyRef"))
+      .and(counts("K.universal") === Count.Finite(2))
       .and(counts("K.noLower") === Count.Finite(2))
   }
 

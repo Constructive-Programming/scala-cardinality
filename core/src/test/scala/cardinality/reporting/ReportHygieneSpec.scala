@@ -30,8 +30,7 @@ class ReportHygieneSpec extends Specification with AfterAll {
       curried clauses read one way however laid out         $curriedClauses
       a braceless match type result reads as valid Scala    $bracelessResult
       a literal shaped like a placeholder is the literal    $placeholderLiteral
-      every reason spells a refinement as the row does      ${Pending.knownLoss(refinedReasons)}
-      so does one whose result is inferred                  $inferredResult
+      a signature leaves an inferred result unspelled       $inferredResult
 
     Blocker categories
       the category ends at the first separator              $separator
@@ -252,35 +251,6 @@ class ReportHygieneSpec extends Specification with AfterAll {
     ).find(_.name == "p.Optic.second").get
     (found.count === Count.Finite(1))
       .and(found.signature === "second(a: Int): Aux[Int, \"$cardinalityProjection1\"]")
-  }
-
-  // A union's and a self type's reasons spell a refinement with its `;`, as the signature does.
-  def refinedReasons = {
-    val found = entries(
-      """|package s
-         |import ext.Ext
-         |trait T { self: Ext {
-         |    type X = Int
-         |    type Y = Int
-         |  } => def g(): Boolean }
-         |object O {
-         |  def u(x: Ext {
-         |    type X = Int
-         |    type Y = Int
-         |  } | Boolean): Boolean = true
-         |}
-         |""".stripMargin + cardinality.Compiled.withheld(
-        "package ext\ntrait Ext { type X; type Y }"
-      )
-    ).map(entry => entry.name -> entry).toMap
-    val refined = "Ext { type X = Int; type Y = Int }"
-    (reasons(found("s.T.g")) must contain(s"self type not resolved: $refined"))
-      .and(
-        reasons(found("s.O.u")) must contain(
-          s"union ($refined | Boolean): refined representation unavailable " +
-            s"(constraints not erased): $refined"
-        )
-      )
   }
 
   def inferredResult = {

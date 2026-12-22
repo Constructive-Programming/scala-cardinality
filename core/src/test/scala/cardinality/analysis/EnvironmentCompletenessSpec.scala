@@ -274,7 +274,8 @@ class EnvironmentCompletenessSpec extends Specification with InventoryFixtures {
     ) === Count.Finite(4)
 
   // `x` is the parameter (or the nearer `val`), whose `T` is abstract, never the object `x`'s `T =
-  // Int`: the lookup reads no value's members and refuses (true count 2, the constants).
+  // Int`: a `t: x.T` is a value nothing observes, so each method is a constant, 2 (Outer's x is
+  // declared a HasT, so its T is abstract too). The front end refuses each today.
   def valuePrefix = {
     val found = rows(
       """object x { type T = Int }
@@ -286,12 +287,9 @@ class EnvironmentCompletenessSpec extends Specification with InventoryFixtures {
       |trait HasX { val x: HasT }
       |final class F(val y: HasT) extends HasX { val x: HasT = y; class In { export x.*; def m(t: T): Boolean = true } }""".stripMargin
     )
-    val reason = "path through a value not followed: x"
-    refused(found("C.f"), reason)
-      .and(refused(found("D.g"), reason))
-      .and(refused(found("E.h"), reason))
-      .and(refused(found("Outer.In.k"), reason))
-      .and(refused(found("F.In.m"), reason))
+    List("C.f", "D.g", "E.h", "Outer.In.k", "F.In.m")
+      .map(name => found(name) === Count.Finite(2))
+      .reduce(_ and _)
   }
 
   // An export that reaches itself, two that define one name and one whose prefix is no path: no

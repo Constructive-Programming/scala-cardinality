@@ -28,7 +28,7 @@ class ContextBindersSpec extends Specification {
       an infix alias and an applied type lambda wrap                 ${Pending.knownLoss(lambdas)}
       a constructor argument of an alias wraps                       $constructorArgument
       an alias applied twice reduces its lambda                      ${Pending.knownLoss(curried)}
-      a projection or a refinement of one is refused                 ${Pending.knownLoss(
+      a projection or a refinement declaring apply wraps             ${Pending.knownLoss(
       projection
     )}
       a union or an intersection is never wrapped                    $plain
@@ -57,8 +57,6 @@ class ContextBindersSpec extends Specification {
       case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
     }
 
-  private val Overlap = "anonymous evidence selection not resolved: context function binder A"
-
   // f.g: the binder alone (1). mixed: ga reads the A binder, gb the B one, of two clauses (1 each).
   def reachable = {
     val found = rows("""object B {
@@ -70,16 +68,17 @@ class ContextBindersSpec extends Specification {
       .and(found("B.mixed.gb") === Count.Finite(1))
   }
 
-  // Fixture r1: `two(using 1)(using 2)` prints 2, the inner binder. g has 1 implementation, never
-  // the 2 of both binders: the outer one is refused. three.g3 likewise (1, never 3). The methods
-  // themselves name their binders in literals: two is `A ⇒ A ⇒ A` (2), three 3.
+  // Fixture r1: `two(using 1)(using 2)` prints 2, the inner binder. Both binders are anonymous, so
+  // only a search reaches one, and it selects the inner: g has 1 implementation, never the 2 of
+  // both binders. three.g3 likewise (1, never 3). The methods themselves name their binders in
+  // literals: two is `A ⇒ A ⇒ A` (2), three 3. The front end refuses g and g3 today.
   def deeperBinder = {
     val found = rows("""object B {
       |  def two[A]: A ?=> A ?=> A = { def g: A = summon[A]; g }
       |  def three[A]: A ?=> A ?=> A ?=> A = { def g3: A = summon[A]; g3 }
       |}""".stripMargin)
-    refused(found("B.two.g"), s"$Overlap (overlaps context function binder A)")
-      .and(refused(found("B.three.g3"), Overlap))
+    (found("B.two.g") === Count.Finite(1))
+      .and(found("B.three.g3") === Count.Finite(1))
       .and(found("B.two") === Count.Finite(2))
       .and(found("B.three") === Count.Finite(3))
   }
@@ -93,7 +92,9 @@ class ContextBindersSpec extends Specification {
     )
 
   // Fixture r1 prints 10 for each: u's own using, the body's given and k's own binder each hide
-  // outerX's binder (true 2, 1, 2, and mid.g2 2), so it is refused, never counted (3, 2, 3, 3).
+  // outerX's binder from every search. u: the captured a or its own evidence, 2; w: the given is a,
+  // 1; k: a or its own binder, 2; mid.g2: a or mid's binder, 2. Never 3, 2, 3, 3 with the hidden
+  // binder. The front end refuses all four today.
   def deeperCandidate = {
     val found = rows("""object B {
       |  def outerU[A](a: A): A ?=> A = { def u(using A): A = summon[A]; u(using a) }
@@ -101,10 +102,10 @@ class ContextBindersSpec extends Specification {
       |  def outerF[A](a: A): A ?=> A = { def k: A ?=> A = summon[A]; k(using a) }
       |  def show[A](a: A): A ?=> A = { def mid: A ?=> A = { def g2: A = summon[A]; g2 }; mid(using a) }
       |}""".stripMargin)
-    refused(found("B.outerU.u"), s"$Overlap (overlaps A)")
-      .and(refused(found("B.outerG.w"), s"$Overlap (overlaps given A = a)"))
-      .and(refused(found("B.outerF.k"), s"$Overlap (overlaps context function binder A)"))
-      .and(refused(found("B.show.mid.g2"), Overlap))
+    (found("B.outerU.u") === Count.Finite(2))
+      .and(found("B.outerG.w") === Count.Finite(1))
+      .and(found("B.outerF.k") === Count.Finite(2))
+      .and(found("B.show.mid.g2") === Count.Finite(2))
   }
 
   // Fixture r1 prints 3: v's using B answers no `summon[A]`, so the binder of A is v's one A (1).
@@ -114,8 +115,8 @@ class ContextBindersSpec extends Specification {
       |}""".stripMargin)("B.apart.v") === Count.Finite(1)
 
   // Fixture r4 prints (1,3,…): the binder wins through `A ~> A` and through every lambda, so gi,
-  // g1, g2 and g3 refuse their outer evidence (true 1, never 2); fi.l, hk.lh, hk2.li and
-  // partial.lp read the binder (1, where the reading gave 0).
+  // g1, g2 and g3 reach only the binder (1, never 2 with the outer evidence; the front end refuses
+  // them today); fi.l, hk.lh, hk2.li and partial.lp read the binder (1, where the reading gave 0).
   def lambdas = {
     val found = rows("""infix type ~>[A, B] = A ?=> B
       |type K[F[_], A] = F[A]
@@ -131,9 +132,8 @@ class ContextBindersSpec extends Specification {
       |  def hk2[A]: K[Id, A] = { def li: A = summon[A]; li }
       |  def partial[A]: ([B] =>> P[A, B])[A] = { def lp: A = summon[A]; lp }
       |}""".stripMargin)
-    val overlap = "anonymous evidence selection not resolved: A (overlaps context function binder"
     List("S.gi", "S.g1", "S.g2", "S.g3")
-      .map(name => refused(found(name), overlap))
+      .map(name => found(name) === Count.Finite(1))
       .reduce(_ and _)
       .and(found("S.fi.l") === Count.Finite(1))
       .and(found("S.hk.lh") === Count.Finite(1))
@@ -150,10 +150,10 @@ class ContextBindersSpec extends Specification {
     found("S.nested.ln") === Count.Finite(1)
   }
 
-  // Fixture r8: `CF[Option][X, A]` is `X ?=> Option[A]`, so f's evidence is hidden (true 1, never
-  // the 3 of None, Some(a) and Some(summon[X]) — refused), h is `X ⇒ Option[A]` (None or Some(a),
-  // 2) and h.lx reads its binder (1). `Fg[Option][X, A]` wraps nothing: g is None, Some(a) or the
-  // evidence in Some (3).
+  // Fixture r8: `CF[Option][X, A]` is `X ?=> Option[A]`, so the binder hides f's evidence, and no
+  // X answers an A: f is None or Some(a), 2, as h is (not the old comment's 1); the front end
+  // refuses f today. h is `X ⇒ Option[A]` (None or Some(a), 2) and h.lx reads its binder (1).
+  // `Fg[Option][X, A]` wraps nothing: g is None, Some(a) or the evidence in Some (3).
   def curried = {
     val found = rows("""type CF[F[_]] = [X, A] =>> X ?=> F[A]
       |type Fg[F[_]] = [X, A] =>> F[A]
@@ -162,14 +162,16 @@ class ContextBindersSpec extends Specification {
       |  def g[X, A](a: A)(using A): Fg[Option][X, A] = Some(a)
       |  def h[X, A](a: A): CF[Option][X, A] = { def lx: X = summon[X]; Some(a) }
       |}""".stripMargin)
-    refused(found("C.f"), "anonymous evidence selection not resolved: X (overlaps context function")
+    (found("C.f") === Count.Finite(2))
       .and(found("C.g") === Count.Finite(3))
       .and(found("C.h") === Count.Finite(2))
       .and(found("C.h.lx") === Count.Finite(1))
   }
 
   // Fixtures w1 and r4: a projection and a refinement declaring `apply` wrap (`proj(using 6)`
-  // prints 6), while a refinement of a type member does not; neither is followed here.
+  // prints 6), while a refinement of a type member does not. gp reaches only the binder, as gi
+  // does in `lambdas` (1; the front end refuses it today); fp.l reads the binder (1); lr reads the
+  // captured a or the binder (2).
   def projection = {
     val found = rows("""trait H[A] { type T = A ?=> A }
       |object S {
@@ -177,9 +179,9 @@ class ContextBindersSpec extends Specification {
       |  def fp[A]: H[A]#T = { def l: A = summon[A]; l }
       |  def refined[A](a: A): (A ?=> A) { def apply(using x: A): A } = { def lr: A = a; lr }
       |}""".stripMargin)
-    refused(found("S.gp"), "context function behind a type projection not read: H[A]#T")
-      .and(refused(found("S.fp.l"), "behind a type projection not read: H[A]#T, in the result of"))
-      .and(refused(found("S.refined.lr"), "context function behind a refinement not read"))
+    (found("S.gp") === Count.Finite(1))
+      .and(found("S.fp.l") === Count.Finite(1))
+      .and(found("S.refined.lr") === Count.Finite(2))
   }
 
   // Fixture w2: `K | K`, `K & K` and `(Int ?=> Int) | Nothing` are not wrapped (type mismatch), so
@@ -227,7 +229,8 @@ class ContextBindersSpec extends Specification {
 
   // Fixture r2: `F[Int]().run(using 4)` prints 4. F's `run` has no result type; Scala types it by
   // `P.run: R`, and R is F's `X ?=> X`: gf reads the binder (1, where the reading gave 0), and
-  // `F6.run`'s binder hides F6's evidence (prints 2 with a given 1; true 1, never 2). A member
+  // `F6.run`'s binder hides F6's evidence (prints 2 with a given 1): 1, never 2; the front end
+  // refuses it today. A member
   // inherited as an alias is the member as seen from the subclass (C.h.lk: 1).
   def memberAlias = {
     val found = rows("""trait P[X] { type R; def run: R }
@@ -237,23 +240,23 @@ class ContextBindersSpec extends Specification {
       |final class C[Y] extends Q[Y] { def h: KK = { def lk: Y = summon[Y]; lk } }
       |""".stripMargin)
     (found("F.run.gf") === Count.Finite(1))
-      .and(refused(found("F6.run"), "anonymous evidence selection not resolved: X"))
+      .and(found("F6.run") === Count.Finite(1))
       .and(found("C.h.lk") === Count.Finite(1))
   }
 
   // Fixture r2: `F5[Int]().run3(using 2)` prints 2 under a given 1, so F5.run3 is 1, never 2; the
-  // `extends` argument `X ?=> X` reaches this reading as a function shape, which has lost `?=>`:
-  // refused, for the target and for F3's local gf3 (true 1, the reading gave 0). A substituted
-  // `X` wraps nothing: G3.run3.g reads x alone (1).
+  // `extends` argument `X ?=> X` is the compiler's: F3's local gf3 reads the binder (1, the reading
+  // gave 0). A substituted `X` wraps nothing: G3.run3.g reads x alone (1).
   def substituted = {
     val found = rows("""trait P3[X, Y] { def run3: Y }
       |final class F3[X] extends P3[X, X ?=> X] { def run3 = { def gf3: X = summon[X]; gf3 } }
       |final class F5[X](using X) extends P3[X, X ?=> X] { def run3 = summon[X] }
       |final class G3[X](x: X) extends P3[X, X] { def run3 = { def g: X = x; g } }
       |""".stripMargin)
-    // scalac types each `run3` by the substituted `(X) ?=> X`: F3's gf3 reads the binder (1); F5's
-    // body sees its class's evidence and the binder both: refused, never 2.
-    refused(found("F5.run3"), "anonymous evidence selection not resolved: X (overlaps")
+    // scalac types each `run3` by the substituted `(X) ?=> X`: F3's gf3 reads the binder (1); in
+    // F5's body the binder hides the class's evidence from every search: 1, never 2. The front end
+    // refuses F5.run3 today.
+    (found("F5.run3") === Count.Finite(1))
       .and(found("F3.run3.gf3") === Count.Finite(1))
       .and(found("G3.run3.g") === Count.Finite(1))
   }

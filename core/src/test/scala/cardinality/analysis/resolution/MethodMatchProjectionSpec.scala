@@ -91,12 +91,14 @@ class MethodMatchProjectionSpec extends Specification {
   def nonmatching =
     unresolved(projections + "def pick[A, B, C](x: A): Fst[(A, B, C)] = ???", "nonmatching tuple")
 
+  // `Pair` is no tuple and both are classes: `Fst[Pair[A, B]]` matches no case and never reduces
+  // (scalac 3.10.1: "matches none of the cases"), a rigid atom no term builds from x — 0, as
+  // `Fst[T]` from a T above. The front end refuses it today.
   def nominal =
-    unresolved(
+    entry(
       projections + "case class Pair[A, B](x: A, y: B)\n" +
-        "def pick[A, B](x: A): Fst[Pair[A, B]] = ???",
-      "inert match type"
-    )
+        "def pick[A, B](x: A): Fst[Pair[A, B]] = ???"
+    ).count === Count.Finite(0)
 
   def fixed =
     unresolved(
