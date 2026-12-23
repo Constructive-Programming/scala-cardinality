@@ -15,6 +15,7 @@ class OpenRecordsSpec extends Specification {
     abstract and overridden members, own and inherited     $members
     over type parameters, a formula                        $formulas
     a refinement fixes an abstract type member             $refinements
+    a public constructor field is a member                    $state
     what the reading does not take is a reason             $reasons
   """
 
@@ -47,10 +48,12 @@ class OpenRecordsSpec extends Specification {
       |trait Typed { type T; def t: T }
       |trait Hidden { protected def h: Boolean }
       |abstract class Stateful(val n: Boolean) { def m: Boolean }
+      |abstract class Plain(n: Boolean) { def m: Boolean = n }
       |final case class HoldsPoly(p: Poly)
       |final case class HoldsTyped(t: Typed)
       |final case class HoldsHidden(h: Hidden)
       |final case class HoldsStateful(s: Stateful)
+      |final case class HoldsPlain(p: Plain)
       |trait Carrier { type X; def to(b: Boolean): X; def from(x: X): Boolean }
       |final case class Fixed(c: Carrier { type X = Boolean })
       |final class FixedGen[Xo](c: Carrier { type X = Xo })
@@ -104,13 +107,16 @@ class OpenRecordsSpec extends Specification {
 
   // Each is a trait the model counts and this reading does not take yet, so each reason carries
   // the front end's not-read-yet prefix (CMB-4); the rows stay `?`, no count changes.
-  private def reasons = List("HoldsPoly", "HoldsTyped", "HoldsHidden", "HoldsStateful")
+  private def reasons = List("HoldsPoly", "HoldsTyped", "HoldsHidden", "HoldsPlain")
     .map(rendered) === List(
     s"unresolved: $later: open class with a polymorphic member: Poly.id",
     s"unresolved: $later: open class with an abstract type member: Typed.T",
     s"unresolved: $later: open class with a member hidden at a use site: Hidden.h",
-    s"unresolved: $later: open class with constructor parameters: records.Stateful"
+    s"unresolved: $later: open class with constructor parameters: records.Plain"
   )
+
+  // `Stateful` shows the field `n` and the member `m`, which a subclass supplies: 2 × 2.
+  private def state = rendered("HoldsStateful") === "4"
 
   private val later = TastyFrontEnd.Uncovered
 

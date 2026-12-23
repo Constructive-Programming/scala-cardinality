@@ -4,22 +4,24 @@ import cardinality.capacity.Definition.Unbound
 import cardinality.capacity.EffectiveOmega
 import cardinality.types.Traversals
 import tastyquery.Contexts.Context
+import tastyquery.Names.TermName
 import tastyquery.Symbols.*
 import tastyquery.Types.*
 
 /** An open class or trait as a stored value (v1.md §2, closed world): a value is observed through
   * its members, and the members a subclass supplies are the only ones that vary across values. So
   * it holds any tuple of them, as the method side reads a capability record (`Receivers.record`):
-  * an abstract member, or a concrete one a supplied template overrides, each worth its result
-  * raised to the product of its parameters. A concrete member nothing overrides is final code
-  * computed from the others, and adds nothing.
+  * an abstract member, a public field of its constructor, or a concrete one a supplied template
+  * overrides, each worth its result raised to the product of its parameters. A concrete member
+  * nothing overrides is final code computed from the others, and adds nothing.
   *
   * Not read yet, each a reason of the row under `TastyFrontEnd.Uncovered`, as the stored side's own
-  * gaps are: a parent the reading does not take, a self type, state a constructor holds (a trait's
-  * or an abstract class's parameters), an abstract type member no refinement fixes (each value
-  * picks its own: `∃X`), a member hidden at a use site, an inline or polymorphic member, overriders
-  * the classes read do not settle, and parts of an intersection that declare a member apart. The
-  * model counts each of them; the reading does not take it yet.
+  * gaps are: a parent the reading does not take, a self type, state a constructor holds that is no
+  * public field of the class itself (a plain parameter, or one of a parent), an abstract type
+  * member no refinement fixes (each value picks its own: `∃X`), a member hidden at a use site, an
+  * inline or polymorphic member, overriders the classes read do not settle, and parts of an
+  * intersection that declare a member apart. The model counts each of them; the reading does not
+  * take it yet.
   *
   * The open templates of an intersection (`World.meet`) are read the same way at once (owner ruling
   * 2026-12-21, register D44): a new body may implement them all, so a value is any tuple of the
@@ -267,7 +269,8 @@ private[compiled] object OpenRecords {
       )
       _ <- refused(!World.ownSelf(c), "with a self type")
       _ <- refused(
-        line.exists(_.tree.forall(t => Shapes.parameters(t.rhs.constr).nonEmpty)),
+        line.tail.exists(_.tree.forall(t => Shapes.parameters(t.rhs.constr).nonEmpty)) ||
+          c.tree.forall(t => Shapes.parameters(t.rhs.constr).exists(p => field(c, p.name).isEmpty)),
         "with constructor parameters"
       )
       _ <- line
@@ -288,12 +291,18 @@ private[compiled] object OpenRecords {
     } yield View(part, seen, read)
   }
 
-  // A member a subclass supplies: an abstract one, or a concrete one a supplied template overrides.
+  // The public field a constructor parameter of a class is, if it is one.
+  private def field(c: ClassSymbol, name: TermName)(using Context): Option[TermSymbol] =
+    c.getDecl(name).collect { case f: TermSymbol if f.isParamAccessor && f.isPublic => f }
+
+  // A member a subclass supplies: an abstract one, a public field of the constructor it calls, or a
+  // concrete one a supplied template overrides.
   private def varies(world: World, c: ClassSymbol, m: TermSymbol)(using
       Context
   ): Either[String, Option[TermSymbol]] =
     world.overriding(c, m) match {
       case _ if m.isAbstractMember || Receivers.deferred(m) => Right(Some(m))
+      case _ if m.owner == c && m.isParamAccessor           => Right(Some(m))
       case ClosedProgram.Overriding.Supplied                => Right(Some(m))
       case ClosedProgram.Overriding.No                      => Right(None)
       case ClosedProgram.Overriding.Unknown                 =>
