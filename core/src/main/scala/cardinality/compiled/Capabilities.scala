@@ -51,7 +51,7 @@ private[compiled] object Capabilities {
       val (name, bounds) = (parameter.name.toString, parameter.declaredBounds)
       // Any constructor here is read as rigid: a bound or a variance `Shapes.binder` refuses is
       // not read yet, under its own reason.
-      val read = Shapes.binder(method, parameter).left.map {
+      val read = Unread.settled(Shapes.binder(method, parameter)).left.map {
         case Unread.Refused(why) => Uncovered(why)
         case uncovered           => uncovered
       }

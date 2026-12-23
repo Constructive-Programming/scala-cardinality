@@ -132,7 +132,7 @@ either, so the meeting is refused.
 
 | Case | Reason |
 |---|---|
-| variance on a rigid hole (`F[+_]`) | `variant higher-kinded parameter requires subtyping between applications` |
+| variance on a rigid hole (`F[+_]`) | `variant higher-kinded parameter requires subtyping between applications`; estimated as invariant |
 | bound on a higher-kinded binder or a hole | `bounded higher-kinded parameter requires its bound's capabilities` |
 | upper bound to an open trait or abstract class | `upper bound requires capability analysis` |
 | bound to a type the solver cannot eliminate (paths, proofs, packages, a sequence as its data) | `bound to a structural type requires coercion analysis` |

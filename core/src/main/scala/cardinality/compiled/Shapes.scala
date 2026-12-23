@@ -2,10 +2,10 @@ package cardinality.compiled
 
 import scala.collection.mutable
 
+import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.inhabitation.{Card, PolymorphicMembers}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
-import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.OpenLevel
@@ -664,6 +664,7 @@ private[compiled] object Shapes {
   val Env: ShapeEnv.type = ShapeEnv
 
   private val Unbounded = "a guess, a bounded higher-kinded parameter read without its bound"
+  private val Invariant = "a guess, a variant higher-kinded parameter read as invariant"
 
   // The types whose arguments are compared as types.
   private val Evidence = Set("scala.<:<", "scala.=:=")
@@ -681,17 +682,23 @@ private[compiled] object Shapes {
   ): Either[Unread, Shape] = {
     val bounds = parameter.declaredBounds
     val id = s"${owner.displayFullName}[${parameter.name}]"
-    def refused(why: String) = Left(Unread.Refused(s"$why: ${parameter.name}"))
+    // Estimate: read as any invariant constructor, a guess.
+    def guessed(why: String, guess: String) = Left(
+      Unread.Guessed(
+        s"$why: ${parameter.name}",
+        s"$guess: ${parameter.name}",
+        Shape.Constructor(id)
+      )
+    )
     if (proper(bounds)) Right(Shape.Atom(id))
-    // Estimate: a bounded constructor read as an unbounded one, a guess (its bound's capabilities
-    // are left unused, and its bound may leave out instantiations that tell two bodies apart).
+    // Its bound's capabilities are left unused, and its bound may leave out instantiations that tell
+    // two bodies apart.
     else if (!plain(bounds))
-      Estimates
-        .fallback(s"$Unbounded: ${parameter.name}")(Right(Shape.Constructor(id)))
-        .getOrElse(refused("bounded higher-kinded parameter requires its bound's capabilities"))
-    // A class's parameter keeps its variance on the constructor's copy of it.
+      guessed("bounded higher-kinded parameter requires its bound's capabilities", Unbounded)
+    // A class's parameter keeps its variance on the constructor's copy of it. An upcast between two
+    // of its applications is left out.
     else if ((parameter :: copies).exists(Shapes.variant))
-      refused("variant higher-kinded parameter requires subtyping between applications")
+      guessed("variant higher-kinded parameter requires subtyping between applications", Invariant)
     else if (constructor(parameter)) Right(Shape.Constructor(id))
     else
       Left(

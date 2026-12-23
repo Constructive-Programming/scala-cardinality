@@ -518,11 +518,13 @@ class EstimatesSpec extends Specification {
   // (a guess: a map compares keys by an equality no parametric program has, and its support and
   // iteration are not read). `CC[X] <: Iterable[X]` reads as an unbounded constructor: `s` or `t`,
   // 2 (a guess: the bound's capabilities are unused, and the bound may rule out instantiations).
+  // `F[+_]` reads as invariant: `x` is no `F[B]`, so `y` alone, 1 (exactly 2: `x` upcast too).
   def guessed = {
     val rows = counts("""package e
       |object G {
       |  def look[K, V](m: Map[K, V], k: K): Option[V] = m.get(k)
       |  def pick[CC[X] <: Iterable[X], A](s: CC[A], t: CC[A]): CC[A] = s
+      |  def up[F[+_], A, B >: A](x: F[A], y: F[B]): F[B] = x
       |}
       |""".stripMargin)
     (rows("e.G.look") === estimate(
@@ -532,6 +534,11 @@ class EstimatesSpec extends Specification {
       rows("e.G.pick") === estimate(
         Count.Finite(2),
         "a guess, a bounded higher-kinded parameter read without its bound: CC"
+      )
+    ).and(
+      rows("e.G.up") === estimate(
+        Count.Finite(1),
+        "a guess, a variant higher-kinded parameter read as invariant: F"
       )
     )
   }

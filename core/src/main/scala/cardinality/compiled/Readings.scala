@@ -139,8 +139,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
     }).map(_ -> captures(tree, around, written.methods)).left.flatMap {
       // A row the model refuses (`?`) lists no captures: it has no count to attribute
       // them to.
-      case Unread.Refused(reason) => Right(Count.Unresolved(List(reason)) -> Nil)
-      case Uncovered(what)        => Left(what)
+      case Unread.Refused(reason)       => Right(Count.Unresolved(List(reason)) -> Nil)
+      case Unread.Guessed(reason, _, _) => Right(Count.Unresolved(List(reason)) -> Nil)
+      case Uncovered(what)              => Left(what)
     }
 
   // A constructor's count. Its body is the class's, which another implementation need not share,

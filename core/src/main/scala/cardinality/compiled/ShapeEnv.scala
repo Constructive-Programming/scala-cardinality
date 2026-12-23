@@ -111,7 +111,7 @@ final private[compiled] case class ShapeEnv(
 
   /** What a type parameter of the environment stands for, or why it is not read. */
   def binding(parameter: Symbol): Either[Unread, Shape] =
-    unread.get(parameter).toLeft(binders(parameter))
+    Unread.settled(unread.get(parameter).toLeft(binders(parameter)))
 
 }
 

@@ -112,6 +112,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a restricted constructor's builder with no known bound (a method on the class's own values) | the observed fields' space, which every builder builds at most (stored side) | upper bound |
 | a `Map` or `Set` over an open key (its lookups use an equality no parametric program has) | the function it tabulates, `K => 1 + V` or `K => 2` (finite support and iteration not read) | guess |
 | a higher-kinded parameter with a bound (`CC[X] <: SeqOps[X, CC, CC[X]]`) | an unbounded constructor (the bound's capabilities unused, its instantiations not narrowed) | guess |
+| a higher-kinded parameter with a variance (`F[+_]`) | an invariant constructor (no upcast between two of its applications) | guess |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`) | no construction through it | lower bound |
 | a goal past the solver's depth budget (64) | no construction through it | lower bound |
 | a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
