@@ -20,6 +20,7 @@ class ReceiversSpec extends Specification {
     a local definition reads the methods it is written in         $locals
     a case clause around one is the values that reach it          $clauses
     a self type narrower than the class is what the instance is   $selfTypes
+    a concrete sealed class nothing extends is final              $sealedAlone
     a receiver this slice does not read is uncovered, or counted  $later
   """
 
@@ -618,8 +619,32 @@ class ReceiversSpec extends Specification {
     )
   }
 
+  // `Alone` and `Under` are the only classes of their instances: `Alone.m` reads `a` and `b`, 2^4,
+  // `rec` reads `x.a`, 2^2, and `Priv.m`, in the class that builds it, reads `a` and `b`, 2^4.
+  // `Top` is a sum of itself and `Under`: not read.
+  private def sealedAlone = {
+    val rows = Compiled
+      .analyze(Compiled.inputs("Sealed.scala" -> """
+        |sealed class Alone(val a: Boolean) { def m(b: Boolean): Boolean = ??? }
+        |sealed class Priv private (val a: Boolean) { def m(b: Boolean): Boolean = ??? }
+        |sealed class Top(val a: Boolean) { def m(b: Boolean): Boolean = ??? }
+        |class Under(val c: Boolean) extends Top(c)
+        |def rec(x: Alone): Boolean = ???
+        |def recTop(x: Top): Boolean = ???
+        |""".stripMargin))
+      .map(entry => entry.name -> entry.count)
+      .toMap
+    def refused(name: String, why: String) =
+      rows(name) === Count.Unresolved(List(s"${TastyFrontEnd.Uncovered}: $why: Top"))
+    (rows("Alone.m") === Count.Finite(16))
+      .and(rows("Priv.m") === Count.Finite(16))
+      .and(rows("rec") === Count.Finite(4))
+      .and(refused("Top.m", "an enclosing concrete sealed class or enum case"))
+      .and(refused("recTop", "a capability record of a sealed class"))
+  }
+
   // What S4's first step leaves, each row uncovered for its own reason: a parent of the module with constructor parameters or in
-  // a class (its members may read state the class's own code may not); a concrete sealed class or an enum case; a self
+  // a class (its members may read state the class's own code may not); an enum case (`Closed` is sealed and extended by nothing: `get` reads `b`, 4); a self
   // type whose class keeps a constructor parameter to itself; a deferred inline member whose type a value of the scope may empty
   // (`Wished.wish: A`; one built from nothing is dropped: `Deferred.m` and `Chooses.m` count 2, as
   // if it were absent); an abstract
@@ -636,7 +661,7 @@ class ReceiversSpec extends Specification {
   private def later = {
     val expected = List(
       "Guest.K.g" -> "a parent with constructor parameters or in a class",
-      "Closed.get" -> "an enclosing concrete sealed class or enum case",
+      "Closed.get" -> "Finite(4)",
       "Wished.get" -> "a deferred inline member whose type may be empty",
       "Dead.In.get" -> "Finite(4)",
       "Self.me" -> "an enclosing class with a self type",

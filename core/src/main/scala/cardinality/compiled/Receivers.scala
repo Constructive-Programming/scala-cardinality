@@ -271,10 +271,12 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     val inheriting = inherited(c)
     val sum = Receivers.split(c)
     for {
-      // A sealed family or an enum is the sum of its cases (`split`); a concrete sealed class or
-      // an enum case's own class is not read yet.
+      // A sealed family or an enum is the sum of its cases (`split`); a concrete sealed class
+      // something extends, a sum with itself among the cases, or an enum case's own class is not
+      // read yet.
       _ <- refused(
-        !sum && (c.openLevel == OpenLevel.Sealed || c.parentClasses.exists(_.isEnum)),
+        !sum && (c.parentClasses.exists(_.isEnum) ||
+          c.openLevel == OpenLevel.Sealed && world.extended(c)),
         "an enclosing concrete sealed class or enum case"
       )
       // What a sum receiver inherits, or a case overrides, computes from the case it is, which

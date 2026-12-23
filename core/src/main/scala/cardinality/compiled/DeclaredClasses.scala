@@ -118,7 +118,7 @@ final private[compiled] class DeclaredClasses(
   private def recordRefusal(c: ClassSymbol, env: Env): Either[Unread, Unit] = {
     val refused = Shapes.unread(c.displayFullName)
     for {
-      _ <- refused(c.openLevel == OpenLevel.Sealed, "of a sealed class")
+      _ <- refused(c.openLevel == OpenLevel.Sealed && !fixed(c), "of a sealed class")
       _ <- refused(!World.ownSelf(c), "with a self type")
       _ <- clashRefusal(c, env)
       // A concrete case class open to extension (closed world: a supplied subclass): not read
