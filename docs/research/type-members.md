@@ -64,6 +64,14 @@ implementation would be vacuously one, never the base's count. A term member no 
 declares is selected through reflection: refused as such; one that narrows the base's own member
 keeps `refined representation unavailable`.
 
+**M6 — members a refinement sets.** An open template (a trait or abstract class, not sealed, a
+class elsewhere may extend) refined by a type for an abstract type member, `Ops[F, A] { type T =
+G[F] }`, is the template's record with `this.T` read as `G[F]`, where it was written. Every
+declaration of `T` along the template's parents must be abstract and its bounds must hold the type
+set. Members not set stay each value's own. A member that is an alias, or of another kind than a
+type, is not read. The reading holds for the template's own members alone: its arguments, and any
+other instance of it they name, see their own. Regression: `SetMembersSpec`.
+
 **MT1′ — arguments as written.** A binder bound by an application keeps the argument as written
 and its scope; a projection reads the argument again, so `Affine[(A, A), A]` reaches its fields'
 `Fst[(A, A)] = A`.

@@ -17,7 +17,7 @@ class PathTypesSpec extends Specification {
     a member constructor, a stuck projection of a path        $kinds
     a refinement naming its own value                         $recursive
     a refinement of type members that can be satisfied        $refinements
-    a refinement not shown satisfiable, or of a record        $unsatisfied
+    a refinement not shown satisfiable, and one of a record        $unsatisfied
     a path of another method's parameter is not read          $otherPaths
     the polymorphic identity function type is one value       $identity
     any other polymorphic function type is its apply          $polyFunctions
@@ -124,12 +124,13 @@ class PathTypesSpec extends Specification {
     List("M.r", "M.upper").map(count) === List(Count.Finite(2), Count.Finite(4))
 
   // `T` fixes X to `Int`, so `T { type X = String }` is not shown satisfiable; nor a refinement
-  // of a concrete class, or one bounding the member on both sides. `Mk { type X = Int }` changes
-  // what `mk` supplies. None is read.
+  // of a concrete class, or one bounding the member on both sides: not read. `Mk { type X = Int }`
+  // supplies an Int, `mk`: `record` is one of 2^(2^32 · 2).
   private def unsatisfied =
-    List("M.conflict", "M.record", "M.onClass", "M.both")
+    List("M.conflict", "M.onClass", "M.both")
       .map(count(_).toString)
       .must(contain(contain("a type:")).forall)
+      .and(count("M.record").toString === "Symbolic(Pow(Lit(2),Lit(8589934592)))")
 
   // `Dep`'s fields name its constructor's `p`, one path per instance: `two` may not mix `a.x`
   // into `b`, so the field is not read as one atom shared by every `Dep`.

@@ -74,6 +74,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // `Nothing` is a type of its own in the tree, with no class to name.
       case _: NothingType              => standard("scala.Nothing", Nil).getOrElse(uncovered(tpe))
       case repeated: RepeatedType      => of(repeated.elemType, parts).map(Shape.Repeated(_))
+      case env.Set(alias, at)          => of(alias, at)
       case World.Named(ref, arguments) =>
         paths
           .existential(ref, arguments, env)
@@ -85,7 +86,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case or: OrType              => relations.union(Relations.alternatives(or), parts)
       case and: AndType            => relations.intersection(Relations.conjuncts(and), parts)
       case matched: MatchType      => matchType(matched, parts)
-      case refined: TypeRefinement => paths.refinement(refined, parts)
+      case refined: TypeRefinement => setting(refined, parts)
       // A refinement naming its own value (`T { type X = this.Y }`) is read as the refinement
       // is: what it fixes is read where a path selects it, as that path sees it.
       case recursive: RecType      => of(recursive.parent, parts)
@@ -254,6 +255,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   private def keyOf(tpe: Type, env: Env): Either[Unread, Shape] = PathTypes.follow(tpe) match {
     case constant: ConstantType      => literal(constant).map(LiteralTypes.nominal)
+    case env.Set(alias, at)          => key(alias, at)
     case World.Named(ref, arguments) => applied(arguments).flatMap(namedKey(tpe, ref, _, env))
     case ref: TypeParamRef           =>
       env.argument(ref).fold(uncovered(ref))((argument, at) => key(argument, at))
@@ -363,7 +365,23 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case _         => true
     }
 
-  private def ofClass(c: ClassSymbol, arguments: List[Type], env: Env): Either[Unread, Shape] = {
+  // An open template refined by types for its abstract type members is its record with each
+  // member that names one read as that type (docs/research/type-members.md, M6); any other
+  // refinement is `PathTypes.refinement`'s.
+  private def setting(refined: TypeRefinement, env: Env): Either[Unread, Shape] =
+    SetMembers.of(world, refined) match {
+      case None                      => paths.refinement(refined, env)
+      case Some((c, arguments, set)) =>
+        ofClass(c, arguments, env, set.map((member, tpe) => member -> (tpe, env)))
+          .fold(why => paths.refinement(refined, env).left.map(_ => why), Right(_))
+    }
+
+  private def ofClass(
+      c: ClassSymbol,
+      arguments: List[Type],
+      env: Env,
+      fixed: Map[Symbol, (Type, Env)] = Map.empty
+  ): Either[Unread, Shape] = {
     // A context function is a function: only implicit search tells its argument apart.
     val library =
       world.library(c).map(_.replaceFirst("^scala\\.ContextFunction", "scala.Function"))
@@ -373,7 +391,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       arguments.zipWithIndex.map((a, i) =>
         argument(a, higher.lift(i).contains(true), inside.copy(preceding = false))
       )
-    val writing = written(c, arguments, env)
+    val writing = written(c, arguments, env).copy(fixed = fixed)
     def related(why: Unread) =
       library.filter(Shapes.Evidence).flatMap(evidence(_, arguments, env)).toRight(why)
     Traversals.sequence(shapes) match {
@@ -381,7 +399,10 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
         library
           .flatMap(standard(_, read, env.tagged))
           .map(_.fold(related, Right(_)))
-          .getOrElse(byDeclaration(c, read, arguments, env))
+          .getOrElse(
+            if (world.readByDeclaration(c)) declared(c, read, writing)
+            else elsewhere(c, arguments, env)
+          )
       // A record or plain class of the module whose argument does not read is read with the
       // one-valued `Shape.Product(Nil)` in that argument's place and its reason in `Env.unread`,
       // which `binding` prefers wherever the class's value reads the parameter: a class whose
@@ -419,11 +440,10 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   private def ownRecord(c: ClassSymbol): Boolean =
     world.ofModule(c) && !c.isEnum && !Shapes.isFamily(c)
 
-  // A class the standard model does not hold: read by its declaration, or from its symbols; one of
-  // the standard library, estimated (`Fallbacks.standard`).
-  private def byDeclaration(c: ClassSymbol, read: List[Shape], arguments: List[Type], env: Env) =
-    if (world.readByDeclaration(c)) declared(c, read, written(c, arguments, env))
-    else if (World.standard(c))
+  // A class the standard model does not hold that is not read by its declaration: from its symbols;
+  // one of the standard library, estimated (`Fallbacks.standard`).
+  private def elsewhere(c: ClassSymbol, arguments: List[Type], env: Env) =
+    if (World.standard(c))
       Fallbacks
         .standard(c.displayFullName, arguments.map(key(_, env)))
         // The type is met as a key, so a proof beside it knows it for one opaque value.

@@ -27,8 +27,9 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
   // A refinement of type members (`R { type X = A }`, `{ type X <: Tuple }`) over a type whose values
   // nothing tells apart (only type members, or a top type) is that type, where it can be satisfied:
   // the member is new or abstract and unbounded in a trait or abstract class (or `Object`), and the
-  // refinement fixes it or bounds it on one side. Over any other type, what the members fixed
-  // change of what its members supply is not read yet.
+  // refinement fixes it or bounds it on one side. One that sets members of an open template is
+  // `SetMembers`'; over any other type, what the members fixed change of what its members supply
+  // is not read yet.
   def refinement(refined: TypeRefinement, env: Env): Either[Unread, Shape] = {
     val satisfiable = PathTypes.freeMember(refined.parent, refined.refinedName) &&
       PathTypes.oneSided(refined.refinedBounds)

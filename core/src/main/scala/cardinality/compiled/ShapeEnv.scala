@@ -15,6 +15,8 @@ import tastyquery.Types.*
   * parameter is the match on the argument. A written type lambda's parameter `applied` to an
   * argument is that argument, read where it was applied (`Shapes.bound`). `held` keeps every
   * instance's abstract type members where two instances hold one declaration (`binders` keeps one).
+  * `fixed` holds the abstract type members a refinement of the class being read sets to a type
+  * (`Ops[F] { type T = G[F] }`), for that class's members alone.
   */
 final private[compiled] case class ShapeEnv(
     binders: Map[Symbol, Shape],
@@ -28,8 +30,24 @@ final private[compiled] case class ShapeEnv(
     held: Set[Shape] = Set.empty,
     // The array elements whose runtime class the definition holds: an array of one is a value of
     // its environment.
-    tagged: Set[Shape] = Set.empty
+    tagged: Set[Shape] = Set.empty,
+    fixed: Map[Symbol, (Type, ShapeEnv)] = Map.empty
 ) {
+
+  /** A member of the value being read that a refinement sets (`this.T` in its class), as the type
+    * it is set to and where that was written.
+    */
+  object Set {
+
+    def unapply(tpe: Type)(using Context): Option[(Type, ShapeEnv)] = tpe match {
+      case ref: TypeRef if fixed.nonEmpty && ref.prefix.isInstanceOf[ThisType] =>
+        ref.optSymbol
+          .flatMap(fixed.get)
+          .map((alias, at) => (alias, at.copy(visiting = visiting)))
+      case _ => None
+    }
+
+  }
 
   /** The argument a written type lambda's parameter is applied to, with where it was applied. */
   def argument(ref: TypeParamRef): Option[(Type, ShapeEnv)] =

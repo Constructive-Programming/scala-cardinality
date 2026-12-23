@@ -123,7 +123,7 @@ final private[compiled] class Relations(
             (own ++ again)
               .find(m => !holds(c, m.symbol, env))
               .map(Relations.unmerged)
-              .toLeft(env.copy(visiting = env.visiting + c, preceding = false))
+              .toLeft(env.copy(visiting = env.visiting + c, preceding = false, fixed = Map.empty))
               .flatMap(inside => Traversals.each(again)(m => field(m, inside).map(m -> _)))
               .flatMap(_.foldLeft[Either[Unread, Shape]](Right(record)) {
                 case (left, (m, shape)) =>

@@ -328,7 +328,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
             s"$where whose parents are not read: ${reason.replace("an enclosing class", "a class")}"
           )
         )
-      witnesses <- typeMembers(template, inheriting)
+      witnesses <- typeMembers(template, inheriting, env.fixed.contains)
       // An atom witness is bound by the record's own package (`∃X`, below), which the solver opens
       // per value apart from the receiver's: only a constructor witness, which no package binds,
       // would be the receiver's own.
@@ -436,7 +436,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         for {
           named = c.typeParams.map(Shapes.binder(c, _, Shapes.typeParameters(tree.rhs.constr)))
           held <-
-            if (Receivers.split(c)) Right(Nil) else typeMembers(tree, inherited(c).getOrElse(Nil))
+            if (Receivers.split(c)) Right(Nil)
+            else typeMembers(tree, inherited(c).getOrElse(Nil), _ => false)
           own = c.typeParams.zip(named)
           // The type parameters of its self type, which stand for the class's own.
           self = SelfTypes.instance(tree).toList.flatMap(_.bound).flatMap { (parameter, standing) =>
@@ -459,10 +460,12 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
 
   // What the abstract type members of a template, declared or among those it inherits, stand for
   // on its instance (`Receivers.typeMember`), unless the program's classes pick them (`pinned`) or
-  // another declaration bounds or hides one (`alike`).
+  // another declaration bounds or hides one (`alike`); one a refinement has `set` stands for the
+  // type it is set to.
   private def typeMembers(
       tree: ClassDef,
-      inheriting: List[TermOrTypeSymbol]
+      inheriting: List[TermOrTypeSymbol],
+      set: TypeMemberSymbol => Boolean
   ): Either[Unread, List[(TypeMemberSymbol, Shape)]] = {
     val c = tree.symbol
     val members = (tree.rhs.body.collect { case member: TypeMember => member.symbol } ++
@@ -471,13 +474,14 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           if member.isAbstractMember && !Shapes.bounds(member).exists(PathTypes.exported) =>
         member
     }
+    val open = members.filterNot(set)
     members.headOption
       .flatMap(_ => pinned(c))
-      .orElse(members.view.flatMap(alike(c, _)).headOption)
+      .orElse(open.view.flatMap(alike(c, _)).headOption)
       .map(Uncovered(_))
       .toLeft(())
-      .flatMap(_ => Traversals.sequence(members.map(Receivers.typeMember(c, _))))
-      .map(members.zip(_))
+      .flatMap(_ => Traversals.sequence(open.map(Receivers.typeMember(c, _))))
+      .map(open.zip(_))
   }
 
   // Why the types an abstract type member of `c` stands for are only those the program's classes
