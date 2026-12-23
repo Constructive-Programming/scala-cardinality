@@ -26,8 +26,8 @@ containers. A reducible lambda cannot make unknown constructor semantics known.
 
 ## Closed polymorphic identity
 
-The only supported first-class polymorphic function type is the syntactically closed,
-unbounded `[a] => a => a`, modulo binder renaming. Under the stated assumptions its
+The syntactically closed, unbounded `[a] => a => a`, modulo binder renaming, is read as one
+value. Under the stated assumptions its
 unique observational inhabitant is identity, as defended by D3 in the
 [evidence register](code-cardinality-foundations.md#d3-parametricity-constrains-generic-implementations).
 The resolver represents this particular type by the terminal shape.
@@ -38,10 +38,16 @@ choice nor a seeded iteration family. For example, a method receiving this ident
 and two `A` inputs still has exactly two ways to return `A`; receiving identity alone
 does not supply any arbitrary `A`. A result of the identity type has one choice.
 
-All other first-class polymorphic function types are explicitly unresolved.
-`[a] => (a, a) => a` is **not** treated as a monomorphic two-selector producer.
-General rank-n counting requires quantified introduction, instantiation, and
-observational normalization rules beyond the current inhabitation solver.
+## Other polymorphic function types
+
+Any other polymorphic function type whose parameters take types and are unbounded, and whose
+method takes values, is its `apply`: a polymorphic capability, closed as a record's member is
+(`PathTypes.polyFunction`). Each reading of the type binds parameters of its own, so a captured
+`f: [a] => (a, a) => a`, or two values that hold one each, keep their choices apart
+(`PathTypesSpec.polyAgain`: it read 2 for the 16 functions of two such values). A constructor
+applied to the type's own parameter is keyed by it: `[b] => F[b] => G[b]` is a natural
+transformation (`PathTypesSpec.polyApplied`). A bounded or higher-kinded parameter, or a contextual
+method, stays unresolved.
 
 The polymorphic body is still resolved before rejecting unsupported shapes. A nested
 context function reads as a function ([syntax-features.md](syntax-features.md)), and an unknown

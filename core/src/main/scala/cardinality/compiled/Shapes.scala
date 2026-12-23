@@ -258,7 +258,12 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     case env.Set(alias, at)          => key(alias, at)
     case World.Named(ref, arguments) => applied(arguments).flatMap(namedKey(tpe, ref, _, env))
     case ref: TypeParamRef           =>
-      env.argument(ref).fold(uncovered(ref))((argument, at) => key(argument, at))
+      // A polymorphic function's own parameter is its atom, as a method's is.
+      env
+        .argument(ref)
+        .fold(if (paths.polymorphic(ref)) paths.witness(ref) else uncovered(ref))((argument, at) =>
+          key(argument, at)
+        )
     case PathTypes.Eta(constructor)                   => key(constructor, env)
     case or: OrType if or.first.isSameType(or.second) => key(or.first, env)
     case other                                        => uncovered(other)

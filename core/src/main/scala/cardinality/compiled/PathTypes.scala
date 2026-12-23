@@ -204,6 +204,9 @@ final private[compiled] class PathTypes(
   // The polymorphic function types `polyFunction` reads, each parameter a binder of its own.
   private val polys = scala.collection.mutable.ListBuffer.empty[PolyType]
 
+  /** Whether a type names a parameter of a polymorphic function type `polyFunction` reads. */
+  def polymorphic(ref: TypeParamRef): Boolean = polys.exists(_ eq ref.binder)
+
   /** How many witnesses and polymorphic functions have a name of their own so far. */
   def named: Int = witnesses.size + polys.size
 
@@ -267,7 +270,7 @@ final private[compiled] class PathTypes(
     * as its atom.
     */
   def witness(ref: TypeParamRef): Either[Unread, Shape] =
-    (witnesses.indexWhere(_ eq ref.binder), polys.indexWhere(_ eq ref.binder)) match {
+    (witnesses.indexWhere(_ eq ref.binder), polys.lastIndexWhere(_ eq ref.binder)) match {
       case (-1, poly) if poly >= 0 =>
         Right(Shape.Atom(polyBinder(poly + 1, ref.paramName.toString).id))
       case (-1, _) =>

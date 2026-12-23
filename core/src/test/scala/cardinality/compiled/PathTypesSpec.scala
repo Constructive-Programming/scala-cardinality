@@ -21,6 +21,8 @@ class PathTypesSpec extends Specification {
     a path of another method's parameter is not read          $otherPaths
     the polymorphic identity function type is one value       $identity
     any other polymorphic function type is its apply          $polyFunctions
+    one read more than once keeps its parameters each time    $polyAgain
+    one that applies a constructor to its own parameter       $polyApplied
   """
 
   private val text =
@@ -34,6 +36,7 @@ class PathTypesSpec extends Specification {
       |trait BaseG[X] { type T = X }
       |object OG extends BaseG[Boolean]
       |final case class Dep(p: R, x: p.X, y: p.X)
+      |final class Chooser[A](val f: [b] => (b, b) => b)
       |final class Concrete { type X = Int }
       |trait T2 { type X; type Y }
       |type Rf[A, B] = { type X = Y; type Y = A; type Z = B }
@@ -57,6 +60,15 @@ class PathTypesSpec extends Specification {
       |  def w[A](id: [a] => (a, a) => a, x: A): A = x
       |  def sel[A](f: [a] => (a, a) => a, x: A, y: A): A = f(x, y)
       |  def opt[A](f: [b] => b => Option[b], a: A): Option[A] = f(a)
+      |  def holder[A](f: [b] => (b, b) => b, x: A, y: A): A = { def held(z: A): A = z; held(x) }
+      |  def boxes[A](p: Chooser[A], q: Chooser[A], x: A, y: A): A = x
+      |  def nat[F[_], G[_], A](f: [b] => F[b] => G[b], x: F[A], y: F[A]): G[A] = f(x)
+      |  def noNat[F[_], G[_], A](f: [b] => F[b] => G[b]): G[A] = ???
+      |  def pures[F[_], A](f: [b] => (b, b) => F[b], x: A, y: A): F[A] = f(x, y)
+      |  def after[F[_], G[_], H[_]](
+      |      f: [b] => F[b] => G[b], g: [b] => G[b] => H[b]): [b] => F[b] => H[b] =
+      |    [b] => (x: F[b]) => g(f(x))
+      |  def picks[F[_]](b: Boolean): [b] => (F[b], F[b]) => F[b] = [b] => (x: F[b], y: F[b]) => x
       |  def two(a: Dep, b: Dep): Dep = a
       |  def onClass(p: Concrete { type X = Int }, b: Boolean): Boolean = b
       |  def both(p: R { type X >: Int <: AnyVal }, b: Boolean): Boolean = b
@@ -148,5 +160,19 @@ class PathTypesSpec extends Specification {
   private def polyFunctions =
     List("M.w", "M.sel", "M.opt").map(count) ===
       List(Count.Finite(1), Count.Finite(4), Count.Finite(4))
+
+  // A type read twice, as a captured parameter is and one two values hold, has a parameter of its
+  // own each time. `held` maps `f`'s two values into {x, y, z}: 3^2 = 9 (it read 3: `f` answered
+  // nothing). `boxes` maps two such choices into {x, y}: 2^(2 * 2) = 16 (it read 2).
+  private def polyAgain =
+    List("M.holder", "M.holder.held", "M.boxes").map(count) ===
+      List(Count.Finite(4), Count.Finite(9), Count.Finite(16))
+
+  // `F[b]` over the type's own `b`: `nat` is f(x) or f(y), 2; `noNat` has no F, 0; `pures` is
+  // f over two of {x, y}, 4; `after` is g after f, 1; `picks` chooses one of two for each `b`,
+  // 2^2 = 4.
+  private def polyApplied =
+    List("M.nat", "M.noNat", "M.pures", "M.after", "M.picks").map(count) ===
+      List(2, 0, 4, 1, 4).map(Count.Finite(_))
 
 }
