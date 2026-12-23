@@ -101,6 +101,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a capability whose result or parameter instantiates its own binder (`traverse[G[_]]`) | the member left out of its record (`a polymorphic capability read as absent from its record: …`) | guess |
 | an opaque sequence a built function takes, a capability returns or a supplied sum holds | read as one value, unread | lower bound |
 | polymorphic applications free theorems may merge (PB2) | each counted apart | upper bound |
+| the same where they nest without end (`pure` beside `ifA[A](c: F[Boolean])(t: F[A], e: F[A]): F[A]`) | what is certain without them: the terms with no such application, at least one, a record's members multiplied (owner ruling 2026-12-23: an infinite count from lawless nesting tells a reader nothing) | lower bound |
 | polymorphic instantiations at compound types not searched for | the goal-fixed instantiations | lower bound |
 | an inline method's `summonInline[T]` | an input of type `T` (the given the call site resolves) where `T` reads, other summons left out | lower bound |
 | an inline method whose body is one splice (a macro) | a body of its signature, read as a `def` | lower bound |

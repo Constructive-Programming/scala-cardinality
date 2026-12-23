@@ -99,7 +99,7 @@ final private[inhabitation] class Live(
   // polymorphic instantiation a vouched cycle is at least ω, and only that much is sure: any more
   // may merge (PB2).
   private def throughCycle(root: Int, quotients: List[String]): Count =
-    if (merges(root, quotients)) Count.Unresolved(quotients)
+    if (quotients.nonEmpty && !unbounded(root)) nested(quotients)(certain(root))
     else {
       val read = Natural.attempt(unfolded[Card, Natural](root)(_.count(_)).map(Count.of)) match {
         case Right(count) => Right(count)
@@ -110,16 +110,44 @@ final private[inhabitation] class Live(
         case Left(reason) => Count.Unresolved(List(reason))
         case Right(None)  => Count.Unresolved(List(Live.Unsettled))
         case Right(Some(count)) if quotients.isEmpty || count == Count.Countable => count
-        case Right(Some(count)) => merged(quotients, count)
+        case Right(Some(_)) => nested(quotients)(certain(root))
       }
     }
 
-  // Whether applications free theorems may merge leave a bounded cycle unread (no estimate).
-  private def merges(root: Int, quotients: List[String]): Boolean =
-    quotients.nonEmpty && !unbounded(root) &&
-      Estimates.refuses(
-        s"an upper bound, polymorphic applications counted apart: ${quotients.head}"
-      )
+  // Estimate: applications free theorems may merge that nest without end (`ifA(c)(x, y)`, itself an
+  // `F`) tell nothing of a signature: what is certain without them, a lower bound (owner ruling
+  // 2026-12-23, docs/plans/estimates.md).
+  private def nested(quotients: List[String])(least: => Card): Count =
+    Estimates
+      .fallback(
+        "a lower bound, polymorphic applications that nest without end left out: " +
+          quotients.head
+      )(Natural.attempt(least).fold(_ => Count.Finite(1), Count.of))
+      .getOrElse(Count.Unresolved(quotients))
+
+  private lazy val unmerged = new Live(
+    rules.map(_.filter(_.quotient.isEmpty)),
+    inspect,
+    maxDepth,
+    verdicts
+  )
+
+  // At least so many terms of a goal are distinct: those with no such application, one where the
+  // goal is built at all, and ω where it surely is (`unbounded`). A goal built one way alone has
+  // as many as its parts give it: a record, its members' product.
+  private def certain(id: Int): Card = rules(id) match {
+    case _ if !standing(id).proved           => Card.zero
+    case List(rule) if rule.quotient.isEmpty => rule.count(certain)
+    case _                                   =>
+      val sure =
+        if (unmerged.cyclic(id))
+          unmerged.unfolded[Card, Natural](id)(_.count(_)).getOrElse(Card.zero)
+        else Live.count((unmerged, id, 0))
+      if (!sure.isFinite) sure
+      else if (unbounded(id)) Card.Omega
+      else if (sure.isZero) Card.one
+      else sure
+  }
 
   // Estimate: the count of applications free theorems may merge, each taken as its own term, an
   // upper bound (docs/plans/estimates.md).
@@ -209,10 +237,10 @@ final private[inhabitation] class Live(
   }
 
   /** Whether a cycle past a polymorphic instantiation is surely at least ω, so that the
-    * instantiation's possible merges (`merges`) need not refuse it: the root reaches a cycle along
-    * rules that carry no reason and no polymorphic instantiation, every child of every such rule is
-    * built by rules without reasons, and the empty goal is not built, even optimistically, at any
-    * goal on the way.
+    * instantiation's possible merges need not refuse it: the root reaches a cycle along rules that
+    * carry no reason and no polymorphic instantiation, every child of every such rule is built by
+    * rules without reasons, and the empty goal is not built, even optimistically, at any goal on
+    * the way.
     *
     * The cycle's terms are then pairwise distinct terms of every rule along the path, each a real
     * term (its siblings have one), so at least ω; every goal on the way has a consistent context,

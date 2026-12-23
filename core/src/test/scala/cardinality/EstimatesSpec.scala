@@ -26,6 +26,7 @@ class EstimatesSpec extends Specification {
     a family with an anonymous subclass is its named cases        $namedCases
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
+    lawless applications that nest without end are left out       $nested
     a result package's witness is one its inputs name             $resultPackage
     a result package holding a sequence it builds                 $packageSequence
     a dependency class the model does not hold is one opaque value $dependencyClass
@@ -62,6 +63,33 @@ class EstimatesSpec extends Specification {
     )
 
   private def estimate(count: Count, reasons: String*) = Count.Estimate(count, reasons.toList)
+
+  // `ifA` takes and gives an F, so without laws its applications nest without end. Shown is what is
+  // certain without them, at most the exact count, which is infinite in each but `sure`.
+  // - `one`: some F[A] is built, pure(a): 1. `pick`: x and y: 2.
+  // - `parts`: two free Booleans beside one F[A]: 2 * 1 * 2 = 4.
+  // - `sure`: x, step(x), step(step(x)), … are ω with no polymorphic application: exact.
+  def nested = {
+    val found = counts("""package e
+      |trait App[F[_]] { def pure[A](a: A): F[A]; def ifA[A](c: F[Boolean])(t: F[A], e: F[A]): F[A] }
+      |trait Step[F[_]] { def step(x: F[Boolean]): F[Boolean] }
+      |object N {
+      |  def one[F[_], A](a: A, p: App[F]): F[A] = p.pure(a)
+      |  def pick[F[_], A](x: F[A], y: F[A], p: App[F]): F[A] = x
+      |  def parts[F[_], A](a: A, p: App[F]): (Boolean, F[A], Boolean) = (true, p.pure(a), true)
+      |  def sure[F[_]](x: F[Boolean], p: Step[F]): F[Boolean] = x
+      |}
+      |""".stripMargin)
+    def least(n: Int, member: String) = estimate(
+      Count.Finite(n),
+      "a lower bound, polymorphic applications that nest without end left out: polymorphic " +
+        s"capability binder: A (free-theorem quotient not modelled for e.App.$member)"
+    )
+    (found("e.N.one") === least(1, "pure"))
+      .and(found("e.N.pick") === least(2, "ifA"))
+      .and(found("e.N.parts") === least(4, "pure"))
+      .and(found("e.N.sure") === Count.Countable)
+  }
 
   // `m.X` is no type the reading resolves: one opaque value, which `m.mk` supplies. ~1 (exact 1).
   def typeMember =
