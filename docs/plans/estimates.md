@@ -126,6 +126,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a goal past the solver's depth budget (64) | no construction through it | lower bound |
 | a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
 | a case clause around a definition that matches a value other than a parameter, or binds names where its pattern is not read | every value of the environment, its binders read beside them | upper bound |
+| a capture a nearer scope binds again, which other code around the definition may hold | left out | lower bound |
 | a type bound a case clause's pattern adds (`CBool` on a covariant `CTag[A]`: `A >: Boolean`) | up: a parameter bounded below by `T` read as its own values and `T`'s, one bounded above by `T` read as `T`; down: the bound left out | range (upper shown) |
 
 Still `?`: match types a reading does not reduce,

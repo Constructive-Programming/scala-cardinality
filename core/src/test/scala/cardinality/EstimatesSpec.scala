@@ -60,6 +60,7 @@ class EstimatesSpec extends Specification {
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
+    a capture a nearer scope hides and other code may hold is left out $hiddenCapture
     an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
@@ -909,6 +910,22 @@ class EstimatesSpec extends Specification {
     counts(unnamed.stripMargin)("e.Flag.pick") === estimate(
       Count.Finite(16),
       "a guess, the receiver's members read, not which case of its sealed family it is: Flag"
+    )
+
+  // `half` hides `fa`, whose length `len` holds: read without either, `half` has its two Booleans and
+  // `b`, 2^(2^3).
+  def hiddenCapture =
+    counts("""package e
+      |object U {
+      |  def outer(fa: List[Boolean], b: Boolean): Int = {
+      |    val len = fa.length
+      |    def half(size: Boolean, fa: Boolean): Boolean = ???
+      |    half(b, b); len
+      |  }
+      |}
+      |""".stripMargin)("e.U.outer.half") === estimate(
+      Count.Finite(256),
+      "a lower bound, a capture a nearer scope binds again left out: fa"
     )
 
   // `Arb`'s only named case has no value: an `Arb` result has none, a lower bound of 0. The

@@ -46,7 +46,8 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
   // What the scopes `found` at the definition leave of the methods it is written in (`local`).
   private def leftBy(tree: ValOrDefDef, methods: List[DefDef], found: Found): Local = {
     val held = methods.flatMap(heldIn(tree, found.open, _))
-    val hidden = held.collect { case (p, Some(false)) => p.symbol }.toSet[Symbol]
+    // One other code may hold is left out, an estimate (`Scopes.unheld`).
+    val hidden = held.collect { case (p, kept) if !kept.contains(true) => p.symbol }.toSet[Symbol]
     val taken = methods.flatMap(Readings.taken).map(_.symbol).toSet[Symbol] -- hidden
     val rigid = rigidParameters(tree, methods)
     val clauses = found.around.map(c => clause(c, found.scrutinee(c), taken, rigid))
@@ -59,7 +60,8 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
         .groupMapReduce(_._1)(_._2)((a, b) => spaces.intersect(a, b).getOrElse(a)),
       clauses.flatMap(_.binders),
       refinements,
-      clauses.flatMap(_.bounds).distinct ++ Option.when(refinements.unread)(Scopes.Refined)
+      held.collect { case (p, None) => Scopes.unheld(p.name.toString) } ++
+        clauses.flatMap(_.bounds).distinct ++ Option.when(refinements.unread)(Scopes.Refined)
     )
   }
 
@@ -167,10 +169,6 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
         case (p, _) if Readings.contextual(p.symbol) =>
           s"a contextual capture a nearer scope binds again: ${p.name}"
       })
-      .orElse(held.collectFirst {
-        case (p, None) =>
-          s"a capture a nearer scope binds again, held by other code: ${p.name}"
-      })
   }
 
   // Whether a parent's constructor call reads a parameter only as the argument of a public field
@@ -267,6 +265,12 @@ private[compiled] object Scopes {
   val Binders: Bound = Bound(
     "a binder of an enclosing case clause",
     "an upper bound, the binders of a case clause around read beside the values they are taken from"
+  )
+
+  /** A capture a nearer scope binds again and other code may hold, left out. */
+  def unheld(name: String): Bound = Bound(
+    s"a capture a nearer scope binds again, held by other code: $name",
+    s"a lower bound, a capture a nearer scope binds again left out: $name"
   )
 
   val Selected: Bound = Bound(
