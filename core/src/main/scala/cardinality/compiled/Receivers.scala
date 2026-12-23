@@ -406,14 +406,14 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           named = c.typeParams.map(Shapes.binder(c, _, Shapes.typeParameters(tree.rhs.constr)))
           held <-
             if (Receivers.split(c)) Right(Nil)
-            else typeMembers(tree, inherited(c).getOrElse(Nil), _ => false)
+            else heldTypes(tree)
           own = c.typeParams.zip(named)
           // The type parameters of its self type, which stand for the class's own.
           self = SelfTypes.instance(tree).toList.flatMap(_.bound).flatMap { (parameter, standing) =>
             own.toMap[Symbol, Either[Unread, Shape]].get(standing).map(parameter -> _)
           }
         } yield own ++ Shapes.typeParameters(tree.rhs.constr).zip(named) ++ self ++
-          held.map((member, shape) => member -> Right(shape))
+          held
       })
       .flatMap { pairs =>
         // Two instances around the member each hold their own type of one declaration, an atom
@@ -427,6 +427,31 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           .toLeft(pairs.flatten)
       }
 
+  // What the abstract type members of a receiver stand for on its instance. Where the program's
+  // classes pick them (`pinned`) each is unread, which refuses only what names one.
+  private def heldTypes(
+      tree: ClassDef
+  ): Either[Unread, List[(TypeMemberSymbol, Either[Unread, Shape])]] = {
+    val inheriting = inherited(tree.symbol).getOrElse(Nil)
+    pinned(tree.symbol) match {
+      case Some(why) =>
+        Right(abstractTypes(tree, inheriting).map(_ -> Left(Uncovered(why))))
+      case None =>
+        typeMembers(tree, inheriting, _ => false)
+          .map(_.map((member, shape) => member -> Right(shape)))
+    }
+  }
+
+  private def abstractTypes(
+      tree: ClassDef,
+      inheriting: List[TermOrTypeSymbol]
+  ): List[TypeMemberSymbol] =
+    (tree.rhs.body.collect { case member: TypeMember => member.symbol } ++ inheriting).collect {
+      case member: TypeMemberSymbol
+          if member.isAbstractMember && !Shapes.bounds(member).exists(PathTypes.exported) =>
+        member
+    }
+
   // What the abstract type members of a template, declared or among those it inherits, stand for
   // on its instance (`Receivers.typeMember`), unless the program's classes pick them (`pinned`) or
   // another declaration bounds or hides one (`alike`); one a refinement has `set` stands for the
@@ -437,12 +462,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       set: TypeMemberSymbol => Boolean
   ): Either[Unread, List[(TypeMemberSymbol, Shape)]] = {
     val c = tree.symbol
-    val members = (tree.rhs.body.collect { case member: TypeMember => member.symbol } ++
-      inheriting).collect {
-      case member: TypeMemberSymbol
-          if member.isAbstractMember && !Shapes.bounds(member).exists(PathTypes.exported) =>
-        member
-    }
+    val members = abstractTypes(tree, inheriting)
     val open = members.filterNot(set)
     members.headOption
       .flatMap(_ => pinned(c))

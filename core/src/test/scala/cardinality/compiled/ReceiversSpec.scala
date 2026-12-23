@@ -184,7 +184,9 @@ class ReceiversSpec extends Specification {
       |trait Member { type T; def seed: T; def get(t: T): T = t }
       |trait Bounded { type T <: AnyRef; def get(t: T): T = t }
       |class Pinned private () { type T; def get(t: T, u: T): T = t }
-      |final class Fin { type T; def get(t: T, u: T): T = t }
+      |final class Fin { type T; def get(t: T, u: T): T = t; def of(b: Boolean): Boolean = b }
+      |abstract class Dummied { def of(b: Boolean): Boolean }
+      |object Dummies { def make[A](a: A, c: A): Dummied = new Dummied { type T; def of(b: Boolean): Boolean = b } }
       |trait WishedM { type T; inline def wish: T; def get: Boolean = true }
       |trait Kinded { type F[_]; def get(x: F[Int]): F[Int] = x }
       |trait CoKinded { type F[+X]; def none: F[Nothing]; def get: F[Int] = none }
@@ -691,7 +693,8 @@ class ReceiversSpec extends Specification {
   // (`Wished.wish: A`; one built from nothing is dropped: `Deferred.m` and `Chooses.m` count 2, as
   // if it were absent); an abstract
   // type member of a class only its own scope may extend, whose types are those
-  // the program picks, a bounded one two enclosing instances hold (an unbounded one is an atom of
+  // the program picks, where a member names it (`Fin.of` and the anonymous class's `of` name none:
+  // the 2^2 functions of `b`), a bounded one two enclosing instances hold (an unbounded one is an atom of
   // each instance: `Twice.Again.get` returns `t`, `both` returns `u`, 1 each), one another
   // declaration bounds, and
   // `this.T` of a fixed class, which holds no type member of its own, inside one that holds it.
@@ -716,6 +719,8 @@ class ReceiversSpec extends Specification {
       "CoKinded.get" -> "an abstract type member that is an alias, variant, or of another kind",
       "Pinned.get" -> "an abstract type member of a class no class written elsewhere extends",
       "Fin.get" -> "an abstract type member of a class no class written elsewhere extends",
+      "Fin.of" -> "Finite(4)",
+      "Dummies.make.<new#1>.of" -> "Finite(4)",
       "WishedM.get" -> "a deferred inline member whose type may be empty",
       "Holds.Fixed.get" -> "a type",
       "Twice.Again.get" -> "Finite(1)",

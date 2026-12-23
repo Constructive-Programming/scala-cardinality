@@ -739,6 +739,7 @@ private[compiled] object Shapes {
       (env.binders.get(binder) ++ env.held)
         .find(shape => shape == Shape.Atom(id) || shape == Shape.Constructor(id))
         .map(Right(_))
+        .orElse(env.unread.get(binder).map(Left(_)))
     case (_: TypeMemberSymbol, _) => None
     case _                        => Option.when(env.binds(binder))(env.binding(binder))
   }
