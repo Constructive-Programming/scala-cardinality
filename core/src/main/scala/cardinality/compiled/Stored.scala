@@ -263,7 +263,18 @@ final private[compiled] class Stored(world: World)(using Context) {
   // D26), and so is every subtype of a family whose own does. Every other form is a `Left` below.
   // (`Sums` reads the same families for the method side, with its own refusals.)
   private def family(tree: ClassDef, env: Env): Either[String, Held] =
-    eachCase(tree)(subtype(tree.symbol, env)).map(Algebra.sum)
+    members(tree.symbol, env)
+      .fold(eachCase(tree)(subtype(tree.symbol, env)).map(Algebra.sum))(Right(_))
+
+  // A family no named class extends, estimated as the method side estimates it (`Sums.members`).
+  private def members(parent: ClassSymbol, env: Env): Option[Held] =
+    if (!World.inObjects(parent) || world.unbuilt(parent)) None
+    else
+      Sums.members(world, parent)(
+        tuple(List(parent.thisType -> parent), env).toOption
+          .filterNot(_.reasons.exists(_.isInstanceOf[Unbound.Refusal])),
+        Held(UnitSize)
+      )
 
   private def eachCase[A](tree: ClassDef)(
       read: (ClassSymbol | TermSymbol) => Either[String, A]
@@ -276,7 +287,7 @@ final private[compiled] class Stored(world: World)(using Context) {
     // annotation that lists them.
     // Estimate: the named cases alone, a lower bound, as the method side reads it (`Sums`).
     val anonymous = parent.sealedChildren.contains(parent)
-    val unread = anonymous && cardinality.analysis.Estimates
+    val unread = anonymous && Estimates
       .refuses(s"a lower bound, the named cases of a sealed family: ${parent.name}")
     val unlisted = !anonymous && children.isEmpty && world.extended(parent)
     if (!World.inObjects(parent)) Left(s"a family nested in a class or a body: $name")

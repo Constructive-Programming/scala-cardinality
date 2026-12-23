@@ -25,6 +25,8 @@ class EstimatesSpec extends Specification {
     a parameter without `val` of a case is read as public         $hiddenParameter
     a record its factories build over a type parameter is its fields $factoryRecord
     a family with an anonymous subclass is its named cases        $namedCases
+    a family no named class extends is its members                $unnamedFamily
+    a receiver of such a family is its members                    $unnamedReceiver
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
     lawless applications that nest without end are left out       $nested
@@ -45,7 +47,9 @@ class EstimatesSpec extends Specification {
     a map over an open key is its lookup, a bounded constructor free $guessed
     a record's constructor member is the receiver's                $sharedOut
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
-    a family with an anonymous instance is its named cases, stored $anonymousFamily
+    a constructor stores such a family's members                  $anonymousFamily
+    and so does the stored side                                   $unnamedStored
+    one value where its members are not read                      $unnamedUnread
     a stored builder with no known bound builds its fields          $unboundBuilder
     a class with no builder holds its observed fields, stored      $unbuilt
     a parameter passed to a parent is read as observed             $toParent
@@ -578,19 +582,44 @@ class EstimatesSpec extends Specification {
       "a type constructor member read as one rigid constructor: P"
     )
 
-  // `Foc`'s instances are anonymous, so a constructor storing one refused (`Stored.family`).
-  // Read as its named cases, as the method side reads it, a lower bound: none, so `P.<init>`
-  // finds no body and an estimate of none accepts one (exactly 1, storing its arguments).
+  // `Foc`'s instances are anonymous: a value is its `read`, `Int => A`. `n` is any of 2^32 Ints;
+  // the only `A`s are `focus.read(i)`, so the stored `read` picks one of 2^32 Ints to read at for
+  // each of 2^32: 2^32 × (2^32)^(2^32) = 2^(32 + 2^37).
   def anonymousFamily =
     counts("""package e
       |sealed abstract class Foc[A] { def read(i: Int): A }
       |object Foc { def typed[A](f: Int => A): Foc[A] = new Foc[A] { def read(i: Int): A = f(i) } }
       |final class P[A](val n: Int, focus: Foc[A]) { def get(i: Int): A = focus.read(i) }
-      |""".stripMargin)("e.P.<init>") === estimate(
-      Count.Finite(1),
-      "a lower bound, the named cases of a sealed family: Foc",
-      "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
-    )
+      |""".stripMargin)("e.P.<init>").render === "~2^137438953504"
+
+  // Two values each, the Boolean member or parameter.
+  def unnamedStored =
+    List("Flag", "Held", "Top").map(n => stored(unnamed.stripMargin)(s"e.$n")) ===
+      List("Flag", "Held", "Mid").map(name =>
+        "~2" -> List(
+          s"a guess, the members of a sealed family whose instances are all anonymous or local: $name"
+        )
+      )
+
+  // A type parameter of a member's own is not read on the stored side, nor what `n` shows: some
+  // anonymous class builds a value of each, so each is one value or more.
+  def unnamedUnread = {
+    val rows = stored("""package e
+      |sealed trait Poly { def id[A](a: A): A }
+      |object Poly { val any: Poly = new Poly { def id[A](a: A): A = a } }
+      |sealed abstract class Plain(n: Boolean) { def m: Boolean = n }
+      |object Plain { val any: Plain = new Plain(true) {} }
+      |final case class Both(p: Poly, q: Plain, b: Boolean)
+      |""".stripMargin)
+    def one(name: String) =
+      s"a lower bound, one value of a sealed family no named class extends: $name"
+    List("Poly", "Plain", "Both").map(n => rows(s"e.$n")) ===
+      List(
+        "~1" -> List(one("Poly")),
+        "~1" -> List(one("Plain")),
+        "~2" -> List(one("Poly"), one("Plain"))
+      )
+  }
 
   // `Buf`'s constructor is private; `make` builds it from an Int and `next` from a `Buf` it is
   // called on, a builder with no known bound. Every builder builds at most the fields' space,
@@ -847,12 +876,48 @@ class EstimatesSpec extends Specification {
     )
   }
 
-  // `Arb`'s only case is anonymous: no named case, so an `Arb` result has none, a lower bound of
-  // 0. The anonymous case is provided elsewhere and unknown here: one implementation is accepted,
-  // ~1. As an input, a function from no case is 1.
+  // No class but anonymous ones extends `Flag`, `Held` and `Mid`, so each is any tuple of its
+  // members, as a template that is not sealed is: 2 values, and 2^2 Booleans of one. `Mid` is the
+  // only case of `Top`. The exact count is the same where the anonymous instances take every value.
+  def unnamedFamily = {
+    val rows = counts(s"""$unnamed
+      |object U {
+      |  def flag(x: Flag): Boolean = ???
+      |  def held(x: Held): Boolean = ???
+      |  def top(x: Top): Boolean = ???
+      |  def make(b: Boolean): Flag = ???
+      |}
+      |""".stripMargin)
+    def members(name: String) =
+      s"a guess, the members of a sealed family whose instances are all anonymous or local: $name"
+    List("flag", "held", "top", "make")
+      .map(n => rows(s"e.U.$n")) === List("Flag", "Held", "Mid", "Flag")
+      .map(name => estimate(Count.Finite(4), members(name)))
+  }
+
+  private val unnamed = """package e
+      |sealed trait Flag { def f: Boolean; def pick(b: Boolean): Boolean = ??? }
+      |object Flag { def of(b: Boolean): Flag = new Flag { def f: Boolean = b } }
+      |sealed abstract class Held(val n: Boolean)
+      |object Held { def of(b: Boolean): Held = new Held(b) {} }
+      |sealed trait Top { def f: Boolean }
+      |trait Mid extends Top
+      |object Mid { def of(b: Boolean): Mid = new Mid { def f: Boolean = b } }"""
+
+  // `pick` reads `f` and `b`: 2^4 = 16.
+  def unnamedReceiver =
+    counts(unnamed.stripMargin)("e.Flag.pick") === estimate(
+      Count.Finite(16),
+      "a guess, the receiver's members read, not which case of its sealed family it is: Flag"
+    )
+
+  // `Arb`'s only named case has no value: an `Arb` result has none, a lower bound of 0. The
+  // anonymous case is provided elsewhere and unknown here: one implementation is accepted, ~1. As an
+  // input, a function from no case is 1.
   def zero = {
     val rows = counts("""package e
       |sealed trait Arb
+      |final case class No(n: Nothing) extends Arb
       |object Mk { val any: Arb = new Arb {} }
       |object U { def f(x: Arb): Boolean = ???; def g(b: Boolean): Arb = ??? }
       |""".stripMargin)

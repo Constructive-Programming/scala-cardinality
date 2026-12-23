@@ -112,7 +112,7 @@ final private[compiled] class DeclaredClasses(
   // named: a sealed class, a self type narrower than the class, a field
   // the site does not observe as itself, a restricted constructor of a class something may extend,
   // a case class something extends, and what `Receivers.record` and `Factories` leave.
-  private def record(template: ClassDef, bound: List[Shape], env: Env): Either[Unread, Shape] = {
+  def record(template: ClassDef, bound: List[Shape], env: Env): Either[Unread, Shape] = {
     val c = template.symbol
     // A template whose construction always throws, its own or an ancestor's of the module, or a
     // class written `final abstract`, has no value: the empty sum.
@@ -135,7 +135,11 @@ final private[compiled] class DeclaredClasses(
   private def recordRefusal(c: ClassSymbol, env: Env): Either[Unread, Unit] = {
     val refused = Shapes.unread(c.displayFullName)
     for {
-      _ <- refused(c.openLevel == OpenLevel.Sealed && !fixed(c), "of a sealed class")
+      _ <- refused(
+        // A family is read here only where its instances are all anonymous (`Sums`).
+        c.openLevel == OpenLevel.Sealed && !fixed(c) && !Shapes.isFamily(c),
+        "of a sealed class"
+      )
       _ <- refused(!World.ownSelf(c), "with a self type")
       _ <- clashRefusal(c, env)
       // A concrete case class open to extension (closed world: a supplied subclass): not read

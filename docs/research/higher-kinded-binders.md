@@ -135,7 +135,7 @@ either, so the meeting is refused.
 | variance on a rigid hole (`F[+_]`) | `variant higher-kinded parameter requires subtyping between applications`; estimated as invariant |
 | bound on a higher-kinded binder or a hole | `bounded higher-kinded parameter requires its bound's capabilities` |
 | upper bound to an open trait or abstract class | `upper bound requires capability analysis` |
-| bound to a type the solver cannot eliminate (paths, proofs, packages, a sequence as its data) | `bound to a structural type requires coercion analysis` |
+| bound to a type the solver cannot eliminate (paths, proofs, a sequence or a package as its data) | `bound to a structural type requires coercion analysis` |
 | foreign bound or evidence type | the foreign name's own reason |
 | a bound whose structure holds its binder again (`A <: P[A]`, `[B <: Option[A], A <: B]`) | `recursive bound not read` |
 | the same through a subtype proof (`using A <:< B`, `B <: P[A]`) | `… a structural view holds a value of its own type` |

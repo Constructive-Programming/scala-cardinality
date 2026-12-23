@@ -91,7 +91,10 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an anonymous contextual parameter of the measured method | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
-| a sealed family with local or anonymous subclasses (method side, and a constructor or type storing one) | its named cases | lower bound |
+| a sealed family with named and local or anonymous subclasses (both sides) | its named cases | lower bound |
+| a sealed family, or an open template under one, that no named class extends (both sides) | any tuple of its members, as a template that is not sealed | guess |
+| such a family whose members are not read | one value (some class without a name builds one) | lower bound |
+| a receiver that is such a family, or one whose cases are not read | the members it supplies, not which case it is | guess |
 | a wildcard of kind `F[_]` (`Path[A, ?]` over `P[_]`), its parameter invariant and unbounded | one rigid constructor every value shares | guess |
 | a `transparent inline` result | the declared result type | upper bound |
 | a count too wide to materialize (a finite power past the representable width, a tier coefficient past it below ε₀) | a tier above it: ω, or one unit of the tier above (ε₀ above `ωⁿ`), the size marked (`EstimatesSpec.pastWidth`); at ε₀ no bound, `?` | upper bound |
@@ -455,7 +458,8 @@ After the third round, the remaining buckets are taken one by one (exact reading
   abstract member, or a concrete one a supplied template overrides), each its result raised to its
   parameters (`OpenRecords`, `OpenRecordsSpec`). What the reading does not take is the row's
   reason, no longer "open to implementations": a polymorphic or inline member, an abstract type
-  member, a hidden member, constructor parameters, a self type, a parent not read, unsettled
+  member, a hidden member, constructor parameters (a public field of the class itself is read as a
+  member since 2026-12-23), a self type, a parent not read, unsettled
   overriders. A memberless trait's field is now one value, so pins over `trait Open` moved (each
   derived in its spec); JDK throwables stay open. eo core: `CanModify[S, A]` is `(|S|^|S|)^(|A|^|A|)·
   (|S|^|S|)^|A|` (`modify`, and `replace`, which `Modify` overrides) and `CanPut[T, A]`

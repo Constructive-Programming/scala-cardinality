@@ -325,6 +325,7 @@ private[compiled] object Constructors {
         Right(
           sequence(element).fold(mixing)(space => Exact(if (optional) space + Card.one else space))
         )
+      case Shape.Sum(List(alone))  => split(name, alone, optional)
       case Shape.Sum(alternatives) =>
         Estimates
           .fallback(s"an upper bound, a sum read as the product of its alternatives: $name")(())

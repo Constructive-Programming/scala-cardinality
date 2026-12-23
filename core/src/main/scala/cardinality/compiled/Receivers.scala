@@ -637,22 +637,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       measured: TermSymbol,
       env: Shapes.Env,
       evidenceFound: Boolean
-  ): Either[Unread, List[Binding]] =
-    if (Receivers.split(tree.symbol)) {
-      // The receiver is one value of its family's sum: which case, and what that case holds.
-      val label = Receivers.whole(tree.symbol)
-      // A sum this reading does not take leaves the row uncovered, not refused: a row whose goal
-      // stands without the split (an infinite one) is still counted.
-      shapes
-        .receiver(tree.symbol, env)
-        .map(sum => List(Binding(label, sum, Some(label))))
-        .left
-        .map {
-          case Unread.Refused(reason) =>
-            Unread.Uncovered(s"${Receivers.Unsplit}: $reason")
-          case uncovered => uncovered
-        }
-    } else
+  ): Either[Unread, List[Binding]] = {
+    def members =
       own(
         tree,
         measured,
@@ -662,6 +648,41 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         receiving = true,
         evidenceFound
       )
+    // Estimate: the members every case supplies, not which case it is. A member that may call the
+    // measured one is the row's to settle (`Readings.bounded`).
+    def whole = Estimates.mode.flatMap { _ =>
+      Estimates.recording(members) match {
+        case (Right(held), logged) =>
+          Estimates.replay(logged)
+          Estimates.fallback(s"${Receivers.Whole}: ${tree.name}")(Right(held))
+        case (Left(unread @ Unread.Uncovered(why)), _) if why.startsWith(Receivers.Reenters) =>
+          Some(Left(unread))
+        case _ => None
+      }
+    }
+    // The receiver is one value of its family's sum: which case, and what that case holds.
+    def sum = {
+      val label = Receivers.whole(tree.symbol)
+      shapes.receiver(tree.symbol, env).map(shape => List(Binding(label, shape, Some(label))))
+    }
+    if (!Receivers.split(tree.symbol)) members
+    // Instances that are all anonymous are no case to tell apart.
+    else if (Sums.unnamed(world, tree.symbol)) whole.getOrElse(unsplit(sum, None))
+    else unsplit(sum, whole)
+  }
+
+  // A sum this reading does not take is its members where they are read (`whole`), and else leaves
+  // the row uncovered, not refused: a row whose goal stands without the split (an infinite one) is
+  // still counted.
+  private def unsplit(
+      sum: Either[Unread, List[Binding]],
+      whole: => Option[Either[Unread, List[Binding]]]
+  ) =
+    sum.left.flatMap {
+      case Unread.Refused(reason) =>
+        whole.getOrElse(Left(Unread.Uncovered(s"${Receivers.Unsplit}: $reason")))
+      case uncovered => Left(uncovered)
+    }
 
   // What a receiver that is no sum supplies: its constructor's parameters and its members a
   // subclass supplies, `measured` aside, the ones `kept` keeps; `where` names the template in a
@@ -905,6 +926,9 @@ private[compiled] object Receivers {
 
   /** Why a sum receiver is not read. */
   val Unsplit = "an enclosing sum not read"
+
+  /** Why a row that reads a sum receiver as its template's members is an estimate. */
+  val Whole = "a guess, the receiver's members read, not which case of its sealed family it is"
 
   /** Why an overridden member a behavior of which may call the measured one is not read. */
   val Reenters = "an overridden member that may call it"

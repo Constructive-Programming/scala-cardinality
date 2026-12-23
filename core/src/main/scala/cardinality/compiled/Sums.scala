@@ -111,24 +111,38 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
     def familyCases: Cases =
       construction(tree)
         .flatMap(built => if (built) uninhabited(tree) else Right(true))
-        .flatMap { isUninhabited =>
-          val children = Sums.children(world, symbol)
-          if (isUninhabited) Right(Nil)
-          // A local or anonymous subclass registers the family as its own child.
-          // Estimate: the named cases alone, a lower bound (docs/plans/estimates.md).
-          else if (
-            children.contains(symbol) &&
-            Estimates.refuses(s"a lower bound, the named cases of a sealed family: ${symbol.name}")
-          )
-            Left(
-              Refused(
-                s"sealed family has local or anonymous subclasses in its file: ${symbol.name}"
-              )
-            )
-          // A family without subtypes has no value; one something extends has them listed.
-          else if (children.isEmpty && world.extended(symbol)) Left(unlisted)
-          else Traversals.sequence(children.filter(_ != symbol).map(subtype)).map(_.flatten)
-        }
+        .flatMap(isUninhabited =>
+          if (isUninhabited) Right(Nil) else members.fold(namedCases)(Right(_))
+        )
+
+    // A family no named class extends, as one case.
+    private def members: Option[List[(Symbol, List[Shape])]] =
+      Sums
+        .members(world, symbol)(classes.record(tree, arguments, env).toOption, Shape.Product(Nil))
+        .map(held => List(symbol -> List(held)))
+
+    private def namedCases: Cases = {
+      val children = Sums.children(world, symbol)
+      val (named, unnamed) = children.partition(c => c != symbol && World.inObjects(c))
+      // Estimate: the named cases alone, a lower bound (docs/plans/estimates.md).
+      if (
+        unnamed.nonEmpty &&
+        Estimates.refuses(s"a lower bound, the named cases of a sealed family: ${symbol.name}")
+      )
+        Left(Refused(hiding(unnamed)))
+      // A family without subtypes has no value; one something extends has them listed.
+      else if (children.isEmpty && world.extended(symbol)) Left(unlisted)
+      else Traversals.sequence(named.map(subtype)).map(_.flatten)
+    }
+
+    // Why a family with cases no name reaches is not read. A local or anonymous subclass registers
+    // a sealed family as its own child.
+    private def hiding(unnamed: List[ClassSymbol | TermSymbol]) =
+      unnamed
+        .find(_ != symbol)
+        .fold(s"sealed family has local or anonymous subclasses in its file: ${symbol.name}")(
+          child => s"sealed subtype is an inner or local class: ${child.name}"
+        )
 
     private def unlisted: Unread =
       Uncovered(s"a sum whose cases are not listed: ${symbol.displayFullName}")
@@ -141,9 +155,6 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
       // An enum's value case under a family of its own is the enum's construction to read first.
       case value: TermSymbol if value.isEnumCase =>
         Left(Uncovered(s"an enum case under a sealed family: ${value.displayFullName}"))
-      // An object and its class have one owner.
-      case _ if !World.inObjects(child) =>
-        Left(Refused(s"sealed subtype is an inner or local class: ${child.name}"))
       case value: TermSymbol =>
         value.moduleClass
           .fold(Right(Nil))(Shapes.tree(_).map(List(_)))
@@ -314,6 +325,36 @@ private[compiled] object Sums {
   /** The witness a case's hidden type parameter is in each of its values (`carried`). */
   def witness(parameter: ClassTypeParamSymbol): String =
     s"${parameter.owner.displayFullName}#${parameter.name}"
+
+  /** Whether a level has instances and every one is of an anonymous, a local or an inner class. The
+    * first two register a sealed family as its own child.
+    */
+  def unnamed(world: World, level: ClassSymbol)(using Context): Boolean = {
+    val found = children(world, level)
+    found.nonEmpty && found.forall(c => c == level || !World.inObjects(c))
+  }
+
+  /** Estimate: a family no named class extends (`unnamed`) as any tuple of its members, as a
+    * template that is not sealed is read; as one value where `read` does not take them: some class
+    * without a name builds one.
+    */
+  def members[A](world: World, level: ClassSymbol)(read: => Option[A], one: => A)(using
+      Context
+  ): Option[A] =
+    Estimates.mode.filter(_ => unnamed(world, level)).flatMap { _ =>
+      Estimates.recording(read) match {
+        case (Some(held), logged) =>
+          Estimates.replay(logged)
+          Estimates.fallback(
+            "a guess, the members of a sealed family whose instances are all anonymous or local: " +
+              level.name
+          )(held)
+        case (None, _) =>
+          Estimates.fallback(
+            s"a lower bound, one value of a sealed family no named class extends: ${level.name}"
+          )(one)
+      }
+    }
 
   /** Why a sealed subtype is not read: a plain parameter, which no member shows. */
   val Hides = "sealed subtype hides a parameter: "

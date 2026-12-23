@@ -40,20 +40,20 @@ private[cardinality] object EvidenceAnalysis {
         s"unsupported evidence relationship: $name requires free-atom or rigid-application endpoints"
       )
 
-  /** A structural bound whose values the solver can eliminate and build: no path, proof, package or
-    * constructor inside it, and no sequence but one a member takes or gives.
+  /** A structural bound whose values the solver can eliminate and build: no path, proof or
+    * constructor inside it, and no sequence or package but one a member takes or gives.
     */
   def closed(shape: Shape): Boolean =
-    !sequenced(shape) && !Shape.exists(shape) {
-      case _: Singleton | _: Evidence | _: Existential | _: Constructor => true
-      case _                                                            => false
+    !holding(shape) && !Shape.exists(shape) {
+      case _: Singleton | _: Evidence | _: Constructor => true
+      case _                                           => false
     }
 
-  // Whether a shape's own data holds a sequence.
-  private def sequenced(shape: Shape): Boolean = shape match {
-    case _: Repeated              => true
-    case _: Function | _: Applied => false
-    case other                    => Shape.children(other).exists(sequenced)
+  // Whether a shape's own data holds a sequence or a package.
+  private def holding(shape: Shape): Boolean = shape match {
+    case _: Repeated | _: Existential => true
+    case _: Function | _: Applied     => false
+    case other                        => Shape.children(other).exists(holding)
   }
 
   /** A shape a proof may relate by identity: a free atom or a rigid application. */
