@@ -298,6 +298,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           )
         )
       witnesses <- typeMembers(template, inheriting, env.fixed.contains)
+        .flatMap(read => Traversals.sequence(read.map((member, shape) => shape.map(member -> _))))
       // An atom witness is bound by the record's own package (`∃X`, below), which the solver opens
       // per value apart from the receiver's: only a constructor witness, which no package binds,
       // would be the receiver's own.
@@ -427,8 +428,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           .toLeft(pairs.flatten)
       }
 
-  // What the abstract type members of a receiver stand for on its instance. Where the program's
-  // classes pick them (`pinned`) each is unread, which refuses only what names one.
+  // What the abstract type members of a receiver stand for on its instance. One not read (of
+  // another kind, say; each of them where the program's classes pick them, `pinned`) refuses only
+  // what names it.
   private def heldTypes(
       tree: ClassDef
   ): Either[Unread, List[(TypeMemberSymbol, Either[Unread, Shape])]] = {
@@ -438,7 +440,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         Right(abstractTypes(tree, inheriting).map(_ -> Left(Uncovered(why))))
       case None =>
         typeMembers(tree, inheriting, _ => false)
-          .map(_.map((member, shape) => member -> Right(shape)))
     }
   }
 
@@ -460,7 +461,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       tree: ClassDef,
       inheriting: List[TermOrTypeSymbol],
       set: TypeMemberSymbol => Boolean
-  ): Either[Unread, List[(TypeMemberSymbol, Shape)]] = {
+  ): Either[Unread, List[(TypeMemberSymbol, Either[Unread, Shape])]] = {
     val c = tree.symbol
     val members = abstractTypes(tree, inheriting)
     val open = members.filterNot(set)
@@ -468,9 +469,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       .flatMap(_ => pinned(c))
       .orElse(open.view.flatMap(alike(c, _)).headOption)
       .map(Uncovered(_))
-      .toLeft(())
-      .flatMap(_ => Traversals.sequence(open.map(Receivers.typeMember(c, _))))
-      .map(open.zip(_))
+      .toLeft(open.map(member => member -> Receivers.typeMember(c, member)))
   }
 
   // Why the types an abstract type member of `c` stands for are only those the program's classes

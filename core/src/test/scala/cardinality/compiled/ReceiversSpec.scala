@@ -190,6 +190,7 @@ class ReceiversSpec extends Specification {
       |trait WishedM { type T; inline def wish: T; def get: Boolean = true }
       |trait Kinded { type F[_]; def get(x: F[Int]): F[Int] = x }
       |trait CoKinded { type F[+X]; def none: F[Nothing]; def get: F[Int] = none }
+      |trait Tau { type T[F[_]]; def of(x: T[List]): Boolean = true; def flip(b: Boolean): Boolean = b }
       |trait Typed { type T }
       |abstract class Holds extends Typed { def seed: T; final class Fixed extends Typed { def get(t: T): T = t } }
       |abstract class Twice extends Typed { abstract class Again extends Typed { def get(t: T): T = t; def both(t: T, u: Twice.this.T): Twice.this.T = u } }
@@ -717,6 +718,9 @@ class ReceiversSpec extends Specification {
       "Thrown.get" -> "Finite(1)",
       "Bounded.get" -> "Finite(1)",
       "CoKinded.get" -> "an abstract type member that is an alias, variant, or of another kind",
+      // `T` of kind `F[_[_]]` is not read: only a member that names it is refused.
+      "Tau.of" -> "an abstract type member that is an alias, variant, or of another kind",
+      "Tau.flip" -> "Finite(4)",
       "Pinned.get" -> "an abstract type member of a class no class written elsewhere extends",
       "Fin.get" -> "an abstract type member of a class no class written elsewhere extends",
       "Fin.of" -> "Finite(4)",
