@@ -136,6 +136,8 @@ class EvidenceTransportCardinalitySpec extends Specification {
   def declaredAsked =
     (declaring("def use[E]: Tag <:< E") === Count.Finite(0))
       .and(declaring("def use: Tag <:< Tag") === Count.Finite(1))
+      // `Tag` is not declared below `Other`: `f` is never called.
+      .and(declaring("def use(f: (Tag <:< Other) => Boolean): Boolean") === Count.Finite(2))
       .and(declaring("def use[E](f: (Tag <:< E) => Boolean): Boolean") === Count.Finite(2))
       .and(
         declaring("def use[E](f: (Tag <:< E) => Boolean, g: Boolean => Boolean): Boolean") ===
@@ -148,14 +150,13 @@ class EvidenceTransportCardinalitySpec extends Specification {
           Count.Finite(16)
       )
 
-  // A callable may hand its argument a proof; `Other` and `Tag` may be related; a bounded E is below more than its proofs say; `ask` chooses its T; `Nothing` is below every E.
+  // A callable may hand its argument a proof; a bounded E is below more than its proofs say; `ask` chooses its T; `Nothing` is below every E.
   def declaredRefused = {
     def refused(signature: String) =
       declaring(signature) must beLike { case Count.Unresolved(_) => ok }
     refused("def use[E](t: Tag, ev: Tag <:< E, ev2: Other <:< E): E")
       .and(refused("def use[E](f: ((Tag <:< E) => E) => Boolean): Boolean"))
       .and(refused("def use[E](h: Unit => Holder[E], f: (Tag <:< E) => Boolean): Boolean"))
-      .and(refused("def use(f: (Tag <:< Other) => Boolean): Boolean"))
       .and(refused("def use[E <: Tag](f: (E <:< Tag) => Boolean): Boolean"))
       .and(refused("def use[F[_]](x: Boolean, a: Asks[F]): F[Tag]"))
       .and(refused("def use[E](f: (Nothing <:< E) => Boolean): Boolean"))

@@ -33,10 +33,13 @@ alongside them.
 - Endpoints must resolve to free atoms or rigid applications (`F[A]`, keyed nominally — see
   [higher-kinded binders](higher-kinded-binders.md)). Structural representation equality does not
   prove nominal Scala type equality: two case classes can have identical product shapes. Therefore
-  dependent and unresolved endpoints of written evidence remain `?`, and so does a proof between
-  two different declared types, whose relation the counter does not read. A binder's bound to a
-  closed structural type is the one structural proof, read as an elimination-only view or a
-  construction.
+  dependent and unresolved endpoints of written evidence remain `?`. A binder's bound to a closed
+  structural type is the one structural proof, read as an elimination-only view or a construction.
+- A proof between two **ground** types, which name classes and nothing else, is decided by their
+  declarations: `List[Int] <:< Seq[Any]` holds and carries nothing, `Throwable <:< Unit` and
+  `Int =:= Long` have no value. A class's own parameter is the type the class is named with, so
+  `catchNonFatal(a)(ev: Throwable <:< E)` of a `MonadError[Option, Unit]` is never called. A side
+  that is an opaque type, a path or a wildcard is not ground.
 - A **declared type** beside a type parameter without bounds is read by its key, its name over its
   arguments' keys. `Throwable <:< Throwable` holds of itself and carries nothing. A supplied
   `A <:< Option[B]` or `Throwable <:< E` is the bound it states, over the values the key names; two

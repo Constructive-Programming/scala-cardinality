@@ -622,7 +622,7 @@ class TastyFrontEndSpec extends Specification {
       "lz" -> "Finite(1)",
       "heir" -> "a construction that inherits a member of the empty type",
       "absurd" -> "an abstract member of the empty type with parameters",
-      "same" -> "a type of the module in an evidence type",
+      "same" -> "Finite(1)",
       "holder" -> "an enum under a sealed family",
       "giv" -> "a sealed family with a given instance",
       "opn" -> "Finite(1)",

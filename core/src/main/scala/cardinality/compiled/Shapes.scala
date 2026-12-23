@@ -428,14 +428,35 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   }
 
   // A proof between two types that have no identity as shapes, by their keys: of one type, it
-  // carries nothing; beside a type whose only proofs are the ones supplied (`free`), it relates the
-  // two keys (`EvidenceAnalysis`). Any other is not read: the keys do not tell which declared type is below which, nor what a bound says of its parameter.
-  private def evidence(name: String, sides: List[Type], env: Env): Option[Shape] =
-    Traversals.sequence(sides.map(key(_, env))).toOption.collect {
-      case List(left, right) if left == right                          => Shape.Product(Nil)
-      case List(left, right) if List(left, right).exists(free(_, env)) =>
-        Shape.Evidence(left, right, name.endsWith("=:="))
+  // carries nothing; between two types of classes alone, it carries nothing or has no value;
+  // beside a type whose only proofs are the ones supplied (`free`), it relates the two keys
+  // (`EvidenceAnalysis`). Any other is not read: the keys do not tell which declared type is below
+  // which, nor what a bound says of its parameter.
+  private def evidence(name: String, sides: List[Type], env: Env): Option[Shape] = {
+    val equality = name.endsWith("=:=")
+    sides.map(standing(_, env)) match {
+      // Two types of classes alone are related or not wherever they are written.
+      case List(left, right) if Shapes.ground(left) && Shapes.ground(right) =>
+        val related = if (equality) left.isSameType(right) else left.isSubType(right)
+        Some(if (related) Shape.Product(Nil) else Shape.Sum(Nil))
+      case _ =>
+        Traversals.sequence(sides.map(key(_, env))).toOption.collect {
+          case List(left, right) if left == right                          => Shape.Product(Nil)
+          case List(left, right) if List(left, right).exists(free(_, env)) =>
+            Shape.Evidence(left, right, equality)
+        }
     }
+  }
+
+  // The type a class's parameter was named with, any other type itself.
+  private def standing(tpe: Type, env: Env): Type =
+    Some(tpe)
+      .collect { case ref: TypeRef => ref }
+      .flatMap(ref => ref.optSymbol.filter(Shapes.binds(ref, _, env)))
+      .flatMap(p =>
+        env.written.get(p).map((named, at) => (named, at.copy(written = at.written - p)))
+      )
+      .fold(tpe)(standing(_, _))
 
   // A type whose only proofs are the ones supplied: a type parameter without bounds, or a wildcard's
   // witness bounded by such types alone, whose package supplies the proofs.
@@ -684,6 +705,15 @@ private[compiled] object Shapes {
 
   // The types whose arguments are compared as types.
   private val Evidence = Set("scala.<:<", "scala.=:=")
+
+  // Whether a type names classes and nothing else: no parameter, path, opaque type or wildcard.
+  private def ground(tpe: TypeOrWildcard)(using Context): Boolean = tpe match {
+    case named: Type =>
+      World.Named.unapply(named.dealias).exists { (ref, arguments) =>
+        ref.optSymbol.exists(_.isClass) && arguments.forall(ground)
+      }
+    case _ => false
+  }
 
   /** What a type parameter of a measured definition or a receiver stands for, its identity being
     * its owner's name and its own: one atom where any type instantiates it; a rigid constructor

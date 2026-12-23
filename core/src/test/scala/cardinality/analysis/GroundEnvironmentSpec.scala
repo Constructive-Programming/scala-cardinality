@@ -786,14 +786,27 @@ class GroundEnvironmentSpec extends Specification {
   }
 
   // `ev: A =:= Int` fixes `A` (`Reflexive`): `a` is an `Int`, every `Int => Int`, 2^(32 × 2^32).
-  // `ev: Int =:= Int` holds of itself and carries nothing: `g` is one of the 2^32 constants. A
-  // proof between two types is refused: which of two declared types is below which is not read.
-  def evidence = {
-    val reason = "=:= requires free-atom or rigid-application endpoints"
+  // `ev: Int =:= Int` holds of itself and carries nothing: `g` is one of the 2^32 constants. Two
+  // types of classes alone are related as they are declared: `Int =:= Long`, `Int <:< Long` and
+  // `List[Any] <:< List[Int]` have no value, so each row holds an absurd input: 1. `List[Int] <:<
+  // Seq[Any]` carries nothing: 2^2. `String =:= Boolean` as a goal has no value: 0. A side that is a
+  // class's parameter is the type the class is named with: `Of[Int]` holds `n` alone, 2^2.
+  def evidence =
     (count("def f[A](ev: A =:= Int, a: A): Int = 0", "f") === Count.Symbolic(pow(2, pow(2, 37))))
       .and(count("def g(ev: Int =:= Int): Int = 0", "g") === Count.Finite(BigInt(2).pow(32)))
-      .and(unresolvedOn(count("def h(ev: Int =:= Long): Int = 0", "h"), reason))
-  }
+      .and(count("def h(ev: Int =:= Long): Int = 0", "h") === Count.Finite(1))
+      .and(count("def i(ev: Int <:< Long): Int = 0", "i") === Count.Finite(1))
+      .and(count("def j(ev: List[Any] <:< List[Int]): Int = 0", "j") === Count.Finite(1))
+      .and(
+        count("def k(ev: List[Int] <:< Seq[Any], b: Boolean): Boolean = b", "k") === Count.Finite(4)
+      )
+      .and(count("def l(b: Boolean): String =:= Boolean = ???", "l") === Count.Finite(0))
+      .and(
+        count(
+          "trait Of[E] { def n: Boolean; def m(ev: Long <:< E): Boolean }\ndef o(x: Of[Int]): Boolean = x.n",
+          "o"
+        ) === Count.Finite(4)
+      )
 
   // The stored-value algebra counts `Nothing => B` as 0 (it can never run); the method side counts
   // its one function, so a supplied one does not make a context absurd. A constructor position
