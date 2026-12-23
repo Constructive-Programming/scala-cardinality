@@ -2,6 +2,7 @@ package cardinality
 
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
+import cardinality.analysis.inhabitation.Natural
 import cardinality.analysis.inhabitation.NaturalSyntax.pow
 import cardinality.capacity.{Definition, FinitePart, Size}
 import org.specs2.Specification
@@ -50,6 +51,7 @@ class EstimatesSpec extends Specification {
     a parameter passed to a parent is read as observed             $toParent
     a class in the domain of a function it takes is one value      $negative
     a count too wide to materialize is a marked upper bound        $pastWidth
+    a number the symbolic form cannot hold is rounded down         $rounded
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
     a case clause read past what it does not settle               $clauses
@@ -673,6 +675,38 @@ class EstimatesSpec extends Specification {
       .and(found("e.R") === ("~4" -> why("e.R")))
       .and(found("e.P") === ("~4" -> why("e.P")))
       .and(found("e.Q") === ("~4" -> why("e.P")))
+  }
+
+  // `Option[String]` holds ω + 1 values, so `two` is (ω + 1)^N at N = 2^32: Σ C(N, k)·ω^k, which is
+  // (2^N − N − 1)·ωⁿ + N·ω + 1. The first coefficient is odd and 2^32 bits wide, which no form
+  // holds: each product on the way is rounded down to a power of two, at most the exact one.
+  // `half`, at N = 2^16, fits and stays exact. `Big` holds 2^(2^37)·ε₀ values: the size algebra has
+  // no such coefficient, and one unit of ε₀ is a lower bound.
+  def rounded = {
+    val found = counts("""package e
+      |final class Big(f: Int => Int, s: List[String])
+      |object T {
+      |  def two(a: Int): Option[String] = ???
+      |  def half(a: Short): Option[String] = ???
+      |}
+      |""".stripMargin)
+    (found("e.T.two").render === "~(2^537018368)·ωⁿ + 4294967296ω + 1")
+      .and(found("e.T.two") must beLike {
+        case Count.Estimate(_, reasons) =>
+          reasons === List("a lower bound, a number the symbolic form cannot hold rounded down")
+      })
+      .and(found("e.T.half") must beLike {
+        case Count.Infinite(card) =>
+          card.coordinates.take(2) === Vector(Natural.One, Natural(BigInt(1) << 16))
+      })
+      .and(found("e.Big.<init>") must beLike {
+        case Count.Estimate(count, reasons) =>
+          (count.render === "ε₀").and(
+            reasons === List(
+              "a lower bound, a coefficient too wide for the size algebra read as one"
+            )
+          )
+      })
   }
 
   // A count the size algebra cannot materialize reads as the tier above it, an upper bound

@@ -84,7 +84,8 @@ bits as its odd root's power times its power of two where that is shorter (`4294
 
 The representation is bounded, not the magnitude: a literal wider than 65,536 bits that no power
 of two can carry, more than 256 nodes, or a power tower higher than 8 is refused with
-`Inhabitation arithmetic budget exceeded (symbolic form: …)` (register D8). Two equal values built
+`Inhabitation arithmetic budget exceeded (symbolic form: …)` (register D8); where estimates are on,
+the first two are rounded down, a marked lower bound (docs/plans/estimates.md). Two equal values built
 through an odd base wider than 4,096 bits, or through a distributed product, may differ in form;
 nothing the solver builds reaches either.
 

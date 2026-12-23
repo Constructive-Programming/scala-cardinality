@@ -206,6 +206,14 @@ object Inhabitation {
       case Estimate(c, _)  => "~" + c.render
     }
 
+    /** At most this count, each number in it short (`Natural.leading`). */
+    private[inhabitation] def leading: Count = this match {
+      case Symbolic(value)      => Count.of(Card.Exact(Natural.leading(value)))
+      case Infinite(card)       => Infinite(card.leading)
+      case Estimate(c, reasons) => Estimate(c.leading, reasons)
+      case other                => other
+    }
+
     /** The exact count zero: no implementation at all. */
     def isZero: Boolean = this == Finite(0)
 
@@ -303,7 +311,7 @@ object Inhabitation {
         // multiply an estimated position, where each exact one has a size.
         case Bounded(bound) =>
           Traversals
-            .sequence(exact.map(card => card.literalTiers.toRight(card)))
+            .sequence(exact.map(card => sized(card, estimated).toRight(card)))
             .fold(
               card =>
                 Unresolved(List(s"constructor space has no estimate form: ${of(card).render}")),
@@ -315,12 +323,23 @@ object Inhabitation {
               val card = exact.foldLeft(cardOf(solved))(_ * _)
               if (estimated.isEmpty) of(card)
               else
-                card.literalTiers.fold(
+                sized(card, estimated).fold(
                   Unresolved(List(s"constructor space has no estimate form: ${of(card).render}"))
                 )(space => bounded(estimated.foldLeft(space)(_ * _)))
             }
             .fold(reason => Unresolved(List(reason)), identity)
       }
+
+    // An exact space as the size algebra multiplies it by the estimated ones. Estimate: beside an
+    // infinite one, a coefficient past the literal width is read as one, a lower bound.
+    private def sized(card: Card, estimated: List[Size]): Option[Size] =
+      card.literalTiers.orElse(
+        if (estimated.exists(_.hasInfinite))
+          Estimates.fallback(
+            s"${Estimates.Lower}, a coefficient too wide for the size algebra read as one"
+          )(card.floor)
+        else None
+      )
 
     // The solver answers with an exact count, ω or a reason, never with an estimate's bound.
     private def cardOf(count: Count): Card = count match {
@@ -376,17 +395,27 @@ object Inhabitation {
       inspect: String => Unit = _ => (),
       maxDepth: Int = Int.MaxValue,
       values: Shape => Option[Shape] = _ => None
-  ): Count =
-    try
-      inspect("solver preparation")
-      // Arguments before the method (v1.md §2): an output top in an argument is one value, so the
-      // count is the result's choices.
-      val placed = bindings.map(b => b.copy(shape = TopTypes.argument(b.shape)))
-      solved(placed, result, maxStates, inspect, maxDepth, values)
+  ): Count = {
+    // Arguments before the method (v1.md §2): an output top in an argument is one value, so the
+    // count is the result's choices.
+    val placed = bindings.map(b => b.copy(shape = TopTypes.argument(b.shape)))
+    def run = solved(placed, result, maxStates, inspect, maxDepth, values)
+    inspect("solver preparation")
+    limited(run) {
+      Estimates.fallback(
+        s"${Estimates.Lower}, a number the symbolic form cannot hold rounded down"
+      )(limited(Natural.rounding(run).leading)(None))
+    }
+  }
+
+  // The count `run` answers, or why it stops: past the arithmetic's budget, `past` where there is
+  // one.
+  private def limited(run: => Count)(past: => Option[Count]): Count =
+    try run
     catch {
       case error: Limit            => Unresolved(List(error.getMessage))
       case error: Unsupported      => Unresolved(List(error.getMessage))
-      case error: Natural.Exceeded => Unresolved(List(error.getMessage))
+      case error: Natural.Exceeded => past.getOrElse(Unresolved(List(error.getMessage)))
     }
 
   private def solved(

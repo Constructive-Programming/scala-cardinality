@@ -1,6 +1,7 @@
 package cardinality.analysis.inhabitation
 
 import scala.annotation.tailrec
+import scala.util.DynamicVariable
 
 /** An exact natural number, kept symbolic once it outgrows a literal.
   *
@@ -19,7 +20,10 @@ import scala.annotation.tailrec
   * such bases may differ in form; nothing the counter builds reaches that case.
   *
   * Representation, not magnitude, is bounded: a literal wider than `MaxLiteralBits`, more than
-  * `MaxNodes` nodes or a power tower higher than `MaxHeight` is refused with `Exceeded`.
+  * `MaxNodes` nodes or a power tower higher than `MaxHeight` is refused with `Exceeded`. Inside
+  * `rounding` such a literal is rounded down to a power of two instead, and a form of too many
+  * nodes keeps one term of each sum: a lower bound of whatever is built from it, since the
+  * arithmetic here only grows with its operands.
   */
 sealed trait Natural
 
@@ -43,14 +47,21 @@ object Natural {
     case Literal extends Breach(s"literal wider than $MaxLiteralBits bits")
   }
 
+  private val rounds = new DynamicVariable(false)
+
+  /** `body` with a number too wide or too long rounded down, a lower bound of what it counts. */
+  def rounding[A](body: => A): A = rounds.withValue(true)(body)
+
   final class Exceeded(breach: Breach)
       extends RuntimeException(
         s"Inhabitation arithmetic budget exceeded (symbolic form: ${breach.limit})"
       )
 
-  /** Arithmetic whose representation may outgrow the budget, with the breach as its reason. */
+  /** Arithmetic whose representation may outgrow the budget, with the breach as its reason; never
+    * rounded: its callers have a reading of their own past the budget.
+    */
   def attempt[A](arithmetic: => A): Either[String, A] =
-    try Right(arithmetic)
+    try Right(rounds.withValue(false)(arithmetic))
     catch { case exceeded: Exceeded => Left(exceeded.getMessage) }
 
   val Zero: Natural = Lit(0)
@@ -152,9 +163,20 @@ object Natural {
     }
 
   private def checked(n: Natural): Natural =
-    if (n.nodes > MaxNodes) throw new Exceeded(Breach.Nodes)
+    if (n.nodes > MaxNodes)
+      if (rounds.value) leading(n) else throw new Exceeded(Breach.Nodes)
     else if (n.height > MaxHeight) throw new Exceeded(Breach.Height)
     else n
+
+  /** At most `n`, and short: one term of each sum, a literal past 100 bits a power of two. */
+  def leading(n: Natural): Natural = n match {
+    case Lit(value)          => Lit(if (value.bitLength > 100) highest(value) else value)
+    case Pow(base, exponent) => power(leading(base), leading(exponent))
+    case Prod(factors)       => factors.map(leading).reduce(times)
+    case Sum(terms)          => leading(terms.head)
+  }
+
+  private def highest(value: BigInt): BigInt = BigInt(1) << (value.bitLength - 1)
 
   private def fits(value: BigInt): Boolean = value.bitLength <= MaxLiteralBits
 
@@ -299,8 +321,14 @@ object Natural {
       // An oversized coefficient keeps only what a power of two can carry exactly.
       val twos = rest.lowestSetBit
       val odd = rest >> twos
-      if (!fits(odd)) throw new Exceeded(Breach.Literal)
-      val (left, merged) = absorb(odd, merge(absorbed :+ ((Lit(2): Natural) -> Lit(twos))))
+      def carried(left: BigInt, exponent: Int) = absorb(
+        left,
+        merge(absorbed :+ ((Lit(2): Natural) -> Lit(exponent)))
+      )
+      val (left, merged) =
+        if (fits(odd)) carried(odd, twos)
+        else if (rounds.value) carried(1, rest.bitLength - 1)
+        else throw new Exceeded(Breach.Literal)
       assemble(left, merged)
     }
   }

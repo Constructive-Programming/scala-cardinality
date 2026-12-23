@@ -84,6 +84,18 @@ final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: 
   def literalTiers: Option[Size] =
     Option.when(coordinates.forall(_.isInstanceOf[Natural.Lit]))(size)
 
+  /** At most this count, each coefficient short (`Natural.leading`). */
+  def leading: Card = Card.of(coordinates.map(Natural.leading), powerDegree)
+
+  /** At most this count, in the capacity algebra: each symbolic coefficient read as one. */
+  def floor: Size = Size.of(
+    coordinates.map {
+      case Natural.Lit(v) => FinitePart.exact(v)
+      case _              => FinitePart.exact(1)
+    },
+    powerDegree
+  )
+
   /** The tier this count reaches at most: `Tiers.top` of its coordinates. */
   def top: Int = Tiers.top(coordinates)
 
