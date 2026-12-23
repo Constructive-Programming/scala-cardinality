@@ -1,7 +1,7 @@
 package cardinality.compiled
 
-import cardinality.Pending
 import cardinality.analysis.inhabitation.Inhabitation.Count
+import cardinality.{Compiled, Pending}
 import org.specs2.Specification
 
 /** Capability records in the compiled front end (docs/plans/compiled-own-types.md, stretch 4): a
@@ -17,6 +17,7 @@ class RecordsSpec extends Specification {
     what a record inherits, and a member something overrides      $inherited
     a type a path names is the witness its package carries        ${Pending.knownLoss(path)}
     an inherited member with type parameters of its own           $polymorphic
+    a bounded type member is a witness with its bound's proof     $boundedMember
     a record this step does not read is uncovered                 $later
   """
 
@@ -296,7 +297,8 @@ class RecordsSpec extends Specification {
   // observes on part of its domain alone (`Narrow.at` widens a Byte), one a parent's field holds
   // as a wider type (`Wide.w: Any`, one value in an input) or one a parent's secondary constructor
   // takes (`Sec`'s `this(x: Int)`, whose field is `x > 0`); one with a
-  // bounded abstract type member (a proof about each value's own witness); one whose inherited
+  // method giving a bounded abstract type member (a callable whose result its bound views as a
+  // structural type: the solver's refusal); one whose inherited
   // member the site may not call; a final class that nothing the site may call builds; and an
   // overridden member a behavior of which reaches the site: `BackI.k` calls `target`; `OrdI.m`
   // gives `OrdI` to `sorted`, which calls its `compare`, which calls `ord`. Each `sort…` row's
@@ -328,6 +330,28 @@ class RecordsSpec extends Specification {
           ) must beTrue
       )
 
+  // Each `T` value is a `Has`, one Boolean. `Own` holds it beside `n`, `Clos` beside `eat` of its one
+  // `T`, and `Kid` beside `k`, its `T <: Pr[X]` seen at `X = Boolean`: 2^2 Booleans, 2^4 methods.
+  private def boundedMember = {
+    val counts = Compiled
+      .analyze(Compiled.inputs("Bounded.scala" -> """package bnd
+        |trait Has { def b: Boolean }
+        |trait Pr[X] { def p: X }
+        |trait Own { type T <: Has; val tc: T; def n: Boolean }
+        |trait Clos { type T <: Has; val tc: T; def eat(t: T): Boolean }
+        |trait Par[X] { type T <: Pr[X]; val tc: T }
+        |trait Kid extends Par[Boolean] { def k: Boolean }
+        |object U {
+        |  def own(o: Own): Boolean = ???
+        |  def clos(o: Clos): Boolean = ???
+        |  def kid(o: Kid): Boolean = ???
+        |}
+        |""".stripMargin))
+      .map(e => e.name -> e.count)
+      .toMap
+    List("own", "clos", "kid").map(n => counts(s"bnd.U.$n")) === List.fill(3)(Count.Finite(16))
+  }
+
   private def later = {
     val prefix = s"${TastyFrontEnd.Uncovered}: "
     def reason(name: String) = count(name) match {
@@ -356,7 +380,7 @@ class RecordsSpec extends Specification {
         "a capability record with a parameter that is no public field",
         "a capability record with a parameter that is no public field",
         "a capability record of a class something extends that is never built",
-        "a capability record with a bounded abstract type member",
+        "unsupported subtype evidence interaction",
         "a capability record with a member hidden at the use site",
         "a capability record with no constructor or factory the site may call",
         s"${Receivers.Reenters} among the members of a capability record",

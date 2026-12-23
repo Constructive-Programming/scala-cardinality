@@ -97,17 +97,13 @@ final private[compiled] class Bounds(shapes: Shapes)(using Context) {
     }
   }
 
-  /** The proofs of a wildcard's bounds, held beside each value of its package (`existential`). */
-  def witness(
-      atom: Shape,
-      wildcard: WildcardTypeArg,
-      env: Shapes.Env
-  ): Either[Unread, List[Shape]] = {
-    val bounds = wildcard.bounds
+  /** The proofs of the bounds of a package's witness, a wildcard's or an abstract type member's,
+    * held beside each of the package's values.
+    */
+  def witness(atom: Shape, bounds: TypeBounds, env: Shapes.Env): Either[Unread, List[Shape]] =
     if (Bounds.restricting(bounds) && !bounds.low.isSubType(bounds.high))
       Left(Uncovered("a structural lower bound beside a class bound"))
     else read(atom, bounds, "?", env)
-  }
 
   // A parameter's proofs.
   private def read(

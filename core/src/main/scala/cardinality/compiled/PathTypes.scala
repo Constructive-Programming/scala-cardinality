@@ -21,7 +21,7 @@ import tastyquery.Types.*
   */
 final private[compiled] class PathTypes(
     of: Shapes.Reading,
-    proofs: (Shape, WildcardTypeArg, Shapes.Env) => Either[Unread, List[Shape]]
+    proofs: (Shape, TypeBounds, Shapes.Env) => Either[Unread, List[Shape]]
 )(using Context) {
   import Shapes.Env
   import Unread.Uncovered
@@ -184,7 +184,7 @@ final private[compiled] class PathTypes(
             (wildcard, ref) =>
               for {
                 atom <- witness(ref)
-                found <- proofs(atom, wildcard, env)
+                found <- proofs(atom, wildcard.bounds, env)
               } yield {
                 bounding(atom) = found
                 found

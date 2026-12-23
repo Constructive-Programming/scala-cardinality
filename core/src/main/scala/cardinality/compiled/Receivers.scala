@@ -65,6 +65,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   import Unread.Uncovered
 
   private val reentry = new Reentry(world)
+  private val bounds = new Bounds(shapes)
 
   /** The classes around a member, outermost first. An object holds no state of its own; a
     * definition a class is written in is skipped (`Readings.enclosing` reads its methods, whose
@@ -276,11 +277,11 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     * template's receiver reading reads it (`own`): its constructor's fields and the members a
     * subclass supplies, own or inherited, an overridden one included unless a behavior of it may
     * call the site (`Reentry`). Synthetic members, setters and members restating one every value
-    * has (`universal`) observe nothing of the value and are set aside. Its unbounded abstract type
-    * members, declared or inherited, are the witnesses of the package each value carries (`∃X.
-    * members over X`, docs/research/type-members.md): each an atom on the record's instance, which
-    * the solver opens per value. Not read yet: a parent this reading does not take (`inherits`,
-    * `inherited`), an abstract type member that is bounded, of another kind than a type, one
+    * has (`universal`) observe nothing of the value and are set aside. Its abstract type members,
+    * declared or inherited, are the witnesses of the package each value carries (`∃X. members over
+    * X`, docs/research/type-members.md): each an atom on the record's instance, its bound a proof
+    * beside the members, which the solver opens per value. Not read yet: a parent this reading does
+    * not take (`inherits`, `inherited`), an abstract type member of another kind than a type, one
     * `atoms` would not read or one a receiver around the site holds too, a member the site may not
     * call, and overriders the classes read do not settle.
     */
@@ -306,10 +307,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       _ <- Receivers.shared(witnesses, "an abstract type member a receiver holds")(
         env.binders.contains
       )
-      // A witness's bound is a proof about each record value's own type member: not read yet.
+      // A witness's bound is a proof about each value's own type member, held beside its members
+      // (`proofs`), as the template sees it.
       ids <- Traversals.sequence(witnesses.map {
-        case (member, _: Shape.Atom) if Shapes.bounded(member) =>
-          Left(Uncovered(s"$where with a bounded abstract type member: ${member.name}"))
         case (_, Shape.Atom(id)) => Right(Some(id))
         // A rigid constructor witness is no atom the solver renames per value: read only where
         // the record holds no value, which nothing tells apart (below).
@@ -329,10 +329,16 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         (),
         Uncovered(s"$where whose overriders are not read: ${c.displayFullName}")
       )
+      inside = env.copy(binders = env.binders ++ witnesses, omitted = Set.empty)
+      proofs <- Traversals.sequence(
+        for {
+          case (member, atom: Shape.Atom) <- witnesses if Shapes.bounded(member)
+        } yield bounds.witness(atom, member.boundsAsSeenFrom(c.thisType), inside)
+      )
       held <- own(
         template,
         site,
-        env.copy(binders = env.binders ++ witnesses, omitted = Set.empty),
+        inside,
         where,
         member => Receivers.observes(member) && !env.omitted(member)
       )
@@ -342,7 +348,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         held.nonEmpty
       )
     } yield {
-      val product = Shape.Product(held.map(_.shape))
+      val product = Shape.Product(held.map(_.shape) ++ proofs.flatten)
       if (ids.isEmpty || ids.contains(None)) product else Shape.Existential(ids.flatten, product)
     }
   }

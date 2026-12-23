@@ -20,12 +20,14 @@ written — on records and receivers alike; `canEqual` belongs to `scala.Equals`
 `Any` is terminal).
 
 **Abstract members of a record** ([D32](code-cardinality-foundations.md)).
-An unbounded abstract type member no level defines does not refuse the record: the members are read
+An abstract type member no level defines does not refuse the record: the members are read
 over a witness named by the member, and the record is the package ∃X. members-over-X each value
 carries — an input opens it with a witness fresh per value (`Shape.Existential`, the same opening
-the wildcard inputs get), so `p`'s and `q`'s never mix, and the witness itself is unobservable. A
+the wildcard inputs get), so `p`'s and `q`'s never mix, and the witness itself is unobservable. Its
+bound, as the template sees it, is a proof the package holds beside the members (`trait Own { type T
+<: Has; val tc: T }` is ∃T. T × (T <:< Has)), as a wildcard's is. A
 goal of the record is a result construction — the implementation would pick the witness — and stays
-at the existential result boundary. Bounded or higher-kinded members refuse, and so does any member
+at the existential result boundary. Higher-kinded members refuse, and so does any member
 the measured signature names through a path (`p.X`): the projection is an atom keyed by the path
 (`TypeMembers`), and the opened witness and that atom would have to be
 one — a sharing this reading does not yet agree on.
@@ -282,7 +284,7 @@ number of binders or parameters per clause is always another slot.
 
 | Situation | Reason |
 |---|---|
-| Abstract type member in a record that does not open: bounded or higher-kinded ones, and any the measured signature names through a path (`p.X`, `T#X`) — the opened witness and the path atom would have to be one ([D32](code-cardinality-foundations.md)) | `capability record with abstract type member not read: C.X` |
+| Abstract type member in a record that does not open: higher-kinded ones, and any the measured signature names through a path (`p.X`, `T#X`) — the opened witness and the path atom would have to be one ([D32](code-cardinality-foundations.md)) | `capability record with abstract type member not read: C.X` |
 | Self type | `self type not resolved: T` |
 | Constructor state of a parent a record does not expose as a field. It is no limit of the model (owner ruling 2026-12-21, AGENTS.md rule B). A field of an empty type leaves the class no value (X6: `class CNothing(n: Nothing)`). A parent's parameter read injectively holds what its public constructors build: `class H(x: Boolean) { final def get = x }` under `trait T extends H` makes get a free Boolean. A parameter nothing at the site reads, such as one a nearer `val` overrides, is one value. The TASTy reading does not take these yet | not read yet: `a parent with constructor parameters or in a class: C`, `a capability record whose parents are not read: …`, `a capability record with a parameter that is no public field: C` (`CapabilitySpec.parentState`, `parentField`, `parentHidden`, `unreadMembers`, pending) |
 | Final-class parameter nothing observes injectively at the use site: no field it reaches (a `private[p]` field is reached inside `p`, a `private` one in its class), no public η-alias, no parent constructor it passes the parameter to verbatim that observes it in turn without a nearer override (an access fact, never mutation: a `var` is its value) | `final class field not observable injectively: C.p` |
