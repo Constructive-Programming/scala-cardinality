@@ -142,19 +142,23 @@ final private[compiled] class Stored(world: World)(using Context) {
         .map(Algebra.product)
     val builders = factories.builders(tree, site)
     for {
-      _ <- Either.cond(builders.nonEmpty, (), s"a restricted constructor: $name")
       _ <- Either.cond(
-        !factories.toParent(tree),
+        builders.nonEmpty || !Estimates.refuses(Factories.unbuilt(name)),
+        (),
+        s"a restricted constructor: $name"
+      )
+      _ <- Either.cond(
+        !factories.hiding(tree),
         (),
         s"a restricted constructor passing a parameter to a parent: $name"
       )
-      fields <- stored(factories.observed(tree, site, outside = true))
+      fields <- stored(factories.telling(tree, site, outside = true))
       bounds <- Traversals.sequence(builders.map {
         case Some(parameters) => stored(parameters).map(held => Some(held.map(_.min(fields.size))))
         case None             => Right(None)
       })
       largest <-
-        if (bounds.exists(_.exists(_.size == fields.size))) Right(fields)
+        if (bounds.isEmpty || bounds.exists(_.exists(_.size == fields.size))) Right(fields)
         else if (bounds.contains(None)) Factories.unbounded(name, fields)
         else Right(bounds.flatten.maxBy(_.size)(using Size.order.toOrdering))
     } yield largest.joined(fields :: bounds.flatten)

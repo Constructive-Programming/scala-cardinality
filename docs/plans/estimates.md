@@ -110,6 +110,9 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a goal cut (the state budget, the depth budget or nesting) that an absurdity proof reaches, from a context with no two-valued model found | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | sequences whose longer lengths are not decided by lengths 0 to 2 | the count at length 0 (each length has an answer, the lengths choose apart) | lower bound |
 | a restricted constructor's builder with no known bound (a method on the class's own values) | the observed fields' space, which every builder builds at most (stored side) | upper bound |
+| a class whose restricted constructor no builder at the site calls (stored side) | the fields that may tell two of its values apart: those the site observes, and those passed to a parent | upper bound |
+| a class its factories build that passes a parameter to a parent (whose members may show it) | the parameter read as observed (both sides) | upper bound |
+| a recursion through a function's domain (`class M(f: M => Boolean)`, stored side) | the class in the domain read as one value, in the equation of the class that takes the function | guess |
 | a `Map` or `Set` over an open key (its lookups use an equality no parametric program has) | the function it tabulates, `K => 1 + V` or `K => 2` (finite support and iteration not read) | guess |
 | a higher-kinded parameter with a bound (`CC[X] <: SeqOps[X, CC, CC[X]]`) | an unbounded constructor (the bound's capabilities unused, its instantiations not narrowed) | guess |
 | a higher-kinded parameter with a variance (`F[+_]`) | an invariant constructor (no upcast between two of its applications) | guess |
@@ -492,3 +495,12 @@ The third round changed no exact count either:
   (cats' `flatten` and `Composer` capabilities ask for `F[F[…]]` without end); its state budget
   is 1024 (was 256); each environment is prepared once per run, not per goal. Core runs in 26 s,
   where the second round's took 37 s with fewer rows solved.
+- tasty-query's symbols in the analyzer's own report (`self`): `ClassSymbol` and `TermSymbol` have
+  a `private[tastyquery]` constructor, pass their name and owner to a parent, and hold trees and
+  types that recur through a function's domain (`MatchTypeCase`). Three fallbacks read them: the
+  stored side reads a class with no builder at the site as the method side does, a parameter passed
+  to a parent is read as observed, and a class in the domain of a function it takes is one value
+  (`EstimatesSpec.unbuilt`, `toParent`, `negative`). A solved system is kept per set of classes
+  (`Systems.fixpoints`): many rows reach the same one. 98 method rows and 65 definitions leave
+  `?`; no count without a mark changed. Seven estimates rose, each a predicate or a constructor over
+  a `TypeMemberSymbol`, whose name was left out before and is a string.

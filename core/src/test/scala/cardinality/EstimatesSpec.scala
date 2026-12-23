@@ -3,7 +3,7 @@ package cardinality
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.analysis.inhabitation.NaturalSyntax.pow
-import cardinality.capacity.{FinitePart, Size}
+import cardinality.capacity.{Definition, FinitePart, Size}
 import org.specs2.Specification
 
 /** The estimates that replace a refusal (docs/plans/estimates.md): one fixture per fallback, read
@@ -46,6 +46,9 @@ class EstimatesSpec extends Specification {
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
     a family with an anonymous instance is its named cases, stored $anonymousFamily
     a stored builder with no known bound builds its fields          $unboundBuilder
+    a class with no builder holds its observed fields, stored      $unbuilt
+    a parameter passed to a parent is read as observed             $toParent
+    a class in the domain of a function it takes is one value      $negative
     a count too wide to materialize is a marked upper bound        $pastWidth
     a summoned given is a contextual input                        $summoned
     a macro is a parametric body; code is its value               $staged
@@ -590,24 +593,86 @@ class EstimatesSpec extends Specification {
   // called on, a builder with no known bound. Every builder builds at most the fields' space,
   // `(Int, Boolean)`, 2^32 × 2 = 2^33, an upper bound (exactly, `make` reaches every `n` and
   // `next` flips `b`: 2^33 too). Exactly, the stored row refuses.
-  def unboundBuilder = {
-    val rows = Estimates.estimating(
-      Compiled.report(
-        "E.scala" ->
-          """package e
-            |final class Buf private (val n: Int, val b: Boolean) {
-            |  def next: Buf = new Buf(n, !b)
-            |}
-            |object Buf { def make(n: Int): Buf = new Buf(n, false) }
-            |""".stripMargin
+  def unboundBuilder = stored(
+    """package e
+      |final class Buf private (val n: Int, val b: Boolean) {
+      |  def next: Buf = new Buf(n, !b)
+      |}
+      |object Buf { def make(n: Int): Buf = new Buf(n, false) }
+      |""".stripMargin
+  )("e.Buf") === ("~≤2^33" -> List(
+    "an upper bound, a builder with no known bound read as building its fields: e.Buf"
+  ))
+
+  // The size and the estimate reasons of each definitions row.
+  private def stored(code: String): Map[String, (String, List[String])] =
+    Estimates
+      .estimating(Compiled.report("E.scala" -> code))
+      .definitionRows
+      // A companion object shares its class's name.
+      .filter(_.definition.kind != Definition.Kind.Object)
+      .map(row => row.definition.name -> (row.size -> row.definition.estimated))
+      .toMap
+
+  // Nothing builds `Lone`, whose site may tell values apart by `a` alone: at most 2 values. A
+  // class holding one is at most 2 too.
+  def unbuilt = {
+    val found = stored("""package e
+      |final class Lone private (val a: Boolean, b: Boolean)
+      |final class Holder(val l: Lone)
+      |""".stripMargin)
+    val why = List("an upper bound, the observed fields' space with no builder at the site: e.Lone")
+    (found("e.Lone") === ("~2" -> why)).and(found("e.Holder") === ("~2" -> why))
+  }
+
+  // `Kid` shows `n` through its parent's `name`, and `c`: 4 values, which `make` builds. `Mute`'s
+  // parent shows nothing: it has the 2 values of `c`, and 4 bounds them from above. A `Boolean`
+  // of a `Kid` is one of 2^4. `Sole` has no builder: at most `n` and `c`, 4 values, so 2^4 too.
+  def toParent = {
+    val code = """package e
+      |sealed abstract class Named(val name: Boolean)
+      |final class Kid private (n: Boolean, val c: Boolean) extends Named(n)
+      |object Kid { def make(n: Boolean, c: Boolean): Kid = new Kid(n, c) }
+      |final class Sole private (n: Boolean, val c: Boolean, d: Boolean) extends Named(n)
+      |sealed abstract class Quiet(quiet: Boolean)
+      |final class Mute private (n: Boolean, val c: Boolean) extends Quiet(n)
+      |object Mute { def make(n: Boolean, c: Boolean): Mute = new Mute(n, c) }
+      |object T {
+      |  def kid(k: Kid): Boolean = ???
+      |  def sole(s: Sole): Boolean = ???
+      |}
+      |""".stripMargin
+    val passed = "an upper bound, a parameter passed to a parent read as observed: "
+    val sizes = stored(code)
+    val found = counts(code)
+    (sizes("e.Kid") === ("~4" -> List(passed + "e.Kid")))
+      .and(sizes("e.Mute") === ("~4" -> List(passed + "e.Mute")))
+      .and(found("e.T.kid") === estimate(Count.Finite(16), passed + "e.Kid"))
+      .and(
+        found("e.T.sole") === estimate(
+          Count.Finite(16),
+          "an upper bound, the observed fields' space with no builder at the site: e.Sole"
+        )
       )
-    )
-    val buf = rows.definitionRows.find(_.definition.name == "e.Buf").get
-    (buf.size === "~≤2^33").and(
-      buf.definition.estimated === List(
-        "an upper bound, a builder with no known bound read as building its fields: e.Buf"
-      )
-    )
+  }
+
+  // A recursion through a function's domain has no least fixed point. The class whose equation
+  // takes the function reads the class in its domain as one value, a guess:
+  // - `M`: Boolean^1 = 2. `R`: 2 * (1 + 1) = 4, its own occurrence one value in `next` too.
+  // - `P`: Boolean^1 * 2 = 4, and `Q`, which holds a `P`, 4.
+  def negative = {
+    val found = stored("""package e
+      |final class M(val f: M => Boolean)
+      |final class R(val f: R => Boolean, val next: Option[R])
+      |final class P(val q: Q => Boolean, val b: Boolean)
+      |final class Q(val p: P)
+      |""".stripMargin)
+    def why(name: String) =
+      List(s"a class in the domain of a function it takes read as one value: $name")
+    (found("e.M") === ("~2" -> why("e.M")))
+      .and(found("e.R") === ("~4" -> why("e.R")))
+      .and(found("e.P") === ("~4" -> why("e.P")))
+      .and(found("e.Q") === ("~4" -> why("e.P")))
   }
 
   // A count the size algebra cannot materialize reads as the tier above it, an upper bound

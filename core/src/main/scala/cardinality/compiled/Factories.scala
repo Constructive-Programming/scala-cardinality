@@ -45,14 +45,10 @@ final private[compiled] class Factories(world: World)(using Context) {
         .toOption
         .flatMap(read => ClosedSpaces.count(Shape.Product(read)))
     val made = builders(tree, site)
+    val fields = telling(tree, site)
     if (made.isEmpty)
-      // Estimate: what the observed fields hold, the most any builder could build (rule B).
-      closed(observed(tree, site))
-        .flatMap(space =>
-          Estimates.fallback(
-            s"an upper bound, the observed fields' space with no builder at the site: $name"
-          )(space)
-        )
+      closed(fields)
+        .flatMap(Estimates.fallback(Factories.unbuilt(name))(_))
         .orElse(
           Estimates.fallback(s"a record with no builder at the site read as one value: $name")(
             Card.Exact(Natural.One)
@@ -64,14 +60,14 @@ final private[compiled] class Factories(world: World)(using Context) {
             s"a capability record with no constructor or factory the site may call: $name"
           )
         )
-    else if (toParent(tree))
+    else if (hiding(tree))
       Left(Uncovered(s"a capability record passing a parameter to a parent: $name"))
     else
-      closed(observed(tree, site))
+      closed(fields)
         .toRight(Uncovered(Factories.Unclosed + name))
-        .flatMap(fields =>
+        .flatMap(space =>
           Factories
-            .largest(fields, made.map(_.flatMap(closed)))
+            .largest(space, made.map(_.flatMap(closed)))
             .toRight(
               Uncovered(s"a capability record whose builders' spaces cannot be compared: $name")
             )
@@ -185,9 +181,21 @@ final private[compiled] class Factories(world: World)(using Context) {
     }
 
   /** Whether a class passes a constructor parameter to a parent's constructor, whose state its
-    * members may show: not read here.
+    * members may show: not read here. Estimate: each one passed is read as observed (`telling`).
     */
-  def toParent(tree: ClassDef): Boolean = Shapes.parameters(tree.rhs.constr).exists(passed(tree))
+  def hiding(tree: ClassDef): Boolean =
+    Shapes.parameters(tree.rhs.constr).exists(passed(tree)) &&
+      Estimates.refuses(
+        s"an upper bound, a parameter passed to a parent read as observed: ${tree.symbol.displayFullName}"
+      )
+
+  /** The constructor parameters that may tell two values of a class apart: those the site observes,
+    * and those a parent's members may show.
+    */
+  def telling(tree: ClassDef, site: Symbol, outside: Boolean = false): List[ValDef] = {
+    val seen = observed(tree, site, outside).toSet
+    Shapes.parameters(tree.rhs.constr).filter(p => seen(p) || passed(tree)(p))
+  }
 
   /** Whether a class passes one of its constructor parameters to a parent's constructor. */
   def passed(tree: ClassDef)(p: ValDef): Boolean = {
@@ -286,6 +294,12 @@ final private[compiled] class Factories(world: World)(using Context) {
 }
 
 private[compiled] object Factories {
+
+  /** Estimate: a class with no builder at the site holds at most what its fields that may tell two
+    * values apart do, the most any builder could build (rule B).
+    */
+  def unbuilt(name: String): String =
+    s"an upper bound, the observed fields' space with no builder at the site: $name"
 
   /** Estimate: a builder with no known bound builds at most the observed fields' space, an upper
     * bound (docs/plans/estimates.md); refused where a row reads exactly.

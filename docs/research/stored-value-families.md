@@ -306,7 +306,9 @@ supplied members, register D44.)
 - **Mutual recursion between generic families.** `Ev[A]` inside `Od[A]` inside `Ev[A]` is
   re-entered with no joint fixed point and reads `recursive instantiation not solved: Ev`.
   The non-generic case is solved by the body's solver.
-- **Negative recursion** has no count: `recursion through a function's domain: M`. A recursion
+- **Negative recursion** has no count: `recursion through a function's domain: M`. Where estimates
+  are on, the class in the domain is read as one value, a guess (`M(f: M => Boolean)` is `~2`;
+  docs/plans/estimates.md). A recursion
   through a constructor no reading knows reads `recursion through C, a constructor the estimate
   does not read: M`, even when that constructor is positive.
 - **Recursion through a value's type member** (`x: q.X`) reads `recursion through a type member of

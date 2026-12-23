@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.capacity.{Fixpoint, NothingSize, Size}
 import cardinality.types.Traversals
 import tastyquery.Contexts.Context
@@ -12,7 +13,8 @@ import tastyquery.Types.*
   * widened to its tier where a cycle keeps growing, and completed coinductively through the fields
   * a constructor does not demand.
   *
-  * A cycle through a function's domain has no count, nor has one a lazy field leaves incomplete,
+  * A cycle through a function's domain has no count (estimate: the class that takes the function
+  * reads the one in its domain as one value, a guess), nor has one a lazy field leaves incomplete,
   * one whose widened value its own equation does not reach again (an intersection's bound, a factor
   * of 0, an instantiation it does not settle), or a class read with ever new type arguments.
   *
@@ -38,25 +40,84 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   private def system(
       env: Env,
       self: Option[Instance],
-      reading: Env => Either[String, Held]
+      reading: Env => Either[String, Held],
+      cut: Set[(Instance, Instance)] = Set.empty
   ): Either[String, Held] = {
-    def at(values: Values) = env.copy(system = Some(values))
+    val like = env.copy(system = Some(Values(cut = cut)))
     for {
-      root <- reading(at(Values()))
-      found <- discover(env, root)
-      keys = ordered(found.keys)
-      reaches = Fixpoint.reaches(found.view.mapValues(_.refs).toMap)
-      _ <- keys
-        .collectFirst {
-          case k if found(k).domains.exists(to => to == k || reaches(to)(k)) =>
-            s"recursion through a function's domain: ${k.cls.displayFullName}"
-        }
+      root <- reading(like)
+      found <- discover(like, root)
+      reaches = reaching(found)
+      negative =
+        for {
+          k <- ordered(found.keys)
+          to <- ordered(found(k).domains)
+          if to == k || reaches(to)(k)
+        } yield k -> to
+      _ <- negative
+        .map(_._1.cls.displayFullName)
+        .distinct
+        .find(name =>
+          Estimates.refuses(
+            s"a class in the domain of a function it takes read as one value: $name"
+          )
+        )
+        .map(name => s"recursion through a function's domain: $name")
         .toLeft(())
-      nu <- lazily(found, env.observer)
+      read <-
+        if (negative.isEmpty) solution(like, self, reading, found)
+        else system(env, self, reading, cut ++ negative)
+    } yield read
+  }
+
+  // The classes each class of a system reaches.
+  private def reaching(found: Map[Instance, Held]): Map[Instance, Set[Instance]] =
+    Fixpoint.reaches(found.view.mapValues(_.refs).toMap)
+
+  // The value of `reading` over the least fixed point of the system it reaches.
+  private def solution(
+      env: Env,
+      self: Option[Instance],
+      reading: Env => Either[String, Held],
+      found: Map[Instance, Held]
+  ): Either[String, Held] = {
+    val key = (found.keySet, env.isValue, env.observer, blank(env).cut, Estimates.mode)
+    val (fixed, entries) = fixpoints
+      .getOrElseUpdate(key, Estimates.recording(fixpoint(env, found)))
+    Estimates.replay(entries)
+    for {
+      (values, all) <- fixed
+      read <- reading(env.copy(system = Some(values)))
+    } yield read
+      .copy(size = self.filter(found.contains).fold(read.size)(values.value))
+      .joined(all)
+  }
+
+  // The fixed points solved, each with what it logs: many rows reach one system. Its classes and
+  // how each is read settle it, whichever row reaches it.
+  private val fixpoints = scala.collection.mutable.Map.empty[
+    (
+        Set[Instance],
+        Boolean,
+        Option[Symbol],
+        Set[(Instance, Instance)],
+        Option[Estimates.Direction]
+    ),
+    (Either[String, (Values, List[Held])], List[Estimates.Entry])
+  ]
+
+  // The least fixed point of a system, and each of its equations read over it.
+  private def fixpoint(
+      env: Env,
+      found: Map[Instance, Held]
+  ): Either[String, (Values, List[Held])] = {
+    val keys = ordered(found.keys)
+    for {
+      nu <- lazily(found, env)
       eqs = keys.map(k =>
         k -> ((values: Values) => settled(equation(env)(values)(k), NothingSize)(_.size))
       )
-      values = Fixpoint.solve(eqs, Values(), nu, reaches)
+      values = Fixpoint.solve(eqs, blank(env), nu, reaching(found))
       _ <- keys
         .collectFirst {
           case k if values.blocked.contains(k) => values.blocked(k).about(k.cls.displayFullName)
@@ -70,22 +131,24 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
             s"a recursion whose widening is not settled: ${k.cls.displayFullName}"
         }
         .toLeft(())
-      read <- reading(at(values))
-    } yield read
-      .copy(size = self.filter(found.contains).fold(read.size)(values.value))
-      .joined(all.map(_._2))
+    } yield values -> all.map(_._2)
   }
+
+  // A system's empty values, as every reading of it starts.
+  private def blank(like: Env): Values = Values(cut = like.system.fold(Set.empty)(_.cut))
 
   type Found = Either[String, Map[Instance, Held]]
 
   // A class's equation, read as the system's reading (`like`) is: for a value row (`isValue`) or a
   // definition's, for an observer or not.
-  private def equation(like: Env)(values: Values)(k: Instance): Either[String, Held] =
+  private def equation(like: Env)(values: Values)(k: Instance): Either[String, Held] = {
+    val own = Some(values.copy(reader = Some(k)))
     expand(
       k.cls,
       k.arguments,
-      Env(Map.empty, k.cls, isValue = like.isValue, observer = like.observer, system = Some(values))
+      Env(Map.empty, k.cls, isValue = like.isValue, observer = like.observer, system = own)
     )
+  }
 
   // The classes a system reads from what `root` reads.
   def discover(like: Env, root: Held): Found =
@@ -100,7 +163,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
     else if (found.keys.count(_.cls == k.cls) >= Equations.Instantiations)
       Left(s"a class a system reads with ever new type arguments: ${k.cls.displayFullName}")
     else
-      equation(like)(Values())(k).flatMap { held =>
+      equation(like)(blank(like))(k).flatMap { held =>
         ordered(held.refs).foldLeft(Right(found.updated(k, held)): Found) { (acc, next) =>
           acc.flatMap(discovered(like)(next, _))
         }
@@ -110,13 +173,16 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   // constructors and a family's subtypes.
   private def lazily(
       found: Map[Instance, Held],
-      observer: Option[Symbol]
+      like: Env
   ): Either[String, Fixpoint.Lazy[Instance, Values]] =
-    Traversals.sequence(found.keys.toList.map(k => constructors(k, observer).map(k -> _))).map {
+    Traversals.sequence(found.keys.toList.map(k => constructors(k, like).map(k -> _))).map {
       owned =>
         val arms = owned.collect { case (k, Some(arms)) => k -> arms }.toMap
         Fixpoint.Lazy(
-          arms = arms.map((k, fields) => k -> fields.map(arm(found.keySet))),
+          // A class its equation reads as one value continues no cycle there.
+          arms = arms.map((k, fields) =>
+            k -> fields.map(arm(found.keySet.filterNot(to => blank(like).cut(k -> to))))
+          ),
           parents = found.collect { case (k, held) if !arms.contains(k) => k -> held.refs.toList }
         )
     }
@@ -125,10 +191,15 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   // field) or a concrete class's own; a family has none, nor a class its builders build.
   private def constructors(
       k: Instance,
-      observer: Option[Symbol]
+      like: Env
   ): Either[String, Option[List[(List[Type], Env)]]] =
     World.tree(k.cls).flatMap { tree =>
-      val inside = Env(k.cls.typeParams.zip(k.arguments).toMap, k.cls, observer = observer)
+      val inside = Env(
+        k.cls.typeParams.zip(k.arguments).toMap,
+        k.cls,
+        observer = like.observer,
+        system = Some(blank(like).copy(reader = Some(k)))
+      )
       if (World.isEnumClass(k.cls))
         cases(tree, inside).map(found => Some(found.map(_.fold(Nil -> inside)(fields.tupled))))
       // A family, or a class its builders build (`restricted`), is read through what it names.
@@ -203,10 +274,12 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
     }
   }
 
-  private def sized(types: List[Type], env: Env)(values: Values): Size =
-    settled(each(types, env.copy(system = Some(values))), NothingSize)(Algebra.product(_).size)
+  private def sized(types: List[Type], env: Env)(values: Values): Size = {
+    val own = values.copy(reader = env.system.flatMap(_.reader))
+    settled(each(types, env.copy(system = Some(own))), NothingSize)(Algebra.product(_).size)
+  }
 
   private def names(tpe: Type, env: Env): Set[Instance] =
-    settled(of(tpe, env.copy(system = Some(Values()))), Set.empty[Instance])(_.refs)
+    settled(of(tpe, env), Set.empty[Instance])(_.refs)
 
 }
