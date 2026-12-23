@@ -26,7 +26,7 @@ private[inhabitation] object ContextModels {
 
   private val MaxOccurrences = 10
   private val MaxSteps = 100000
-  private val Nothing = "scala.Nothing"
+  val Nothing = "scala.Nothing"
 
   def satisfiable(shapes: List[Shape]): Boolean =
     !shapes.exists(Shape.exists(_) {

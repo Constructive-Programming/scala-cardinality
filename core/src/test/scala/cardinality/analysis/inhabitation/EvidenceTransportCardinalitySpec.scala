@@ -21,6 +21,9 @@ class EvidenceTransportCardinalitySpec extends Specification {
       is a bound where it is supplied                                    $declaredBound
       is none where a body or a callable asks for it unsupplied          $declaredAsked
       report two bounds of one type, and a proof handed to a callable    $declaredRefused
+    A proof a goal is handed
+      is read where the body built is given it                           $handed
+      has no value for a callable met outside that body                  $handedAside
     Constraints and unsupported relationships
       do not merge binders without supplied evidence                     $absent
       do not use evidence mentioned only in a result                     $resultOnly
@@ -145,14 +148,12 @@ class EvidenceTransportCardinalitySpec extends Specification {
           Count.Finite(16)
       )
 
-  // A body handed a proof later may call what asks for one; `Other` and `Tag` may be related; a
-  // bounded E is below more than its proofs say; `ask` chooses its T; `Nothing` is below every E.
+  // A callable may hand its argument a proof; `Other` and `Tag` may be related; a bounded E is below more than its proofs say; `ask` chooses its T; `Nothing` is below every E.
   def declaredRefused = {
     def refused(signature: String) =
       declaring(signature) must beLike { case Count.Unresolved(_) => ok }
     refused("def use[E](t: Tag, ev: Tag <:< E, ev2: Other <:< E): E")
       .and(refused("def use[E](f: ((Tag <:< E) => E) => Boolean): Boolean"))
-      .and(refused("def use[E](x: Boolean): (Tag <:< E) => E"))
       .and(refused("def use[E](h: Unit => Holder[E], f: (Tag <:< E) => Boolean): Boolean"))
       .and(refused("def use(f: (Tag <:< Other) => Boolean): Boolean"))
       .and(refused("def use[E <: Tag](f: (E <:< Tag) => Boolean): Boolean"))
@@ -160,11 +161,55 @@ class EvidenceTransportCardinalitySpec extends Specification {
       .and(refused("def use[E](f: (Nothing <:< E) => Boolean): Boolean"))
   }
 
+  private val records = """trait Up[E] { def up(t: Tag)(ev: Tag <:< E): E }
+    |trait Pick[E] { def pick(b: Boolean)(ev: Tag <:< E): Boolean }
+    |""".stripMargin
+
+  // `ev` of the `Tag` of either Boolean `x` gives, 2^2, or of either `t.on` and `x` give, 2^(2 · 2);
+  // `pick` has no use of its proof, 2^(2 · 2). From `u: Up[E]` an E is `ev` or `u.up` of either
+  // `Tag`, per `t.on`: 4^2. An `Err` is its three members: `pure(a)`, `raise(e)`, and `catches` as
+  // `pure(a)`, `catches(a)(ev)` or `raise` of either `Tag`: 1 · 1 · 4.
+  def handed =
+    (declaring("def use[E](x: Boolean): (Tag <:< E) => E") === Count.Finite(4))
+      .and(declaring(records + "def use[E](x: Boolean): Up[E]") === Count.Finite(16))
+      .and(declaring(records + "def use[E](x: Boolean): Pick[E]") === Count.Finite(16))
+      .and(declaring(records + "def use[E](u: Up[E]): Up[E]") === Count.Finite(16))
+      .and(declaring("def use[F[_], E](F: Err[F, E]): Err[F, E]") === Count.Finite(4))
+      .and(declaring("def use[A, B](a: A): (A =:= B) => B") === Count.Finite(1))
+      .and(declaring("def use[A, B, C](a: A): (A =:= B) => C") === Count.Finite(0))
+      .and(declaring("def use[A](x: Boolean): [B] => (A =:= B) => A => B") === Count.Finite(1))
+
+  // `ee` alone, and the constants: `EE <: E` puts no `Tag` below E. A proof composes (1) and does
+  // not turn round (0). `B =:= A` makes either A a B (2). Refused: that a B below `A & C` is below
+  // A, which no proof says; beside `Other <:< E` the two classes may be related, as in a chain
+  // through one (`A <: Tag <: C`); a proof a callable hands its argument.
+  def handedAside = {
+    def refused(signature: String) = declaring(signature) must beLike {
+      case Count.Unresolved(reasons) => reasons.exists(_.contains("no available proof")) must beTrue
+    }
+    (declaring("def use[EE <: E, E](ee: EE, f: (Tag <:< E) => E): E") === Count.Finite(1))
+      .and(
+        declaring("def use[EE <: E, E](ee: EE, f: (Tag <:< E) => Boolean): Boolean") ===
+          Count.Finite(2)
+      )
+      .and(declaring("def use[A, B](x: A, f: (A =:= B) => B): B") === Count.Finite(0))
+      .and(
+        declaring("def use[A, B, C](ab: A <:< B, bc: B <:< C): A <:< C") === Count.Finite(1)
+      )
+      .and(declaring("def use[A, B](ab: A <:< B): B <:< A") === Count.Finite(0))
+      .and(declaring("def use[A, C, B <: A & C](a: A): A => (B =:= A) => B") === Count.Finite(2))
+      .and(refused("def use[A, C, B <: A & C]: B <:< A"))
+      .and(refused("def use[E](ev: Other <:< E, f: (Tag <:< E) => Boolean): Boolean"))
+      .and(refused("def use[A, C](a: A <:< Tag, c: Tag <:< C): A <:< C"))
+      .and(refused("def use[A, B, R](x: A, f: ((A =:= B) => R) => R): R"))
+  }
+
   def absent =
     count("def use[A, B](x: A): B = ???") === Count.Finite(0)
 
+  // Nothing makes the proof, nor a B.
   def resultOnly =
-    unsupported("def use[A, B](x: A): (A =:= B, B) = ???", "no available proof")
+    count("def use[A, B](x: A): (A =:= B, B) = ???") === Count.Finite(0)
 
   def inaccessible =
     count(

@@ -40,17 +40,23 @@ alongside them.
 - A **declared type** beside a type parameter without bounds is read by its key, its name over its
   arguments' keys. `Throwable <:< Throwable` holds of itself and carries nothing. A supplied
   `A <:< Option[B]` or `Throwable <:< E` is the bound it states, over the values the key names; two
-  different bounds of one type remain `?`. Where no proof is supplied, and no callable, case or
-  binder may supply one, a proof asked for has no value: `catchNonFatal(a)(ev: Throwable <:< E)`
-  is never called for an E the body does not choose. A goal that is itself handed such a proof
-  (building a `MonadError[F, E]`) remains `?`.
+  different bounds of one type remain `?`.
+- A proof **asked for** is judged where it is needed. A function the goal builds is handed its
+  proofs: building a `MonadError[F, E]`, the body of `catchNonFatal(a)(ev: Throwable <:< E)` reads
+  `ev`, and no other member does. A proof the context does not hold has no value where none can be
+  composed. A proof is a chain of the available ones, so there is none when the types above its left
+  side, or those below its right side, are all type parameters without a structural bound: every
+  step from them is known. An equality needs a chain each way. So `catchNonFatal` is never called for
+  an E the body does not choose, `EE <: E` in scope included. Otherwise the proof remains `?`: a
+  declared type at both ends of a chain (`Other <:< E` in scope, `Tag <:< E` asked for, where `Tag`
+  may be an `Other`), an intersection or `Nothing` on a side, or a proof held in what a key names.
 - Equality is propagated through the supported shape algebra, including arrows. An ordinary
   opaque callable remains opaque; equality evidence does not make it an identity function.
 - Nonreflexive subtype evidence supports atomic values and products only. Sums, callables,
   variance/lifting and higher-order interactions remain `?`, even when an obvious coercion
   could be written. This prevents the solver from silently omitting additional coercion paths.
-- A proof under a sum or returned by a callable is not an available assumption. Relationships
-  that cannot be established from the actual context remain `?`. The counter does not merge
+- A proof under a sum, returned by a callable or handed by one to its argument is not an available
+  assumption, and a context that holds one remains `?`. The counter does not merge
   two type binders merely because their evidence type appears in the result.
 - Without any evidence, distinct binders remain independent; `x: A` alone supplies no `B`.
   Scope discovery and accessibility still precede the evidence rules.

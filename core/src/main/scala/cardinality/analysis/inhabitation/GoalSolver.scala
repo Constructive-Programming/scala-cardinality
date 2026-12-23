@@ -191,7 +191,7 @@ final private[inhabitation] class GoalSolver(
     val evidence = EvidenceAnalysis
       .context(live(flat).map(_.shape), valued)
       .fold(reason => throw new Inhabitation.Unsupported(reason), identity)
-    val rewrite = rewriting(evidence)
+    val rewrite = (shape: Shape) => settled(evidence.supplied(shape))
     // An available proof stays in the environment, so a value a later split or binder brings is
     // read under it too.
     val viewed = (value: Value) => withViews(value, evidence, rewrite)
@@ -203,7 +203,10 @@ final private[inhabitation] class GoalSolver(
     evidence.lowers(target).map(rewriting(evidence))
 
   private def rewriting(evidence: EvidenceAnalysis.Context)(shape: Shape): Shape =
-    evidence.rewrite(shape).fold(reason => throw new Inhabitation.Unsupported(reason), identity)
+    settled(evidence.rewrite(shape))
+
+  private def settled(shape: Either[String, Shape]): Shape =
+    shape.fold(reason => throw new Inhabitation.Unsupported(reason), identity)
 
   // A view is the same value read as a supertype, once: a structural one is flattened or split
   // like a value, and must not come back after it was eliminated. The fields a view is flattened
@@ -405,6 +408,7 @@ final private[inhabitation] class GoalSolver(
         val planner = new NeutralSaturation.Planner(
           lowers(recorded.evidence),
           recorded.evidence.views,
+          recorded.evidence.unprovable,
           shape => polymorphic.exists(poly => builds(poly, shape, shapes))
         )
         planner.plan(
@@ -443,6 +447,13 @@ final private[inhabitation] class GoalSolver(
       case Singleton(_, _) => List(Rule(Nil))
       case Product(fields) =>
         List(Rule(fields.map(goal(env, _))))
+      // One the environment proves is `Unit` by now.
+      case _: Evidence =>
+        Option
+          .unless(recorded.evidence.unprovable(target))(
+            Rule(Nil, Some(EvidenceAnalysis.Unproved))
+          )
+          .toList
       case Function(parameters, result) =>
         List(Rule(List(goal(env ++ binders(parameters, id), result))))
       // A polymorphic goal is built for binders no one chooses: fresh rigid atoms (skolems).

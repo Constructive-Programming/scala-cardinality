@@ -22,8 +22,11 @@ import Inhabitation.Shape.*
   * lets the binder's goal be built as the bound.
   *
   * A side that is a declared type is its key. A proof supplied beside one is a bound: the atom
-  * beside the key is bounded by the values the key names. One a callable asks for is proved by the
-  * same proof supplied, and where no proof is supplied or may be, by none (`unproved`).
+  * beside the key is bounded by the values the key names.
+  *
+  * A proof a shape asks for is judged where it is needed: `Unit` where the environment proves it,
+  * else itself, since a function the goal builds may be handed it further in. As a goal it has no
+  * value where nothing available may give one (`Context.unprovable`).
   */
 private[cardinality] object EvidenceAnalysis {
 
@@ -59,40 +62,21 @@ private[cardinality] object EvidenceAnalysis {
     case _                    => false
   }
 
-  /** The proofs a goal's environment makes available: how they rewrite a shape, the types a value
-    * may be read as, the types whose values are among a goal's (`SubtypeClosure.covered`), the
-    * structural types a goal may be built as, and whether a goal's values — its own values and the
-    * views read beside them — interact with the proofs in a way the solver counts.
+  /** The proofs a goal's environment makes available: how they rewrite a goal and a value supplied
+    * (refused where it may give a proof not available yet), whether a proof has none, the types a
+    * value may be read as, the types whose values are among a goal's (`SubtypeClosure.covered`),
+    * the structural types a goal may be built as, and whether a goal's values — its own values and
+    * the views read beside them — interact with the proofs in a way the solver counts.
     */
   final case class Context(
       rewrite: Shape => Either[String, Shape],
+      supplied: Shape => Either[String, Shape],
+      unprovable: Shape => Boolean,
       views: Shape => List[Shape],
       covered: Shape => List[Shape],
       lowers: Shape => List[Shape],
       validate: (List[Shape], List[Shape], Shape) => Either[String, Unit]
   )
-
-  /** A measured declaration with every proof between a type parameter and a declared type that it
-    * asks for, or that a callable of its environment does, read as an empty type: a parameter
-    * without bounds is related to a declared type by a supplied proof alone. Unchanged where a
-    * proof is supplied, or may be: by a callable, a case or a binder, or in what a key names.
-    */
-  def unproved(
-      bindings: List[Inhabitation.Binding],
-      result: Shape,
-      values: Shape => Option[Shape]
-  ): (List[Inhabitation.Binding], Shape) = {
-    val shapes = bindings.map(_.shape)
-    val asked = (result :: shapes).exists(Shape.exists(_) {
-      case proof: Evidence => named(proof)
-      case _               => false
-    })
-    def offered = gives(result, supplied = false) || shapes.exists(gives(_, supplied = true)) ||
-      hidden((result :: shapes).flatMap(keys), Set.empty, values)
-    if (asked && !offered)
-      (bindings.map(b => b.copy(shape = emptied.get(b.shape))), emptied.get(result))
-    else (bindings, result)
-  }
 
   private def named(proof: Evidence): Boolean = declared(proof.left) || declared(proof.right)
 
@@ -100,13 +84,6 @@ private[cardinality] object EvidenceAnalysis {
   private def declared(side: Shape): Boolean = side match {
     case Applied(head: Inhabitation.Head.Nominal, _) => head != Shape.Meet
     case _                                           => false
-  }
-
-  private val emptied = Shape.cata[Shape] { (node, kids) =>
-    node match {
-      case proof: Evidence if named(proof) => Sum(Nil)
-      case _                               => Shape.rebuild(node, kids)(identity)
-    }
   }
 
   // Whether a proof is among what a shape gives where it is `supplied`, now or once a callable is
@@ -137,6 +114,9 @@ private[cardinality] object EvidenceAnalysis {
 
   private val Hidden = 256
 
+  /** Why a proof is not read. */
+  val Unproved = "unsupported evidence constraint: no available proof for distinct binders"
+
   def context(shapes: List[Shape], values: Shape => Option[Shape]): Either[String, Context] =
     for {
       written <- AvailableProofs.extract(shapes)
@@ -144,16 +124,29 @@ private[cardinality] object EvidenceAnalysis {
       equality = new EqualityClosure(proofs)
       subtypes = new SubtypeClosure(proofs, equality, written.toSet)
       _ <- SupportedInteractions.consistent(subtypes)
-    } yield Context(
+    } yield {
       // Without a proof nothing is rewritten, and only a proof a shape asks for is judged.
-      shape =>
+      def rewrite(shape: Shape) =
         if (proofs.isEmpty && !shape.holdsEvidence) Right(shape)
-        else equality.settle(shape).flatMap(discharged.get(_)(equality, subtypes)),
-      subtypes.views,
-      subtypes.covered,
-      subtypes.lowers,
-      SupportedInteractions.validate(_, _, _, subtypes)
-    )
+        else equality.settle(shape).flatMap(discharged.get(_)(equality, subtypes))
+      lazy val concealed = hidden(shapes.flatMap(keys), Set.empty, values)
+      Context(
+        rewrite,
+        shape =>
+          rewrite(shape).filterOrElse(
+            read => !read.holdsEvidence || !gives(read, supplied = true),
+            Unproved
+          ),
+        {
+          case proof: Evidence => subtypes.unprovable(proof) && !concealed
+          case _               => false
+        },
+        subtypes.views,
+        subtypes.covered,
+        subtypes.lowers,
+        SupportedInteractions.validate(_, _, _, subtypes)
+      )
+    }
 
   private object AvailableProofs {
 
@@ -232,6 +225,9 @@ private[cardinality] object EvidenceAnalysis {
       .toMap
 
     def canonical(shape: Shape): Shape = representatives.getOrElse(shape, shape)
+
+    /** The types proved equal to a type, itself included. */
+    def same(shape: Shape): List[Shape] = closure.reachable(shape)
 
     def proves(proof: Evidence): Boolean = canonical(proof.left) == canonical(proof.right)
 
@@ -358,6 +354,30 @@ private[cardinality] object EvidenceAnalysis {
     def proves(proof: Evidence): Boolean =
       written(proof) || views(proof.left).contains(equality.canonical(proof.right)) ||
         lowers(proof.right).contains(proof.left)
+
+    /** Whether no proof can be built of one no available proof gives. A proof is a chain of the
+      * available ones, so there is none where the types above the left side, or those below the
+      * right one, are all type parameters without a structural bound: every step from them is
+      * known. An intersection a proof names is below its parts without one, so the types below a
+      * type are then not all known. An equality is a proof each way.
+      */
+    def unprovable(proof: Evidence): Boolean =
+      apart(proof.left, proof.right) || (proof.equality && apart(proof.right, proof.left))
+
+    private def apart(low: Shape, high: Shape): Boolean =
+      !universal(low) && !universal(high) &&
+        (reachable(low).forall(free(_, upper)) ||
+          (!endpoints.exists(universal) && below(high).forall(free(_, lower))))
+
+    private def free(shape: Shape, bounds: Map[Shape, List[Shape]]): Boolean =
+      !bounds.contains(shape) && equality.same(shape).forall(_.isInstanceOf[Atom])
+
+    // `Nothing` is below every type, and an intersection below its parts.
+    private def universal(side: Shape): Boolean = side match {
+      case Applied(head, _) =>
+        head == Shape.Meet || head == Inhabitation.Head.Nominal(ContextModels.Nothing)
+      case _ => false
+    }
 
   }
 
@@ -493,10 +513,9 @@ private[cardinality] object EvidenceAnalysis {
       equality: EqualityClosure,
       subtypes: SubtypeClosure
   ): Either[String, Shape] =
-    AvailableProofs.validate(proof).flatMap { _ =>
+    AvailableProofs.validate(proof).map { _ =>
       val proved = if (proof.equality) equality.proves(proof) else subtypes.proves(proof)
-      if (proved) Right(Product(Nil))
-      else Left("unsupported evidence constraint: no available proof for distinct binders")
+      if (proved) Product(Nil) else proof
     }
 
 }

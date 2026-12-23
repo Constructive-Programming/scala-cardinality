@@ -81,11 +81,13 @@ private[cardinality] object NeutralSaturation {
 
   /** The planning one goal does. `lowers` gives the structural types a goal of a type may also be
     * built as, and `polymorphic` whether a polymorphic input may build a type: neither is a neutral
-    * this enumerates. `views` gives the types a value of a type may be read as.
+    * this enumerates. `views` gives the types a value of a type may be read as, and `unprovable`
+    * whether a proof has no value.
     */
   final class Planner(
       lowers: Shape => List[Shape],
       views: Shape => List[Shape],
+      unprovable: Shape => Boolean,
       polymorphic: Shape => Boolean
   ) {
 
@@ -93,7 +95,12 @@ private[cardinality] object NeutralSaturation {
       * or not yet, and the refusals.
       */
     def plan(values: List[(List[String], Shape)], paths: List[Path]): Plan = {
-      val terms = new Terms(values, paths.filterNot(p => eliminable(p.output)), lowers, polymorphic)
+      val terms = new Terms(
+        values,
+        paths.filterNot(p => eliminable(p.output)),
+        shape => lowers(shape).nonEmpty || polymorphic(shape),
+        unprovable
+      )
       val graph = new Graph(paths, views)
       val readings = paths.filter(p => eliminable(p.output)).map { path =>
         val arguments =
@@ -123,8 +130,8 @@ private[cardinality] object NeutralSaturation {
   final private class Terms(
       values: List[(List[String], Shape)],
       producers: List[Path],
-      lowers: Shape => List[Shape],
-      polymorphic: Shape => Boolean
+      built: Shape => Boolean,
+      unprovable: Shape => Boolean
   ) {
     private val known = mutable.Map.empty[Shape, Either[Refusal, List[Neutral]]]
     private val cyclic = mutable.Set.empty[Shape]
@@ -138,12 +145,13 @@ private[cardinality] object NeutralSaturation {
         Right(Nil)
       case _: Atom | _: Applied                   => known.getOrElse(shape, atomic(shape, open))
       case _: Function | _: Existential | _: Poly => Left(Refusal.HigherOrder)
+      case proof: Evidence if unprovable(proof)   => Right(Nil)
       case _                                      => Left(Refusal.Unenumerated)
     }
 
     // Only a reading made outside every cycle is final: one inside reads its ancestor as empty.
     private def atomic(shape: Shape, open: Set[Shape]): Either[Refusal, List[Neutral]] =
-      if (lowers(shape).nonEmpty || polymorphic(shape)) Left(Refusal.Unenumerated)
+      if (built(shape)) Left(Refusal.Unenumerated)
       else {
         val variables = values.collect { case (path, `shape`) => Neutral.Variable(path) }
         val applications = producers.filter(_.output == shape).map { producer =>
