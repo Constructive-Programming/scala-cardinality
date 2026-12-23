@@ -145,15 +145,11 @@ class TypeParametersSpec extends Specification {
 
   // `Hold`'s constructor takes a Boolean, 2, whatever F is. `Held`'s one position is a rigid
   // application: the shape model counts what the caller supplies, `fa` alone, 1.
-  // `Co`'s F is covariant: `F[Some[Int]]` is an `F[Option[Int]]` too, which a rigid application
-  // does not say, so its row is not read.
+  // `Co`'s F is covariant, which relates two `Co` types and no two applications of F: scalac takes no
+  // `F[Some[Int]]` for an `F[Option[Int]]`. Each position has its own argument alone, 1.
   private def constructors =
-    (List("Hold.<init>", "Held.<init>").map(count) === List(2, 1).map(Count.Finite(_)))
-      .and(
-        uncovered("Co.<init>") must startWith(
-          "a type parameter of another kind than an invariant F[_]"
-        )
-      )
+    List("Hold.<init>", "Held.<init>", "Co.<init>").map(count) ===
+      List(2, 1, 1).map(Count.Finite(_))
 
   // `lift: ∀M. M => M` is the identity, which tells nothing: `Lift.get` is one of 2 Booleans.
   // `pick: ∀M. (M, M) => M` picks its first or second argument, so a `Pick` has 2 values; with

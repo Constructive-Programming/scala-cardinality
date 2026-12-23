@@ -2,10 +2,10 @@ package cardinality.compiled
 
 import scala.collection.mutable
 
-import cardinality.analysis.BuiltinTypes
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.inhabitation.{Card, PolymorphicMembers}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
+import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.OpenLevel
@@ -721,7 +721,7 @@ private[compiled] object Shapes {
     * head over its arguments' identities (`key`). A proper parameter with bounds is an atom too,
     * its bounds being proofs beside it (`Bounds`). A constructor with a bound, or with a variance
     * on a parameter of its own, is refused (hkt: a bound or a variance constrains which
-    * constructors instantiate it); one declared variant itself is not read yet.
+    * constructors instantiate it).
     */
   def binder(owner: Symbol, parameter: TypeParamSymbol, copies: List[Symbol] = Nil)(using
       Context
@@ -745,13 +745,8 @@ private[compiled] object Shapes {
     // of its applications is left out.
     else if ((parameter :: copies).exists(Shapes.variant))
       guessed("variant higher-kinded parameter requires subtyping between applications", Invariant)
-    else if (constructor(parameter)) Right(Shape.Constructor(id))
-    else
-      Left(
-        Unread.Uncovered(
-          s"a type parameter of another kind than an invariant F[_]: ${parameter.name}"
-        )
-      )
+    // A class's `+F[_]` relates the class's types, not two applications of `F`.
+    else Right(Shape.Constructor(id))
   }
 
   // Bounds that say nothing: `Nothing` below and `Any` above, or for a constructor a type lambda
@@ -792,18 +787,6 @@ private[compiled] object Shapes {
   private def binding(ref: TypeRef, binder: Symbol, env: Env)(using
       Context
   ): Either[Unread, Shape] = holding(ref, binder, env).getOrElse(env.binding(binder))
-
-  // Whether a parameter whose bounds say nothing and which declares no variance on a parameter of
-  // its own is a constructor (`F[_]`, `F[_[_]]`), and not itself declared `+F[_]` or `-F[_]` (a
-  // class's: its applications are related by subtyping).
-  private def constructor(parameter: TypeParamSymbol): Boolean = {
-    val invariant = parameter match {
-      case declared: ClassTypeParamSymbol =>
-        declared.declaredVariance == tastyquery.Modifiers.Variance.Invariant
-      case _ => true
-    }
-    invariant && parameter.declaredBounds.high.isInstanceOf[TypeLambda]
-  }
 
   export TypeBoundsFacts.*
 

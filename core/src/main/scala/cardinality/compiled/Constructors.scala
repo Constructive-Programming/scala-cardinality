@@ -42,11 +42,10 @@ import tastyquery.Types.{AppliedType, ByNameType, Type, TypeRef}
   *     (`secondary`).
   *
   * A bounded type parameter's bounds are proofs, as a method's are (`Bounds`). Not read yet, where
-  * a position names it: a type parameter declared variant, or a constructor with a bound; a
-  * position the method side refuses for another reason than recursion, or whose type is not
-  * estimable; one the estimate does not read; evidence beside a top. An anonymous contextual
-  * parameter is a position like any other once `Readings` has found search selects it
-  * (`Readings#searched`).
+  * a position names it: a constructor with a bound; a position the method side refuses for another
+  * reason than recursion, or whose type is not estimable; one the estimate does not read; evidence
+  * beside a top. An anonymous contextual parameter is a position like any other once `Readings` has
+  * found search selects it (`Readings#searched`).
   */
 final private[compiled] class Constructors(shapes: Shapes, stored: Stored, receivers: Receivers)(
     using Context

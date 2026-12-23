@@ -3068,7 +3068,8 @@ types), cats-eo 197 (2 more: `Array[Int] | Null`; `S & B` refused as before), fi
 `Shapes.binder` refuses a higher-kinded parameter with a bound, or with a variance on a parameter
 of its own, with the old reasons (`types/Kinds.refusal`); the bounds are read, not the spelling,
 so a written `F[_] <: Any` says nothing (the old front end refused it; no row of the inputs has
-one). A parameter declared `+F[_]` itself, and a constructor of constructors, stay uncovered. A
+one). A parameter declared `+F[_]` itself, and a constructor of constructors, stay uncovered (both
+are read since; `+F[_]` as of 2026-12-24). A
 capability's own constructor keeps the uncovered reason: the old front end reads it as rigid
 whatever it declares (`MemberSyntax`). A type parameter that is not read is now kept in
 `Shapes.Env.unread`, its reason that of a type that names it only (`Env.binds`, `Env.binding`),
