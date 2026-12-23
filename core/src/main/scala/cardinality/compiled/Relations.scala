@@ -171,7 +171,7 @@ final private[compiled] class Relations(
   // Whether a declaration of `c` or an ancestor, as `c` sees it (implemented there or not), is a
   // member of the site's name and arity that varies across instances.
   private def varies(c: ClassSymbol, site: TermSymbol, declared: TermSymbol): Boolean = {
-    val member = declared.overridingSymbol(c).getOrElse(declared)
+    val member = Receivers.resolved(declared, c)
     !member.isSynthetic && member.name == site.name &&
     arity(member) == arity(site) &&
     (member.isAbstractMember || world.overriding(c, member) == ClosedProgram.Overriding.Supplied)

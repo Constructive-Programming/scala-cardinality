@@ -215,7 +215,8 @@ private[compiled] object OpenRecords {
   private def terms(line: List[ClassSymbol], c: ClassSymbol)(using Context): List[TermSymbol] =
     line
       .flatMap(_.declarations)
-      .collect { case m: TermSymbol => m.overridingSymbol(c).getOrElse(m) }
+      .collect { case m: TermSymbol => Receivers.resolved(m, c) }
+      .collect { case m: TermSymbol => m }
       .distinct
       .filter { m =>
         !m.isPrivate && !m.isSynthetic && !World.isConstructor(m) && !m.isModuleVal &&
@@ -224,7 +225,7 @@ private[compiled] object OpenRecords {
 
   // A type member no alias in the class's line fixes.
   private def abstractType(c: ClassSymbol, t: TypeMemberSymbol)(using Context): Boolean =
-    t.overridingSymbol(c).getOrElse(t) match {
+    Receivers.resolved(t, c) match {
       case seen: TypeMemberSymbol =>
         seen.typeDef.isInstanceOf[TypeMemberDefinition.AbstractType]
       case _ => false

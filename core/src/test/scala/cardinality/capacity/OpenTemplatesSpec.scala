@@ -13,6 +13,7 @@ class OpenTemplatesSpec extends Specification {
   def is = s2"""
     Open templates
       meet in the tuple of all their members                     $intersections
+      hold a member a parent declares again once                 $again
       are refused in a meet that is not read, which says why     $refused
       add up in a union                                          $unions
   """
@@ -81,6 +82,40 @@ class OpenTemplatesSpec extends Specification {
       .and(found(("UPR", Class)) === "4")
       .and(found(("UGH", Class)) === "8")
       .and(found(("UAC", Class)) === "0")
+  }
+
+  // A member a parent declares again or implements is one member of what extends that parent, the
+  // nearest one: `UB` and `UC` hold `m: Boolean`, 2 (`UC` read 4, each declaration of `m` a member).
+  // `E` inherits `D`'s `true` and `G` the `true` `F` narrows `m` to, 1 each; `N` takes `M`'s code for
+  // `A`'s abstract `m`, 1; `H` makes `D`'s code abstract again, 2. `Q` inherits the alias `P` gives
+  // `T`, so its `t` is a Boolean, 2 (it was refused as an abstract type member).
+  def again = {
+    val found = rows(
+      """|trait A { def m: Boolean }
+         |trait B extends A { def m: Boolean }
+         |trait C extends B
+         |trait D extends A { def m: Boolean = true }
+         |trait E extends D
+         |trait F extends A { def m: true }
+         |trait G extends F
+         |trait M { def m: Boolean = true }
+         |trait N extends A with M
+         |trait H extends D { def m: Boolean }
+         |trait I extends H
+         |trait O { type T; def t: T }
+         |trait P extends O { type T = Boolean }
+         |trait Q extends P
+         |final case class UB(x: B)
+         |final case class UC(x: C)
+         |final case class UE(x: E)
+         |final case class UG(x: G)
+         |final case class UN(x: N)
+         |final case class UI(x: I)
+         |final case class UQ(x: Q)
+         |""".stripMargin
+    )
+    List("UB", "UC", "UE", "UG", "UN", "UI", "UQ").map(n => found((n, Class))) ===
+      List("2", "2", "1", "1", "1", "2", "2")
   }
 
   // Refused: a member two parts declare apart (`UD`: `Boolean` and `Int`; `UCA`: concrete in

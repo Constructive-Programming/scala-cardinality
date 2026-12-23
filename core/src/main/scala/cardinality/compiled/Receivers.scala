@@ -163,8 +163,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   // given.
   private def hiddenField(c: ClassSymbol, parent: ClassSymbol): Boolean =
     fields(parent).exists { field =>
-      !field.isPublic || Try(resolved(field, c.linearization, c)).toOption.flatten
-        .exists(_ != field)
+      !field.isPublic || Try(Receivers.resolved(field, c)).toOption.exists(_ != field)
     }
 
   // Whether the template, or a class it extends, passes the arguments of `parent`'s constructor.
@@ -184,33 +183,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   // one refuses the template first, in `inherits`).
   private def free(c: ClassSymbol, member: TermSymbol): Boolean =
     member.isParamAccessor && member.owner != c && !passed(c, member.owner.asClass)
-
-  // The member `c` has where `member` is declared: the first one along its linearization that
-  // matches it, unless that one is abstract and a concrete one matches in a parent it does not
-  // extend (mixed in beside it), which implements it. An abstract declaration in a class that
-  // extends the concrete one's makes the member abstract again.
-  private def resolved(
-      member: TermOrTypeSymbol,
-      line: List[ClassSymbol],
-      c: ClassSymbol
-  ): Option[TermOrTypeSymbol] = {
-    val matching = line.flatMap(member.matchingSymbol(_, c))
-    matching.headOption.map { first =>
-      if (!abstractLike(first)) first
-      else
-        matching
-          .find { other =>
-            !abstractLike(other) && !first.owner.asClass.isSubClass(other.owner.asClass)
-          }
-          .getOrElse(first)
-    }
-  }
-
-  // A member each class extending the template gives: an abstract one, or a deferred given.
-  private def abstractLike(member: TermOrTypeSymbol): Boolean = member match {
-    case term: TermSymbol => term.isAbstractMember || Receivers.deferred(term)
-    case other            => other.isAbstractMember
-  }
 
   // `abstract final` is legal and implements nothing.
   private def fixed(c: ClassSymbol): Boolean =
@@ -235,7 +207,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       )
     else
       try {
-        val line = c.linearization
         Right(
           World
             .ancestors(c)
@@ -245,7 +216,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
               case member: TermSymbol if member.isModuleVal || Receivers.accessor(member) => false
               case member                                                                 =>
                 !member.isPrivate && !member.isSynthetic && !World.isConstructor(member) &&
-                resolved(member, line, c).contains(member)
+                Receivers.resolved(member, c) == member
             }
             .distinct
         )
@@ -294,7 +265,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       tree.rhs.body.collect {
         case member: ValOrDefDef if !Receivers.open(member) => member.symbol
       } ++ inherited(tree.symbol).getOrElse(Nil).collect {
-        case member: TermSymbol if !abstractLike(member) => member
+        case member: TermSymbol if !Receivers.abstractLike(member) => member
       }
     )
 
@@ -578,7 +549,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
 
   // An inherited member a subclass supplies: abstract, overridden, or a free parent field.
   private def varies(c: ClassSymbol, member: TermSymbol, measured: TermSymbol): Boolean =
-    abstractLike(member) || overridden(c, member, measured) || free(c, member)
+    Receivers.abstractLike(member) || overridden(c, member, measured) || free(c, member)
 
   // Whether an overridden member may be a behavior of the measured one's own (`Reentry`); a search
   // that meets what the classes read do not resolve may. `including` keeps every member the search
@@ -606,7 +577,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     * always run the measured one.
     */
   def holds(c: ClassSymbol, member: TermSymbol, site: TermSymbol): Boolean =
-    member != site && (abstractLike(member) || overridden(c, member, site)) &&
+    member != site && (Receivers.abstractLike(member) || overridden(c, member, site)) &&
       !Definite(c, member, site, value = true)
 
   // The members of a template's own body a subclass supplies, the measured one aside.
@@ -624,7 +595,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   // one does: it is a capability of the template, its own body one of its behaviors.
   private def overridden(c: ClassSymbol, member: TermSymbol, measured: TermSymbol): Boolean =
     // A constructor field something overrides refuses the template (`inherits`).
-    !abstractLike(member) && !member.isParamAccessor &&
+    !Receivers.abstractLike(member) && !member.isParamAccessor &&
       world.overriding(c, member) == ClosedProgram.Overriding.Supplied && !dormant(
         c,
         member,
@@ -825,6 +796,30 @@ private[compiled] object Receivers {
       .filter(m => Estimates.refuses(s"$Shared: ${m.name}"))
       .map(member => Unread.Uncovered(s"${Receivers.Record} with $why: ${member.name}"))
       .toLeft(())
+
+  /** The member `c` has where `member` is declared: the first one along its linearization that
+    * matches it, unless that one is abstract and a concrete one matches in a parent it does not
+    * extend (mixed in beside it), which implements it. An abstract declaration in a class that
+    * extends the concrete one's makes the member abstract again.
+    */
+  def resolved(member: TermOrTypeSymbol, c: ClassSymbol)(using Context): TermOrTypeSymbol = {
+    val matching = c.linearization.flatMap(member.matchingSymbol(_, c))
+    matching.headOption.fold(member) { first =>
+      if (!abstractLike(first)) first
+      else
+        matching
+          .find { other =>
+            !abstractLike(other) && !first.owner.asClass.isSubClass(other.owner.asClass)
+          }
+          .getOrElse(first)
+    }
+  }
+
+  /** A member each class extending the template gives: an abstract one, or a deferred given. */
+  def abstractLike(member: TermOrTypeSymbol)(using Context): Boolean = member match {
+    case term: TermSymbol => term.isAbstractMember || deferred(term)
+    case other            => other.isAbstractMember
+  }
 
   /** What an abstract type member of a receiver stands for on its instance, as a type parameter
     * would (`Shapes.binder`): one atom, bounded or not (`Bounds` reads a bound's proofs), or a
