@@ -1,5 +1,6 @@
 package cardinality.analysis.inhabitation
 
+import cardinality.analysis.resolution.TopTypes
 import cardinality.types.{Graphs, Traversals}
 import dev.constructive.eo.optics.Getter
 
@@ -247,12 +248,10 @@ private[cardinality] object PolymorphicMembers {
             fix <- agreeing(sofar, next)
           } yield fix
         }
-        fixes
-          .flatMap(unread(bound, producer, _, values))
-          .headOption
-          .toLeft(fixes.distinct.map { fix =>
-            val instance = at(fix, values)
-            val callable = Function(producer.parameters.map(instance), instance(producer.output))
+        Traversals
+          .sequence(fixes.distinct.map(placed(bound, producer, _, values)))
+          .map(_.map { instance =>
+            val callable = Function(instance.parameters, instance.output)
             if (rest.isEmpty) callable else Poly(rest, callable)
           })
       }
@@ -340,38 +339,52 @@ private[cardinality] object PolymorphicMembers {
       supply: Supply
   ): Offer =
     matching(producer.output, target, bound.map(_.id).toSet).fold(Offer.Irrelevant) { fixed =>
-      val placed = at(fixed, supply.values)
-      val instance = Producer(producer.parameters.map(placed), placed(producer.output))
-      bound.find(b => !fixed.contains(b.id)) match {
-        case Some(free)                          => Offer.Refused(undetermined(free))
-        case None if eliminated(instance.output) => Offer.Refused(quotient(bound.head))
-        case None                                =>
+      (
+        bound.find(b => !fixed.contains(b.id)),
+        placed(bound, producer, fixed, supply.values)
+      ) match {
+        case (Some(free), _) => Offer.Refused(undetermined(free))
+        case (_, Left(why))  => Offer.Refused(why)
+        case (_, Right(instance)) if eliminated(instance.output) =>
+          Offer.Refused(quotient(bound.head))
+        case (_, Right(instance)) =>
           val merged = Option.unless(generates(producer, supply.env))(quotient(bound.head))
-          unread(bound, producer, fixed, supply.values)
-            .fold(Offer.Instantiated(instance, merged))(Offer.Refused(_))
+          Offer.Instantiated(instance, merged)
       }
     }
 
-  // A type argument is matched as a key, the name of a type (`F[Boolean]`), and a declared type's
-  // key holds none of its values. A path that takes or gives a value of a binder so fixed
-  // (`pure[A](a: A): F[A]` for a goal `F[Boolean]`) is read at the values `values` gives the key,
-  // and refused where it gives none, or where a proof or an intersection takes the binder's type.
-  private def unread(
+  // A path at an instantiation of its binders, or why the instance is not read. A type argument is
+  // matched as a key, the name of a type (`F[Boolean]`), and a declared type's key holds none of
+  // its values: a path that takes or gives a value of a binder so fixed (`pure[A](a: A): F[A]` for
+  // a goal `F[Boolean]`) is read at the values `values` gives the key, and refused where it gives
+  // none, or where a proof or an intersection takes the binder's type. Those values may bring a top
+  // type, read by its place in the instance as in any argument, and a sequence of opaque elements,
+  // which the search builds but reads nowhere it was not eliminated before.
+  private def placed(
       bound: List[Binder],
       producer: Producer,
       fixed: Map[String, Shape],
       values: Shape => Option[Shape]
-  ): Option[String] = {
+  ): Either[String, Producer] = {
     val parts = producer.output :: producer.parameters
-    bound
-      .find(binder =>
-        fixed.get(binder.id).filter(named).exists { key =>
-          val placed = parts.map(valued(_, Set(binder.id)))
-          placed.exists(typed(_, binder.id)) ||
-          (placed != parts && values(key).isEmpty)
-        }
-      )
+    def valueless(binder: Binder)(key: Shape): Boolean = {
+      val placed = parts.map(valued(_, Set(binder.id)))
+      placed.exists(typed(_, binder.id)) || (placed != parts && values(key).isEmpty)
+    }
+    val declared = bound.filter(b => fixed.get(b.id).exists(named))
+    val instance = at(fixed, values)(Function(producer.parameters, producer.output))
+    declared
+      .find(b => fixed.get(b.id).exists(valueless(b)))
       .map(reason(_, "a declared type's values are not read from its key for"))
+      .orElse(
+        declared.headOption
+          .filter(_ => RepeatedArguments.strands(instance))
+          .map(reason(_, "an instance reads a sequence of opaque elements, for"))
+      )
+      .toLeft(TopTypes.argument(instance) match {
+        case Function(parameters, output) => Producer(parameters, output)
+        case value                        => Producer(Nil, value)
+      })
   }
 
   private def named(key: Shape): Boolean = key match {
@@ -432,7 +445,7 @@ private[cardinality] object PolymorphicMembers {
   }
 
   // First-order matching: the binders in `pattern` are variables, every other node must agree.
-  private def matching(
+  def matching(
       pattern: Shape,
       target: Shape,
       bound: Set[String]

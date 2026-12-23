@@ -3,7 +3,6 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
-import cardinality.analysis.resolution.TopTypes
 
 import Inhabitation.{Binder, Binding, Count, Head, Shape}
 import Shape.*
@@ -42,8 +41,7 @@ final private[inhabitation] class GoalSolver(
   // What each shape met reads as on its own, read once: a closed one's value space (`closedSplit`)
   // and how deep each type constructor nests in one.
   private val spaces = mutable.Map.empty[Shape, Option[Card]]
-  // The values of a declared type's key, read once: none where they hold a top type, whose place is
-  // read before the search, or a sequence the search does not eliminate.
+  // The values of a declared type's key, read once.
   private val keyed = mutable.Map.empty[Shape, Option[Shape]]
   private val nestings = mutable.Map.empty[Shape, Map[Head, Int]]
   private var witnessNumber = 0
@@ -581,13 +579,11 @@ final private[inhabitation] class GoalSolver(
   ): Option[List[Shape]] =
     PolymorphicMembers.supplied(poly.binders, producer, context).flatMap(_.toOption)
 
-  private def keyValues(key: Shape): Option[Shape] = keyed.getOrElseUpdate(
-    key,
-    values(key).filterNot(value => TopTypes.holds(value) || RepeatedArguments.holdsOpaque(value))
-  )
-
   private def supply(env: List[Shape]): PolymorphicMembers.Supply =
-    supplies.getOrElseUpdate(env, PolymorphicMembers.Supply(env, keyValues))
+    supplies.getOrElseUpdate(
+      env,
+      PolymorphicMembers.Supply(env, key => keyed.getOrElseUpdate(key, values(key)))
+    )
 
   // Whether this state is past the budget. Estimate: past it, a new goal is built by none of its
   // constructions, a lower bound (`StateCut`); exactly, the search is refused.

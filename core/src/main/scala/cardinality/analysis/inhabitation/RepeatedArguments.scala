@@ -104,8 +104,11 @@ private[cardinality] object RepeatedArguments {
     case _                  => false
   }
 
-  /** Whether a shape holds a sequence the solver cannot split. */
-  def holdsOpaque(shape: Shape): Boolean = Shape.exists(shape)(opaque)
+  /** Whether an environment value holds an opaque sequence where no rule eliminates it. */
+  def strands(shape: Shape): Boolean = unsplit(shape, read = true).nonEmpty
+
+  // Whether a shape holds a sequence the solver cannot split.
+  private def holdsOpaque(shape: Shape): Boolean = Shape.exists(shape)(opaque)
 
   // A goal function's parameters are the environment of its body (arrow introduction is unique), so
   // a curried goal is its result under its parameters as values. Done only where a parameter holds

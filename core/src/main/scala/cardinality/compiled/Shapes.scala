@@ -1,7 +1,9 @@
 package cardinality.compiled
 
-import cardinality.analysis.inhabitation.Card
+import scala.collection.mutable
+
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
+import cardinality.analysis.inhabitation.{Card, PolymorphicMembers}
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
 import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
@@ -189,17 +191,55 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   // to a value's shape, and any other form, is not read.
   private def key(tpe: Type, env: Env): Either[Unread, Shape] =
     keyOf(tpe, env).map { key =>
-      keyed.getOrElseUpdate((env.site, key), (tpe, env.copy(visiting = Set.empty)))
+      keyed
+        .getOrElseUpdate(env.site, mutable.LinkedHashMap.empty)
+        .getOrElseUpdate(key, (tpe, env.copy(visiting = Set.empty)))
       key
     }
 
   // The type each key met names, by the site that reads it: what a site may see decides a type's
   // values.
-  private val keyed = scala.collection.mutable.Map.empty[(Symbol, Shape), (Type, Env)]
+  private val keyed = mutable.Map.empty[Symbol, mutable.LinkedHashMap[Shape, (Type, Env)]]
 
   /** The values of the type a key names at `site`, where they are read. */
   def values(site: Symbol)(key: Shape): Option[Shape] =
-    keyed.get((site, key)).flatMap((tpe, env) => of(tpe, env).toOption)
+    naming(site, key).flatMap((tpe, env) => of(tpe, env).toOption)
+
+  // The type a key names at `site`: one met there, or one written nowhere, which an instance makes
+  // of a type met there (`opt[A](fa: F[A]): F[Option[A]]` at `B` makes `Option[B]`).
+  private def naming(site: Symbol, key: Shape): Option[(Type, Env)] =
+    keyed.get(site).flatMap { met =>
+      met
+        .get(key)
+        .orElse(met.toList.iterator.flatMap(instance(site, key, _, _)).nextOption())
+    }
+
+  // A type met as `pattern`, its type parameters read as what `key` has in their places; the new
+  // reading must name `key`, so a parameter reached by another way leaves it unread.
+  private def instance(site: Symbol, key: Shape, pattern: Shape, met: (Type, Env)) = {
+    val (tpe, env) = met
+    val own = env.binders.collect { case (p: TypeParamSymbol, Shape.Atom(id)) => p -> id }
+    for {
+      _ <- Option.when(pattern.isInstanceOf[Shape.Applied])(())
+      fixed <- PolymorphicMembers.matching(pattern, key, own.values.toSet)
+      read <- Traversals.defined(own.toList.collect {
+        case (p, id) if fixed.contains(id) => standing(site, fixed(id)).map(p -> _)
+      })
+      at = env.copy(
+        binders = env.binders ++ read.map((p, held) => p -> held._1),
+        written = env.written -- read.map(_._1) ++ read.flatMap((p, held) => held._2.map(p -> _))
+      )
+      _ <- this.key(tpe, at).toOption.filter(_ == key)
+    } yield (tpe, at)
+  }
+
+  // What a type parameter standing for the type `key` names holds, and that type; a parameter's
+  // own key is its atom.
+  private def standing(site: Symbol, key: Shape): Option[(Shape, Option[(Type, Env)])] = key match {
+    case atom: Shape.Atom => Some((atom, None))
+    case _                =>
+      naming(site, key).flatMap((tpe, env) => of(tpe, env).toOption.map((_, Some((tpe, env)))))
+  }
 
   private def keyOf(tpe: Type, env: Env): Either[Unread, Shape] = PathTypes.follow(tpe) match {
     case constant: ConstantType      => literal(constant).map(LiteralTypes.nominal)

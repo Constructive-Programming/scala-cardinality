@@ -20,7 +20,8 @@ class EnvironmentBinderSpec extends Specification {
       an instance's result supplies the next instantiation                $nested
       an open producer of the argument type keeps the refusal            $open
       a declared type's key is read at the type's values                 $declaredKeys
-      a key whose values the search does not read is refused             $unreadKeys
+      a key no source writes is read as the type it names                $instanceKeys
+      an instance that reads a sequence is refused                       $unreadKeys
   """
 
   private lazy val found: Map[String, Count] =
@@ -125,6 +126,9 @@ class EnvironmentBinderSpec extends Specification {
   // - `option`: None for None, None or Some(x) for Some(x) — 2.
   // - `iterate`: x, get(f)(x), get(f)(get(f)(x)), … — ω.
   // - `below`: `lift` through a bound — 4.
+  // - `list`: pure(Nil), pure(List(a)), … — ω. `noList`: pure(Nil) — 1.
+  // - `top`: pure takes a value of a top type, one value (rule P) — 1. `topGet`: get(fa) tells
+  //   nothing, so the two constants — 2.
   private lazy val keys: Map[String, Count] = cardinality.Compiled
     .analyze(
       List(
@@ -139,6 +143,8 @@ class EnvironmentBinderSpec extends Specification {
             |trait Mk[F[_]] { def pure[A](a: A): F[A] }
             |trait MkB[F[_]] { def pure(a: Boolean): F[Boolean] }
             |trait Get[F[_]] { def get[A](fa: F[A]): A }
+            |trait Opts[F[_], G[_]] { def via[A](x: G[Option[A]]): F[A] }
+            |trait Pairs[F[_], G[_]] { def via[A](x: G[(A, A)]): F[A] }
             |object K {
             |  def lift[F[_]](a: Boolean, m: Mk[F]): F[Boolean] = ???
             |  def lifted[F[_]](a: Boolean, m: MkB[F]): F[Boolean] = ???
@@ -155,7 +161,13 @@ class EnvironmentBinderSpec extends Specification {
             |  def iterate[F[_], A](f: F[A => A], x: A, g: Get[F]): A = ???
             |  def below[F[_], T <: Mk[F]](a: Boolean, m: T): F[Boolean] = ???
             |  def list[F[_], A](a: A, m: Mk[F]): F[List[A]] = ???
-            |  def top[F[_]](m: Mk[F]): F[Any] = ???
+            |  def noList[F[_], A](m: Mk[F]): F[List[A]] = ???
+            |  def top[F[_]](n: Boolean, m: Mk[F]): F[Any] = ???
+            |  def topGet[F[_]](fa: F[Any], g: Get[F]): Boolean = ???
+            |  def get[F[_], A](fa: F[List[A]], g: Get[F]): Option[A] = ???
+            |  def none[F[_], G[_], B](v: Opts[F, G], m: Mk[G]): F[B] = ???
+            |  def pair[F[_], G[_], B](b: B, v: Pairs[F, G], m: Mk[G]): F[B] = ???
+            |  def noPair[F[_], G[_], B](v: Pairs[F, G], m: Mk[G]): F[B] = ???
             |}
             |""".stripMargin
         )
@@ -179,21 +191,22 @@ class EnvironmentBinderSpec extends Specification {
       "half" -> Count.Finite(2),
       "option" -> Count.Finite(2),
       "iterate" -> Count.Countable,
-      "below" -> Count.Finite(4)
+      "below" -> Count.Finite(4),
+      "list" -> Count.Countable,
+      "noList" -> Count.Finite(1),
+      "top" -> Count.Finite(1),
+      "topGet" -> Count.Finite(2)
     )
     expected.map((name, _) => name -> keys(s"K.$name")) === expected
   }
 
-  // A sequence of opaque elements is eliminated before the search, and a top type's place is read
-  // before it: neither is read where an instantiation brings it.
-  def unreadKeys: Result = {
-    val unread = Count.Unresolved(
-      List(
-        "polymorphic capability binder: A (a declared type's values are not read from its key " +
-          "for Mk.pure)"
-      )
-    )
-    List("list", "top").map(name => keys(s"K.$name")) === List(unread, unread)
-  }
+  // `via` at B takes a G[Option[B]] or a G[(B, B)], types written nowhere.
+  // - `none`: via(pure(None)) — 1. `pair`: via(pure((b, b))) — 1. `noPair`: no B to pair — 0.
+  def instanceKeys: Result =
+    List("none", "pair", "noPair").map(name => keys(s"K.$name")) ===
+      List(Count.Finite(1), Count.Finite(1), Count.Finite(0))
+
+  // get(fa) is a list of As, which the search eliminates only where the environment holds it.
+  def unreadKeys: Result = keys("K.get") must beLike { case Count.Unresolved(_) => ok }
 
 }

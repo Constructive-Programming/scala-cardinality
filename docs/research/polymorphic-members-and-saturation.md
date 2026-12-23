@@ -76,10 +76,15 @@ Where the goal (PB2) or a supplied value (PB5) fixes a binder at such a key and 
 gives a value of the binder (`pure[A](a: A): F[A]` for a goal `F[Boolean]`), the binder is the key
 under a type constructor and the type's own shape elsewhere (`Shapes.values`: the type the key was
 written as, read at the measured site). So `def f[F[_]](a: Boolean, m: Mk[F]): F[Boolean]` is
-2^2 = 4. The path is refused, `polymorphic capability binder: A (a declared type's values are not
-read from its key for C.m)`, where the key was written nowhere (`F[Option[B]]` that an instance of
-`opt[A](fa: F[A]): F[Option[A]]` alone gives), where the type holds a top type or a sequence of
-opaque elements, both read before the search, and where a proof or an intersection takes the binder.
+2^2 = 4. A key written nowhere (`G[Option[B]]` that `via[A](x: G[Option[A]]): F[A]` asks for at `B`)
+is the written type of the same form with its parameters standing for what the key has in their
+places, kept only where that type reads back as the key. A top type the values hold is read by its
+place in the instance (`pure` at `Any` takes one value, so `F[Any]` is 1), and a sequence of opaque
+elements is built there as anywhere (`F[List[A]]` from an `a` is ω). The path is refused where the
+instance would read such a sequence (`get` on an `F[List[A]]`: `polymorphic capability binder: A (an
+instance reads a sequence of opaque elements, for C.m)`), and where the type's values are not read
+or a proof or an intersection takes the binder (`… (a declared type's values are not read from its
+key for C.m)`).
 
 The set is open, and the path keeps a refusal, when a producer that can be applied builds a value of
 one of those applied types at a type it chooses itself: one of its own binders (`make[X, A](a: A):
