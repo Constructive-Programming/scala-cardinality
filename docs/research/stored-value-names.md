@@ -108,8 +108,8 @@ followed, the name is a reason (`?`), never a same-named declaration found elsew
   enum's type parameters; and the enum's own body imports the cases by name (`type W = Option[A]`
   and a body class `In(a: A)` read the case: scalac rejects `e.In(())`). A class case (`case A(i:
   Int)`) is a type and a term, a singleton case (`case B`) a term only (`case Boolean` binds no
-  type `Boolean`). A case class is not read as a type of its own, so every name that binds one is
-  refused, as the method side refuses it: `enum case type not read: en.E.A`.
+  type `Boolean`). A case class is a type of its own, what it is in the enum's sum: `E.A` holds
+  its Int, on the method side too.
 - **Clauses bind where Scala says.** An import binds the statements after it in its block or
   template, never the ones before (`UseBare(o: Obj); import x.*; After(o: Obj)` reads two
   different `Obj`s). An export defines members of its template, so it binds the whole body: an
@@ -279,11 +279,6 @@ members, enum companions), `ReportSpec.memberByName`,
 - **A `given` selector over a supplied namespace** binds a given instance the estimate holds as a
   value (a `given x: T = …` alias); a `given x: T with { … }` instance is no term here, so a path
   through it is not refused by that selector.
-- **An enum's class case is not read as a type.** `Shape.Circle`, and every name that binds it —
-  through an explicit companion, in a case's parameters, in the enum's body — says `enum case type
-  not read: p.Shape.Circle`; so does the enum, when a case holds another case. With no explicit
-  companion the enum is no namespace for a reference from outside, and a wildcard over it may bind
-  anything.
 - **Inherited members are read only where this reading can place them.** A parent applied to type
   arguments is not read under them; a nested object's `extends` clause naming a class of the same
   body is read in the body's second solve (`Walk.system`); a name a method parameter or a block

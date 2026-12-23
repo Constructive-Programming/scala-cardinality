@@ -20,7 +20,7 @@ class StoredScopesSpec extends Specification {
     An explicit enum companion holds the enum's cases
       a wildcard, a selector, a path and a bare name bind the case     $enumCompanion
       a singleton case is a term only, a plain object no enum          $enumTerms
-      constructor slots lent to the method side refuse alike          $enumLending
+      constructor slots of a case's type read alike on both sides      $enumLending
       case parameters read in the companion, the body imports cases    $enumCases
 
     A package holds what its package object and exports pass on
@@ -47,17 +47,10 @@ class StoredScopesSpec extends Specification {
       constructor slots outside the scope are refused                 $opaqueLending
     """
 
-  private def refusedWith(verdict: String, reason: String): Result =
-    (verdict must startWith("unresolved[")).and(verdict must contain(reason))
-
-  private def refusedCount(count: Count, reason: String): Result =
-    count must beLike { case Count.Unresolved(rs) => rs.exists(_.contains(reason)) must beTrue }
-
   // `object E` beside `enum E` holds `E.A`: under `import E.*`, an explicit selector, a qualified
   // path, and bare inside `object E`, `A` is the case class — not another file's `type A = Unit` (1)
-  // — and the case class is not read as a type of its own, so each row is refused (the reason names
-  // the case by its path, `en.E.A`). The sealed `S` sums `L(a: A)`, refused too. `E.X` stays the
-  // companion's own alias (2).
+  // — and holds its `i: Int`, 2^32: so do `U1`, `U2`, `W`, `V` and `L`, and `U3` holds an `X` beside
+  // it, 2^33. The sealed `S` is `L` and `M`, 2^32 + 1. `E.X` stays the companion's own alias (2).
   def enumCompanion = {
     val found = rowsOf(
       "en/a.scala" ->
@@ -77,14 +70,10 @@ class StoredScopesSpec extends Specification {
            |""".stripMargin,
       "en/b.scala" -> "package en\ntype A = Unit"
     )
-    val refusal = "enum case type not read: en.E.A"
-    refusedWith(found(("en.Sel.U1", Class)), refusal)
-      .and(refusedWith(found(("en.Qual.U2", Class)), refusal))
-      .and(refusedWith(found(("en.Wild.U3", Class)), refusal))
-      .and(refusedWith(found(("en.Wild.L", Class)), refusal))
-      .and(refusedWith(found(("en.Wild.S", Abstract)), refusal))
-      .and(refusedWith(found(("en.E.W", Class)), refusal))
-      .and(refusedWith(found(("en.Exp.V", Class)), refusal))
+    (List("en.Sel.U1", "en.Qual.U2", "en.Wild.L", "en.E.W", "en.Exp.V")
+      .map(name => found((name, Class))) === List.fill(5)("≤2^32"))
+      .and(found(("en.Wild.U3", Class)) === "≤2^33")
+      .and(found(("en.Wild.S", Abstract)) === "≤2^33")
       .and(found(("en.E.X", Alias)) === "2")
       .and(found(("en.A", Alias)) === "1")
   }
@@ -93,7 +82,7 @@ class StoredScopesSpec extends Specification {
   // builtin's 2 (scalac accepts `UseG.Ug(true)`). `object Color` accompanies no enum, so its class
   // `Rgb(r: Byte, g: Byte)` is read (≤2^16) and `P(c: Rgb, f: Flag)` is 2^16·2 = ≤2^17 under its
   // wildcard. Without an explicit companion, `import H.*` still binds the case class `H.Boolean`,
-  // whose type is not read: refused.
+  // which holds an Int: 2^32.
   def enumTerms = {
     val found = rowsOf(
       "g/a.scala" ->
@@ -110,31 +99,29 @@ class StoredScopesSpec extends Specification {
     )
     (found(("g.UseG.Ug", Class)) === "2")
       .and(found(("g.UseC.P", Class)) === "≤2^17")
-      .and(refusedWith(found(("g.UseH.Uh", Class)), "enum case type not read: g.H.Boolean"))
+      .and(found(("g.UseH.Uh", Class)) === "≤2^32")
   }
 
-  // The method side reads a constructor's slots through the estimate: refused there, the slot has
-  // no number either (they were 1 when the wildcard missed the case and read another file's `A`).
-  // The case class's own constructor reads `i: Int`: 2^32.
+  // A constructor's slot of type `E.A` holds an Int, as the case class's own constructor does: 2^32
+  // each (they were 1 when the wildcard missed the case and read another file's `A`).
   def enumLending = {
     val files = List(
       "en/a.scala" ->
         "package en\nenum E { case A(i: Int) }\nobject E { final case class W(a: A) }\nobject Use { import E.*; final case class U(a: A) }",
       "en/b.scala" -> "package en\ntype A = Unit"
     )
-    refusedCount(constructor("en.Use.U.<init>", files*), "enum case type not read: en.E.A")
-      .and(refusedCount(constructor("en.E.W.<init>", files*), "enum case type not read: en.E.A"))
-      .and(constructor("en.E.A.<init>", files*) === Count.Finite(BigInt(2).pow(32)))
+    List("en.Use.U.<init>", "en.E.W.<init>", "en.E.A.<init>")
+      .map(constructor(_, files*)) === List.fill(3)(Count.Finite(BigInt(2).pow(32)))
   }
 
   // Scala 3 puts a class case in the companion, so `case C(a: A)` reads the case `E.A`, not another
   // file's `type A = Unit` (scalac builds `E.C(E.A(true))`), with an explicit companion or none
   // (`E2`); the enum's body imports the cases by name, so `type W = Option[A]` and `In(a: A)` read
-  // the case too (scalac rejects `e.In(())`). Each refuses it: the enum, `Use(e: E)`, `E#W`, `E#In`
-  // — they were 3, 3, 2 and 1, reading `A` as 1. A companion's parent passes its members on to the
+  // the case too (scalac rejects `e.In(())`). `A` holds a Boolean, 2: the enum, `E2` and `Use(e: E)`
+  // are 2 + 2 = 4, `E#W` 1 + 2 = 3, `E#In` 2 (they were 3, 3, 2 and 1, reading `A` as 1). A companion's parent passes its members on to the
   // cases: `K(t: T)` reads `GBase`'s `T = Boolean` (scalac: `G.K(true)`), so G = 2 + 1. The case's
   // copy of the enum's parameter binds over a case of its name: `HI = H[Boolean]` is `A(i: Int)` +
-  // `B(a: Boolean)`, 2^32 + 2 = ≤2^33. The method side lends the refusal: `E.C.<init>` (was 1).
+  // `B(a: Boolean)`, 2^32 + 2 = ≤2^33. `E.C.<init>` is 2 on the method side (was 1).
   def enumCases = {
     val files = List(
       "ec/a.scala" ->
@@ -152,15 +139,17 @@ class StoredScopesSpec extends Specification {
       "ec/b.scala" -> "package ec\ntype A = Unit\ntype T = Unit"
     )
     val found = rowsOf(files*)
-    val refusal = "enum case type not read: ec.E.A"
-    refusedWith(found(("ec.E", Enum)), refusal)
-      .and(refusedWith(found(("ec.E2", Enum)), "enum case type not read: ec.E2.A"))
-      .and(refusedWith(found(("ec.Use", Class)), refusal))
-      .and(refusedWith(found(("ec.E#W", Alias)), refusal))
-      .and(refusedWith(found(("ec.E#In", Class)), refusal))
+    val read = List(
+      "ec.E" -> Enum,
+      "ec.E2" -> Enum,
+      "ec.Use" -> Class,
+      "ec.E#W" -> Alias,
+      "ec.E#In" -> Class
+    )
+    (read.map(found(_)) === List("4", "4", "4", "3", "2"))
       .and(found(("ec.G", Enum)) === "3")
       .and(found(("ec.HI", Alias)) === "≤2^33")
-      .and(refusedCount(constructor("ec.E.C.<init>", files*), "enum case type not read: ec.E.A"))
+      .and(constructor("ec.E.C.<init>", files*) === Count.Finite(2))
   }
 
   private val base = "basep/Base.scala" -> "package basep\ntrait Base { type Boolean = Int }"

@@ -90,7 +90,6 @@
 (c) known loss | MethodRefinementSpec | preserve non-exact Tuple bounds as diagnostics
 (c) known loss | MethodTypePlaceholderSpec | retains upper and lower existential bounds in diagnostics
 (c) known loss | NameLookupSoundnessSpec | read a path the compiler bound past an unsupplied parent
-(c) known loss | NamespaceSpec | an enum's class case is the type it names
 (c) known loss | NestedScopesSpec | a case clause's binder is refused, never counted
 (c) known loss | NestedScopesSpec | a case pattern or guard leaves the typing context as it is
 (c) known loss | NestedScopesSpec | a comprehension's binder is a lambda parameter
@@ -198,7 +197,6 @@
 (c) known loss | TypeMemberSpec | a value path's member is abstract unless no value exists
 (c) known loss | TypeMemberSpec | nominal, bounded and bounded-scrutinee projections are atoms
 (c) known loss | UnsuppliedWildcardSpec | a method under a captured Quotes is outside the model
-(c) known loss | UnsuppliedWildcardSpec | an enum companion's wildcard binds a case class
 (c) known loss | UnsuppliedWildcardSpec | refuses Singleton for the marker where a wildcard may bind it
 rejected fixture, uncompiled support | AliasOverrideIdentitySpec | guards incorrect alias arity
 rejected fixture, uncompiled support | AliasOverrideIdentitySpec | guards mutually recursive aliases

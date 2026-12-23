@@ -11,9 +11,9 @@ import tastyquery.Trees.*
 
 /** The classes the method side reads by their declaration (v1.md §2): those of the module, and of a
   * dependency with TASTy (`World.readByDeclaration`). An enum or a sealed family is the sum of its
-  * cases (`Sums`), a trait or class of type members alone one value, a plain case class the product
-  * of its fields, and any other a capability record (`record`). `Shapes` reads the types their
-  * fields and members have.
+  * cases (`Sums`), an enum's class case what it is in that sum, a trait or class of type members
+  * alone one value, a plain case class the product of its fields, and any other a capability record
+  * (`record`). `Shapes` reads the types their fields and members have.
   */
 final private[compiled] class DeclaredClasses(
     world: World,
@@ -45,13 +45,13 @@ final private[compiled] class DeclaredClasses(
       else if (expansions.visiting(c, env)) expansions.recursive(c)
       else if (c.typeParams.sizeIs != arguments.size)
         Left(Uncovered(s"a type constructor: ${c.displayFullName}"))
-      else if (c.isEnum && c.isCaseClass)
-        Left(Refused(s"enum case type not read: ${c.displayFullName}"))
       else expansions.once(c, arguments, env)(byKind(tree, arguments, _))
     }
 
   private def byKind(tree: ClassDef, arguments: List[Shape], inside: Env) =
-    if (tree.symbol.isEnum || Shapes.isFamily(tree.symbol)) sums.of(tree, arguments, inside)
+    if (World.isEnumClass(tree.symbol) || Shapes.isFamily(tree.symbol))
+      sums.of(tree, arguments, inside)
+    else if (tree.symbol.isEnum) sums.enumCase(tree, arguments, inside)
     else if (typesOnly(tree)) Right(Shape.Product(Nil))
     else if (plainCase(tree)) fields(tree, arguments, inside).map(Shape.Product(_))
     else record(tree, arguments, inside)

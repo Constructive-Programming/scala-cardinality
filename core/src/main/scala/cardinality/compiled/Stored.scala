@@ -80,9 +80,9 @@ final private[compiled] class Stored(world: World)(using Context) {
     case (Kind.Object, _) => Right(Row(Some(UnitSize), Nil))
     // A constructor alias names a function on types, and an open trait or abstract class has no
     // value of its own: a dash, no size and no reason.
-    case (Kind.Constructor, _)                         => Right(Row(None, Nil))
-    case (_, c: ClassDef) if c.symbol.isEnum           => own(c)(enumeration(c, _))
-    case (_, c: ClassDef) if Shapes.isFamily(c.symbol) =>
+    case (Kind.Constructor, _)                           => Right(Row(None, Nil))
+    case (_, c: ClassDef) if World.isEnumClass(c.symbol) => own(c)(enumeration(c, _))
+    case (_, c: ClassDef) if Shapes.isFamily(c.symbol)   =>
       strayed(c.symbol).map(Right(_)).getOrElse(own(c)(familyOnce(c, _)))
     case (_, c: ClassDef) if c.symbol.isAbstractClass => Right(Row(None, Nil))
     case (_, c: ClassDef)                             => own(c)(constructed(c, _))
@@ -711,13 +711,7 @@ final private[compiled] class Stored(world: World)(using Context) {
     if (env.system.isEmpty && env.visiting(c)) Left(Stored.Reaches(c))
     else if (env.isValue && !world.ofModule(c))
       Left(s"a value of a class of a dependency: ${c.displayFullName}")
-    else unread(c).fold(concrete(c, arguments, env))(Right(_))
-
-  // A class of the module whose values are not read: an enum case's class.
-  private def unread(c: ClassSymbol): Option[Held] =
-    Option.when(c.isEnum && c.isCaseClass)(
-      Held(EffectiveOmega, List(Unbound.Refusal(s"enum case type not read: ${c.displayFullName}")))
-    )
+    else concrete(c, arguments, env)
 
   private def concrete(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
     for {
@@ -761,7 +755,7 @@ final private[compiled] class Stored(world: World)(using Context) {
         visiting = env.visiting + c,
         input = false
       )
-      if (c.isEnum) enumeration(tree, inside)
+      if (World.isEnumClass(c)) enumeration(tree, inside)
       else if (Shapes.isFamily(c)) familyOnce(tree, inside)
       else if (c.isAbstractClass) tuple(List(c.thisType -> c), inside, fixed)
       else constructed(tree, inside)

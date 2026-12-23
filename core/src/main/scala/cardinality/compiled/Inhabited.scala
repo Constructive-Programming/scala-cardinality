@@ -34,7 +34,7 @@ final private[compiled] class Inhabited(world: World)(using Context) {
     }
 
     private def constructed(c: ClassSymbol) =
-      if (c.isEnum || Shapes.isFamily(c)) {
+      if (World.isEnumClass(c) || Shapes.isFamily(c)) {
         val values = Sums.singletons(c).forall(t => !world.unbuilt(t.symbol))
         // A case of a generic family may be of some of its arguments alone.
         c.typeParams.isEmpty && c.sealedChildren.exists {

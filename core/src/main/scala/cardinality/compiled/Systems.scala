@@ -129,7 +129,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   ): Either[String, Option[List[(List[Type], Env)]]] =
     World.tree(k.cls).flatMap { tree =>
       val inside = Env(k.cls.typeParams.zip(k.arguments).toMap, k.cls, observer = observer)
-      if (k.cls.isEnum)
+      if (World.isEnumClass(k.cls))
         cases(tree, inside).map(found => Some(found.map(_.fold(Nil -> inside)(fields.tupled))))
       // A family, or a class its builders build (`restricted`), is read through what it names.
       else if (Shapes.isFamily(k.cls) || built(tree)) Right(None)

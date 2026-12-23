@@ -30,9 +30,7 @@ class UnsuppliedWildcardSpec extends Specification {
     Selectors and prefixes, as the compiler bound them
       a `given` selector may bind a path's first name                  $givenSelectors
       a supplied wildcard binding a value, an enum case                $valuesAndCases
-      an enum companion's wildcard binds a case class                  ${Pending.knownLoss(
-      caseClassType
-    )}
+      an enum companion's wildcard binds a case class                  $caseClassType
       an import whose prefix is a value                                $unfollowedPrefixes
       a package the sources spell only as a prefix                     $prefixPackages
       a parameter whose path type has no producer                      $doubtedParameter
@@ -293,8 +291,7 @@ class UnsuppliedWildcardSpec extends Specification {
       .and(found("p.W.pick") === Count.Finite(1))
   }
 
-  // The case `E.A`, built from one Boolean, has two values: `|E.A => E.A|` = 2^2 = 4. The TASTy
-  // front end refuses the case class type (`enum case type not read`).
+  // The case `E.A`, built from one Boolean, has two values: `|E.A => E.A|` = 2^2 = 4.
   def caseClassType = counts(enumCases*)("p.V.pick") === Count.Finite(4)
 
   // `import Outer3.this.o.Two` names a member of a value (scalac: r12 binds `o.Two`, an `Int`, over

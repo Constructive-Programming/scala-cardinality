@@ -39,7 +39,7 @@ class NamespaceSpec extends Specification {
       unopenedPath
     )}
       an inner package's subpackage shadows an outer package's object  $packageOrder
-      an enum's class case is the type it names                   ${Pending.knownLoss(enumCases)}
+      an enum's class case is the type it names                   $enumCases
 
     Each file of a package reads with what that file adds
       another file's explicit import is not lost across packages  $libraryImports
@@ -259,7 +259,7 @@ class NamespaceSpec extends Specification {
       "unresolved[data.Vec]"
 
   // An enum's class cases are types: `Shape.Circle` holds its `r: Boolean`, 2, never the top-level
-  // `Circle`'s 2^32. The stored side does not read an enum case's type yet (it refuses it).
+  // `Circle`'s 2^32.
   def enumCases =
     rows(
       "final case class Circle(r: Int)\nenum Shape { case Circle(r: Boolean) }\ntype C = Shape.Circle"

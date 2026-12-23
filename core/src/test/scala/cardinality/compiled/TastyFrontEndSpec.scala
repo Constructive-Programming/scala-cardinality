@@ -545,17 +545,17 @@ class TastyFrontEndSpec extends Specification {
   // A plain class's parameter without `val` is no member, and where nothing at the site reads it,
   // values differing only there are one value (owner ruling 2026-12-21): `Hidden` is `Secret`
   // alone, one value, and `hidden` its one goal, 1. A type that reaches itself (through a class, or through an opaque alias read in its
-  // scope), a family with an anonymous instance and an enum's class case as a type are not read by
+  // scope), and a family with an anonymous instance are not read by
   // the counting model: each is its `?`, with the model's reason. So is a capability record with a
   // private constructor and no factory (rule B; `record` and `curried`, whose fields are public, are
   // read: `RecordsSpec`), and a family with a case its
   // file does not enumerate whole: an object nested in a class. `Cls2`'s two lists are both its
-  // fields: `cls` is one of its 2·2 values, 4.
+  // fields: `cls` is one of its 2·2 values, 4. An enum's
+  // class case as a type is its fields: `Opt.Sm[Boolean]` is 2, and `sm` 2^2 = 4.
   private def refusals = {
     val expected = List(
       "loop" -> "recursive type not read",
       "anon" -> "sealed family has local or anonymous subclasses in its file",
-      "sm" -> "enum case type not read",
       "inn" -> "sealed subtype is an inner or local class",
       // Rule B has no reading for a record with neither a public constructor nor a factory: the
       // model's own `?`, no longer under the not-read-yet prefix (still `?`, no count changes).
@@ -563,7 +563,7 @@ class TastyFrontEndSpec extends Specification {
     )
     (reasons(false, expected.map(_._1)) === expected.map(_._2))
       .and(count("types.Use.hidden") === Count.Finite(1))
-      .and(count("types.Use.cls") === Count.Finite(4))
+      .and(List("cls", "sm").map(n => count(s"types.Use.$n")) === List.fill(2)(Count.Finite(4)))
       .and(count("types.Knot.none") must beLike {
         case Count.Unresolved(List(reason)) => reason must startWith("recursive type not read")
       })

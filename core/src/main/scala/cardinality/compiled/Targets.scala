@@ -122,7 +122,7 @@ final private class Targets(source: Source, trees: List[ClassDef])(using Context
   private def constructed(c: ClassDef): Boolean =
     if (isGiven(c)) c.rhs.constr.paramLists.exists(_.merge.nonEmpty)
     else if (c.symbol.isTrait) source.parenthesized(c.pos.pointOffset, nameOf(c.symbol))
-    else !enumClass(c.symbol)
+    else !World.isEnumClass(c.symbol)
 
   // A definition's own name where the source spells it; an anonymous given's is its line. Any
   // other name the source does not spell there is recorded: the classes are of another text.
@@ -288,7 +288,7 @@ final private class Targets(source: Source, trees: List[ClassDef])(using Context
     !isGiven(c) && !(c.symbol.isEnum && c.symbol.isCaseClass) && !entryClass(c)
 
   private def kindOf(symbol: ClassSymbol): Kind =
-    if (enumClass(symbol)) Kind.Enum
+    if (World.isEnumClass(symbol)) Kind.Enum
     else if (symbol.isAbstractClass) Kind.Abstract
     else Kind.Class
 
@@ -408,7 +408,6 @@ private[compiled] object Targets {
     symbol.isModuleClass && (nameOf(symbol).endsWith("$package") || nameOf(symbol) == "package")
 
   // An enum is a sealed class; its cases are the classes and values of its companion.
-  private def enumClass(symbol: ClassSymbol): Boolean = symbol.isEnum && !symbol.isCaseClass
 
   /** The scopes a body opens, as the typed tree holds them. */
   object Scope {

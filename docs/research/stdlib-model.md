@@ -260,7 +260,7 @@ The same reading covers every clause that may bind a name besides a wildcard ove
   followed: Outer.this.o`), fixture r12;
 - a supplied wildcard binds what its namespace holds, a value (`import Lib.*` binds `val
   Lib.compose`: `path through a value not followed: compose`, fixture r15) and an enum
-  companion's class cases (`import E.*` binds `E.A`: `enum case type not read: p.E.A`, fixture
+  companion's class cases (`import E.*` binds `E.A`, read as its fields, fixture
   r16) included; a singleton case (`case B`, `case D extends E`) is a value, no type.
 
 A path's first name is a term, so a clause over a supplied namespace binds it to a term member

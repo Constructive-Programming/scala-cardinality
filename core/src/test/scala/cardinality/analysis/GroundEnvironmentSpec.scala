@@ -479,15 +479,29 @@ class GroundEnvironmentSpec extends Specification {
   }
 
   // Scala 3.9.0 puts a class case of an enum behind `import E.*` (and inside the enum's body): the
-  // lookup finds the case there, a type it does not read, before the builtin is consulted.
-  def enumCases =
-    unresolvedOn(
-      count(
+  // lookup finds the case there before the builtin is consulted. It holds a Boolean: 2^2 = 4.
+  // A case is a type of its own, its summand in the enum: `E3` is A's 2 values, B and C's 2, so
+  // `up` is 5^2 = 25, `down` 2^5 = 32 and `either`, over the disjoint A and C, 2^4 = 16. `S[X]`
+  // holds two Xs: 2. An enum that throws as it is built builds no case: the one function, 1.
+  def enumCases = {
+    val rows = counts(
+      "en2.scala" ->
         "package en2\nenum E { case Int(b: Boolean); case K }\nimport E.*\ndef g(x: Int): Int = x",
-        "en2.g"
-      ),
-      "enum case type not read: en2.E.Int"
+      "en3.scala" ->
+        """|package en3
+           |enum E3 { case A(b: Boolean); case B; case C(a: A) }
+           |enum G[+X] { case S(x: X, y: X); case N }
+           |enum Never { case T(b: Boolean); val z: Boolean = throw new Exception("z") }
+           |def up(x: E3.A): E3 = x
+           |def down(x: E3): E3.A = ???
+           |def either(x: E3.A | E3.C): Boolean = ???
+           |def pick[X](x: G.S[X]): X = x.x
+           |def never(x: Never.T): Boolean = x.b
+           |""".stripMargin
     )
+    List("en2.g", "en3.up", "en3.down", "en3.either", "en3.pick", "en3.never").map(rows) ===
+      List(4, 25, 32, 16, 2, 1).map(Count.Finite(_))
+  }
 
   // `import o.*` binds `o.Int`, the alias `Base.Int = Boolean` read through the stable value o:
   // a Boolean endomorphism, 4.
@@ -500,7 +514,8 @@ class GroundEnvironmentSpec extends Specification {
   // A parent is the class the compiler resolved: through the alias B it is Base, whose `Int =
   // Boolean` makes `ap`'s f a Boolean endomorphism (4); `bp`'s `Base` is the one its own file
   // declares, as scalac binds it beside the import of the unsupplied `nowhere.Base` (4). An enum's
-  // class case is in scope in its body, a type not read: refused. An explicit export forwards the
+  // class case is in scope in its body and holds a Boolean: `E.f` maps the 3 values
+  // of its receiver and the 2 of `x` to 2, 2^6 = 64. An explicit export forwards the
   // member (`ex.f` reads `O.Int = Boolean`: 4). A self type is not read yet: refused.
   def moreChannels = {
     val rows = counts(
@@ -515,7 +530,7 @@ class GroundEnvironmentSpec extends Specification {
           withheld("package nowhere\ntrait Base"))
     )
     (rows("ap.Sub.f") === Count.Finite(4))
-      .and(unresolvedOn(rows("eb.E.f"), "enum case type not read: eb.E.Int"))
+      .and(rows("eb.E.f") === Count.Finite(64))
       .and(rows("ex.f") === Count.Finite(4))
       .and(unresolvedOn(rows("rs.Sub.f"), "an enclosing class with a self type: Sub"))
       .and(rows("bp.Sub.f") === Count.Finite(4))

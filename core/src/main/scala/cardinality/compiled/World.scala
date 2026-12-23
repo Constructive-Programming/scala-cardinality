@@ -305,6 +305,9 @@ private[compiled] object World {
   def owners(symbol: Symbol): List[Symbol] =
     if (symbol == null) Nil else symbol :: owners(symbol.owner)
 
+  /** Whether a class is an enum, not the class of one of its cases, which carries the flag too. */
+  def isEnumClass(c: ClassSymbol): Boolean = c.isEnum && !c.isCaseClass
+
   /** Whether a class is nested only in objects and packages: one nested in a class or a body is a
     * class per enclosing instance or evaluation.
     */
@@ -460,7 +463,7 @@ private[compiled] object World {
     * function type at any depth.
     */
   def strict(c: ClassSymbol)(using Context): Boolean =
-    !c.isEnum && !Shapes.isFamily(c) &&
+    !isEnumClass(c) && !Shapes.isFamily(c) &&
       c.tree.exists(t => !Shapes.parameters(t.rhs.constr).exists(p => deferred(p.tpt.toType)))
 
   /** Whether a type is by-name or holds a function type at any depth (a context function's too); an

@@ -51,6 +51,12 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
     }
   }
 
+  /** An enum's class case as a type of its own: its summand in the enum, its type parameters
+    * standing for `arguments`. Nothing extends it.
+    */
+  def enumCase(tree: ClassDef, arguments: List[Shape], env: Env): Either[Unread, Shape] =
+    new Level(tree, arguments, env).alone
+
   // One level of a sum: the enum or sealed template, what its type parameters stand for, and where
   // it is read from.
   final private class Level(tree: ClassDef, arguments: List[Shape], env: Env) {
@@ -68,6 +74,17 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
         })
       } yield read.flatten
     }
+
+    // The level where it is no sum but one case, named by itself.
+    def alone: Either[Unread, Shape] =
+      construction(tree).flatMap {
+        case false => Right(Shape.Sum(Nil))
+        case true  =>
+          accessRefusal(symbol, tree)
+            .toLeft(())
+            .flatMap(_ => classes.fields(tree, arguments, env))
+            .map(Shape.Product(_))
+      }
 
     // A case's summand where every template that builds it is built (register D26), else none.
     private def summand(c: ClassSymbol | TermSymbol, templates: List[ClassDef]): Cases =

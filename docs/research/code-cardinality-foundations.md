@@ -1552,8 +1552,8 @@ synthesizes — a class case as a type and a term, a singleton case as a term. T
 companion they bind for `import E.*`, `export E.*`, `E.A` and a bare name in `object E`'s body; with
 or without one, the cases' parameters read in the companion (its members, its parents' and the
 cases, under the case's own copy of the enum's type parameters), and the enum's own body imports the
-cases by name. A case class is not read as a type of its own, so each such name is refused (`enum
-case type not read: p.E.A`), as the method side refuses it. Details: [stored-value
+cases by name. A case class is a type of its own: its fields, as in the enum's sum, on both
+sides. Details: [stored-value
 names](stored-value-names.md).
 
 **Evidence.**
