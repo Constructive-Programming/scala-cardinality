@@ -49,6 +49,7 @@ class EstimatesSpec extends Specification {
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
     a constructor stores such a family's members                  $anonymousFamily
     a concrete subtype something extends is its members           $grownSubtype
+    a class beside a type parameter in a union is told apart      $openUnion
     and so does the stored side                                   $unnamedStored
     one value where its members are not read                      $unnamedUnread
     a stored builder with no known bound builds its fields          $unboundBuilder
@@ -928,6 +929,21 @@ class EstimatesSpec extends Specification {
     val own = "a lower bound, the own values of a sealed subtype something extends: e.Variant"
     (counts(code)("e.U.side") === estimate(Count.Finite(32), members))
       .and(stored(code)("e.Shape") === ("~3" -> List(own)))
+  }
+
+  // `Bad | T`: `of` keeps `t` or makes a `Bad` of one Boolean, 3; `is` answers each `Bad` and any `T`,
+  // 2^3. A guess: where `T` holds a `Bad` too, no test tells its value from a refusal.
+  def openUnion = {
+    val rows = counts("""package e
+      |final class Bad(val b: Boolean)
+      |object U {
+      |  def of[T](t: T): Bad | T = ???
+      |  def is[T](r: Bad | T): Boolean = ???
+      |}
+      |""".stripMargin)
+    List("of", "is").map(n => rows(s"e.U.$n")) === List(3, 8).map(n =>
+      estimate(Count.Finite(n), "a guess, a union's alternatives read as told apart: e.Bad | T")
+    )
   }
 
   // `half` hides `fa`, whose length `len` holds: read without either, `half` has its two Booleans and

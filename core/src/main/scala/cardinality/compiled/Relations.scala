@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.analysis.resolution.LiteralTypes
@@ -39,16 +40,15 @@ final private[compiled] class Relations(
       val apart = inhabited.sizeIs < 2 || inhabited.forall(LiteralTypes.literal) ||
         classes.forall(_.nonEmpty) &&
         classes.flatten.combinations(2).forall(pair => !world.mixes(pair.head, pair.last))
+      val union = written.map(_.showBasic).mkString(" | ")
       Either.cond(
-        apart,
+        // Estimate: the sum all the same (docs/plans/estimates.md).
+        apart || !Estimates.refuses(s"a guess, a union's alternatives read as told apart: $union"),
         inhabited match {
           case List(single) => single
           case several      => Shape.Sum(several)
         },
-        Refused(
-          "union alternatives require an overlap and discrimination proof: " +
-            written.map(_.showBasic).mkString(" | ")
-        )
+        Refused(s"union alternatives require an overlap and discrimination proof: $union")
       )
     }
   }
