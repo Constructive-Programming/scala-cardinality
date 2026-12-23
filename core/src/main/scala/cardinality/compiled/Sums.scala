@@ -169,7 +169,7 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
       if (cls.isEnum) Left(Uncovered(s"an enum under a sealed family: ${cls.displayFullName}"))
       else if (Sums.isLevel(world, cls))
         instantiated(cls).flatMap(new Level(below, _, passed(cls)).familyCases)
-      else if (Sums.isChildless(world, cls))
+      else if (Sums.isChildless(world, cls) || Sums.grown(world, cls))
         instantiated(cls)
           .flatMap(classes.declared(cls, _, passed(cls)))
           .map(record => List(cls -> List(record)))
@@ -317,7 +317,12 @@ private[compiled] object Sums {
     else if (isLevel(world, cls) || isChildless(world, cls)) None
     else if (cls.isAbstractClass)
       Some(s"a family with an abstract subtype: ${cls.displayFullName}")
-    else if (world.extended(cls))
+    // Estimate: its own values, a lower bound (docs/plans/estimates.md).
+    else if (
+      world.extended(cls) && Estimates.refuses(
+        s"a lower bound, the own values of a sealed subtype something extends: ${cls.displayFullName}"
+      )
+    )
       Some(s"a family with a subtype something extends: ${cls.displayFullName}")
     // A subtype nothing extends is final in the closed world, written so or not: it is read.
     else None
@@ -386,6 +391,15 @@ private[compiled] object Sums {
     */
   def isChildless(world: World, c: ClassSymbol): Boolean =
     openBelow(world, c).exists(_.isEmpty)
+
+  /** Estimate: whether the method side reads a concrete subtype something extends as any tuple of
+    * its members, as it is by itself, in no family (docs/plans/estimates.md).
+    */
+  def grown(world: World, c: ClassSymbol): Boolean =
+    !c.isAbstractClass && !c.isEnum && world.extended(c) &&
+      !Estimates.refuses(
+        s"a guess, the members of a sealed subtype something extends: ${c.displayFullName}"
+      )
 
   // The classes that extend a trait or abstract class that is not sealed, where all are known.
   private def openBelow(world: World, c: ClassSymbol): Option[List[ClassSymbol]] =

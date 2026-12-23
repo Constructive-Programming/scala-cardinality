@@ -93,6 +93,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
 | a sealed family with named and local or anonymous subclasses (both sides) | its named cases | lower bound |
 | a sealed family, or an open template under one, that no named class extends (both sides) | any tuple of its members, as a template that is not sealed | guess |
+| a concrete subtype of a sealed family that something extends (method side) | any tuple of its members, as it is by itself | guess |
+| the same (stored side) | its own values, those of its subclasses left out | lower bound |
 | such a family whose members are not read | one value (some class without a name builds one) | lower bound |
 | a receiver that is such a family, or one whose cases are not read | the members it supplies, not which case it is | guess |
 | a wildcard of kind `F[_]` (`Path[A, ?]` over `P[_]`), its parameter invariant and unbounded | one rigid constructor every value shares | guess |
