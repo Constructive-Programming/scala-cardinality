@@ -23,7 +23,8 @@ class EvidenceTransportCardinalitySpec extends Specification {
       do not use an inaccessible receiver proof                          $inaccessible
       report structural evidence endpoints as unsupported                $structuralEvidence
       enforce endpoint limits for direct solver callers                  $directSolver
-      report subtype variance and callable interactions as unsupported   $subtypeFunction
+      build a function through a subtype proof                           $subtypeFunction
+      report an application below another type beside a callable         $appliedSubtype
       do not turn a callable returning evidence into an assumption       $callableProof
   """
 
@@ -124,10 +125,14 @@ class EvidenceTransportCardinalitySpec extends Specification {
     ) must beLike { case Count.Unresolved(_) => ok }
   }
 
+  // `a => a` alone.
   def subtypeFunction =
+    count("def use[A, B](ev: A <:< B): A => B = a => ev(a)") === Count.Finite(1)
+
+  def appliedSubtype =
     unsupported(
-      "def use[A, B](ev: A <:< B): A => B = a => ev(a)",
-      "only atomic values and products"
+      "def use[F[_], A, B](f: Unit => F[A], ev: F[A] <:< B): B = ev(f(()))",
+      "a type application below another type"
     )
 
   def callableProof =

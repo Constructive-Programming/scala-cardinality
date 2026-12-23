@@ -75,7 +75,14 @@ not parsed, so it borrows its binder's place).
 **R5 — subtype bounds.** `A <: U` / `A >: L` are ambient proofs `A <:< U` / `L <:< A`: always
 available, never values (`summon[A <:< U]` compiles; a proof's only behaviour is the upcast).
 *Phase B1*: a bound to a binder or a rigid application is a directed view between nominal
-endpoints, a cycle of them an equality (`A >: B <: B` is `A = B`). *Phase B2*: a bound to a
+endpoints, a cycle of them an equality (`A >: B <: B` is `A = B`). The search takes a function it
+builds apart to atomic types and cases on every sum, so an upcast is needed at atomic types alone: a
+value of `A`, and a callable that gives an `A`, is one of each type above `A` too. The proof is one
+coercion, whatever the way through other proofs, and tells its arguments apart, so
+`[A, B >: A](a: A, g: A => B): B` is 2 as with a function `A => B` supplied for the bound
+(`BinderBoundsSpec.boundAsCoercion`). The values of the types next below a goal are the goal's own,
+each type counted as a goal (`[A, B >: A](a: A, f: A => A): B` is ω, as at `A`), unless a type is
+below two of them. *Phase B2*: a bound to a
 closed structural type — a sealed family, a case or final class, an enum, a builtin, a record of
 members, polymorphic ones and ones over sequences included (`type T <: Foldable[F]`) — views each
 of the binder's values as the bound for elimination only (upper), or builds the binder's goal as
@@ -137,9 +144,9 @@ either, so the meeting is refused.
 | a view bound `A <% T` (invalid: removed in Scala 3), used or not, a `Unit` result too | `view bound is not Scala 3 (an invalid program)` |
 | `<: Any` / `AnyRef` / `Object` / `AnyVal` / `Matchable` or `>: Nothing` where a declaration or a library channel may rebind the name (an unsupplied `import foreign.*` does not: D37) | `builtin name … may be shadowed …` (the channel's reason) |
 | `Boolean`, `Byte`, `Short`, `Long`, `Float`, `Double` under `import java.lang.*`: the boxed classes there (`ListedNamespaces` lists them; `Int` is no member of `java.lang` and stays `scala.Int`) | `declaration not supplied: java.lang.Boolean (wildcard import)` |
-| a subtype proof beside a callable or a sum value | `unsupported subtype evidence interaction` (contravariant uses are not read) |
+| a subtype proof whose lower side is a rigid application (`F[A] <:< B`), beside a callable, a sum or a sequence | `… a type application below another type, beside more than atomic values and products` |
 | a callable producing a structurally bounded value | `… a callable produces a value its bound views as a structural type` |
-| two values a structural bound views producing their own type | `… values a bound views as a structural type may be the same case` |
+| two values a structural bound views producing their own type or one above it | `… values a bound views as a structural type may be the same case` |
 | structural lower and upper bounds sharing a supertype (`A >: Flag <: Flag`, `A >: Flag <: Boolean`) | `… a structural lower bound meets an upper one` |
 | an equality proof that never settles (`A =:= F[A]`) | `unsupported evidence relationship: an equality proof keeps unfolding` |
 | a rigid binder applied to a wildcard, `F[?]` (invalid: E043) | `unreducible application of a higher-kinded binder to a wildcard` |

@@ -81,16 +81,20 @@ private[cardinality] object NeutralSaturation {
 
   /** The planning one goal does. `lowers` gives the structural types a goal of a type may also be
     * built as, and `polymorphic` whether a polymorphic input may build a type: neither is a neutral
-    * this enumerates.
+    * this enumerates. `views` gives the types a value of a type may be read as.
     */
-  final class Planner(lowers: Shape => List[Shape], polymorphic: Shape => Boolean) {
+  final class Planner(
+      lowers: Shape => List[Shape],
+      views: Shape => List[Shape],
+      polymorphic: Shape => Boolean
+  ) {
 
     /** Every neutral the first-order `values` and the callables' `paths` make available, eliminated
       * or not yet, and the refusals.
       */
     def plan(values: List[(List[String], Shape)], paths: List[Path]): Plan = {
       val terms = new Terms(values, paths.filterNot(p => eliminable(p.output)), lowers, polymorphic)
-      val graph = new Graph(paths)
+      val graph = new Graph(paths, views)
       val readings = paths.filter(p => eliminable(p.output)).map { path =>
         val arguments =
           if (graph.unbounded(path)) Left(Refusal.Unbounded)
@@ -158,10 +162,10 @@ private[cardinality] object NeutralSaturation {
 
   // Which first-order types a path's arguments lead to: its result, or what an eliminated result's
   // cases bind; a callable it returns or binds leads to its own result.
-  final private class Graph(paths: List[Path]) {
+  final private class Graph(paths: List[Path], views: Shape => List[Shape]) {
 
     private val edges: List[(Shape, Shape)] = paths.flatMap { path =>
-      val targets = reached(path.output)
+      val targets = results(path)
       path.parameters.flatMap(reached).flatMap(source => targets.map(source -> _))
     }
 
@@ -174,9 +178,11 @@ private[cardinality] object NeutralSaturation {
           val next = edges.collect { case (from, to) if frontier(from) && !seen(to) => to }.toSet
           next.nonEmpty && reach(next, seen ++ next)
         }
-      val start = reached(path.output).toSet
+      val start = results(path).toSet
       reach(start, start)
     }
+
+    private def results(path: Path): List[Shape] = reached(path.output).flatMap(views)
 
     private def reached(shape: Shape): List[Shape] = shape match {
       case _: Atom | _: Applied => List(shape)

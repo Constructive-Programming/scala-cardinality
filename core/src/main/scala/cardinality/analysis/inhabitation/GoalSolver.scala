@@ -169,7 +169,7 @@ final private[inhabitation] class GoalSolver(
     // The interactions are judged on what the goal reads, views and their fields included. A
     // Unit goal has its one construction whatever the context holds.
     if (normalized != Product(Nil)) {
-      val (views, own) = live(env).partition(_.reading == Reading.View)
+      val (views, own) = live(env).partition(v => Set(Reading.View, Reading.Raised)(v.reading))
       evidence
         .validate(own.map(_.shape), views.map(_.shape), normalized)
         .left
@@ -177,7 +177,10 @@ final private[inhabitation] class GoalSolver(
     }
     memo.get((env, normalized)) match {
       case Some(id) => id
-      case None => record(Recorded(env, normalized, nodes.size, evidence.lowers(_).map(rewrite)))
+      case None     =>
+        record(
+          Recorded(env, normalized, nodes.size, evidence)
+        )
     }
   }
 
@@ -191,8 +194,13 @@ final private[inhabitation] class GoalSolver(
     val rewrite = rewriting(evidence)
     // An available proof stays in the environment, so a value a later split or binder brings is
     // read under it too.
-    (instantiated(flat.flatMap(value => withViews(value, evidence, rewrite)).distinct), evidence)
+    val viewed = (value: Value) => withViews(value, evidence, rewrite)
+    (instantiated(flat.flatMap(viewed).distinct, viewed), evidence)
   }
+
+  // The structural types a lower bound lets a type be built as: one more way per bound.
+  private def lowers(evidence: EvidenceAnalysis.Context)(target: Shape): List[Shape] =
+    evidence.lowers(target).map(rewriting(evidence))
 
   private def rewriting(evidence: EvidenceAnalysis.Context)(shape: Shape): Shape =
     evidence.rewrite(shape).fold(reason => throw new Inhabitation.Unsupported(reason), identity)
@@ -211,13 +219,34 @@ final private[inhabitation] class GoalSolver(
       case Value(_, _: Evidence, _) | Value(_, _, Reading.Spent) => List(value)
       case Value(path, shape, Reading.Unread)                    =>
         val own = rewrite(shape)
-        val supertypes = evidence.views(own).filterNot(_ == own)
-        Value(path, own, Reading.Read) :: supertypes.zipWithIndex.flatMap { (above, i) =>
-          flatten(List(Value(path :+ s"view:$i", rewrite(above), Reading.View)))
-            .flatMap(withViews(_, evidence, rewrite))
+        val (upcasts, bounds) =
+          evidence.views(own).filterNot(_ == own).partition(EvidenceAnalysis.endpoint)
+        val supertypes = bounds.map(_ -> Reading.View) ++
+          (upcasts ++ raised(own, evidence)).map(_ -> Reading.Raised)
+        Value(path, own, Reading.Read) :: supertypes.zipWithIndex.flatMap {
+          case ((above, reading), i) =>
+            flatten(List(Value(path :+ s"view:$i", rewrite(above), reading)))
+              .flatMap(withViews(_, evidence, rewrite))
         }
       case read => List(read.copy(shape = rewrite(read.shape)))
     }
+
+  // A callable's views: each path whose result the proofs put below another type, giving that
+  // type. A function the program builds is taken apart to its parameters and result, so an upcast
+  // is needed nowhere but at an atomic type.
+  private def raised(shape: Shape, evidence: EvidenceAnalysis.Context): List[Shape] = {
+    def paths(callable: Shape): List[Shape] = producerPaths(callable).flatMap { producer =>
+      evidence
+        .views(producer.output)
+        .filter(above => above != producer.output && EvidenceAnalysis.endpoint(above))
+        .map(Function(producer.parameters, _))
+    }
+    shape match {
+      case callable: Function  => paths(callable)
+      case Poly(binders, body) => paths(body).map(Poly(binders, _))
+      case _                   => Nil
+    }
+  }
 
   // PB5: each polymorphic path the context's applied values fix joins it as one monomorphic
   // callable per instantiation, named by its member, path and instance. An instance's result may be
@@ -226,7 +255,7 @@ final private[inhabitation] class GoalSolver(
   // budget. A path an instance of another opens afterwards is refused, not kept with the instances
   // it gave before.
   @scala.annotation.tailrec
-  private def instantiated(env: List[Value]): List[Value] = {
+  private def instantiated(env: List[Value], viewed: Value => List[Value]): List[Value] = {
     val context = supply(live(env).map(_.shape))
     val instances = polymorphicPaths(env).flatMap { (path, index, poly, producer) =>
       inspect("solver path")
@@ -234,12 +263,11 @@ final private[inhabitation] class GoalSolver(
         inspect("solver instance")
         val number = instanceNumbers.getOrElseUpdate(shape, instanceNumbers.size)
         // An instance may hold another polymorphic member, read as `flatten` reads one.
-        flatten(List(Value(path :+ s"instance:$index:$number", shape)))
-          .map(_.copy(reading = Reading.Read))
+        flatten(List(Value(path :+ s"instance:$index:$number", shape))).flatMap(viewed)
       }
     }
     val grown = (env ++ instances).distinct
-    if (grown.size > env.size) instantiated(grown)
+    if (grown.size > env.size) instantiated(grown, viewed)
     else {
       refuseReopened(env, context)
       env
@@ -375,7 +403,8 @@ final private[inhabitation] class GoalSolver(
         val polymorphic = env.collect { case Value(_, poly: Poly, _) => poly }
         val shapes = env.map(_.shape)
         val planner = new NeutralSaturation.Planner(
-          recorded.lowers,
+          lowers(recorded.evidence),
+          recorded.evidence.views,
           shape => polymorphic.exists(poly => builds(poly, shape, shapes))
         )
         planner.plan(
@@ -428,9 +457,16 @@ final private[inhabitation] class GoalSolver(
           Rule(List(goal(env, ExistentialInputs.mapAtoms(body)(a => skolems.getOrElse(a.id, a)))))
         )
       case _ =>
+        // The values of the types next below are the target's, each type a goal of its own; a value
+        // is read as the target itself only where those overlap.
+        val built = lowers(recorded.evidence)
+        val covered = recorded.evidence.covered(target)
+        val bounds = covered.foldLeft(built(target))((all, low) => all.diff(built(low)))
+        val values =
+          if (covered.isEmpty) live(env) else live(env).filterNot(_.reading == Reading.Raised)
         constructors(env, target) ++
-          recorded.lowers(target).map(bound => Rule(List(goal(env, bound)))) ++
-          producers(recorded, refused)
+          (bounds ++ covered).map(below => Rule(List(goal(env, below)))) ++
+          values.flatMap(producers(recorded, refused, _))
     }
   }
 
@@ -483,18 +519,16 @@ final private[inhabitation] class GoalSolver(
     case _ => Nil
   }
 
-  private def producers(recorded: Recorded, refused: Refusals): List[Rule] =
-    live(recorded.env).flatMap { value =>
-      value.shape match {
-        case atom: Atom if atom == recorded.target          => List(Rule(Nil))
-        case applied: Applied if applied == recorded.target => List(Rule(Nil))
-        case _: Function                                    =>
-          callees(value).flatMap { (callee, producer) =>
-            application(recorded.env, recorded.target, producer, refused.get(callee))
-          }
-        case poly: Poly => polymorphic(recorded, value.path, poly, refused)
-        case _          => Nil
-      }
+  private def producers(recorded: Recorded, refused: Refusals, value: Value): List[Rule] =
+    value.shape match {
+      case atom: Atom if atom == recorded.target          => List(Rule(Nil))
+      case applied: Applied if applied == recorded.target => List(Rule(Nil))
+      case _: Function                                    =>
+        callees(value).flatMap { (callee, producer) =>
+          application(recorded.env, recorded.target, producer, refused.get(callee))
+        }
+      case poly: Poly => polymorphic(recorded, value.path, poly, refused)
+      case _          => Nil
     }
 
   // A polymorphic input's paths: one its binders do not reach is an ordinary producer (PB0),
@@ -710,19 +744,23 @@ private[inhabitation] object GoalSolver {
   }
 
   // How a value stands to the subtype proofs: not yet read through them, read (its supertypes are
-  // values beside it), or one of those supertypes — the same value seen as its bound, never read
-  // further. A mark of its own, not a step of the path: a path is provenance, and its first steps
+  // values beside it), or one of those supertypes — the same value seen as its bound (`View`) or as
+  // an atomic type, itself or in a callable's result (`Raised`), never read further. A mark of its own, not a step of the path: a path is provenance, and its first steps
   // are binding ids, which any spelling may start. `Spent` marks a neutral eliminated on this path
   // (capabilities C10): no value, only the reason the neutral is not cased on again.
   enum Reading {
-    case Unread, Read, View, Spent
+    case Unread, Read, View, Raised, Spent
   }
 
   final case class Value(path: List[String], shape: Shape, reading: Reading = Reading.Unread)
 
-  // A goal being recorded: what it reads, what it builds, its node, and the structural types a
-  // lower bound lets a type be built as in its context — one more way per bound.
-  final case class Recorded(env: List[Value], target: Shape, id: Int, lowers: Shape => List[Shape])
+  // A goal being recorded: what it reads, what it builds, its node, and its context's proofs.
+  final case class Recorded(
+      env: List[Value],
+      target: Shape,
+      id: Int,
+      evidence: EvidenceAnalysis.Context
+  )
 
   final case class Producer(parameters: List[Shape], output: Shape)
 

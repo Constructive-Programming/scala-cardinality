@@ -43,6 +43,7 @@ class BinderBoundsSpec extends Specification {
       a top bound a channel may rebind is a bound to read           $rebindableTops
     Interactions
       a subtype bound beside a callable                             $boundBesideCallable
+      a subtype bound counts as the coercion it gives               $boundAsCoercion
       a Unit goal is not refused for what it never reads            $unitGoal
       a callable producing a structurally bounded value             $boundedProducer
       two structurally bounded values producing their own type      $sharedCase
@@ -318,14 +319,73 @@ class BinderBoundsSpec extends Specification {
       "unsupported subtype evidence interaction: a structural lower bound meets an upper one"
     )
 
-  // `g` takes B, and a contravariant use of A <: B is not read: refused.
-  def boundBesideCallable =
-    count("object T { def f[A <: B, B, C](a: A, g: B => C): C = g(a) }", "T.f") must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons must contain(
-          "unsupported subtype evidence interaction: only atomic values and products are supported"
-        )
-    }
+  // - `f`: g(a) — 1. `own`: a, g(a) — 2. `four`: r at each pair of a and b — 4.
+  // - `asked`: p(a) and p(b) are Booleans, each of the 2^2 cases answers a or b — 2^4 = 16.
+  // - `some`: None for None; None or Some(a) for Some(a) — 2.
+  // - `loop`: a, f(a), f(f(a)), … — ω. `raised`: the same terms, read as B — ω.
+  // - `fold`: b for an empty list; f(x, b), f(x, f(x, b)), … for any longer one — ε₀.
+  // - `diamond`: x read as D by either way is one value — 1. `get`: g.get(fa) — 1.
+  // - `again`: p(b) may give an A, which p takes again: refused.
+  def boundBesideCallable = {
+    val counts = entries("""
+      trait Get[F[_]] { def get[A](fa: F[A]): A }
+      object T {
+        def f[A <: B, B, C](a: A, g: B => C): C = g(a)
+        def own[A, B >: A](a: A, g: A => B): B = ???
+        def four[A, B >: A, R](a: A, b: B, r: (B, B) => R): R = ???
+        def asked[A, B >: A](a: A, b: B, p: B => Boolean): B = ???
+        def some[A, B >: A](a: Option[A]): Option[B] = ???
+        def loop[A, B >: A](a: A, f: B => A): B = ???
+        def raised[A, B >: A](a: A, f: A => A): B = ???
+        def fold[A, B >: A](xs: List[A], b: B, f: (A, B) => B): B = ???
+        def diamond[A, B, C, D](x: Unit => A)(implicit
+            ab: A <:< B, ac: A <:< C, bd: B <:< D, cd: C <:< D): D = ???
+        def get[F[_], A, B >: A](fa: F[A], g: Get[F]): B = ???
+        def again[A, B >: A](b: B, p: B => Option[A]): B = ???
+      }
+    """)
+    val expected = Map[String, Count](
+      "f" -> Count.Finite(1),
+      "own" -> Count.Finite(2),
+      "four" -> Count.Finite(4),
+      "asked" -> Count.Finite(16),
+      "some" -> Count.Finite(2),
+      "loop" -> Count.Countable,
+      "raised" -> Count.Countable,
+      "fold" -> Count.Epsilon,
+      "diamond" -> Count.Finite(1),
+      "get" -> Count.Finite(1)
+    )
+    (expected.map((name, _) => name -> counts(s"T.$name")) === expected)
+      .and(refused(counts, "T.again", "sum elimination over an unbounded argument space: p"))
+  }
+
+  // `B >: A` gives one coercion from A to B, whose results are told apart as its arguments are, so
+  // a method counts as with a function `A => B` supplied for it.
+  def boundAsCoercion = {
+    val signatures = List(
+      "(x: A, f: C => A): C",
+      "(x: B, f: A => Option[C], y: A): C",
+      "(e: Either[A, D], f: D => C): B",
+      "(e: Either[A, B], f: C => R): R",
+      "(h: (A => B) => R, x: A): R",
+      "(x: A, y: B, z: C, d: D, r: (C, D) => R): R",
+      "(p: C => Boolean, x: A, y: B): C",
+      "(xs: List[A], ys: List[B]): List[C]",
+      "(f: (C, C) => A, x: B): D",
+      "(f: C => (A, B)): A => C",
+      "(x: A): (B, Option[D])"
+    ).zipWithIndex
+    val counts = entries(
+      signatures
+        .map((signature, i) => s"""def bound$i[A, B >: A, C >: B, D >: A, R]$signature = ???
+             |def given$i[A, B, C, D, R](ab: A => B, bc: B => C, ad: A => D)$signature = ???
+             |""".stripMargin)
+        .mkString("object S {\n", "", "}")
+    )
+    signatures.map((_, i) => counts(s"S.bound$i")) ===
+      signatures.map((_, i) => counts(s"S.given$i"))
+  }
 
   // One construction whatever the context holds (before: the callable refused it).
   def unitGoal = {
@@ -347,13 +407,18 @@ class BinderBoundsSpec extends Specification {
     )
 
   // Split by case, `a` and `b` are one value whenever their cases agree: the exact count is
-  // 1 · 1 · 2 · 2 = 4, not the 2^4 two independent producers would give. Refused.
+  // 1 · 1 · 2 · 2 = 4, not the 2^4 two independent producers would give, for a goal above A too.
+  // Refused.
   def sharedCase =
-    unresolved(
-      flag + "object U { def f[A <: Flag](a: A, b: A): A = a }",
-      "U.f",
-      "values a bound views as a structural type may be the same case"
-    )
+    List("def f[A <: Flag](a: A, b: A): A", "def f[A <: Flag, B >: A](a: A, b: A): B")
+      .map(method =>
+        unresolved(
+          s"$flag object U { $method = a }",
+          "U.f",
+          "values a bound views as a structural type may be the same case"
+        )
+      )
+      .reduce(_.and(_))
 
   private val meet =
     "unsupported subtype evidence interaction: a structural lower bound meets an upper one"

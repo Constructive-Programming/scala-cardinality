@@ -519,9 +519,9 @@ a closed structural type an elimination-only view (upper) or a construction (low
 **Boundary.** Nothing structural is assumed of a rigid `F` — no law, no variance (a variant hole is
 refused), no bound (a bounded higher-kinded binder is refused). A key never identifies two types
 by their shapes: a structurally substituted argument, a union of distinct keys, a path, an
-abstract member or an unsupplied name has no key and stays `?`. A subtype proof beside a callable
-or a sum value is refused (contravariant uses are not read); a callable producing a structurally
-bounded value is refused (its output would be eliminated). Structural lower and upper bounds
+abstract member or an unsupplied name has no key and stays `?`. A subtype proof below
+which a rigid application stands is refused beside a callable, a sum or a sequence (a polymorphic
+member may give that application); a callable producing a structurally bounded value is refused (its output would be eliminated). Structural lower and upper bounds
 that share a supertype are refused: a viewed value and a lower-bound construction may be one value,
 and the bounds may admit no type (a vacuous context); so is a structural lower bound under
 `AnyRef` / `AnyVal` / `Matchable` whose declared class does not fit. A bound whose structure holds

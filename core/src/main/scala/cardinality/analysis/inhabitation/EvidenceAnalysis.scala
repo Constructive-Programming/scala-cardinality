@@ -56,13 +56,14 @@ private[cardinality] object EvidenceAnalysis {
   }
 
   /** The proofs a goal's environment makes available: how they rewrite a shape, the types a value
-    * may be read as, the structural types a goal may be built as, and whether a goal's values — its
-    * own values and the views read beside them — interact with the proofs in a way the solver
-    * counts.
+    * may be read as, the types whose values are among a goal's (`SubtypeClosure.covered`), the
+    * structural types a goal may be built as, and whether a goal's values — its own values and the
+    * views read beside them — interact with the proofs in a way the solver counts.
     */
   final case class Context(
       rewrite: Shape => Either[String, Shape],
       views: Shape => List[Shape],
+      covered: Shape => List[Shape],
       lowers: Shape => List[Shape],
       validate: (List[Shape], List[Shape], Shape) => Either[String, Unit]
   )
@@ -79,6 +80,7 @@ private[cardinality] object EvidenceAnalysis {
         if (proofs.isEmpty && !shape.holdsEvidence) Right(shape)
         else equality.settle(shape).flatMap(discharged.get(_)(equality, subtypes)),
       subtypes.views,
+      subtypes.covered,
       subtypes.lowers,
       SupportedInteractions.validate(_, _, _, subtypes)
     )
@@ -181,7 +183,11 @@ private[cardinality] object EvidenceAnalysis {
     private def bounds(pairs: List[(Shape, Shape)]): Map[Shape, List[Shape]] =
       pairs.groupMap((atom, _) => equality.canonical(atom))(_._2)
 
-    val directed: Boolean = edges.exists { case (from, to) => from != to }
+    /** Whether a proof puts a rigid application below another type. */
+    val applied: Boolean = edges.exists {
+      case (from: Applied, to) => from != to
+      case _                   => false
+    }
 
     val structural: Boolean = upper.nonEmpty
 
@@ -205,6 +211,15 @@ private[cardinality] object EvidenceAnalysis {
     def below(top: Shape): Set[Shape] = {
       val canonical = equality.canonical(top)
       (canonical :: endpoints).filter(reachable(_).contains(canonical)).toSet
+    }
+
+    /** The types next below `target`, where no type is below two of them: `target`'s values are
+      * theirs, each counted once, beside its own. None where one is (`A <: B <: D`, `A <: C <: D`).
+      */
+    def covered(target: Shape): List[Shape] = {
+      val under = below(target) - equality.canonical(target)
+      val next = under.filterNot(low => under.exists(mid => mid != low && below(mid)(low))).toList
+      if (next.map(below(_).size).sum == under.size) next else Nil
     }
 
     private def endpoints: List[Shape] =
@@ -288,9 +303,10 @@ private[cardinality] object EvidenceAnalysis {
         subtypes: SubtypeClosure
     ): Either[String, Unit] = {
       val read = values ++ views.filterNot(Shape.sumPrism.getOption(_).nonEmpty)
-      if (subtypes.directed && (read :+ target).exists(complexCheck.get))
+      if (subtypes.applied && (read :+ target).exists(complexCheck.get))
         Left(
-          "unsupported subtype evidence interaction: only atomic values and products are supported"
+          "unsupported subtype evidence interaction: a type application below another type, " +
+            "beside more than atomic values and products"
         )
       else if (subtypes.structural && read.exists(producesViewed(_, subtypes.viewed)))
         Left(
@@ -307,10 +323,12 @@ private[cardinality] object EvidenceAnalysis {
 
     // Once its view is split, a viewed value is known by its case: two values of one case are one
     // value, not two producers of the goal. Producing a viewed type from two or more values that may
-    // be read as it is not read; a single one is. A view is the value it views, never a second one.
+    // be read as it, or a supertype of it, is not read; a single one is. A view is the value it
+    // views, never a second one.
     private def sharedCase(values: List[Shape], target: Shape, subtypes: SubtypeClosure): Boolean =
       subtypes.viewed.exists { atom =>
-        mentions(target, Set(atom)) && values.count(held(_, subtypes.below(atom))) > 1
+        mentions(target, subtypes.reachable(atom).toSet) &&
+        values.count(held(_, subtypes.below(atom))) > 1
       }
 
     // A value whose own data holds a viewed atom: a callable's parameters and a proof's endpoints
