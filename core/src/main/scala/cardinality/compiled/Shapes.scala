@@ -138,9 +138,21 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
                 .toOption
               case Shape.Atom(id) <- Some(read)
             } yield Shape.Atom(StuckProjections.Projection(arity, index, id))
-            stuck.toRight(Uncovered(s"a type: ${matched.showBasic}"))
+            stuck
+              .orElse(key(matched.scrutinee, env).toOption.flatMap(opaque(matched, _)))
+              .toRight(Uncovered(s"a type: ${matched.showBasic}"))
         }
     }
+
+  // Estimate: a match type no reduction reads, one opaque value of its cases, without the name this
+  // site gives the scrutinee, over the scrutinee's key.
+  private def opaque(matched: MatchType, scrutinee: Shape): Option[Shape] = {
+    val shown = matched.showBasic
+    val cases = shown.stripPrefix(s"(${matched.scrutinee.showBasic}")
+    Estimates.fallback(s"a guess, a match type read as one opaque value: $shown")(
+      Shape.Applied(Head.Nominal(cases), List(scrutinee))
+    )
+  }
 
   // A literal type's one value, named by `LiteralTypes` (the report's spelling); a floating
   // zero is read too, since the compiled constant keeps its sign.

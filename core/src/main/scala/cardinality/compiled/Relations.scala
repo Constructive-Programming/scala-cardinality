@@ -62,19 +62,24 @@ final private[compiled] class Relations(
   // their members (owner ruling 2026-12-21), read here as the product of the parts' records, a
   // member several parts share left in the first alone (`merged`). Any other meet is not read yet: the model
   // counts it, as the stored side reads it. Each part kept is read first, so that what a part needs
-  // is the row's reason.
-  def intersection(written: List[Type], env: Env): Either[Unread, Shape] =
-    rigidMeet(written, env).getOrElse(classMeet(written, env))
-
-  // An intersection of abstract types alone (`S & B`: type parameters, abstract members, rigid
-  // applications) is a type of its own below each part (`Shape.meet`).
-  private def rigidMeet(written: List[Type], env: Env): Option[Either[Unread, Shape]] =
-    Traversals
-      .sequence(written.map(of(_, env)))
-      .toOption
-      .map(_.distinct)
-      .filter(parts => parts.sizeIs > 1 && parts.forall(Relations.rigid))
-      .map(parts => Right(Shape.meet(parts)))
+  // is the row's reason. Abstract types alone (`S & B`: type parameters, abstract members, rigid
+  // applications) are a type of its own below each part (`Shape.meet`).
+  def intersection(written: List[Type], env: Env): Either[Unread, Shape] = {
+    val parts = Traversals.sequence(written.map(of(_, env))).toOption.toList.flatten.distinct
+    if (parts.sizeIs > 1 && parts.forall(Relations.rigid)) Right(Shape.meet(parts))
+    else
+      classMeet(written, env).left.flatMap { why =>
+        // Estimate: beside an abstract type, a value of each part (docs/plans/estimates.md).
+        Option
+          .when(parts.exists(Relations.rigid))(written.map(_.showBasic).mkString(" & "))
+          .flatMap(shown =>
+            Estimates.fallback(
+              s"a guess, an intersection with an abstract type read as a value of each part: $shown"
+            )(Shape.Product(parts))
+          )
+          .toRight(why)
+      }
+  }
 
   private def classMeet(written: List[Type], env: Env): Either[Unread, Shape] = {
     val (marked, parts) = written.partition(World.classNamed(_).contains(defn.SingletonClass))

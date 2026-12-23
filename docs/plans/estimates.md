@@ -96,6 +96,9 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a concrete subtype of a sealed family that something extends (method side) | any tuple of its members, as it is by itself | guess |
 | the same (stored side) | its own values, those of its subclasses left out | lower bound |
 | a union whose alternatives no runtime class tells apart (`Rejection[E] \| T`, method side) | the sum of its alternatives | guess |
+| a match type no reduction reads (`Fst[F[A]]`), its scrutinee a type with a key | one opaque value of its cases over its scrutinee | guess |
+| an intersection of an abstract type and a class (`C[G] & Functor[G]`, method side) | a value of each part, side by side | guess |
+| a class nested in a class or a body whose members may read what is around it (method side) | the class by itself, as one in an object | guess |
 | such a family whose members are not read | one value (some class without a name builds one) | lower bound |
 | a receiver that is such a family, or one whose cases are not read | the members it supplies, not which case it is | guess |
 | a wildcard of kind `F[_]` (`Path[A, ?]` over `P[_]`), its parameter invariant and unbounded | one rigid constructor every value shares | guess |
@@ -132,7 +135,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a capture a nearer scope binds again, which other code around the definition may hold | left out | lower bound |
 | a type bound a case clause's pattern adds (`CBool` on a covariant `CTag[A]`: `A >: Boolean`) | up: a parameter bounded below by `T` read as its own values and `T`'s, one bounded above by `T` read as `T`; down: the bound left out | range (upper shown) |
 
-Still `?`: match types a reading does not reduce,
+Still `?`: match types no reading reduces on the stored side or over a type without a key,
 a sequence under a proof, inline methods with
 compile-time operations other than `summonInline` and a whole-body splice, and every row whose fallbacks still meet one of these. Slice 8 (below) prints a stored-value row
 that depends on its instantiation as a formula in its type parameters where the size algebra

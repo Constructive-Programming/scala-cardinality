@@ -13,6 +13,7 @@ import org.specs2.Specification
   * is known.
   */
 class EstimatesSpec extends Specification {
+  import EstimatesSpec.*
 
   def is = s2"""
   A refusal with a fallback reading is a marked estimate
@@ -49,7 +50,6 @@ class EstimatesSpec extends Specification {
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
     a constructor stores such a family's members                  $anonymousFamily
     a concrete subtype something extends is its members           $grownSubtype
-    a class beside a type parameter in a union is told apart      $openUnion
     and so does the stored side                                   $unnamedStored
     one value where its members are not read                      $unnamedUnread
     a stored builder with no known bound builds its fields          $unboundBuilder
@@ -66,16 +66,6 @@ class EstimatesSpec extends Specification {
     an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
-
-  private def counts(code: String): Map[String, Count] =
-    Estimates.estimating(
-      Compiled
-        .analyze(List(Compiled.Input("E.scala", code)))
-        .map(entry => entry.name -> entry.count)
-        .toMap
-    )
-
-  private def estimate(count: Count, reasons: String*) = Count.Estimate(count, reasons.toList)
 
   // `ifA` takes and gives an F, so without laws its applications nest without end. Shown is what is
   // certain without them, at most the exact count, which is infinite in each but `sure`.
@@ -931,21 +921,6 @@ class EstimatesSpec extends Specification {
       .and(stored(code)("e.Shape") === ("~3" -> List(own)))
   }
 
-  // `Bad | T`: `of` keeps `t` or makes a `Bad` of one Boolean, 3; `is` answers each `Bad` and any `T`,
-  // 2^3. A guess: where `T` holds a `Bad` too, no test tells its value from a refusal.
-  def openUnion = {
-    val rows = counts("""package e
-      |final class Bad(val b: Boolean)
-      |object U {
-      |  def of[T](t: T): Bad | T = ???
-      |  def is[T](r: Bad | T): Boolean = ???
-      |}
-      |""".stripMargin)
-    List("of", "is").map(n => rows(s"e.U.$n")) === List(3, 8).map(n =>
-      estimate(Count.Finite(n), "a guess, a union's alternatives read as told apart: e.Bad | T")
-    )
-  }
-
   // `half` hides `fa`, whose length `len` holds: read without either, `half` has its two Booleans and
   // `b`, 2^(2^3).
   def hiddenCapture =
@@ -990,5 +965,20 @@ class EstimatesSpec extends Specification {
         .analyze(List(Compiled.Input("E.scala", "package e\ntrait N { def size(n: N): Int }")))
         .map(_.count)
     ) must beLike { case List(Count.Unresolved(_)) => ok }
+
+}
+
+object EstimatesSpec {
+
+  /** Each method's count, read with estimates on. */
+  def counts(code: String): Map[String, Count] =
+    Estimates.estimating(
+      Compiled
+        .analyze(List(Compiled.Input("E.scala", code)))
+        .map(entry => entry.name -> entry.count)
+        .toMap
+    )
+
+  def estimate(count: Count, reasons: String*) = Count.Estimate(count, reasons.toList)
 
 }

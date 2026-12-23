@@ -68,7 +68,11 @@ final private[compiled] class DeclaredClasses(
     val c = tree.symbol
     val held = own && World.owners(c.owner).forall(!_.isTerm)
     val plain = held || typesOnly(tree) || (plainCase(tree) && (own || namesNothingAround(tree)))
-    plain && !classesAround(c).exists(unbuildable(_, env))
+    plain && !classesAround(c).exists(unbuildable(_, env)) ||
+    // Estimate: the class by itself (docs/plans/estimates.md).
+    !cardinality.analysis.Estimates.refuses(
+      s"a guess, a class nested in a class or a body read by itself: ${c.displayFullName}"
+    )
   }
 
   private def namesNothingAround(tree: ClassDef): Boolean = {
