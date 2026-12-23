@@ -2371,7 +2371,11 @@ once: one new class extending `V` and `W` gives every tuple of their members a v
 not a supplied template extends both. A value is observed through its members (above), so two
 values agreeing on every member of every part are one. A member both parts inherit from one parent
 is one member of that class, and two abstract members of one name and one signature are one member
-a subclass implements once. So `trait A { def a: Boolean }; trait B { def b: Boolean }`: `A & B` is
+a subclass implements once. Where they differ, the member is the one that overrides or implements
+the other: with `s: Boolean` in one part and narrowed to `true` in the other, `s` is `true`. A member
+that is code nothing overrides in one part is that code in every value of that part, so it adds
+nothing in the intersection, though the other part leaves it abstract or some class overrides it
+there. Two overloads are two members. So `trait A { def a: Boolean }; trait B { def b: Boolean }`: `A & B` is
 `(a, b)`, 4; `def pick(x: A & B): A` is 2^4 = 16 (with `Int` members as many as `def f(a: Int,
 b: Int): Int`), and `def mk(c: Boolean): A & B` is 4^2 = 16.
 
@@ -2382,19 +2386,23 @@ from `Base` beside `c`, 4; two abstract `s` alike, 2; a trait beside an abstract
 `pick` 16 and `(2^32)^(2^64)`, `mk` 16.
 `SingletonIntersectionMethodSpec.shared`: a member two parts declare alike, inherit from one parent,
 generic or not, or name through type parameters of their own, counted once;
-`sharedConcrete`: one a part implements and a supplied class overrides.
+`sharedConcrete`: one a part implements and a supplied class overrides; `sharedNarrower`: one a part
+narrows, and one that is a part's code; `sharedPolymorphic`: one with type parameters of its own
+(on the method side: the stored side does not read such a member yet).
+`OpenTemplatesSpec.intersections`: code that implements the other part's member 1, two overloads 64.
 
 *Boundary.* A closed part (final, sealed, an unextended concrete class) keeps the closed world's
 meet: the program's concrete classes below every part, none where two parts share no instance. Two
 abstract classes neither of which extends the other have no common subclass: no value. Each of these
 is a reason: a concrete class something extends beside an open template; a sealed part with an open
 class below it; parts whose subclasses are not all read (two JDK interfaces); two parts reaching one
-class with other type arguments; a name two parts declare apart (other types, an overload, or
-concrete in one and abstract in the other); whatever keeps one part from being read alone (above);
+class with other type arguments; a name two parts declare apart (results neither of which
+stands for the other, two overloads of one erasure, or code of two parts a value of both would have
+to override); whatever keeps one part from being read alone (above);
 and a part reached again inside its own reading. A name is
 declared apart where its signatures differ as the parts written see them (`P[Boolean] & Q[Boolean]`
 compares `p: Boolean` with `p: Boolean`, not the parameters `X` and `Y`). The method side reads the
-product of the parts' capability records, a shared member left in the first record alone. A member
+product of the parts' capability records, a shared member left in one record alone. A member
 one part implements and a supplied class overrides varies there too, and is the member another part
 leaves abstract (cats-kernel's `Order[A] & Hash[A]`, `eqv`). A part whose record leaves the member
 out at the site refuses (`an intersection whose open templates share a member`).

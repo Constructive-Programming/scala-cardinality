@@ -51,7 +51,7 @@ private[compiled] object OpenRecords {
         case t: TypeMemberSymbol if fixed.contains(t.name.toString) => t -> fixed(t.name.toString)
       }
       .toMap
-    merged(world, parts, fixed.keySet) match {
+    merged(world, parts, fixed.keySet).flatMap(monomorphic(parts, _)) match {
       case Left(why) =>
         Right(Held(EffectiveOmega, List(Unbound.Refusal(s"${TastyFrontEnd.Uncovered}: $why"))))
       case Right(varied) =>
@@ -60,6 +60,19 @@ private[compiled] object OpenRecords {
           .map(Algebra.product)
     }
   }
+
+  // The varying members, where none takes type parameters of its own: what one is worth as a stored
+  // value is not read yet.
+  private def monomorphic(parts: List[Part], varied: List[Split]) =
+    varied
+      .zip(parts)
+      .collectFirst(Function.unlift {
+        case ((own, _), (_, c)) =>
+          own
+            .find(_.inside.binders.nonEmpty)
+            .map(m => s"open class with a polymorphic member: ${c.name}.${m.name}")
+      })
+      .toLeft(varied)
 
   /** For each open template of an intersection, the varying members it shares with another: those
     * no earlier part holds, and those one does, which the method side takes out of the part's
@@ -75,51 +88,120 @@ private[compiled] object OpenRecords {
       read.map((own, again) => (own.filter(m => names(m.name)), again))
     }
 
-  // The varying members of each part: those no earlier part holds, and those one does. A name that
-  // is a member of several parts is one member where each has one of that name, varying, of one
-  // signature as the part written sees it (a member a common parent declares, or two abstract ones
-  // alike), and none where none varies and they see the same members; any other is a reason.
+  // The varying members of each part: those no earlier part holds, and those the value holds
+  // elsewhere, in an earlier part or as code (`meet`). Any two parts are compared.
   private def merged(world: World, parts: List[Part], fixed: Set[String])(using
       Context
   ): Either[String, List[Split]] =
-    Traversals.sequence(parts.map(members(world, _, fixed))).flatMap { read =>
-      val names = read.flatMap(_._1.map(_.name.toString).distinct)
-      def named(name: String) = read.map { (seen, varying) =>
-        (seen.filter(_.name.toString == name), varying.filter(_.name == name))
+    Traversals.sequence(parts.map(members(world, _, fixed))).flatMap { views =>
+      val pairs = views.zipWithIndex.combinations(2).toList.flatMap { pair =>
+        val List((left, i), (right, j)) = pair: @unchecked
+        val named = right.seen.groupBy(_.name)
+        for {
+          a <- left.seen
+          b <- named.getOrElse(a.name, Nil)
+        } yield meet(Seen(left, a), Seen(right, b)).map(_.map {
+          case Side.Left  => i -> a
+          case Side.Right => j -> b
+        })
       }
-      val apart = names.diff(names.distinct).distinct.map { name =>
-        val (seen, varying) = named(name).filter(_._1.nonEmpty).unzip
-        Either.cond(
-          varying.forall(_.isEmpty) && seen.map(_.toSet).distinct.sizeIs == 1 ||
-            seen.forall(_.sizeIs == 1) && once(varying),
-          (),
-          s"an intersection whose parts declare a member apart: $name"
-        )
-      }
-      Traversals.sequence(apart).map { _ =>
-        val varied = read.map(_._2)
-        varied.zipWithIndex.map { (own, i) =>
-          val before = varied.take(i).flatten.map(_.name).toSet
-          own.partition(m => !before(m.name))
+      Traversals.sequence(pairs).map { met =>
+        val elsewhere = met.flatten.toSet
+        views.zipWithIndex.map { (view, i) =>
+          view.varying.partition(m => !elsewhere(i -> m.symbol))
         }
       }
     }
 
-  // Whether each class has one of the members, all of one signature.
-  private def once(varying: List[List[Member]])(using Context): Boolean =
-    varying.forall(_.sizeIs == 1) &&
-      varying.flatten.map(_.written).forall(same(varying.head.head.written, _))
+  private enum Side { case Left, Right }
 
-  // Whether two members are one signature: their parameters and their results the same types.
-  private def same(a: Signature, b: Signature)(using Context): Boolean =
-    a.result.isSameType(b.result) && a.parameters.map(_.size) == b.parameters.map(_.size) &&
-      a.parameters.toList.flatten.lazyZip(b.parameters.toList.flatten).forall(_.isSameType(_))
+  // How two members of one name in two parts are related in a value of both: two overloads, or one
+  // member, which is the one of any side of `as`.
+  private enum Relation {
+    case Overloads
+    case One(as: Set[Side])
+  }
+
+  // The side of two members of one name that holds nothing of its own in a value of both, if any: a
+  // member that varies on one side is held where the other side's is the value's. One that nothing
+  // overrides on that other side is the same code in every value, so it varies nowhere. A `Left`
+  // where a value of both would have to override code, or where the two are not told.
+  private def meet(a: Seen, b: Seen)(using Context): Either[String, Option[Side]] =
+    (relation(a, b) match {
+      case Some(Relation.One(as)) if a.varies || b.varies =>
+        if (b.varies && as(Side.Left)) Some(Some(Side.Right))
+        else Option.when(a.varies && as(Side.Right))(Some(Side.Left))
+      case Some(Relation.One(as)) if as.isEmpty => None
+      case found                                => found.map(_ => None)
+    }).toRight(s"an intersection whose parts declare a member apart: ${a.m.name}")
+
+  private def relation(a: Seen, b: Seen)(using Context): Option[Relation] =
+    if (a.m == b.m || a.settles(b)) Some(Relation.One(Side.values.toSet))
+    else
+      for {
+        x <- a.signature
+        y <- b.signature.map(over(_, x))
+        found <-
+          if (sameInputs(x, y))
+            Option.when(x.parameters.isEmpty == y.parameters.isEmpty)(
+              Relation.One(
+                Set(Side.Left).filter(_ => a.standsFor(b) && x.result.isSubType(y.result)) ++
+                  Set(Side.Right).filter(_ => b.standsFor(a) && y.result.isSubType(x.result))
+              )
+            )
+          else Option.when(a.m.signedName != b.m.signedName)(Relation.Overloads)
+      } yield found
+
+  // A member of a part, as an intersection meets it with another part's.
+  final private case class Seen(view: View, m: TermSymbol) {
+    def varies: Boolean = view.varying.exists(_.symbol == m)
+
+    def signature(using Context): Option[Signature] =
+      OpenRecords.signature(view.part._2, m, view.part._1).toOption
+
+    // Whether neither varies and one overrides the other: code, whatever they take.
+    def settles(other: Seen)(using Context): Boolean =
+      !varies && !other.varies && (extending(other) || other.extending(this))
+
+    // Whether a value with both members may have this one for the other: it overrides or implements
+    // it, or some class of the program overrides each.
+    def standsFor(other: Seen)(using Context): Boolean =
+      Receivers.abstractLike(other.m) || extending(other) || varies && other.varies
+
+    private def extending(other: Seen)(using Context): Boolean =
+      m.owner.asClass.isSubClass(other.m.owner.asClass)
+
+  }
+
+  // Whether two members, the second over the type parameters of the first, take the same: type
+  // parameters of the same bounds, and the same parameters.
+  private def sameInputs(a: Signature, b: Signature)(using Context): Boolean =
+    bounds(a, a).size == bounds(b, a).size && a.inputs.sizeIs == b.inputs.size &&
+      bounds(a, a).lazyZip(bounds(b, a)).forall { (x, y) =>
+        x.low.isSameType(y.low) && x.high.isSameType(y.high)
+      } && a.inputs.lazyZip(b.inputs).forall(_.isSameType(_))
+
+  // The bounds a signature's type parameters declare, over those of `a` where it has as many.
+  private def bounds(s: Signature, a: Signature)(using Context): List[TypeBounds] =
+    s.binders.toList.flatMap { q =>
+      a.binders
+        .filter(_.paramNames.sizeIs == q.paramNames.size)
+        .fold(q.paramTypeBounds)(p => q.instantiateParamTypeBounds(p.paramRefs))
+    }
+
+  // A signature over the type parameters of another that has as many.
+  private def over(b: Signature, a: Signature)(using Context): Signature =
+    a.binders
+      .zip(b.binders)
+      .filter((p, q) => p.paramNames.sizeIs == q.paramNames.size)
+      .flatMap((p, q) => clauses(q.instantiate(p.paramRefs), Nil))
+      .fold(b)(_.copy(binders = b.binders))
 
   // A member's space: a value's type, or a method's result raised to its parameters.
   private def space(m: Member, at: Type => Either[String, Held]): Either[String, Held] =
     for {
       result <- at(m.inside.result)
-      parameters <- Traversals.sequence(m.inside.parameters.toList.flatten.map(at))
+      parameters <- Traversals.sequence(m.inside.inputs.map(at))
     } yield
       if (m.inside.parameters.isEmpty) result
       else Algebra.arrow(result, Algebra.product(parameters).domain)
@@ -153,18 +235,27 @@ private[compiled] object OpenRecords {
     c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c) && c.typeParams.sizeIs == arity &&
       world.library(c).isEmpty && (world.ofModule(c) || world.readByDeclaration(c) && !value)
 
-  /** A member's parameters (none for a value) and its result. */
-  final case class Signature(parameters: Option[List[Type]], result: Type)
+  /** A member's parameters (none for a value) and its result, over type parameters of its own. */
+  final case class Signature(
+      parameters: Option[List[Type]],
+      result: Type,
+      binders: Option[PolyType] = None
+  ) {
+    def inputs: List[Type] = parameters.toList.flatten
+  }
 
   /** A member that varies, as its class sees it and as the part written does. */
   final case class Member(symbol: TermSymbol, inside: Signature, written: Signature) {
     def name: String = symbol.name.toString
   }
 
+  // A part, its members that observe a value, and those of them that vary, read.
+  final private case class View(part: Part, seen: List[TermSymbol], varying: List[Member])
+
   // The members of a class that observe a value, and those of them that vary, read.
   private def members(world: World, part: Part, fixed: Set[String])(using
       Context
-  ): Either[String, (List[TermSymbol], List[Member])] = {
+  ): Either[String, View] = {
     val (as, c) = part
     val line = c :: World.ancestors(c)
     def refused(left: Boolean, what: => String) =
@@ -194,7 +285,7 @@ private[compiled] object OpenRecords {
           written <- signature(c, m, as)
         } yield Member(m, inside, written)
       })
-    } yield (seen, read)
+    } yield View(part, seen, read)
   }
 
   // A member a subclass supplies: an abstract one, or a concrete one a supplied template overrides.
@@ -236,18 +327,20 @@ private[compiled] object OpenRecords {
       Context
   ): Either[String, Signature] = {
     val name = s"${c.name}.${m.name}"
-    def clauses(tpe: TypeOrMethodic, read: List[Type]): Either[String, Signature] = tpe match {
-      case method: MethodType => clauses(method.resultType, read ++ method.paramTypes)
-      case _: PolyType        => Left(s"open class with a polymorphic member: $name")
-      case result: Type       => Right(Signature(Some(read), result))
-    }
     if (!m.isPublic) Left(s"open class with a member hidden at a use site: $name")
     else if (m.isInline) Left(s"open class with an inline member: $name")
     else
-      m.typeAsSeenFrom(as) match {
-        case value: Type => Right(Signature(None, value))
-        case methodic    => clauses(methodic, Nil)
-      }
+      (m.typeAsSeenFrom(as) match {
+        case value: Type    => Some(Signature(None, value))
+        case poly: PolyType => clauses(poly.resultType, Nil).map(_.copy(binders = Some(poly)))
+        case methodic       => clauses(methodic, Nil)
+      }).toRight(s"open class with a member of two type parameter clauses: $name")
+  }
+
+  private def clauses(tpe: TypeOrMethodic, read: List[Type]): Option[Signature] = tpe match {
+    case method: MethodType => clauses(method.resultType, read ++ method.paramTypes)
+    case _: PolyType        => None
+    case result: Type       => Some(Signature(Some(read), result))
   }
 
 }

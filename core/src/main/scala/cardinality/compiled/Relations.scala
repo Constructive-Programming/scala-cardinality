@@ -107,10 +107,9 @@ final private[compiled] class Relations(
       )
   }
 
-  // Open templates as the tuple of their records `read`, each member two of them share taken out of
-  // the later one's (`OpenRecords.shared`). Every record that shares it holds it (`holds`), read as
-  // its shape here is, so the field taken out is the member's or one of the same shape; a member
-  // some record leaves out, or shows in another shape, is not read yet.
+  // Open templates as the tuple of their records `read`, each member two of them share left out of
+  // the later one's (`OpenRecords.shared`), which is read again without it. Every record that shares
+  // it must hold it (`holds`); a member some record leaves out is not read yet.
   private def merged(
       parts: List[OpenRecords.Part],
       read: List[Shape],
@@ -119,36 +118,15 @@ final private[compiled] class Relations(
     OpenRecords.shared(world, parts).left.map(Uncovered(_)).flatMap { shared =>
       Traversals
         .sequence(read.lazyZip(parts).lazyZip(shared).map {
-          case (record, (_, c), (own, again)) =>
-            (own ++ again)
-              .find(m => !holds(c, m.symbol, env))
-              .map(Relations.unmerged)
-              .toLeft(env.copy(visiting = env.visiting + c, preceding = false, fixed = Map.empty))
-              .flatMap(inside => Traversals.each(again)(m => field(m, inside).map(m -> _)))
-              .flatMap(_.foldLeft[Either[Unread, Shape]](Right(record)) {
-                case (left, (m, shape)) =>
-                  left.flatMap(without(_, shape).toRight(Relations.unmerged(m)))
-              })
+          case (record, (tpe, c), (own, again)) =>
+            (own ++ again).find(m => !holds(c, m.symbol, env)) match {
+              case Some(m)            => Left(Relations.unmerged(m))
+              case _ if again.isEmpty => Right(record)
+              case _                  => of(tpe, env.copy(omitted = again.map(_.symbol).toSet))
+            }
         })
         .map(Shape.Product(_))
     }
-
-  // A record without one field of a shape; a member that supplies nothing (`None`) is no field.
-  private def without(record: Shape, field: Option[Shape]): Option[Shape] = (record, field) match {
-    case (_, None)                                                  => Some(record)
-    case (Shape.Product(held), Some(shape)) if held.contains(shape) =>
-      Some(Shape.Product(held.diff(List(shape))))
-    case _ => None
-  }
-
-  // What a member of an open template is in its record, as the part written sees it.
-  private def field(m: OpenRecords.Member, env: Env): Either[Unread, Option[Shape]] =
-    if (m.symbol.isMethod)
-      Capabilities.method(m.symbol, Nil, env)(
-        of(m.written.result, _),
-        inside => Traversals.sequence(m.written.parameters.toList.flatten.map(of(_, inside)))
-      )
-    else of(m.written.result, env).map(Some(_))
 
   // A member that varies across instances (abstract, or overridden by a class of the program),
   // own or inherited, of the measured definition's name and arity, where one instance may be of

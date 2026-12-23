@@ -16,7 +16,8 @@ import tastyquery.Types.*
   * argument is that argument, read where it was applied (`Shapes.bound`). `held` keeps every
   * instance's abstract type members where two instances hold one declaration (`binders` keeps one).
   * `fixed` holds the abstract type members a refinement of the class being read sets to a type
-  * (`Ops[F] { type T = G[F] }`), for that class's members alone.
+  * (`Ops[F] { type T = G[F] }`), for that class's members alone. `omitted` holds the members the
+  * record read next leaves out, which another part of an intersection holds.
   */
 final private[compiled] case class ShapeEnv(
     binders: Map[Symbol, Shape],
@@ -31,7 +32,8 @@ final private[compiled] case class ShapeEnv(
     // The array elements whose runtime class the definition holds: an array of one is a value of
     // its environment.
     tagged: Set[Shape] = Set.empty,
-    fixed: Map[Symbol, (Type, ShapeEnv)] = Map.empty
+    fixed: Map[Symbol, (Type, ShapeEnv)] = Map.empty,
+    omitted: Set[Symbol] = Set.empty
 ) {
 
   /** A member of the value being read that a refinement sets (`this.T` in its class), as the type

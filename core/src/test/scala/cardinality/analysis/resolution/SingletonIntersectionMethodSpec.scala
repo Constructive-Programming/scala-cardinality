@@ -26,6 +26,8 @@ class SingletonIntersectionMethodSpec extends Specification {
       count a member two open traits share once                    $shared
       refuse a shared member of two signatures                     $sharedApart
       count a shared member a part implements and a class overrides $sharedConcrete
+      count a shared member once as the narrower part has it        $sharedNarrower
+      count a shared member with type parameters of its own once    $sharedPolymorphic
       preserve module member environment diagnostics                $members
       reject inaccessible paths and alias leaks                     ${Pending.rejectedFixture(
       access
@@ -159,12 +161,53 @@ class SingletonIntersectionMethodSpec extends Specification {
       .and(count("(x: U1 & U2): Boolean") === Count.Finite(16))
   }
 
-  // `s` is `true` in one part and any Boolean in the other: two signatures, not read yet.
+  // `s` is `true` in one part and `false` in the other, neither of which stands for the other.
   def sharedApart =
     unknown(
       "trait R { def s: Boolean }\ntrait R1 extends R { def s: true }\n" +
-        "trait R3 extends R { def z: Boolean }\ndef pick(x: R1 & R3): Boolean = ???"
+        "trait R3 extends R { def s: false }\ndef pick(x: R1 & R3): Boolean = ???"
     )
+
+  // `narrow`: `R1` narrows `s` to `true`, so `x` is its `z`, 2, and `pick` 2^2 = 4, whichever part is
+  // written first. `code`: `Q` inherits `k`, which `X` overrides, and nothing overrides the `k` of
+  // `S`, so in a value of both `k` is `S`'s code; `z`, which both inherit, is one Boolean: 4.
+  def sharedNarrower = {
+    val narrow =
+      "trait R { def s: Boolean }\ntrait R1 extends R { def s: true }\n" +
+        "trait R3 extends R { def z: Boolean }\n"
+    val code =
+      """|trait P { def k: Boolean = true; def z: Boolean }
+         |trait Q extends P
+         |class X extends Q { override def k: Boolean = false; def z: Boolean = true }
+         |trait S extends P { override def k: Boolean = false }
+         |""".stripMargin
+    List(
+      s"${narrow}def pick(x: R1 & R3): Boolean = ???",
+      s"${narrow}def pick(x: R3 & R1): Boolean = ???",
+      s"${code}def pick(x: Q & S): Boolean = ???",
+      s"${code}def pick(x: S & Q): Boolean = ???"
+    ).map(entry(_).count) === List.fill(4)(Count.Finite(4))
+  }
+
+  // `U1` and `U2` declare one `pick`, whatever its type parameter is called: 2 values. Beside
+  // `bit` a value of both is one of 4, and a Boolean of it one of 2^4 = 16. A `Functor[Option]`'s `map`
+  // is one of 2 (it maps `Some(a)` to `None` or to `Some(f(a))`), its `pure` of 2, its `empty` one,
+  // so `both` is 2 · 2 · 1 = 4.
+  def sharedPolymorphic = {
+    val traits =
+      """|trait U1 { def pick[A](x: A, y: A): A }
+         |trait U2 { def pick[B](a: B, b: B): B; def bit: Boolean }
+         |trait Functor[F[_]] { def map[A, B](fa: F[A])(f: A => B): F[B] }
+         |trait Pure[F[_]] extends Functor[F] { def pure[A](a: A): F[A] }
+         |trait Empty[G[_]] extends Functor[G] { def empty[A]: G[A] }
+         |""".stripMargin
+    List(
+      "(x: U1 & U2): Boolean",
+      ": U1 & U2",
+      ": Pure[Option] & Empty[Option]"
+    ).map(signature => entry(s"${traits}def give$signature = ???", "give").count) ===
+      List(16, 4, 4).map(Count.Finite(_))
+  }
 
   // As cats-kernel's `Order & Hash`: `Ord` implements `eqv`, which `Ints` overrides, so it varies
   // in `Ord` too and is the one member `Hash` leaves abstract. `x` is `(eqv, cmp, hash)`: over one

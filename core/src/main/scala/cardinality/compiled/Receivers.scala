@@ -287,9 +287,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   def record(template: ClassDef, site: TermSymbol, env: Shapes.Env): Either[Unread, Shape] = {
     val c = template.symbol
     val where = Receivers.Record
-    val hidden = (supplies(template, site, value = true).map(_.symbol) ++
-      inheritedOpen(c, site, value = true))
-      .find(member => Receivers.observes(member) && !member.isPublic)
+    val hidden = observed(template, site).find(!_.isPublic)
     for {
       inheriting <- inherits(template)
         .flatMap(_ => inherited(c))
@@ -333,9 +331,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       held <- own(
         template,
         site,
-        env.copy(binders = env.binders ++ witnesses),
+        env.copy(binders = env.binders ++ witnesses, omitted = Set.empty),
         where,
-        Receivers.observes
+        member => Receivers.observes(member) && !env.omitted(member)
       )
       // Estimate: the constructor taken as one rigid constructor every value shares, where each
       // value may pick its own (docs/plans/estimates.md).
@@ -572,13 +570,15 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     ))
   }
 
-  /** Whether a capability record of `c` read from `site` holds a member that varies (`record`): an
-    * abstract one, or an overridden one no idle class alone overrides and whose body does not
-    * always run the measured one.
-    */
+  /** Whether a capability record of `c` read from `site` holds a member that varies (`record`). */
   def holds(c: ClassSymbol, member: TermSymbol, site: TermSymbol): Boolean =
-    member != site && (Receivers.abstractLike(member) || overridden(c, member, site)) &&
-      !Definite(c, member, site, value = true)
+    c.tree.exists(observed(_, site).contains(member))
+
+  // The members a capability record holds: those a subclass supplies, own or inherited, that the
+  // site may observe.
+  private def observed(template: ClassDef, site: TermSymbol): List[TermSymbol] =
+    (supplies(template, site, value = true).map(_.symbol) ++
+      inheritedOpen(template.symbol, site, value = true)).filter(Receivers.observes)
 
   // The members of a template's own body a subclass supplies, the measured one aside.
   private def supplies(tree: ClassDef, measured: TermSymbol, value: Boolean): List[ValOrDefDef] = {

@@ -379,9 +379,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   private def ofClass(
       c: ClassSymbol,
       arguments: List[Type],
-      env: Env,
+      whole: Env,
       fixed: Map[Symbol, (Type, Env)] = Map.empty
   ): Either[Unread, Shape] = {
+    // The members left out are the class's own, none of its arguments'.
+    val env = whole.copy(omitted = Set.empty)
     // A context function is a function: only implicit search tells its argument apart.
     val library =
       world.library(c).map(_.replaceFirst("^scala\\.ContextFunction", "scala.Function"))
@@ -391,7 +393,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       arguments.zipWithIndex.map((a, i) =>
         argument(a, higher.lift(i).contains(true), inside.copy(preceding = false))
       )
-    val writing = written(c, arguments, env).copy(fixed = fixed)
+    val writing = written(c, arguments, env).copy(fixed = fixed, omitted = whole.omitted)
     def related(why: Unread) =
       library.filter(Shapes.Evidence).flatMap(evidence(_, arguments, env)).toRight(why)
     Traversals.sequence(shapes) match {

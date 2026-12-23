@@ -31,6 +31,8 @@ class OpenTemplatesSpec extends Specification {
   // `q: Unit`, 2. `UPR`: `p` as each part written sees it is `Boolean`, one member beside `r`, 4.
   // `UGH`: `g`, which both inherit from `GB[Boolean]`, is one member, `Boolean => Boolean`, 4; beside
   // `h`, 8. `UAC`: no class extends two unrelated abstract classes, 0.
+  // `UCA`: nothing overrides `C1.c`, so it is `true` in every `C1`, and implements `C2.c`: 1. `UO`:
+  // two overloads are two members, 2^2 · 2^4 = 64.
   def intersections = {
     val found = rows(
       """|trait V
@@ -69,6 +71,12 @@ class OpenTemplatesSpec extends Specification {
          |final case class UPR(x: GP[Boolean] & GR[Boolean])
          |final case class UGH(x: GG[Boolean] & GH[Boolean])
          |final case class UAC(x: AC1 & AC2)
+         |trait C1 { def c: Boolean = true }
+         |trait C2 { def c: Boolean }
+         |trait O1 { def f(x: Boolean): Boolean }
+         |trait O2 { def f(x: Boolean, y: Boolean): Boolean }
+         |final case class UCA(x: C1 & C2)
+         |final case class UO(x: O1 & O2)
          |""".stripMargin
     )
     (found(("UVW", Class)) === "1")
@@ -82,6 +90,8 @@ class OpenTemplatesSpec extends Specification {
       .and(found(("UPR", Class)) === "4")
       .and(found(("UGH", Class)) === "8")
       .and(found(("UAC", Class)) === "0")
+      .and(found(("UCA", Class)) === "1")
+      .and(found(("UO", Class)) === "64")
   }
 
   // A member a parent declares again or implements is one member of what extends that parent, the
@@ -118,8 +128,8 @@ class OpenTemplatesSpec extends Specification {
       List("2", "2", "1", "1", "1", "2", "2")
   }
 
-  // Refused: a member two parts declare apart (`UD`: `Boolean` and `Int`; `UCA`: concrete in
-  // one, abstract in the other), a class reached with other arguments (`UGB`), a concrete class
+  // Refused: a member two parts declare apart (`UD`: `Boolean` and `Int`; `UCO`: code of two parts,
+  // which a value of both would have to override; `UE`: two overloads of one erasure), a class reached with other arguments (`UGB`), a concrete class
   // something extends beside an open template (`UK`), what refuses a part alone (`UPoly`: a
   // polymorphic member), parts whose subclasses are not all read (`Runnable & CharSequence`, two
   // JDK interfaces), and a class below every part that is extended (`SH`: its own instances
@@ -132,7 +142,9 @@ class OpenTemplatesSpec extends Specification {
          |trait D1 { def d: Boolean }
          |trait D2 { def d: Int }
          |trait C1 { def c: Boolean = true }
-         |trait C2 { def c: Boolean }
+         |trait C2 { def c: Boolean = false }
+         |trait E1 { def e(x: Option[Boolean]): Boolean }
+         |trait E2 { def e(x: Option[Unit]): Boolean }
          |trait GB[X]
          |trait GV extends GB[Int]
          |trait GW extends GB[Boolean]
@@ -145,7 +157,8 @@ class OpenTemplatesSpec extends Specification {
          |sealed trait Q[X]
          |final case class Both[X](x: X) extends P[X], Q[X]
          |final case class UD(x: D1 & D2)
-         |final case class UCA(x: C1 & C2)
+         |final case class UCO(x: C1 & C2)
+         |final case class UE(x: E1 & E2)
          |final case class UGB(x: GV & GW)
          |final case class UK(x: K & V)
          |final case class UPoly(x: PolyT & V)
@@ -155,7 +168,8 @@ class OpenTemplatesSpec extends Specification {
          |""".stripMargin
     )
     (found(("UD", Class)) must contain("intersection whose parts declare a member apart: d"))
-      .and(found(("UCA", Class)) must contain("intersection whose parts declare a member apart: c"))
+      .and(found(("UCO", Class)) must contain("intersection whose parts declare a member apart: c"))
+      .and(found(("UE", Class)) must contain("intersection whose parts declare a member apart: e"))
       .and(
         found(("UGB", Class)) must contain("intersection reaching one class with other arguments")
       )
