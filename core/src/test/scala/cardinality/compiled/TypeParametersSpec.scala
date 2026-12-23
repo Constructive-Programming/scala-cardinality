@@ -119,7 +119,8 @@ class TypeParametersSpec extends Specification {
       |}
       |final class Cache[K, V] { private val m: Map[K, V] = Map.empty; def get(k: K): Option[V] = m.get(k) }
       |final class Box1[A](val a: A)
-      |class Graph { final class Node(val b: Boolean); val cache: Cache[String, List[Node]] = new Cache; def box: Box1[Node] = ??? }
+      |class Graph { final class Node(val b: Boolean); def box: Box1[Node] = ??? }
+      |object Graphs { val cache: Cache[String, List[Graph#Node]] = new Cache; def box: Box1[Graph#Node] = ??? }
       |object Hk {
       |  def wrap(w: Wrap[[X] =>> Either[Boolean, X], Boolean]): Boolean = true
       |  def held[G[_]](w: Wrap[G, Int]): G[Int] = w.v
@@ -196,12 +197,13 @@ class TypeParametersSpec extends Specification {
         ) === "bounded higher-kinded parameter requires its bound's capabilities: G"
       )
 
-  // `Node` is a class nested in a class: not read. `Cache`'s one public constructor takes nothing,
+  // `Node` is a class nested in a class: not read outside it (inside, `box` is 2). `Cache`'s one public constructor takes nothing,
   // so it builds one value whatever its arguments are (rule B): `cache` is 1. `Box1`'s field is
   // its argument: `box` keeps the argument's reason, as before.
   private def unused =
-    (count("Graph.cache") === Count.Finite(1))
-      .and(uncovered("Graph.box") must startWith("a class nested in a class or a body"))
+    (count("Graphs.cache") === Count.Finite(1))
+      .and(count("Graph.box") === Count.Finite(2))
+      .and(uncovered("Graphs.box") must startWith("a class nested in a class or a body"))
 
   // A row's reason when it is uncovered, without the prefix that says so.
   private def uncovered(name: String): String = count(name) match {

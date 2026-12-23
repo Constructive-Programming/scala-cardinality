@@ -177,7 +177,6 @@
 (c) known loss | TypeFormsSpec | a bounded wildcard is the witness of an input package
 (c) known loss | TypeFormsSpec | a lambda of another body or order is a rigid head
 (c) known loss | TypeMemberBoundarySpec | a member scrutinee is spelled by its path
-(c) known loss | TypeMemberBoundarySpec | a nested class's fields are what a member builds
 (c) known loss | TypeMemberBoundarySpec | a parent's private alias is that parent's own
 (c) known loss | TypeMemberBoundarySpec | a refinement no value of its base may have is vacuous
 (c) known loss | TypeMemberBoundarySpec | a type pattern before `case _` leaves the type stuck

@@ -22,9 +22,7 @@ class TypeMemberBoundarySpec extends Specification {
       a value fixed by its own definition is no choice              ${Pending.knownLoss(localValue)}
     Members
       a member some level declares as a class is no atom            $classMember
-      a nested class's fields are what a member builds              ${Pending.knownLoss(
-      nestedClassFields
-    )}
+      a nested class's fields are what a member builds              $nestedClassFields
       a value class or a private constructor fixes its members      ${Pending.knownLoss(
       unsubclassable
     )}

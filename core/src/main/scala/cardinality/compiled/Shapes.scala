@@ -345,7 +345,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // shape are two types: their shapes are not read there.
       case _ if env.nominal && world.shaped(symbol) =>
         Left(Uncovered(s"a type of the module in an evidence type: ${symbol.displayFullName}"))
-      case c: ClassSymbol => ofClass(c, arguments, env)
+      case c: ClassSymbol =>
+        ofClass(c, arguments, env, own = PathTypes.own(ref, c, env.site))
       // A type a pattern binds (`case p: C[?]`'s `_$1`), unbounded: a parameter of no method's
       // signature, abstract in its clause, a type of its own as a package's witness is.
       case local: LocalTypeParamSymbol if arguments.isEmpty && patternBound(local) =>
@@ -380,7 +381,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       c: ClassSymbol,
       arguments: List[Type],
       whole: Env,
-      fixed: Map[Symbol, (Type, Env)] = Map.empty
+      fixed: Map[Symbol, (Type, Env)] = Map.empty,
+      own: Boolean = false
   ): Either[Unread, Shape] = {
     // The members left out are the class's own, none of its arguments'.
     val env = whole.copy(omitted = Set.empty)
@@ -393,7 +395,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       arguments.zipWithIndex.map((a, i) =>
         argument(a, higher.lift(i).contains(true), inside.copy(preceding = false))
       )
-    val writing = written(c, arguments, env).copy(fixed = fixed, omitted = whole.omitted)
+    // A class nested in the one being read has the types a refinement sets there (`this.T`).
+    val writing = written(c, arguments, env)
+      .copy(fixed = if (own) env.fixed else fixed, omitted = whole.omitted)
     def related(why: Unread) =
       library.filter(Shapes.Evidence).flatMap(evidence(_, arguments, env)).toRight(why)
     Traversals.sequence(shapes) match {
@@ -402,7 +406,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
           .flatMap(standard(_, read, env.tagged))
           .map(_.fold(related, Right(_)))
           .getOrElse(
-            if (world.readByDeclaration(c)) declared(c, read, writing)
+            if (world.readByDeclaration(c)) declared(c, read, writing, own)
             else elsewhere(c, arguments, env)
           )
       // A record or plain class of the module whose argument does not read is read with the
@@ -413,7 +417,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case Left(why) if ownRecord(c) =>
         val unread = c.typeParams.zip(shapes).collect { case (p, Left(reason)) => p -> reason }
         val partial = writing.copy(unread = writing.unread ++ unread)
-        declared(c, shapes.map(_.getOrElse(Shape.Product(Nil))), partial).left.map(_ => why)
+        declared(c, shapes.map(_.getOrElse(Shape.Product(Nil))), partial, own).left.map(_ => why)
       case Left(why) => related(why)
     }
   }

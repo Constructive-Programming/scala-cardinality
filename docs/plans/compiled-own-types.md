@@ -4128,6 +4128,14 @@ What it reads, each with a regression:
   before the `ThisType` walk; refused now. `ReceiversSpec.inner`. Coverage memory: cats-eo-generics
   `HearthPlateMacro.fieldOps` went from a measured `?` (quotes) to uncovered (`FieldOps` names
   `quotes.reflect` through the instance); both print `?`, old not numeric; its line was deleted.
+- **A class nested in a class, on the site's own instance** (`PathTypes.own`, 2026-12-23).
+  `this.C` named inside the class around `C` is read as any class of the module: a type of the
+  instance its fields name is what it is there, and what its members read of the instance the site
+  holds already. A record of another instance (`o: Two[Boolean]`, `o: Set { type T = Boolean }`)
+  binds the outer parameters and set members to its own, and its `C` is read under them. A class
+  local to a body is read there only where its members are its fields: another member may read a
+  local value the site does not see. A path through another instance (`o.C`, `Outer#C`, a subclass's
+  `this.C`) and a sealed family's nested cases stay as they were. `ReceiversSpec.own`.
 - **A parent written in a body around the template** (`Receivers.inherits`, `instanceFree`): a
   local parent whose method owners all enclose the template, objects and packages around both
   otherwise, holds what that body captures, which the template sees too; it goes through the same

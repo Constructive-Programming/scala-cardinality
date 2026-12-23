@@ -30,10 +30,17 @@ final private[compiled] class DeclaredClasses(
   private lazy val factories = new Factories(world)
   private lazy val observers = new Observers(of, factories.observed(_, _))
 
-  /** What a class holds with its type parameters bound to `arguments`, read in `env`. */
-  def declared(c: ClassSymbol, arguments: List[Shape], env: Env): Either[Unread, Shape] =
+  /** What a class holds with its type parameters bound to `arguments`, read in `env`; `own` where
+    * it is named as the instance around the site has it (`PathTypes.own`).
+    */
+  def declared(
+      c: ClassSymbol,
+      arguments: List[Shape],
+      env: Env,
+      own: Boolean = false
+  ): Either[Unread, Shape] =
     Shapes.tree(c).flatMap { tree =>
-      if (!World.inObjects(c) && !nestedReadable(tree, env))
+      if (!World.inObjects(c) && !nestedReadable(tree, env, own))
         Left(Uncovered(s"a class nested in a class or a body: ${c.displayFullName}"))
       else if (expansions.visiting(c, env)) expansions.recursive(c)
       else if (c.typeParams.sizeIs != arguments.size)
@@ -53,20 +60,30 @@ final private[compiled] class DeclaredClasses(
   // members are types alone reads nothing of it, nor does a plain case class (its members are its
   // public fields) where no field's type names a symbol of a class around it or that class's
   // `this` (a type parameter, a type member, inherited or not, a path through the instance): such
-  // a type means another thing on each instance around, which the class's prefix names.
-  private def nestedReadable(tree: ClassDef, env: Env): Boolean = {
+  // a type means another thing on each instance around, which the class's prefix names. Named on
+  // the instance around the site (`own`), such a type is what it is there, and what any member
+  // reads of that instance the site holds already; a class inside a body may read a local value
+  // the site does not see, so its members must still be its fields.
+  private def nestedReadable(tree: ClassDef, env: Env, own: Boolean): Boolean = {
     val c = tree.symbol
-    val classes = World.owners(c.owner).collect { case k: ClassSymbol if !k.isModuleClass => k }
+    val held = own && World.owners(c.owner).forall(!_.isTerm)
+    val plain = held || typesOnly(tree) || (plainCase(tree) && (own || namesNothingAround(tree)))
+    plain && !classesAround(c).exists(unbuildable(_, env))
+  }
+
+  private def namesNothingAround(tree: ClassDef): Boolean = {
+    val classes = classesAround(tree.symbol)
     def around(symbol: Symbol) = {
       val chain = World.owners(symbol)
-      !chain.contains(c) && chain.exists(classes.contains)
+      !chain.contains(tree.symbol) && chain.exists(classes.contains)
     }
-    def namesNothingAround = Shapes
+    Shapes
       .parameters(tree.rhs.constr)
       .forall(p => World.mentioned(p.tpt.toType, around).isEmpty)
-    val plain = typesOnly(tree) || (plainCase(tree) && namesNothingAround)
-    plain && !classes.exists(unbuildable(_, env))
   }
+
+  private def classesAround(c: ClassSymbol): List[ClassSymbol] =
+    World.owners(c.owner).collect { case k: ClassSymbol if !k.isModuleClass => k }
 
   // An instance of a nested class needs one of each class around it: one never built (D26),
   // written `final abstract`, or final with nothing the site may call to build it (rule B) leaves

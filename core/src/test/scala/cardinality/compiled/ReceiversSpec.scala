@@ -15,6 +15,7 @@ class ReceiversSpec extends Specification {
     an abstract member is a capability, a concrete one nothing    $capabilities
     a class around the class or its object supplies the same      $nested
     a class in a class whose fields name nothing around it is read $inner
+    a class in a class is read in full on the instance around it    $own
     a parent written in the body around the template is read      $bodyParent
     a template that inherits, or a sum, reads what it holds       $inherited
     a local definition reads the methods it is written in         $locals
@@ -311,19 +312,60 @@ class ReceiversSpec extends Specification {
   // A class in a class whose members are its public fields, none of a type that names a symbol of
   // the class around it, or types alone, holds nothing of the instance around it: `Shell.leaf` is
   // a Boolean computed from `l`'s one Boolean (`a` is an atom), 2^2; `Mark` has one value, so
-  // `mark` is 1. A field typed by the instance's `A` (`Hold`), or by a type member it inherits
+  // `mark` is 1. A field typed by the instance's `A` is that A where the class is `this`'s own:
+  // `hold` is `a` or `h.x`, 2. One typed by a type member it inherits, on another instance
   // (`Outer2.In`'s `T`, which on `o` is `o.T`, a Boolean, so `pick` returns `this.a` alone, 1),
   // means another thing on another instance: not read. Nor is one around a class that may have no
   // instance: never built (`Dead`, `Dead2` through its parent), `final abstract`, or one the site
   // may not build (`Priv`): `UseDead`'s rows were 4, 2, 4, 4, 4.
   private def inner =
-    (List("recv.Shell.leaf", "recv.Shell.mark").map(count) === List(4, 1).map(Count.Finite(_)))
+    (List("leaf", "mark", "hold").map("recv.Shell." + _).map(count) ===
+      List(4, 1, 2).map(Count.Finite(_)))
       .and(
-        (List("recv.Shell.hold", "recv.Outer2.pick") ++
+        ("recv.Outer2.pick" ::
           List("leaf", "mark", "fa", "d2", "priv").map("recv.UseDead." + _))
           .map(count(_).toString)
           .must(contain(contain("a class nested in a class or a body")).forall)
       )
+
+  // `this.C` and its fields are the instance's own. `Own.make` builds an `In` of `a` or `x`, 2;
+  // `peek` reads `a` or `i.b`, 2; `trait P` is a T and a Boolean, so `same` picks one of 2 As and a
+  // Boolean per `p.n`, 2^2 · 2^2 = 16; `leak`'s value is `a`, which the site has, 1. In a body the
+  // case class `C`'s field is one the site may read: `g` is `a` or `c.b` per `x`, 2^2 = 4; `D`'s
+  // member may read a local value the site does not see: not read. On another instance the outer
+  // parameters and the members a refinement sets are that one's: `Two.other` turns the Boolean of
+  // `o.v` into one, 2^2, `mine` has `this.v` alone, 1; `Set.on` has the Booleans of `o.c`, 2^2, and
+  // `Set.off` `this.c` alone, 1.
+  private def own = {
+    val rows = TastyFrontEndSpec.rows("Own.scala" -> """package own
+      |class Own[A](a: A) {
+      |  final class In(val b: A); trait P { def t: A; def n: Boolean }; final class Leak { def g: A = a }
+      |  def make(x: A): In = ???; def peek(i: In): A = ???; def same(p: P): P = ???; def leak(l: Leak): A = ???
+      |  def body(x: Boolean): Boolean = {
+      |    case class C(b: A); final class D(val b: A) { def k: Boolean = x }
+      |    def g(c: C): A = ???; def h(d: D): A = ???
+      |    x
+      |  }
+      |}
+      |abstract class Two[A] {
+      |  final class V(val x: A); def v: V
+      |  def other(o: Two[Boolean]): Boolean = ???; def mine(o: Two[Boolean]): V = ???
+      |}
+      |trait Set {
+      |  type T; final class C(val t: T); def c: C
+      |  def on(o: Set { type T = Boolean }): Boolean = ???; def off(o: Set { type T = Boolean }): C = ???
+      |}
+      |""".stripMargin)
+    val methods = rows.sources.flatMap(_.toOption.toList.flatMap(_.methods))
+    def count(name: String) = methods.find(_.name == s"own.$name").get.count
+    (List("Own.make", "Own.peek", "Own.same", "Own.leak", "Own.body.g").map(count) ===
+      List(2, 2, 16, 1, 4).map(Count.Finite(_)))
+      .and(count("Own.body.h").toString must contain("a class nested in a class or a body"))
+      .and(
+        List("Two.other", "Two.mine", "Set.on", "Set.off").map(count) ===
+          List(4, 1, 4, 1).map(Count.Finite(_))
+      )
+  }
 
   // A parent written in the body around the template holds what that body's captures hold:
   // `InBody.f.Sub.t` is a Boolean computed from `b` and the captured `a`, 2^(2 × 2) (`y` is a

@@ -259,6 +259,18 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
 
 private[compiled] object PathTypes {
 
+  /** Whether `ref` names a class nested in a class or a body as the site's own instance or
+    * evaluation has it (`this.C`, a local `C`), the site being inside everything around the class.
+    */
+  def own(ref: TypeRef, c: ClassSymbol, site: Symbol)(using Context): Boolean = {
+    val here = ref.prefix match {
+      case prefix: ThisType => prefix.cls == c.owner
+      case NoPrefix         => c.owner.isTerm
+      case _                => false
+    }
+    here && World.owners(c.owner).filterNot(_.isPackage).forall(World.owners(site).contains)
+  }
+
   // A wildcard a package reads: unbounded over an unbounded parameter, its witness an atom. One of
   // kind `F[_]`, bounds rigid and invariant, is one rigid constructor every value shares, a guess
   // (each value may pick its own; the solver renames only atom witnesses per value).
