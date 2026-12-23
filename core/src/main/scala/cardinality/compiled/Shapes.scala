@@ -152,9 +152,10 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   // is that value of its declared type, under the identity its binding has (`Readings`). A static
   // object read by its declaration is one value only where it is written without a parent and
   // declares types alone, so nothing it holds tells it apart (the compiler's own members and
-  // parents aside). Any other static path (an object or value of the standard library, an enum's
-  // value case) is a value of its own name. A constructor's `val`, a local value and a path through
-  // an instance are not read yet.
+  // parents aside); as a member's whole result it is one whatever it holds (`World.oneObject`). Any
+  // other static path (an object or value of the standard library, an enum's value case) is a value
+  // of its own name. A constructor's `val`, a local value and a path through an instance are not
+  // read yet.
   private def singleton(path: TermRef, env: Env): Either[Unread, Shape] =
     path.optSymbol match {
       case Some(term: TermSymbol) if term.owner.isTerm =>

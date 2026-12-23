@@ -53,6 +53,21 @@ final private[compiled] class World(
     below.any || !below.complete
   }
 
+  /** Whether a type is the singleton of a static object that is built: one value, whatever the
+    * object holds.
+    */
+  def oneObject(tpe: Type, site: Symbol): Boolean = tpe.dealias match {
+    case path: TermRef =>
+      path.optSymbol
+        .collect { case term: TermSymbol if World.inObjects(term) => term }
+        .flatMap(_.moduleClass)
+        .exists(World.owners(_).forall {
+          case c: ClassSymbol => !unbuilt(c, Some(site))
+          case _              => true
+        })
+    case _ => false
+  }
+
   /** Whether no instance of `c` is ever built: there is at least one concrete class among `c` and
     * the classes of the program that extend it, and each is never built (D26), so a member `c`
     * declares never runs. Not where those classes are not all known, nor where there is none (a

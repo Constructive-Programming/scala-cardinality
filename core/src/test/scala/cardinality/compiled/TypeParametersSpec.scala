@@ -72,6 +72,7 @@ class TypeParametersSpec extends Specification {
       |trait Apply { def lift[G[_]](g: G[Int]): G[Int]; def get: Boolean = true }
       |object Token
       |object Full { def m: Int = 1 }
+      |object Broken { val b: Boolean = ???; def m: Int = 1 }
       |case object Green
       |final class Tok(val t: Token.type)
       |final class Dep { def f(x: Boolean, y: x.type): Boolean = x }
@@ -85,7 +86,10 @@ class TypeParametersSpec extends Specification {
       |  def pick(x: Boolean, y: x.type): x.type = y
       |  def tok(): Token.type = Token
       |  def green(): Green.type = Green
-      |  def full(): Full.type = Full
+      |  def full(b: Boolean): Full.type = Full
+      |  val alias = Full
+      |  def broken(): Broken.type = ???
+      |  def taken(f: Full.type, b: Boolean): Boolean = b
       |  def either(e: Either.type, b: Boolean): Boolean = b
       |}
       |object Mark
@@ -248,12 +252,24 @@ class TypeParametersSpec extends Specification {
   // and members are the compiler's: no member a body reads). `Tok` holds the one value of
   // `Token.type`: one Tok. `Either.type` is one value, so `either` is one of 2^2 functions of
   // `b`. `Dep.f`'s `y` is `x` itself, nothing more: the 2^2 functions of `x`. An object with
-  // members is not read as one value, as before.
+  // members is one value as a result too (`full`, `alias`); as an input (`taken`) what its members
+  // supply is not read, nor is the value of one whose initializer throws (`broken`).
   private def singletons =
-    (List("Sing.pick", "Sing.tok", "Sing.green", "Tok.<init>", "Sing.either", "Dep.f").map(
-      count
-    ) === List(1, 1, 1, 1, 4, 4).map(Count.Finite(_)))
-      .and(count("Sing.full").toString must contain("singleton module member environment"))
+    (List(
+      "Sing.pick",
+      "Sing.tok",
+      "Sing.green",
+      "Tok.<init>",
+      "Sing.either",
+      "Dep.f",
+      "Sing.full",
+      "Sing.alias"
+    ).map(count) === List(1, 1, 1, 1, 4, 4, 1, 1).map(Count.Finite(_)))
+      .and(
+        List("Sing.taken", "Sing.broken")
+          .map(count(_).toString)
+          .must(contain(contain("singleton module member environment")).forall)
+      )
 
   // `lits`: two constants in, two out, 2^2. `same`: one Boolean, 2^2. `tagged`: a Boolean or the
   // object, 3 values in and out, 3^3. `top`: `AnyRef` reads as `Any`, which takes `Int`: one

@@ -236,9 +236,14 @@ class SingletonIntersectionMethodSpec extends Specification {
       .and(entry(both).count === Count.Finite(4))
   }
 
+  // An object with members or a parent is not read as an input; as the result, only Token has the
+  // type `Token.type`, whatever Token holds: 1.
   def members =
     unknown("object Token { def produce[A](): A = ??? }; def pick(x: Token.type): Boolean = true")
-      .and(unknown("trait Base\nobject Token extends Base\ndef pick(): Token.type = Token"))
+      .and(
+        entry("trait Base\nobject Token extends Base\ndef pick(): Token.type = Token").count ===
+          Count.Finite(1)
+      )
 
   def access =
     unknown("object Outer { private object Hidden }; def pick(): Outer.Hidden.type = ???")

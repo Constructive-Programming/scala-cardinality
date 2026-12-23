@@ -81,10 +81,15 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
           case _ => Nil
         }
         val result = signature(tree)._3.toType
-        !World.mentions(result, scoped.toSet) && shapes
-          .of(result, Shapes.Env.of(Nil, tree.symbol))
-          .exists(goal => TopTypes.terminalGoal(TopTypes.polarized(goal, true)))
+        !World.mentions(result, scoped.toSet) &&
+        terminal(result, Shapes.Env.of(Nil, tree.symbol)).contains(true)
       }
+
+  // Whether a result type has one value, a static object's singleton whatever the object holds.
+  private def terminal(result: Type, env: Shapes.Env): Either[Unread, Boolean] =
+    if (world.oneObject(result, env.site)) Right(true)
+    else
+      shapes.of(result, env).map(goal => TopTypes.terminalGoal(TopTypes.polarized(goal, true)))
 
   private def measured(tree: ValOrDefDef): Either[String, (Count, List[String])] = {
     // A constructor, primary or secondary, runs where its class is declared: the instance it
@@ -221,9 +226,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       // (docs/plans/estimates.md).
       _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
       plain <- environment(tree, around, written, ranged = false)
-      one <- shapes
-        .of(declared.toType, plain)
-        .map(r => TopTypes.terminalGoal(TopTypes.polarized(r, true)))
+      one <- terminal(declared.toType, plain)
       // A type bound a clause around adds is read, each way, only where the result is not one value.
       count <-
         if (one) Right(Count.Finite(1))
