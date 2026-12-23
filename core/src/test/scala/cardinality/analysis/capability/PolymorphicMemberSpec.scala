@@ -30,7 +30,7 @@ class PolymorphicMemberSpec extends Specification {
     )}
     Instantiation at the goal (PB2–PB4)
       a binder the goal fixes counts 0 or 1                         $resultDetermined
-      more than one instantiated term is refused, never counted     $quotient
+      more than one instantiated term counts where nothing takes one $quotient
       a result no goal meets is irrelevant                          $irrelevant
       a binder the result does not fix is refused                   $undetermined
       an algebra premise (Monoid-like evidence) is never reduced    $algebra
@@ -415,6 +415,7 @@ class PolymorphicMemberSpec extends Specification {
     |trait Kinded { def m[G[_]](x: G[Int]): G[Int] }
     |object U {
     |  def twice[F[_], B](q: Lift[F], b1: B, b2: B): F[B] = q.lift(b1)
+    |  def eaten[F[_], B, C](q: Lift[F], b1: B, b2: B, e: F[B] => C): F[B] = q.lift(b1)
     |  def unused[F[_], B](q: Lift[F], b: B): B = b
     |  def head[S, A](s: S, F: Folds[S, A]): Option[A] = None
     |  def t[S, A](s: S, k: S => A, c: K[S, A]): A = k(s)
@@ -430,11 +431,15 @@ class PolymorphicMemberSpec extends Specification {
     (poly4("poly4.Seeded.make") === Count.Finite(1))
       .and(poly4("poly4.Seeded.seed") === Count.Finite(0))
 
-  // lift(b1), lift(b2): free theorems may identify instantiated terms, so a naive 2 is no count.
+  // lift(b1), lift(b2): nothing takes an F value, so F may be the type that keeps what it is built
+  // from, which tells the two apart — 2. Beside a consumer of F a free theorem may identify
+  // instantiated terms, which is not decided: a naive 2 is no count.
   def quotient =
-    refused(
-      poly4("poly4.U.twice"),
-      "polymorphic capability binder: A (free-theorem quotient not modelled for poly4.Lift.lift)"
+    (poly4("poly4.U.twice") === Count.Finite(2)).and(
+      refused(
+        poly4("poly4.U.eaten"),
+        "polymorphic capability binder: A (free-theorem quotient not modelled for poly4.Lift.lift)"
+      )
     )
 
   // `lift`'s result `F[A]` meets no goal of `B` (nor the empty one): b alone — 1.

@@ -695,11 +695,16 @@ private[compiled] object Readings {
   val Work = 3000000L
 
   /** The solver over a row's bindings within `Work` steps: a row that spends them is refused with
-    * the budget named.
+    * the budget named. `values` gives the values of a type met as a type argument
+    * (`Shapes.values`).
     */
-  def count(bindings: List[Binding], result: Shape): Count = {
+  def count(
+      bindings: List[Binding],
+      result: Shape,
+      values: Shape => Option[Shape] = _ => None
+  ): Count = {
     val work = new AnalysisWork(Work)
-    try Inhabitation.count(bindings, result, inspect = work.step, maxDepth = Depth)
+    try Inhabitation.count(bindings, result, inspect = work.step, maxDepth = Depth, values = values)
     catch { case stop: AnalysisWork.Exhausted => Count.Unresolved(List(stop.getMessage)) }
   }
 

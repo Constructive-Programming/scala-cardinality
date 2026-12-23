@@ -19,7 +19,8 @@ class EnvironmentBinderSpec extends Specification {
       a member no supplied value can be applied to builds nothing         $pure
       an instance's result supplies the next instantiation                $nested
       an open producer of the argument type keeps the refusal            $open
-      a declared type's key gives none of its values                     $declaredKeys
+      a declared type's key is read at the type's values                 $declaredKeys
+      a key whose values the search does not read is refused             $unreadKeys
   """
 
   private lazy val found: Map[String, Count] =
@@ -114,49 +115,85 @@ class EnvironmentBinderSpec extends Specification {
         )
     }
 
-  // The key of `F[Boolean]` names Boolean and holds none of its values.
-  // - `lift`: pure at Boolean gives an F[Boolean] for each Boolean built from `a`, 2^2 = 4, as the
-  //   monomorphic `lifted` reads: `lift` was 0, `pure` asked for a value of the key.
-  // - `tag`: pure at (A, A) gives 1, pure((a, a)): 0 before.
-  // - `flag`: get(fa) is a Boolean, 2^2 = 4: 2 before.
-  // - `keyed`: pure at F's own argument A, an atom that is its values' type too: 1.
-  // - `mapped`: map at A = Boolean, whose f is `_ => b`, the one B: 1, not read either.
-  def declaredKeys: Result = {
-    val counts = cardinality.Compiled
-      .analyze(
-        List(
-          cardinality.Compiled.Input(
-            "Keys.scala",
-            """trait Mk[F[_]] { def pure[A](a: A): F[A] }
-              |trait MkB[F[_]] { def pure(a: Boolean): F[Boolean] }
-              |trait Get[F[_]] { def get[A](fa: F[A]): A }
-              |trait Fun[F[_]] { def map[A, B](fa: F[A], f: A => B): F[B] }
-              |object K {
-              |  def lift[F[_]](a: Boolean, m: Mk[F]): F[Boolean] = m.pure(a)
-              |  def lifted[F[_]](a: Boolean, m: MkB[F]): F[Boolean] = m.pure(a)
-              |  def tag[F[_], A](a: A, m: Mk[F]): F[(A, A)] = m.pure((a, a))
-              |  def flag[F[_]](fa: F[Boolean], g: Get[F]): Boolean = g.get(fa)
-              |  def keyed[F[_], A](a: A, m: Mk[F]): F[A] = m.pure(a)
-              |  def mapped[F[_], B](fa: F[Boolean], b: B, m: Fun[F]): F[B] = m.map(fa, _ => b)
-              |}
-              |""".stripMargin
-          )
+  // A member instantiated at a declared type takes and gives that type's values, and nothing takes
+  // an F value beside `Mk`, so distinct arguments give distinct results.
+  // - `lift`: a Boolean from a, 2^2 = 4, as the monomorphic `lifted`; `constant`: 2.
+  // - `both`: pure((a, a)) — 1. `some`: pure(None), pure(Some(a)) — 2. `unit`: pure(()) — 1.
+  // - `color`: one of three — 3. `inner`: pure(pure(true)), pure(pure(false)) — 2.
+  // - `hidden`: a Hid is what `mk` builds, one of 2 (Rule B) — 2.
+  // - `flag`: get(fa) is a Boolean, 2^2 = 4. `half`: get(fa)._1, get(fa)._2 — 2.
+  // - `option`: None for None, None or Some(x) for Some(x) — 2.
+  // - `iterate`: x, get(f)(x), get(f)(get(f)(x)), … — ω.
+  // - `below`: `lift` through a bound — 4.
+  private lazy val keys: Map[String, Count] = cardinality.Compiled
+    .analyze(
+      List(
+        cardinality.Compiled.Input(
+          "Keys.scala",
+          """sealed trait Color
+            |case object Red extends Color
+            |case object Green extends Color
+            |case object Blue extends Color
+            |final class Hid private (val n: Boolean)
+            |object Hid { def mk(b: Boolean): Hid = new Hid(b) }
+            |trait Mk[F[_]] { def pure[A](a: A): F[A] }
+            |trait MkB[F[_]] { def pure(a: Boolean): F[Boolean] }
+            |trait Get[F[_]] { def get[A](fa: F[A]): A }
+            |object K {
+            |  def lift[F[_]](a: Boolean, m: Mk[F]): F[Boolean] = ???
+            |  def lifted[F[_]](a: Boolean, m: MkB[F]): F[Boolean] = ???
+            |  def constant[F[_]](m: Mk[F]): F[Boolean] = ???
+            |  def both[F[_], A](a: A, m: Mk[F]): F[(A, A)] = ???
+            |  def some[F[_], A](a: A, m: Mk[F]): F[Option[A]] = ???
+            |  def unit[F[_]](m: Mk[F]): F[Unit] = ???
+            |  def color[F[_]](m: Mk[F]): F[Color] = ???
+            |  def inner[F[_]](m: Mk[F]): F[F[Boolean]] = ???
+            |  def hidden[F[_]](m: Mk[F]): F[Hid] = ???
+            |  def flag[F[_]](fa: F[Boolean], g: Get[F]): Boolean = ???
+            |  def half[F[_], A](fa: F[(A, A)], g: Get[F]): A = ???
+            |  def option[F[_], A](fa: F[Option[A]], g: Get[F]): Option[A] = ???
+            |  def iterate[F[_], A](f: F[A => A], x: A, g: Get[F]): A = ???
+            |  def below[F[_], T <: Mk[F]](a: Boolean, m: T): F[Boolean] = ???
+            |  def list[F[_], A](a: A, m: Mk[F]): F[List[A]] = ???
+            |  def top[F[_]](m: Mk[F]): F[Any] = ???
+            |}
+            |""".stripMargin
         )
       )
-      .map(entry => entry.name -> entry.count)
-      .toMap
-    def unread(member: String) = Count.Unresolved(
+    )
+    .map(entry => entry.name -> entry.count)
+    .toMap
+
+  def declaredKeys: Result = {
+    val expected = Map[String, Count](
+      "lift" -> Count.Finite(4),
+      "lifted" -> Count.Finite(4),
+      "constant" -> Count.Finite(2),
+      "both" -> Count.Finite(1),
+      "some" -> Count.Finite(2),
+      "unit" -> Count.Finite(1),
+      "color" -> Count.Finite(3),
+      "inner" -> Count.Finite(2),
+      "hidden" -> Count.Finite(2),
+      "flag" -> Count.Finite(4),
+      "half" -> Count.Finite(2),
+      "option" -> Count.Finite(2),
+      "iterate" -> Count.Countable,
+      "below" -> Count.Finite(4)
+    )
+    expected.map((name, _) => name -> keys(s"K.$name")) === expected
+  }
+
+  // A sequence of opaque elements is eliminated before the search, and a top type's place is read
+  // before it: neither is read where an instantiation brings it.
+  def unreadKeys: Result = {
+    val unread = Count.Unresolved(
       List(
         "polymorphic capability binder: A (a declared type's values are not read from its key " +
-          s"for $member)"
+          "for Mk.pure)"
       )
     )
-    (counts("K.lift") === unread("Mk.pure"))
-      .and(counts("K.lifted") === Count.Finite(4))
-      .and(counts("K.tag") === unread("Mk.pure"))
-      .and(counts("K.flag") must beAnInstanceOf[Count.Unresolved])
-      .and(counts("K.keyed") === Count.Finite(1))
-      .and(counts("K.mapped") must beAnInstanceOf[Count.Unresolved])
+    List("list", "top").map(name => keys(s"K.$name")) === List(unread, unread)
   }
 
 }

@@ -36,7 +36,7 @@ final private[compiled] class Bounds(shapes: Shapes)(using Context) {
         .refusal(result :: values.map(_.shape), proofs.map(_.shape))
         .map(Refused(_))
         .toLeft(())
-    } yield Readings.count(values ++ proofs, result)
+    } yield Readings.count(values ++ proofs, result, shapes.values(env.site))
 
   /** The proofs of the bounds of the bounded proper parameters and abstract type members the shapes
     * mention, as values.

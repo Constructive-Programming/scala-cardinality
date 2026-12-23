@@ -48,7 +48,7 @@ its binders are fresh rigid atoms. As an input, each producer path is matched ag
 - the path mentions none of the member's binders: an ordinary producer (PB0), cased and applied like
   any callable's path (`f[M](a: A): (M => M, Boolean)` has the path `A → Boolean`);
 - the match fixes every binder the path mentions: an application at those types, whose count is
-  reported only when it is 0 or 1 (PB2), and refused above with `polymorphic capability binder: M
+  reported only when it is 0 or 1 or nothing takes the result (PB2), and refused above with `polymorphic capability binder: M
   (free-theorem quotient not modelled for C.m)`;
 - no match: the path builds nothing for that goal (PB3);
 - a binder the match leaves free, or a result eliminated rather than matched (a sum, a ground
@@ -73,9 +73,13 @@ whose applied parameters any value matches is applied at no type and builds noth
 An argument under a type constructor is a key, the name of a type. An atom's key is the type itself,
 but a declared type's (`Boolean` in `F[Boolean]`, `(A, B)`, `Option[A]`) holds none of its values.
 Where the goal (PB2) or a supplied value (PB5) fixes a binder at such a key and the path takes or
-gives a value of the binder (`pure[A](a: A): F[A]` for a goal `F[Boolean]`), the path is refused:
-`polymorphic capability binder: A (a declared type's values are not read from its key for C.m)`.
-A path that holds the binder under a type constructor alone is read.
+gives a value of the binder (`pure[A](a: A): F[A]` for a goal `F[Boolean]`), the binder is the key
+under a type constructor and the type's own shape elsewhere (`Shapes.values`: the type the key was
+written as, read at the measured site). So `def f[F[_]](a: Boolean, m: Mk[F]): F[Boolean]` is
+2^2 = 4. The path is refused, `polymorphic capability binder: A (a declared type's values are not
+read from its key for C.m)`, where the key was written nowhere (`F[Option[B]]` that an instance of
+`opt[A](fa: F[A]): F[Option[A]]` alone gives), where the type holds a top type or a sequence of
+opaque elements, both read before the search, and where a proof or an intersection takes the binder.
 
 The set is open, and the path keeps a refusal, when a producer that can be applied builds a value of
 one of those applied types at a type it chooses itself: one of its own binders (`make[X, A](a: A):
@@ -172,7 +176,12 @@ its instantiation (any other path is refused by PB4 or mentions no binder), so e
 form has its representative among the enumerated derivations. Quotienting by free theorems
 only merges terms, so the naive count bounds the true one from above; a found derivation is a real
 term, so a naive 0 or 1 is exact (a derivation of the empty type proves the context absurd: 1). A
-larger naive count is refused, never reported.
+larger naive count is refused, with one exception. Where nothing in the context takes a value of the
+result's constructor `F` (no parameter mentions it, no proof does), `F` may be the generalized
+algebraic type whose constructors are the context's producers of it, each keeping its arguments.
+That is one of the instantiations a caller may choose, and in it two applications are equal only
+where the member and the arguments are, so no free theorem merges them: the naive count is exact
+(`PolymorphicMembers.generates`; `lift(b1)`, `lift(b2)` are 2 beside no consumer of `F`).
 
 Coverage fails for a bare-binder result, which a normal form may instantiate at a compound type and
 eliminate afterwards: at a pair and project, at a function and apply, at a sum and case. With
@@ -201,7 +210,7 @@ constructor, so a value can carry its components and a token the parametric memb
 adopted the reading for every applied head (2026-11, "each distinct instantiation is a separate
 callable instance"): a concrete type constructor (a supplied or library class, `List[A]`,
 `Box[X, A]`) fixes its binders from the supplied values exactly as a rigid one does, and that is
-what PB5 implements (owner, 2026-11-06). Binders left to the goal keep PB2's 0-or-1 limit.
+what PB5 implements (owner, 2026-11-06). Binders left to the goal keep PB2's limit.
 
 *C10.* Pure and total, a case commutes with every context, and casing twice on one scrutinee is
 redundant (β and η for sums), so every term equals one that cases on each neutral of its context
@@ -220,10 +229,10 @@ finite (register D2).
 
 ## Limits (each stays `?` with the reason given)
 
-- Non-reducible polymorphic members whose naive count exceeds 1, members whose binders neither the
-  goal nor a supplied applied value fixes, members whose applied arguments an open producer builds
-  (PB5), members instantiated at a declared type whose values they take or give, bounded and
-  view-bounded binders (reasons above).
+- Non-reducible polymorphic members whose naive count exceeds 1 beside a consumer of their result,
+  members whose binders neither the goal nor a supplied applied value fixes, members whose applied
+  arguments an open producer builds (PB5), members instantiated at a declared type whose values are
+  not read, bounded and view-bounded binders (reasons above).
 - A higher-kinded member binder no longer refuses the record: it is read as the rigid constructor
   `TypeOperators.rigid` binds (`register D34`), the member's type applying it uninterpreted — the
   way a method's own higher-kinded binder reads. A member whose *result* instantiates its own

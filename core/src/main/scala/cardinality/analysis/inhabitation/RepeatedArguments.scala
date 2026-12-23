@@ -104,12 +104,15 @@ private[cardinality] object RepeatedArguments {
     case _                  => false
   }
 
+  /** Whether a shape holds a sequence the solver cannot split. */
+  def holdsOpaque(shape: Shape): Boolean = Shape.exists(shape)(opaque)
+
   // A goal function's parameters are the environment of its body (arrow introduction is unique), so
   // a curried goal is its result under its parameters as values. Done only where a parameter holds
   // an opaque sequence, so every other goal reaches the solver as it is written.
   private def introduce(bindings: List[Binding], target: Shape): (List[Binding], Shape) =
     target match {
-      case Function(parameters, result) if parameters.exists(Shape.exists(_)(opaque)) =>
+      case Function(parameters, result) if parameters.exists(holdsOpaque) =>
         val named =
           parameters.zipWithIndex.map((shape, i) => Binding(s"<goal-${bindings.size}#$i>", shape))
         introduce(bindings ++ named, result)
@@ -125,7 +128,7 @@ private[cardinality] object RepeatedArguments {
         Extracted(Product(Nil), List(Sequence(id, sequence)), Nil)
       // An existential value the environment holds is its body at fresh rigid witnesses, as the
       // solver opens it (`GoalSolver.flatten`): `∃X. B(X)` supplied is `B(x)` for an `x` of its own.
-      case Existential(bound, body) if Shape.exists(body)(opaque) =>
+      case Existential(bound, body) if holdsOpaque(body) =>
         extract(
           id,
           ExistentialInputs.mapAtoms(body)(atom =>
@@ -167,7 +170,7 @@ private[cardinality] object RepeatedArguments {
       case Evidence(lower, upper, false) => unsplit(Function(List(lower), upper), read)
       case _: Existential | _: Evidence  =>
         Option
-          .when(Shape.exists(shape)(opaque))("a sequence under an existential or a proof")
+          .when(holdsOpaque(shape))("a sequence under an existential or a proof")
           .toList
       case other => Shape.children(other).flatMap(unsplit(_, read))
     }

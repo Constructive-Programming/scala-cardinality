@@ -121,8 +121,9 @@ class CapabilitySpec extends Specification {
   // overrides it (each `…O`; with none, the closed world makes step final): step[C](f: C => B, t: T, c: C): T is (B, T) => T by parametricity, and an
   // override g makes t, g(b, t), g(b, g(b, t)), … pairwise distinct — place(b) is ω (OpenStep,
   // OpenStepB, OpenPoly; FreeSib's transfer likewise). OpenStepCalls' step calls place: a definite
-  // view, so place(b) is the identity — 1. FL2.fromList is never 0 — an implementation may
-  // delegate to other — and other's binder A keeps it `?`.
+  // view, so place(b) is the identity — 1. FL2.fromList delegates to other at its own A, and nothing
+  // takes an F value, so other's results are told apart by its arguments (PB2): a function from the
+  // lists to arrays and Ints, ω of them for each of ω lists — ε₀.
   def openSteps = {
     val found = one("""
       trait OpenStep[T, B] { def place(b: B): T => T; def step(t: T): T = t }
@@ -141,12 +142,7 @@ class CapabilitySpec extends Specification {
       .map(t => found(s"$t.place") === Count.Countable)
       .reduce(_ and _)
       .and(found("OpenStepCalls.place") === Count.Finite(1))
-      .and(found("FL2.fromList") must beLike {
-        case Count.Unresolved(reasons) =>
-          reasons must contain(
-            "polymorphic capability binder: A (free-theorem quotient not modelled for FL2.other)"
-          )
-      })
+      .and(found("FL2.fromList") === Count.Epsilon)
   }
 
   // No instance replaces a final, private or inline member, nor a member of a final class: they

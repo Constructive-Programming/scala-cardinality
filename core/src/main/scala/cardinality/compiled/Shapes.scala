@@ -187,7 +187,21 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   // constructor is the type written. A class or an opaque alias is its name over its arguments'
   // keys (an alias is followed first: `Id[A]` is `A`); a literal type, its constant. A binder bound
   // to a value's shape, and any other form, is not read.
-  private def key(tpe: Type, env: Env): Either[Unread, Shape] = PathTypes.follow(tpe) match {
+  private def key(tpe: Type, env: Env): Either[Unread, Shape] =
+    keyOf(tpe, env).map { key =>
+      keyed.getOrElseUpdate((env.site, key), (tpe, env.copy(visiting = Set.empty)))
+      key
+    }
+
+  // The type each key met names, by the site that reads it: what a site may see decides a type's
+  // values.
+  private val keyed = scala.collection.mutable.Map.empty[(Symbol, Shape), (Type, Env)]
+
+  /** The values of the type a key names at `site`, where they are read. */
+  def values(site: Symbol)(key: Shape): Option[Shape] =
+    keyed.get((site, key)).flatMap((tpe, env) => of(tpe, env).toOption)
+
+  private def keyOf(tpe: Type, env: Env): Either[Unread, Shape] = PathTypes.follow(tpe) match {
     case constant: ConstantType      => literal(constant).map(LiteralTypes.nominal)
     case World.Named(ref, arguments) => applied(arguments).flatMap(namedKey(tpe, ref, _, env))
     case ref: TypeParamRef           =>

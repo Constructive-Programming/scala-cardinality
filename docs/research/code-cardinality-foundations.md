@@ -1058,7 +1058,8 @@ its focus, a known identity is `1`, `∀M. M → M → M` a tag, and `∀C. C` t
 an environment holding it vacuous (count 1). Any other member stays polymorphic: a goal of it gets
 fresh rigid binders; as an input, a path that mentions none of its binders is an ordinary producer,
 and any other is instantiated only where matching its result against a goal fixes every binder it
-mentions (PB2), and then only a count of 0 or 1 is reported; a result no goal meets builds nothing
+mentions (PB2), and then only a count of 0 or 1 is reported, or any where nothing in the context
+takes a value of the result's constructor; a result no goal meets builds nothing
 (PB3); a binder no goal fixes, or a result eliminated by cases, keeps `polymorphic capability
 binder: M (not determined by the result of C.m)` (PB4). A binder that occurs in an applied
 parameter is fixed by the applied values the environment supplies — its values and fields, its
@@ -1108,7 +1109,7 @@ of its receiver's static type (`deferred inline member resolved at each expansio
 - **Executable**: `PolymorphicMemberSpec` (phantom, fold 1 where naive is ω, chooser 4 and its goal
   2, constant Boolean 4, `Option[M]` 2, known identity 1, `∀C. C` 1 and its goal 0, a two-sided
   phantom refused and a one-sided one ω, a tuple generator `(2^33 + 1)^(2^33 + 1)` and a spread
-  tuple parameter 4; PB2 1 and 0, a naive 2 refused, PB3 irrelevance, PB4, the `Monoid`-like
+  tuple parameter 4; PB2 1 and 0, a naive 2 refused beside a consumer and counted without one, PB3 irrelevance, PB4, the `Monoid`-like
   algebra, Church goal ω, bounded, context-bounded and higher-kinded; deferred inline members 2, 4,
   2, 2, 2 and their refusals; template aliases at the record's arguments 4 and 1, a monomorphic
   path ω and its refused Boolean twin, a bare-binder result refused at 0, records of unrelated
@@ -1119,7 +1120,7 @@ of its receiver's static type (`deferred inline member resolved at each expansio
 **Boundary.** PB1 does not read through rigid constructors, sequences, proofs, packages or another
 member's binders; a reduction for higher-kinded binders needs type-lambda shapes; algebra premises
 (`Monoid`, `Functor`, `Applicative` evidence, foreign or source) are never reduced by laws. PB2
-never reports a count above 1, and never instantiates at a type a goal does not fix; beside a
+reports no count above 1 beside a consumer of the result's constructor, and never instantiates at a type a goal does not fix; beside a
 member with a bare-binder result it reports no finite count at all (`zero[A](c: Church): A`, true
 0). A member whose result is a bare binder matches every goal, so beside a constructor it can grow
 (`unwrap[A](fa: F[A]): A` at `A := F[B]` needs `F[F[B]]`, …) the goals never repeat and the state

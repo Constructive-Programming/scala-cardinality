@@ -3,6 +3,7 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
+import cardinality.analysis.resolution.TopTypes
 
 import Inhabitation.{Binder, Binding, Count, Head, Shape}
 import Shape.*
@@ -13,7 +14,8 @@ import Shape.*
 final private[inhabitation] class GoalSolver(
     maxStates: Int,
     inspect: String => Unit,
-    maxDepth: Int
+    maxDepth: Int,
+    values: Shape => Option[Shape]
 ) {
   import GoalSolver.*
 
@@ -40,6 +42,9 @@ final private[inhabitation] class GoalSolver(
   // What each shape met reads as on its own, read once: a closed one's value space (`closedSplit`)
   // and how deep each type constructor nests in one.
   private val spaces = mutable.Map.empty[Shape, Option[Card]]
+  // The values of a declared type's key, read once: none where they hold a top type, whose place is
+  // read before the search, or a sequence the search does not eliminate.
+  private val keyed = mutable.Map.empty[Shape, Option[Shape]]
   private val nestings = mutable.Map.empty[Shape, Map[Head, Int]]
   private var witnessNumber = 0
   private var work = 0
@@ -393,7 +398,7 @@ final private[inhabitation] class GoalSolver(
     producerPaths(poly.body)
       .exists(producer =>
         supplied(poly, producer, supply(env)).isEmpty && (PolymorphicMembers
-          .offer(poly.binders, producer, shape) match {
+          .offer(poly.binders, producer, shape, supply(env)) match {
           case PolymorphicMembers.Offer.Irrelevant | PolymorphicMembers.Offer.Monomorphic => false
           case _                                                                          => true
         })
@@ -504,10 +509,10 @@ final private[inhabitation] class GoalSolver(
       refused: Refusals
   ): List[Rule] = {
     import recorded.{env, target}
-    val shapes = live(env).map(_.shape)
+    val context = supply(live(env).map(_.shape))
     producerPaths(poly.body).zipWithIndex.flatMap { (producer, index) =>
-      val fixing = PolymorphicMembers.supplied(poly.binders, producer, supply(shapes))
-      PolymorphicMembers.offer(poly.binders, producer, target) match {
+      val fixing = PolymorphicMembers.supplied(poly.binders, producer, context)
+      PolymorphicMembers.offer(poly.binders, producer, target, context) match {
         case _ if fixing.exists(_.isRight)        => Nil
         case PolymorphicMembers.Offer.Irrelevant  => Nil
         case PolymorphicMembers.Offer.Monomorphic =>
@@ -515,7 +520,7 @@ final private[inhabitation] class GoalSolver(
         case PolymorphicMembers.Offer.Refused(reason) =>
           List(Rule(Nil, Some(fixing.flatMap(_.left.toOption).getOrElse(reason))))
         case PolymorphicMembers.Offer.Instantiated(instance, quotient) =>
-          application(env, target, instance, None).map(_.copy(quotient = Some(quotient)))
+          application(env, target, instance, None).map(_.copy(quotient = quotient))
       }
     }
   }
@@ -576,8 +581,13 @@ final private[inhabitation] class GoalSolver(
   ): Option[List[Shape]] =
     PolymorphicMembers.supplied(poly.binders, producer, context).flatMap(_.toOption)
 
+  private def keyValues(key: Shape): Option[Shape] = keyed.getOrElseUpdate(
+    key,
+    values(key).filterNot(value => TopTypes.holds(value) || RepeatedArguments.holdsOpaque(value))
+  )
+
   private def supply(env: List[Shape]): PolymorphicMembers.Supply =
-    supplies.getOrElseUpdate(env, PolymorphicMembers.Supply(env))
+    supplies.getOrElseUpdate(env, PolymorphicMembers.Supply(env, keyValues))
 
   // Whether this state is past the budget. Estimate: past it, a new goal is built by none of its
   // constructions, a lower bound (`StateCut`); exactly, the search is refused.

@@ -25,7 +25,8 @@ import Shape.*
   * Anything else stays polymorphic (`Shape.Poly`). The solver instantiates such an input only where
   * matching its result against a goal fixes every binder (PB2): where no result is a bare binder,
   * every normal form applies it at those instantiations, so the naive count bounds the true one
-  * from above (quotienting only merges) and only 0 or 1 is reported; a bare-binder result may be
+  * from above (quotienting only merges) and only 0 or 1 is reported, unless nothing in the context
+  * takes a value of the result's constructor (`generates`); a bare-binder result may be
   * instantiated at a compound type and eliminated, so beside one no finite count is (`uncovered`).
   * A member whose result meets no goal is irrelevant there (PB3); one whose binders the goal does
   * not fix keeps a reason (PB4), unless an applied parameter's supplied values fix them (PB5,
@@ -183,9 +184,9 @@ private[cardinality] object PolymorphicMembers {
     case Monomorphic
 
     /** The goal fixes every binder: an application at those types, whose count is exact only at 0
-      * or 1 (PB2).
+      * or 1 where free theorems may merge it with another (`quotient`, PB2).
       */
-    case Instantiated(instance: Producer, quotient: String)
+    case Instantiated(instance: Producer, quotient: Option[String])
 
     /** The member is relevant but the goal fixes no instantiation that covers its uses (PB4). */
     case Refused(reason: String)
@@ -236,6 +237,7 @@ private[cardinality] object PolymorphicMembers {
           )
         )
       else {
+        val values = supply.values
         val candidates = supply.applied.filter(a => heads(a.head))
         val fixes = patterns.foldLeft(List(Map.empty[String, Shape])) { (found, pattern) =>
           for {
@@ -246,10 +248,10 @@ private[cardinality] object PolymorphicMembers {
           } yield fix
         }
         fixes
-          .flatMap(unread(bound, producer, _))
+          .flatMap(unread(bound, producer, _, values))
           .headOption
           .toLeft(fixes.distinct.map { fix =>
-            val instance = at(fix)
+            val instance = at(fix, values)
             val callable = Function(producer.parameters.map(instance), instance(producer.output))
             if (rest.isEmpty) callable else Poly(rest, callable)
           })
@@ -263,7 +265,7 @@ private[cardinality] object PolymorphicMembers {
     * monomorphic paths that can be called; and a set of heads is open where a polymorphic path that
     * can be called builds a value of one of them at a type its binders choose.
     */
-  final class Supply(env: List[Shape]) {
+  final class Supply(val env: List[Shape], val values: Shape => Option[Shape]) {
 
     private val callable = {
       val paths = env.flatMap(pathsOf)
@@ -318,58 +320,109 @@ private[cardinality] object PolymorphicMembers {
     * offers `target`. A path whose output is eliminated rather than matched (a sum, a ground value,
     * a sequence, an existential) is relevant to every goal and fixed by none.
     */
-  def offer(binders: List[Binder], producer: Producer, target: Shape): Offer =
+  def offer(
+      binders: List[Binder],
+      producer: Producer,
+      target: Shape,
+      supply: Supply
+  ): Offer =
     mentioned(binders, producer) match {
       case Nil                                       => Offer.Monomorphic
       case named :: _ if eliminated(producer.output) => Offer.Refused(undetermined(named))
-      case bound                                     => instantiated(bound, producer, target)
+      case bound => instantiated(bound, producer, target, supply)
     }
 
   // A path mentioning `bound`, its output matched against the goal (PB2–PB4).
-  private def instantiated(bound: List[Binder], producer: Producer, target: Shape): Offer =
+  private def instantiated(
+      bound: List[Binder],
+      producer: Producer,
+      target: Shape,
+      supply: Supply
+  ): Offer =
     matching(producer.output, target, bound.map(_.id).toSet).fold(Offer.Irrelevant) { fixed =>
-      val instance = Producer(producer.parameters.map(at(fixed)), at(fixed)(producer.output))
+      val placed = at(fixed, supply.values)
+      val instance = Producer(producer.parameters.map(placed), placed(producer.output))
       bound.find(b => !fixed.contains(b.id)) match {
         case Some(free)                          => Offer.Refused(undetermined(free))
         case None if eliminated(instance.output) => Offer.Refused(quotient(bound.head))
         case None                                =>
-          unread(bound, producer, fixed)
-            .fold(Offer.Instantiated(instance, quotient(bound.head)))(Offer.Refused(_))
+          val merged = Option.unless(generates(producer, supply.env))(quotient(bound.head))
+          unread(bound, producer, fixed, supply.values)
+            .fold(Offer.Instantiated(instance, merged))(Offer.Refused(_))
       }
     }
 
   // A type argument is matched as a key, the name of a type (`F[Boolean]`), and a declared type's
-  // key holds none of its values: a path that takes or gives a value of a binder so fixed
-  // (`pure[A](a: A): F[A]` for a goal `F[Boolean]`) is not read at that instantiation.
+  // key holds none of its values. A path that takes or gives a value of a binder so fixed
+  // (`pure[A](a: A): F[A]` for a goal `F[Boolean]`) is read at the values `values` gives the key,
+  // and refused where it gives none, or where a proof or an intersection takes the binder's type.
   private def unread(
       bound: List[Binder],
       producer: Producer,
-      fixed: Map[String, Shape]
-  ): Option[String] =
+      fixed: Map[String, Shape],
+      values: Shape => Option[Shape]
+  ): Option[String] = {
+    val parts = producer.output :: producer.parameters
     bound
-      .find { binder =>
-        fixed.get(binder.id).exists(named) &&
-        (producer.output :: producer.parameters).exists(valued(_, binder.id))
-      }
+      .find(binder =>
+        fixed.get(binder.id).filter(named).exists { key =>
+          val placed = parts.map(valued(_, Set(binder.id)))
+          placed.exists(typed(_, binder.id)) ||
+          (placed != parts && values(key).isEmpty)
+        }
+      )
       .map(reason(_, "a declared type's values are not read from its key for"))
+  }
 
   private def named(key: Shape): Boolean = key match {
     case Applied(head: Head.Nominal, _) => head != Shape.Meet
     case _                              => false
   }
 
-  // Whether a binder stands for values in a type, outside an application's arguments.
-  private def valued(shape: Shape, id: String): Boolean = shape match {
-    case Atom(`id`) => true
-    case _: Applied => false
-    case other      => Shape.children(other).exists(valued(_, id))
+  // Whether a proof or an intersection takes the binder as a type.
+  private def typed(shape: Shape, id: String): Boolean = Shape.exists(shape) {
+    case part @ (_: Evidence | Applied(Shape.Meet, _)) => mentions(part, id)
+    case _                                             => false
+  }
+
+  // A shape at an instantiation of its binders: each is its type in an application's arguments, and
+  // the values of that type elsewhere.
+  private def at(fixed: Map[String, Shape], values: Shape => Option[Shape])(shape: Shape): Shape = {
+    val held = fixed.collect { case (id, key) if named(key) => values(key).map(id -> _) }.flatten
+    val all = fixed ++ held.map((id, value) => valueOf(id) -> value)
+    ExistentialInputs.mapAtoms(valued(shape, held.map(_._1).toSet))(a => all.getOrElse(a.id, a))
+  }
+
+  // Each binder that stands for values, outside an application's arguments and a proof, by a name
+  // of its own.
+  private def valued(shape: Shape, ids: Set[String]): Shape = shape match {
+    case Atom(id) if ids(id)      => Atom(valueOf(id))
+    case _: Applied | _: Evidence => shape
+    case other                    => Shape.rebuild(other, Shape.children(other))(valued(_, ids))
+  }
+
+  private def valueOf(binder: String): String = s"$binder#value"
+
+  // Whether applications of a path whose result is a rigid application are told apart by their
+  // arguments: nothing in the context takes a value of that constructor, so it may be the type
+  // whose constructors are the context's producers of it, each keeping its arguments. Then no free
+  // theorem merges two applications.
+  private def generates(producer: Producer, env: List[Shape]): Boolean = producer.output match {
+    case Applied(Head.Rigid(id), _) => !env.exists(consumes(_, id))
+    case _                          => false
+  }
+
+  private def consumes(shape: Shape, id: String): Boolean = shape match {
+    case Function(parameters, result) =>
+      parameters.exists(constructs(_, id)) || consumes(result, id)
+    case Evidence(lower, upper, false) => constructs(lower, id) || consumes(upper, id)
+    case _: Evidence | _: Constructor  => constructs(shape, id)
+    case _: Applied                    => false
+    case other                         => Shape.children(other).exists(consumes(_, id))
   }
 
   private def mentioned(binders: List[Binder], producer: Producer): List[Binder] =
     binders.filter(b => (producer.output :: producer.parameters).exists(occurs(_, b)))
-
-  private def at(fixed: Map[String, Shape])(shape: Shape): Shape =
-    ExistentialInputs.mapAtoms(shape)(a => fixed.getOrElse(a.id, a))
 
   // A result the solver eliminates by cases rather than matches against a goal.
   private def eliminated(output: Shape): Boolean = output match {

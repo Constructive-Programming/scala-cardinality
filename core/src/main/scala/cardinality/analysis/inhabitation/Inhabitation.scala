@@ -374,14 +374,15 @@ object Inhabitation {
       result: Shape,
       maxStates: Int = 1024,
       inspect: String => Unit = _ => (),
-      maxDepth: Int = Int.MaxValue
+      maxDepth: Int = Int.MaxValue,
+      values: Shape => Option[Shape] = _ => None
   ): Count =
     try
       inspect("solver preparation")
       // Arguments before the method (v1.md §2): an output top in an argument is one value, so the
       // count is the result's choices.
       val placed = bindings.map(b => b.copy(shape = TopTypes.argument(b.shape)))
-      solved(placed, result, maxStates, inspect, maxDepth)
+      solved(placed, result, maxStates, inspect, maxDepth, values)
     catch {
       case error: Limit            => Unresolved(List(error.getMessage))
       case error: Unsupported      => Unresolved(List(error.getMessage))
@@ -393,18 +394,19 @@ object Inhabitation {
       result: Shape,
       maxStates: Int,
       inspect: String => Unit,
-      maxDepth: Int
+      maxDepth: Int,
+      values: Shape => Option[Shape]
   ): Count =
     RepeatedArguments.prepare(bindings, TopTypes.polarized(result, true)) match {
       case Left(count)                                                  => count
       case Right(RepeatedArguments.Prepared.Direct(normalized, target)) =>
-        new GoalSolver(maxStates, inspect, maxDepth).run(normalized, target)
+        new GoalSolver(maxStates, inspect, maxDepth, values).run(normalized, target)
       case Right(RepeatedArguments.Prepared.Eliminate(rest, sequences, target)) =>
         SequenceElimination.count(
           rest,
           sequences,
           target,
-          count(_, _, maxStates, inspect, maxDepth)
+          count(_, _, maxStates, inspect, maxDepth, values)
         )
     }
 

@@ -82,7 +82,13 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
         )
         // The proofs of the bounds of the parameters the positions or the instances around mention.
         proofs <- bounds.proofs(held.map(_.shape) ++ placed.collect { case Shaped(_, s) => s }, env)
-      } yield Constructors.product(owner.displayFullName, placed, held, proofs)
+      } yield Constructors.product(
+        owner.displayFullName,
+        placed,
+        held,
+        proofs,
+        shapes.values(env.site)
+      )
     }
   }
 
@@ -492,7 +498,8 @@ private[compiled] object Constructors {
       self: String,
       placed: List[Position],
       held: List[Binding],
-      proofs: List[Binding]
+      proofs: List[Binding],
+      values: Shape => Option[Shape]
   ): Count = {
     def flat(position: Position): List[Position] = position match {
       case Parts(parts) => parts.flatMap(flat)
@@ -510,7 +517,8 @@ private[compiled] object Constructors {
             held ++ proofs ++ shaped.map((name, shape) =>
               Binding(s"$self.$name", shape, Some(name))
             ),
-            Shape.Product(shaped.map(_._2))
+            Shape.Product(shaped.map(_._2)),
+            values
           )
         )
       case reasons => Count.Unresolved(reasons.distinct)
