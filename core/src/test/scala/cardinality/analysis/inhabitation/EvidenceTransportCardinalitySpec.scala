@@ -17,6 +17,10 @@ class EvidenceTransportCardinalitySpec extends Specification {
       compose subtype paths without creating identity cycles            $subtypePaths
       resolve qualified prefix evidence with the same rules              $prefix
       read a type parameter a proof fixes as the type it is fixed to     $fixing
+    A proof beside a declared type
+      is a bound where it is supplied                                    $declaredBound
+      is none where a body or a callable asks for it unsupplied          $declaredAsked
+      report two bounds of one type, and a proof handed to a callable    $declaredRefused
     Constraints and unsupported relationships
       do not merge binders without supplied evidence                     $absent
       do not use evidence mentioned only in a result                     $resultOnly
@@ -97,6 +101,63 @@ class EvidenceTransportCardinalitySpec extends Specification {
       .and(count(code, "self") must beLike { case Count.Unresolved(_) => ok })
       .and(count(code, "boxed") === count(code, "boxedDirect"))
       .and(count(code, "boxed") must not(beLike { case Count.Unresolved(_) => ok }))
+  }
+
+  private val declared = """class Tag(val on: Boolean)
+    |class Other(val on: Boolean)
+    |trait Asks[F[_]] { def ask[T](ev: Tag <:< T): F[T] }
+    |class Holder[E](val ev: Tag <:< E)
+    |trait Err[F[_], E] {
+    |  def pure[A](a: A): F[A]
+    |  def raise[A](e: E): F[A]
+    |  def catches[A](a: A)(ev: Tag <:< E): F[A]
+    |}
+    |""".stripMargin
+
+  private def declaring(signature: String): Count = count(s"$declared$signature = ???")
+
+  // Each as with the bound written: `x` read as a `Tag` holds one Boolean, 2^2; an `Option[B]` to
+  // an `Option[B]`, 2; one application; `t` or a `Tag` of either Boolean, 2^2; two equal proofs are
+  // one. `Err.catches` is `pure(a)` or `raise` of a `Tag` built as an `E`: 1 + 2.
+  def declaredBound =
+    (declaring("def use[A](x: A, ev: A <:< Tag): Boolean") === Count.Finite(4))
+      .and(declaring("def use[A, B](x: A, ev: A <:< Option[B]): Option[B]") === Count.Finite(2))
+      .and(declaring("def use[A, B, C](x: A, b: B, ev: A <:< (B => C)): C") === Count.Finite(1))
+      .and(declaring("def use[E](t: Tag, ev: Tag <:< E, ev2: Tag <:< E): E") === Count.Finite(4))
+      .and(count(declared, "Err.catches") === Count.Finite(3))
+
+  // Nothing makes a `Tag <:< E` for an E the body does not choose: none is built (0) and `f` and
+  // `catches` are never called, which leaves the constants (2), `g` alone (2^4), and `pure(())` or
+  // `raise(e)` (2). At `E := Tag` the proof is `Tag <:< Tag`: `pure`, `catches` and `raise` of the
+  // two tags are 4. Supplied, the proof is what `f` takes: 2^(2 · 2) from `f(ev)` and `t.on`.
+  def declaredAsked =
+    (declaring("def use[E]: Tag <:< E") === Count.Finite(0))
+      .and(declaring("def use: Tag <:< Tag") === Count.Finite(1))
+      .and(declaring("def use[E](f: (Tag <:< E) => Boolean): Boolean") === Count.Finite(2))
+      .and(
+        declaring("def use[E](f: (Tag <:< E) => Boolean, g: Boolean => Boolean): Boolean") ===
+          Count.Finite(16)
+      )
+      .and(declaring("def use[F[_], E](F: Err[F, E], e: E): F[Unit]") === Count.Finite(2))
+      .and(declaring("def use[F[_]](F: Err[F, Tag]): F[Unit]") === Count.Finite(4))
+      .and(
+        declaring("def use[E](t: Tag, ev: Tag <:< E, f: (Tag <:< E) => Boolean): Boolean") ===
+          Count.Finite(16)
+      )
+
+  // A body handed a proof later may call what asks for one; `Other` and `Tag` may be related; a
+  // bounded E is below more than its proofs say; `ask` chooses its T; `Nothing` is below every E.
+  def declaredRefused = {
+    def refused(signature: String) =
+      declaring(signature) must beLike { case Count.Unresolved(_) => ok }
+    refused("def use[E](t: Tag, ev: Tag <:< E, ev2: Other <:< E): E")
+      .and(refused("def use[E](f: ((Tag <:< E) => E) => Boolean): Boolean"))
+      .and(refused("def use[E](x: Boolean): (Tag <:< E) => E"))
+      .and(refused("def use[E](h: Unit => Holder[E], f: (Tag <:< E) => Boolean): Boolean"))
+      .and(refused("def use(f: (Tag <:< Other) => Boolean): Boolean"))
+      .and(refused("def use[E <: Tag](f: (E <:< Tag) => Boolean): Boolean"))
+      .and(refused("def use[F[_]](x: Boolean, a: Asks[F]): F[Tag]"))
+      .and(refused("def use[E](f: (Nothing <:< E) => Boolean): Boolean"))
   }
 
   def absent =

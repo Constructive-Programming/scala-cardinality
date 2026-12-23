@@ -209,10 +209,21 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   // of a type met there (`opt[A](fa: F[A]): F[Option[A]]` at `B` makes `Option[B]`).
   private def naming(site: Symbol, key: Shape): Option[(Type, Env)] =
     keyed.get(site).flatMap { met =>
-      met
-        .get(key)
-        .orElse(met.toList.iterator.flatMap(instance(site, key, _, _)).nextOption())
+      met.get(key).orElse {
+        val size = met.size
+        absent.get((site, key)) match {
+          case Some(`size`) => None
+          case _            =>
+            val found = met.toList.iterator.flatMap(instance(site, key, _, _)).nextOption()
+            if (found.isEmpty) absent((site, key)) = size
+            found
+        }
+      }
     }
+
+  // The keys no type met at a site names, with how many types the site had met: a key's parts are
+  // looked for again under every type that may hold them.
+  private val absent = mutable.Map.empty[(Symbol, Shape), Int]
 
   // A type met as `pattern`, its type parameters read as what `key` has in their places; the new
   // reading must name `key`, so a parameter reached by another way leaves it unread.
@@ -363,10 +374,13 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
         argument(a, higher.lift(i).contains(true), inside.copy(preceding = false))
       )
     val writing = written(c, arguments, env)
+    def related(why: Unread) =
+      library.filter(Shapes.Evidence).flatMap(evidence(_, arguments, env)).toRight(why)
     Traversals.sequence(shapes) match {
       case Right(read) =>
         library
           .flatMap(standard(_, read, env.tagged))
+          .map(_.fold(related, Right(_)))
           .getOrElse(byDeclaration(c, read, arguments, env))
       // A record or plain class of the module whose argument does not read is read with the
       // one-valued `Shape.Product(Nil)` in that argument's place and its reason in `Env.unread`,
@@ -377,8 +391,25 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
         val unread = c.typeParams.zip(shapes).collect { case (p, Left(reason)) => p -> reason }
         val partial = writing.copy(unread = writing.unread ++ unread)
         declared(c, shapes.map(_.getOrElse(Shape.Product(Nil))), partial).left.map(_ => why)
-      case Left(why) => Left(why)
+      case Left(why) => related(why)
     }
+  }
+
+  // A proof between two types that have no identity as shapes, by their keys: of one type, it
+  // carries nothing; beside a type parameter without bounds, whose only proofs are the ones
+  // supplied, it relates the two keys (`EvidenceAnalysis`). Any other is not read: the keys do not
+  // tell which declared type is below which, nor what a bound says of its parameter.
+  private def evidence(name: String, sides: List[Type], env: Env): Option[Shape] =
+    Traversals.sequence(sides.map(key(_, env))).toOption.collect {
+      case List(left, right) if left == right                          => Shape.Product(Nil)
+      case List(left, right) if List(left, right).exists(free(_, env)) =>
+        Shape.Evidence(left, right, name.endsWith("=:="))
+    }
+
+  private def free(key: Shape, env: Env): Boolean = env.binders.exists {
+    case (p: TypeParamSymbol, `key`) =>
+      Shapes.unbounded(p.declaredBounds) && Shapes.binder(p.owner, p).contains(key)
+    case _ => false
   }
 
   // The environment a class's declaration is read in: its parameters bound to the arguments written.
@@ -395,6 +426,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     else if (World.standard(c))
       Fallbacks
         .standard(c.displayFullName, arguments.map(key(_, env)))
+        // The type is met as a key, so a proof beside it knows it for one opaque value.
+        .map { opaque =>
+          if (Shapes.static(c)) { val _ = key(c.staticRef.appliedTo(arguments), env) }
+          opaque
+        }
         .toRight(Uncovered(s"a class of a dependency: ${c.displayFullName}"))
     else withoutTasty(c, env)
 

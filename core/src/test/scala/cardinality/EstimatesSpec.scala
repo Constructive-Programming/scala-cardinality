@@ -257,14 +257,24 @@ class EstimatesSpec extends Specification {
     )
 
   // `Ordering[A]` read as one opaque value: nothing observes it, so a Boolean of it is one of the
-  // two constants. Exactly, `o.isReverseOf(o)` observes it: a guess.
-  def dependencyClass =
-    counts("package e\nobject U { def dep[A](o: Ordering[A]): Boolean = true }")(
-      "e.U.dep"
-    ) === estimate(
-      Count.Finite(2),
+  // two constants. Exactly, `o.isReverseOf(o)` observes it: a guess. A proof or a bound beside such
+  // a type relates it as one value: `x` read as an `Ordering[A]` is all `up` and `low` return, 1.
+  def dependencyClass = {
+    val rows = counts("""package e
+      |object U {
+      |  def dep[A](o: Ordering[A]): Boolean = true
+      |  def up[A, B](x: B, ev: B <:< Ordering[A]): Ordering[A] = ev(x)
+      |  def low[A, B <: Ordering[A]](x: B): Ordering[A] = x
+      |}
+      |""".stripMargin)
+    def guess(n: Int) = estimate(
+      Count.Finite(n),
       "a standard-library class the standard model does not hold read as one opaque value: scala.math.Ordering"
     )
+    (rows("e.U.dep") === guess(2))
+      .and(rows("e.U.up") === guess(1))
+      .and(rows("e.U.low") === guess(1))
+  }
 
   // Without `t`, `r` is its `b`, 2 values, and a Boolean of it 4. Exactly, `r.t[Option](None)`
   // observes more of it: a guess.

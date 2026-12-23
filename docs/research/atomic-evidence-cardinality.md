@@ -33,9 +33,17 @@ alongside them.
 - Endpoints must resolve to free atoms or rigid applications (`F[A]`, keyed nominally — see
   [higher-kinded binders](higher-kinded-binders.md)). Structural representation equality does not
   prove nominal Scala type equality: two case classes can have identical product shapes. Therefore
-  structural, concrete, dependent, and unresolved endpoints of written evidence remain `?`; a
-  binder's bound to a closed structural type is the one structural proof, read as an
-  elimination-only view or a construction.
+  dependent and unresolved endpoints of written evidence remain `?`, and so does a proof between
+  two different declared types, whose relation the counter does not read. A binder's bound to a
+  closed structural type is the one structural proof, read as an elimination-only view or a
+  construction.
+- A **declared type** beside a type parameter without bounds is read by its key, its name over its
+  arguments' keys. `Throwable <:< Throwable` holds of itself and carries nothing. A supplied
+  `A <:< Option[B]` or `Throwable <:< E` is the bound it states, over the values the key names; two
+  different bounds of one type remain `?`. Where no proof is supplied, and no callable, case or
+  binder may supply one, a proof asked for has no value: `catchNonFatal(a)(ev: Throwable <:< E)`
+  is never called for an E the body does not choose. A goal that is itself handed such a proof
+  (building a `MonadError[F, E]`) remains `?`.
 - Equality is propagated through the supported shape algebra, including arrows. An ordinary
   opaque callable remains opaque; equality evidence does not make it an identity function.
 - Nonreflexive subtype evidence supports atomic values and products only. Sums, callables,

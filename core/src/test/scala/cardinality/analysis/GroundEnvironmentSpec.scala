@@ -65,7 +65,7 @@ class GroundEnvironmentSpec extends Specification {
     Anonymous evidence
       two anonymous evidences of one ground type are unreachable     $anonymousGround
     Pinned limits
-      ground evidence endpoints keep the evidence reason             $evidence
+      a proof between ground types is read by their identity         $evidence
       an empty-domain function position has two conventions          $emptyDomain
       an unsupplied wildcard import refuses the builtin              $wildcard
   """
@@ -771,11 +771,13 @@ class GroundEnvironmentSpec extends Specification {
   }
 
   // `ev: A =:= Int` fixes `A` (`Reflexive`): `a` is an `Int`, every `Int => Int`, 2^(32 × 2^32).
-  // A proof between two ground types fixes nothing: refused.
+  // `ev: Int =:= Int` holds of itself and carries nothing: `g` is one of the 2^32 constants. A
+  // proof between two types is refused: which of two declared types is below which is not read.
   def evidence = {
     val reason = "=:= requires free-atom or rigid-application endpoints"
     (count("def f[A](ev: A =:= Int, a: A): Int = 0", "f") === Count.Symbolic(pow(2, pow(2, 37))))
-      .and(unresolvedOn(count("def g(ev: Int =:= Int): Int = 0", "g"), reason))
+      .and(count("def g(ev: Int =:= Int): Int = 0", "g") === Count.Finite(BigInt(2).pow(32)))
+      .and(unresolvedOn(count("def h(ev: Int =:= Long): Int = 0", "h"), reason))
   }
 
   // The stored-value algebra counts `Nothing => B` as 0 (it can never run); the method side counts

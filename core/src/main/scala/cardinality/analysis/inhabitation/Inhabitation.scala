@@ -396,8 +396,9 @@ object Inhabitation {
       inspect: String => Unit,
       maxDepth: Int,
       values: Shape => Option[Shape]
-  ): Count =
-    RepeatedArguments.prepare(bindings, TopTypes.polarized(result, true)) match {
+  ): Count = {
+    val (supplied, goal) = EvidenceAnalysis.unproved(bindings, result, values)
+    RepeatedArguments.prepare(supplied, TopTypes.polarized(goal, true)) match {
       case Left(count)                                                  => count
       case Right(RepeatedArguments.Prepared.Direct(normalized, target)) =>
         new GoalSolver(maxStates, inspect, maxDepth, values).run(normalized, target)
@@ -409,5 +410,6 @@ object Inhabitation {
           count(_, _, maxStates, inspect, maxDepth, values)
         )
     }
+  }
 
 }

@@ -20,6 +20,10 @@ import Inhabitation.Shape.*
   * A binder's bound to a closed structural type is the one proof with a structural side: an upper
   * bound views each of the binder's values as the bound, for elimination only, and a lower bound
   * lets the binder's goal be built as the bound.
+  *
+  * A side that is a declared type is its key. A proof supplied beside one is a bound: the atom
+  * beside the key is bounded by the values the key names. One a callable asks for is proved by the
+  * same proof supplied, and where no proof is supplied or may be, by none (`unproved`).
   */
 private[cardinality] object EvidenceAnalysis {
 
@@ -68,11 +72,77 @@ private[cardinality] object EvidenceAnalysis {
       validate: (List[Shape], List[Shape], Shape) => Either[String, Unit]
   )
 
-  def context(shapes: List[Shape]): Either[String, Context] =
+  /** A measured declaration with every proof between a type parameter and a declared type that it
+    * asks for, or that a callable of its environment does, read as an empty type: a parameter
+    * without bounds is related to a declared type by a supplied proof alone. Unchanged where a
+    * proof is supplied, or may be: by a callable, a case or a binder, or in what a key names.
+    */
+  def unproved(
+      bindings: List[Inhabitation.Binding],
+      result: Shape,
+      values: Shape => Option[Shape]
+  ): (List[Inhabitation.Binding], Shape) = {
+    val shapes = bindings.map(_.shape)
+    val asked = (result :: shapes).exists(Shape.exists(_) {
+      case proof: Evidence => named(proof)
+      case _               => false
+    })
+    def offered = gives(result, supplied = false) || shapes.exists(gives(_, supplied = true)) ||
+      hidden((result :: shapes).flatMap(keys), Set.empty, values)
+    if (asked && !offered)
+      (bindings.map(b => b.copy(shape = emptied.get(b.shape))), emptied.get(result))
+    else (bindings, result)
+  }
+
+  private def named(proof: Evidence): Boolean = declared(proof.left) || declared(proof.right)
+
+  // Whether a side is the key of a declared type.
+  private def declared(side: Shape): Boolean = side match {
+    case Applied(head: Inhabitation.Head.Nominal, _) => head != Shape.Meet
+    case _                                           => false
+  }
+
+  private val emptied = Shape.cata[Shape] { (node, kids) =>
+    node match {
+      case proof: Evidence if named(proof) => Sum(Nil)
+      case _                               => Shape.rebuild(node, kids)(identity)
+    }
+  }
+
+  // Whether a proof is among what a shape gives where it is `supplied`, now or once a callable is
+  // applied; or among what a body building it is given.
+  private def gives(shape: Shape, supplied: Boolean): Boolean = shape match {
+    case _: Evidence                  => supplied
+    case Function(parameters, result) =>
+      gives(result, supplied) || parameters.exists(gives(_, !supplied))
+    case other => Shape.children(other).exists(gives(_, supplied))
+  }
+
+  private def keys(shape: Shape): List[Shape] =
+    Option.when(declared(shape))(shape).toList ++ Shape.children(shape).flatMap(keys)
+
+  // Whether the values a key names hold a proof, at any depth; past `Hidden` keys, they may.
+  @tailrec private def hidden(
+      pending: List[Shape],
+      met: Set[Shape],
+      values: Shape => Option[Shape]
+  ): Boolean = pending match {
+    case Nil                       => false
+    case key :: rest if met(key)   => hidden(rest, met, values)
+    case _ if met.sizeIs >= Hidden => true
+    case key :: rest               =>
+      val held = values(key).filter(_ != key).toList
+      held.exists(_.holdsEvidence) || hidden(held.flatMap(keys) ++ rest, met + key, values)
+  }
+
+  private val Hidden = 256
+
+  def context(shapes: List[Shape], values: Shape => Option[Shape]): Either[String, Context] =
     for {
-      proofs <- AvailableProofs.extract(shapes)
+      written <- AvailableProofs.extract(shapes)
+      proofs <- Traversals.sequence(written.distinct.map(AvailableProofs.bounding(_, values)))
       equality = new EqualityClosure(proofs)
-      subtypes = new SubtypeClosure(proofs, equality)
+      subtypes = new SubtypeClosure(proofs, equality, written.toSet)
       _ <- SupportedInteractions.consistent(subtypes)
     } yield Context(
       // Without a proof nothing is rewritten, and only a proof a shape asks for is judged.
@@ -98,6 +168,25 @@ private[cardinality] object EvidenceAnalysis {
 
     def validate(proof: Evidence): Either[String, Unit] =
       if (atomic(proof) || bound(proof)) Right(()) else Left(endpointError)
+
+    // A proof beside a declared type, as the bound it puts on the atom beside it: the values of the
+    // type its key names. A type read as one opaque value is its own key.
+    def bounding(proof: Evidence, values: Shape => Option[Shape]): Either[String, Evidence] = {
+      def side(shape: Shape) = if (declared(shape)) values(shape) else Some(shape)
+      if (!named(proof)) Right(proof)
+      else
+        side(proof.left)
+          .zip(side(proof.right))
+          .map((left, right) => new Evidence(left, right, proof.equality))
+          .filter(read => read == proof || (!proof.equality && bound(read) && whole(read)))
+          .toRight(endpointError)
+    }
+
+    // Whether the solver reads a bound's structural side.
+    private def whole(proof: Evidence): Boolean =
+      List(proof.left, proof.right).forall(side =>
+        endpoint(side) || (closed(side) && !TopTypes.holds(side))
+      )
 
     // A structural side is a binder's bound: a subtype proof whose other side is the binder's atom.
     private def bound(proof: Evidence): Boolean = proof match {
@@ -164,7 +253,11 @@ private[cardinality] object EvidenceAnalysis {
 
   }
 
-  final private class SubtypeClosure(proofs: List[Evidence], equality: EqualityClosure) {
+  final private class SubtypeClosure(
+      proofs: List[Evidence],
+      equality: EqualityClosure,
+      written: Set[Evidence]
+  ) {
 
     private val edges = atomicSubtypes(proofs).map { proof =>
       equality.canonical(proof.left) -> equality.canonical(proof.right)
@@ -222,6 +315,11 @@ private[cardinality] object EvidenceAnalysis {
       if (next.map(below(_).size).sum == under.size) next else Nil
     }
 
+    /** Some atom two structural bounds, or two that reach it, say different things of. */
+    val doubled: Boolean =
+      (upper.values ++ lower.values).exists(_.sizeIs > 1) ||
+        endpoints.exists(views(_).count(!endpoint(_)) > 1)
+
     private def endpoints: List[Shape] =
       upper.keys.toList ++ edges.flatMap((from, to) => List(from, to))
 
@@ -258,7 +356,7 @@ private[cardinality] object EvidenceAnalysis {
       }
 
     def proves(proof: Evidence): Boolean =
-      views(proof.left).contains(equality.canonical(proof.right)) ||
+      written(proof) || views(proof.left).contains(equality.canonical(proof.right)) ||
         lowers(proof.right).contains(proof.left)
 
   }
@@ -282,7 +380,9 @@ private[cardinality] object EvidenceAnalysis {
     // vacuous context). Neither is decidable from shapes, which erase nominal identity. A view that
     // holds its own type again is never read to its end.
     def consistent(subtypes: SubtypeClosure): Either[String, Unit] =
-      if (subtypes.meeting)
+      if (subtypes.doubled)
+        Left("unsupported subtype evidence interaction: two structural bounds of one type")
+      else if (subtypes.meeting)
         Left(
           "unsupported subtype evidence interaction: a structural lower bound meets an upper one"
         )

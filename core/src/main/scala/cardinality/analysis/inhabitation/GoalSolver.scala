@@ -189,7 +189,7 @@ final private[inhabitation] class GoalSolver(
   private def prepare(raw: List[Value]): (List[Value], EvidenceAnalysis.Context) = {
     val flat = flatten(raw)
     val evidence = EvidenceAnalysis
-      .context(live(flat).map(_.shape))
+      .context(live(flat).map(_.shape), valued)
       .fold(reason => throw new Inhabitation.Unsupported(reason), identity)
     val rewrite = rewriting(evidence)
     // An available proof stays in the environment, so a value a later split or binder brings is
@@ -616,8 +616,10 @@ final private[inhabitation] class GoalSolver(
   private def supply(env: List[Shape]): PolymorphicMembers.Supply =
     supplies.getOrElseUpdate(
       env,
-      PolymorphicMembers.Supply(env, key => keyed.getOrElseUpdate(key, values(key)))
+      PolymorphicMembers.Supply(env, valued)
     )
+
+  private def valued(key: Shape): Option[Shape] = keyed.getOrElseUpdate(key, values(key))
 
   // Whether this state is past the budget. Estimate: past it, a new goal is built by none of its
   // constructions, a lower bound (`StateCut`); exactly, the search is refused.

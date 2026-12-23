@@ -61,7 +61,7 @@ class MethodFeatureIntegrationSpec extends Specification {
 
   def equalitySingleton =
     EvidenceAnalysis
-      .context(List(equality))
+      .context(List(equality), _ => None)
       .flatMap(_.rewrite(Singleton("x", Some(b)))) === Right(Singleton("x", Some(a)))
 
   def singletonProof =
