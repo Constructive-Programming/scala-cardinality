@@ -35,8 +35,12 @@ the ranking. Two distinct final concrete classes are unrelated whatever their ar
 no identity (`P1[A]` and `P2[A]`, both `final case class _(a: A)`, are selected separately — run).
 Likewise two class types neither of whose templates is a base class of the other, every base class
 of both supplied (a class type conforms to another only through a base class: `Acc[F]` and
-`RevAcc[F]` are selected separately — compiled), while a base-class relation is an overlap whatever
-the shapes (a subtrait's capability record is the wider product).
+`RevAcc[F]` are selected separately — compiled). Where one class extends the other, or both are one,
+the two types are compared as the wider class: they are unrelated where the arguments at some place
+are, whatever its variance (`[F[_]: Alternative, G[_]: Applicative]`: `Applicative[F]` and
+`Applicative[G]`; an `Order[K]` and an `Eq[V]`), and overlap otherwise (a subtrait's capability
+record is the wider product). A top, a bottom, `Singleton`, a wildcard, a bounded binder and a path
+are related to anything, and a context function answers searches for its result too.
 Otherwise `?`: `ambiguous anonymous evidence: T` (the same type — the same declarations, binders
 and arguments — declared by the same template or method) or `anonymous evidence selection not
 resolved: T (overlaps U)`. Outer candidates never matter: the parameter is nested deeper and wins.

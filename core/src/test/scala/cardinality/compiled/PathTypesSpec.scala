@@ -17,7 +17,7 @@ class PathTypesSpec extends Specification {
     a member constructor, a stuck projection of a path        $kinds
     a refinement naming its own value                         $recursive
     a refinement of type members that can be satisfied        $refinements
-    a refinement not shown satisfiable, and one of a record        $unsatisfied
+    a refinement not shown satisfiable, and one of a record  $unsatisfied
     a path of another method's parameter is not read          $otherPaths
     the polymorphic identity function type is one value       $identity
     any other polymorphic function type is its apply          $polyFunctions

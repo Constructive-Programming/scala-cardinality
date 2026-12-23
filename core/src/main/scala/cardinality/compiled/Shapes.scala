@@ -810,12 +810,16 @@ private[compiled] object Shapes {
     * through `this` (not one selected on another instance, whose bounds a prefix may change).
     */
   def rigidParameter(ref: TypeRef)(using Context): Option[TypeParamSymbol] =
+    heldParameter(ref).filter(p => Shapes.unbounded(p.declaredBounds))
+
+  /** The same, whatever its bounds. */
+  def heldParameter(ref: TypeRef)(using Context): Option[TypeParamSymbol] =
     ref.optSymbol.collect {
-      case p: TypeParamSymbol if Shapes.unbounded(p.declaredBounds) && (ref.prefix match {
+      case p: TypeParamSymbol if ref.prefix match {
             case NoPrefix       => true
             case self: ThisType => self.cls == p.owner
             case _              => false
-          }) =>
+          } =>
         p
     }
 

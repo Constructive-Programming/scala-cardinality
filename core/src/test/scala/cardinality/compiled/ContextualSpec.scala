@@ -17,6 +17,7 @@ class ContextualSpec extends Specification {
     an extension method counts over all its clauses               $extensions
     an anonymous parameter no other candidate competes with       $anonymous
     an anonymous parameter around a definition or told apart      $captured
+    evidence of related classes at unrelated arguments            $related
     what implicit search would choose is not read yet             $later
     a capability's anonymous parameter is its caller's input      $capabilityAnonymous
   """
@@ -92,6 +93,25 @@ class ContextualSpec extends Specification {
       |  def both[A, B](using A, B): (A, B) = ???
       |  def u[A, B](using A): B ?=> A = summon[A]
       |  def useCb[A](c: CB, a: A): A = a
+      |}
+      |trait Eqq[A] { def eqv(x: A, y: A): Boolean }
+      |trait Ord[A] extends Eqq[A] { def lt(x: A, y: A): Boolean }
+      |trait Pt[F[_]] { def pure[A](a: A): F[A] }
+      |trait Two2[F[_]] extends Pt[F] { def two[A](a: A, b: A): F[A] }
+      |object Rel {
+      |  def hk[F[_]: Pt, G[_]: Pt, A](x: A): F[A] = summon[Pt[F]].pure(x)
+      |  def hkSub[F[_]: Two2, G[_]: Pt, A](x: A): G[A] = summon[Pt[G]].pure(x)
+      |  def ord[K: Ord, V: Eqq](x: K, y: V): Boolean = true
+      |  def proof[F[_], A, B](x: A)(using A <:< F[B], Pt[F]): F[F[B]] =
+      |    summon[Pt[F]].pure(summon[A <:< F[B]](x))
+      |  def tup[A, B](using (A, B), (A, B, A)): B = summon[(A, B)]._2
+      |  def heads[F[_], A, B](using F[A], F[B]): F[B] = summon[F[B]]
+      |  def hkSame[F[_]: Two2: Pt, A](x: A): F[A] = summon[Two2[F]].pure(x)
+      |  def ordSame[K: Ord: Eqq](x: K): Boolean = true
+      |  def opts[A](x: A)(using Option[A], Some[A]): A = x
+      |  def fctx[A](x: A)(using Option[A], A ?=> Option[A]): A = x
+      |  def top(x: Boolean)(using Eqq[Any], Eqq[String]): Boolean = x
+      |  def wild[A](x: A)(using Eqq[?], Eqq[A]): Boolean = true
       |}
       |trait Le[M] { def le(x: M, y: M): Boolean }
       |trait H[A] { type T = A ?=> A }
@@ -174,9 +194,9 @@ class ContextualSpec extends Specification {
   // ω^4, the ωⁿ tier (it read ω).
   // A body is counted, not read: the given `local` and `near` declare in theirs competes with no
   // other body, `local` is ω as `Pick[A]` nests, and `near` 2, as `anon`. Two of one type at one
-  // level are ambiguous (`same`); an `Option` beside a `List`, classes of the standard library
-  // whose bases the old reading does not know, is not read yet (`wide`), nor a `Show` beside a
-  // `Null`, which is below every reference type (`nul`). A context-function result's binder is
+  // level are ambiguous (`same`). An `Option` and a `List` extend neither each other, so `wide` returns `x`,
+  // what the one may hold or any element of the other: ω. A `Show` beside a `Null`, which is below
+  // every reference type, is not read yet (`nul`). A context-function result's binder is
   // one more candidate, deeper: `ctx`'s `A` is no `Pick[A]` (a rigid parameter relates to no class
   // type but the tops and bottoms), so the `Pick[A]` is found, and its `pick` nests: ω.
   // `both`'s `Pick[A]` and `Pick[B]` are never subtypes of each other (A and B are distinct and
@@ -197,6 +217,7 @@ class ContextualSpec extends Specification {
       "Params.near",
       "Params.both",
       "Params.ctx",
+      "Params.wide",
       "Flat.<init>",
       "Crowd.<init>",
       "Selfish.<init>",
@@ -207,6 +228,7 @@ class ContextualSpec extends Specification {
       Count.Power,
       Count.Countable,
       Count.Finite(2),
+      Count.Countable,
       Count.Countable,
       Count.Countable,
       Count.Finite(2),
@@ -224,9 +246,23 @@ class ContextualSpec extends Specification {
           .count
           .toString must contain("ambiguous anonymous evidence")
       )
+      .and(count("Params.nul").toString must contain("an anonymous contextual parameter"))
+
+  // Two types whose classes are one, or one of which extends the other, are compared as the wider
+  // class: neither conforms to the other where some argument of the two is unrelated. `hk` and
+  // `hkSub`: `Pt[F]` and `Pt[G]`, F and G distinct constructors, so `pure(x)` of the one that gives
+  // the result, 1. `ord`: an `Ord[K]` is an `Eqq[K]`, no `Eqq[V]`; the body sees `eqv(x, x)` and
+  // `lt(x, x)` of the one and `eqv(y, y)` of the other, a Boolean of three, 2^(2^3) = 256. `proof`:
+  // an `A <:< F[B]` is a function, no `Pt[F]`: `pure(ev(x))`, 1. `tup`: a pair and a triple, the B
+  // of each, 2. `heads`: `F[A]` and `F[B]` at distinct A and B, 1. Not told apart: one class at one
+  // argument through a subclass (`hkSame`, `ordSame`, `opts`), a context function, which answers
+  // searches for its result (`fctx`), `Any`, which relates to every type (`top`), and a wildcard.
+  private def related =
+    (List("hk", "hkSub", "ord", "proof", "tup", "heads").map(n => count(s"Rel.$n")) ===
+      List(1, 1, 256, 1, 2, 1).map(Count.Finite(_)))
       .and(
-        List("Params.wide", "Params.nul")
-          .map(count(_).toString)
+        List("hkSame", "ordSame", "opts", "fctx", "top", "wild")
+          .map(n => count(s"Rel.$n").toString)
           .must(contain(contain("an anonymous contextual parameter")).forall)
       )
 

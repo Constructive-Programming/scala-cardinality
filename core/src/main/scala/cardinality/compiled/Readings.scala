@@ -40,7 +40,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   private lazy val receivers: Receivers = new Receivers(world, shapes)
   private lazy val including: Receivers = new Receivers(world, shapes, including = true)
   private val constructors = new Constructors(shapes, stored, receivers)
-  private val evidence = new Evidence(world)
+  private val evidence = new Evidence
   private val scopes = new Scopes(world, shapes)
   private val spaces = new Spaces(world)
   private val Clauses = "a value a case clause around leaves not read"

@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import scala.util.Try
+
 import cardinality.analysis.{Estimates, StdlibModel}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
@@ -10,7 +12,7 @@ import tastyquery.Types.{AppliedType, Type, TypeRef}
 /** The anonymous contextual parameters implicit search finds for a definition (`Readings`): a
   * method's, a constructor's, a receiver's, each told apart from the candidates it competes with.
   */
-final private[compiled] class Evidence(world: World)(using Context) {
+final private[compiled] class Evidence(using Context) {
   import Unread.Uncovered
 
   // An anonymous contextual parameter (of `evidence`) is found by implicit search alone. A body is
@@ -61,14 +63,9 @@ final private[compiled] class Evidence(world: World)(using Context) {
 
   // Whether search tells each anonymous parameter apart from every other contextual candidate it
   // competes with: one of its very type at its own site makes it ambiguous (refused); each other
-  // one must be of a different class, read by its declaration or final (any other class is not
-  // read yet) and not `Null`, neither class extending the other; or of its class over
-  // distinct rigid parameters (`unrelated`); or one is an unbounded rigid type parameter and the
-  // other a distinct one or a class type neither top, bottom nor `Singleton` and not a context
-  // function's (only those relate to every such parameter in a body: distinct atoms are
-  // unrelated). A context function
-  // also answers searches for its result: not told apart. A binder is declared by no site, so it
-  // is never ambiguous. Otherwise it is not read yet. A refusal of the model is reported first,
+  // one must be unrelated to it by subtyping (`told`). Tops, bottoms and `Singleton` relate to
+  // every parameter, and a context function also answers searches for its result: not told apart. A
+  // binder is declared by no site, so it is never ambiguous. Otherwise it is not read yet. A refusal of the model is reported first,
   // ahead of any verdict not read yet.
   private def apart(
       evidence: List[ValDef],
@@ -110,21 +107,37 @@ final private[compiled] class Evidence(world: World)(using Context) {
       Left(Uncovered(s"an anonymous contextual parameter search may not tell apart: ${p.name}"))
   }
 
+  // Whether neither of two types conforms to the other in any body: distinct rigid parameters, or
+  // one applied to arguments told apart; one and a class type; class types neither of whose classes extends the other; or, where one does,
+  // both seen as the wider class with arguments told apart at some place, whatever its variance. A
+  // type of no class read here (a bounded parameter, a path, a type lambda) is not told apart, nor
+  // is a class whose parents are not all known.
   private def told(mine: Type, theirs: Type): Boolean =
     (World.classNamed(mine), World.classNamed(theirs)) match {
-      case (Some(a), Some(b)) if a != b => unrelatedClasses(a, b)
-      case (Some(a), Some(_))           => Evidence.nominal(a) && Evidence.unrelated(mine, theirs)
-      case (Some(c), None)              => Evidence.nominal(c) && Readings.rigid(theirs).nonEmpty
-      case (None, Some(c))              => Evidence.nominal(c) && Readings.rigid(mine).nonEmpty
-      case (None, None) => Readings.rigid(mine).zip(Readings.rigid(theirs)).exists(_ != _)
+      case (Some(a), Some(b)) =>
+        Evidence.nominal(a) && Evidence.nominal(b) && Try(classes(mine -> a, theirs -> b))
+          .getOrElse(false)
+      case (Some(c), None) => Evidence.nominal(c) && Evidence.rigid(theirs).nonEmpty
+      case (None, Some(c)) => Evidence.nominal(c) && Evidence.rigid(mine).nonEmpty
+      case (None, None)    =>
+        Evidence.rigid(mine).zip(Evidence.rigid(theirs)).exists(_ != _ || arguments(mine, theirs))
     }
 
-  // Two different classes, each read, neither extending the other.
-  private def unrelatedClasses(a: ClassSymbol, b: ClassSymbol): Boolean =
-    known(a) && known(b) && !a.isSubClass(b) && !b.isSubClass(a)
+  private def classes(mine: (Type, ClassSymbol), theirs: (Type, ClassSymbol)): Boolean = {
+    val ((m, a), (t, b)) = (mine, theirs)
+    if (a.isSubClass(b)) m.baseType(b).exists(arguments(_, t))
+    else if (b.isSubClass(a)) t.baseType(a).exists(arguments(m, _))
+    else true
+  }
 
-  private def known(c: ClassSymbol): Boolean =
-    c != defn.NullClass && (world.readByDeclaration(c) || Shapes.isFinal(c))
+  private def arguments(left: Type, right: Type): Boolean = (left.dealias, right.dealias) match {
+    case (l: AppliedType, r: AppliedType) =>
+      l.args.lazyZip(r.args).exists {
+        case (x: Type, y: Type) => told(x, y)
+        case _                  => false
+      }
+    case _ => false
+  }
 
   // Whether a class's body leaves its constructor's contextual parameters alone in a search from
   // inside it, as a member reads its receiver's (a constructor's own row searches no body):
@@ -201,19 +214,15 @@ private object Evidence {
         .collect { case tpe: Type => tpe }
   }
 
-  /** Whether two applications of one class are never subtypes of each other in a body: their
-    * arguments are unbounded type parameters held rigid there (a method's, or the class's own
-    * through `this`), distinct at some place, whatever the variance (`[A: Show, B: Show]`: distinct
-    * parametric atoms).
-    */
-  private def unrelated(left: Type, right: Type)(using Context): Boolean = {
-    def parameters(tpe: Type) = tpe.dealias match {
-      case applied: AppliedType =>
-        val rigid = applied.args.collect { case ref: TypeRef => Shapes.rigidParameter(ref) }.flatten
-        Option.when(rigid.sizeIs == applied.args.size)(rigid)
-      case _ => None
-    }
-    parameters(left).zip(parameters(right)).exists(_.lazyZip(_).exists(_ != _))
+  // The type parameter a type names or applies (`A`, `F[A]`), held rigid in a body: one its bounds
+  // say nothing of.
+  private def rigid(tpe: Type)(using Context): Option[Symbol] = tpe.dealias match {
+    case ref: TypeRef =>
+      Shapes
+        .heldParameter(ref)
+        .filter(p => Shapes.unbounded(p.declaredBounds) || Shapes.rigidBounds(p.declaredBounds))
+    case applied: AppliedType => rigid(applied.tycon)
+    case _                    => None
   }
 
 }
