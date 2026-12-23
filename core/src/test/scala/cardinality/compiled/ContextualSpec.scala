@@ -84,6 +84,11 @@ class ContextualSpec extends Specification {
       |  def shadowed[A](using A): Get[A] =
       |    new Get[A] { given Option[A] = None; def get(s: Unit): A = ??? }
       |  def inherits[A](using A): Get[A] = new Base with Get[A] { def get(s: Unit): A = ??? }
+      |  def rival[A](using A)(a2: A): Get[A] =
+      |    new Get[A] { given A = a2; def get(s: Unit): A = ??? }
+      |  def generic[A](using A): Get[A] =
+      |    new Get[A] { given none[X]: Option[X] = None; def get(s: Unit): A = ??? }
+      |  def beside[A](using A)(b: Boolean): A = { given Boolean = b; def near: A = ???; near }
       |  def imports[A](using A): Unit = { import Givens.given; def m: A = ???; () }
       |  def projected[A](using A): H[A]#T = summon[A]
       |  def twice[A](using A): Unit = { def inner3(using A): A = ???; () }
@@ -109,6 +114,9 @@ class ContextualSpec extends Specification {
       |  def hkSame[F[_]: Two2: Pt, A](x: A): F[A] = summon[Two2[F]].pure(x)
       |  def ordSame[K: Ord: Eqq](x: K): Boolean = true
       |  def opts[A](x: A)(using Option[A], Some[A]): A = x
+      |  def lam[F[_]: Pt, E](x: E)(using Pt[[y] =>> (E, y)]): F[E] = summon[Pt[F]].pure(x)
+      |  def lams[D, E](x: E)(using Pt[[y] =>> (E, y)], Pt[[y] =>> (D, y)]): E = x
+      |  def lamId[F[_]: Pt, E](x: E)(using Pt[[y] =>> y]): F[E] = summon[Pt[F]].pure(x)
       |  def fctx[A](x: A)(using Option[A], A ?=> Option[A]): A = x
       |  def top(x: Boolean)(using Eqq[Any], Eqq[String]): Boolean = x
       |  def wild[A](x: A)(using Eqq[?], Eqq[A]): Boolean = true
@@ -254,33 +262,45 @@ class ContextualSpec extends Specification {
   // the result, 1. `ord`: an `Ord[K]` is an `Eqq[K]`, no `Eqq[V]`; the body sees `eqv(x, x)` and
   // `lt(x, x)` of the one and `eqv(y, y)` of the other, a Boolean of three, 2^(2^3) = 256. `proof`:
   // an `A <:< F[B]` is a function, no `Pt[F]`: `pure(ev(x))`, 1. `tup`: a pair and a triple, the B
-  // of each, 2. `heads`: `F[A]` and `F[B]` at distinct A and B, 1. Not told apart: one class at one
-  // argument through a subclass (`hkSame`, `ordSame`, `opts`), a context function, which answers
-  // searches for its result (`fctx`), `Any`, which relates to every type (`top`), and a wildcard.
+  // of each, 2. `heads`: `F[A]` and `F[B]` at distinct A and B, 1. A type lambda is what it gives:
+  // F is no pair (`lam`), and a pair of E no pair of D (`lams`); `[T] => T => (E, T)` holds one E
+  // beside `x`, 2 each. Not told apart: one class at one argument through a subclass (`hkSame`,
+  // `ordSame`, `opts`), a context function, which answers searches for its result (`fctx`), `Any`,
+  // which relates to every type (`top`), a wildcard, and a lambda that gives its own parameter
+  // (`lamId`).
   private def related =
-    (List("hk", "hkSub", "ord", "proof", "tup", "heads").map(n => count(s"Rel.$n")) ===
-      List(1, 1, 256, 1, 2, 1).map(Count.Finite(_)))
+    (List("hk", "hkSub", "ord", "proof", "tup", "heads", "lam", "lams")
+      .map(n => count(s"Rel.$n")) === List(1, 1, 256, 1, 2, 1, 2, 2).map(Count.Finite(_)))
       .and(
-        List("hkSame", "ordSame", "opts", "fctx", "top", "wild")
+        List("hkSame", "ordSame", "opts", "fctx", "top", "wild", "lamId")
           .map(n => count(s"Rel.$n").toString)
           .must(contain(contain("an anonymous contextual parameter")).forall)
       )
 
   // An anonymous parameter of a method around a local definition, a context-function literal's
   // among them, is found from it where each contextual parameter at its method or deeper is told
-  // apart from it and no scope between declares, imports or inherits a given: `g`, `ga`, `inner`
-  // and `get` each return the one A the evidence holds, 1 (`inner`'s own `B` is no `A`). Told
-  // apart, too: a rigid parameter from a class type (`lost` returns `x` or what the `Option[A]`
-  // may hold, 2; `K4` holds `a` or the evidence at `a`, the evidence, and a Boolean: 2 × 2 × 2 =
-  // 8) and from another (`both` builds its one pair, 1; `u`'s result binder `B` is no `A`, 1). A
-  // capability's anonymous parameter is an argument its caller passes: `useCb` has no `Le[A]`
-  // for `fold`, so `a` alone, 1. Not read: beside a block's given (`inner2`) or import (`m`), an
-  // anonymous class's own or inherited given (`shadowed`, `inherits`), a deeper parameter of its
-  // type (`inner3`), or the binder of its very type that a result behind a projection puts around
+  // apart from it, and so is each given a scope between declares or inherits: `g`, `ga`, `inner`
+  // and `get` each return the one A the evidence holds, 1 (`inner`'s own `B` is no `A`), and so
+  // do `near`, whose block's given is a Boolean, and the `get` of an anonymous class with a given
+  // `Option[A]` of its own (`shadowed`) or an inherited `Option[Int]` (`inherits`): both are None,
+  // and hold no `A`. Told apart, too: a rigid parameter from a class type (`lost` returns `x` or
+  // what the `Option[A]` may hold, 2; `K4` holds `a` or the evidence at `a`, the evidence, and a
+  // Boolean: 2 × 2 × 2 = 8) and from another (`both` builds its one pair, 1; `u`'s result binder
+  // `B` is no `A`, 1). A capability's anonymous parameter is an argument its caller passes: `useCb`
+  // has no `Le[A]` for `fold`, so `a` alone, 1. Not read: beside a given of its type a block
+  // (`inner2`) or an anonymous class (`rival`) declares, one with a type parameter (`generic`), an
+  // import (`m`), a deeper parameter of its type (`inner3`), or the binder of its very type that a result behind a projection puts around
   // the body (`projected`: the compiler's function literal names it).
   private def captured =
-    (List("Caps.f.g", "Caps.mixed.ga", "Caps.outer.inner", "<new#1>.get")
-      .map(count) === List.fill(4)(Count.Finite(1)))
+    (List(
+      "Caps.f.g",
+      "Caps.mixed.ga",
+      "Caps.outer.inner",
+      "held.<new#1>.get",
+      "beside.near",
+      "shadowed.<new#1>.get",
+      "inherits.<new#1>.get"
+    ).map(count) === List.fill(7)(Count.Finite(1)))
       .and(
         List("Apart.lost", "Apart.both", "Apart.u", "Apart.useCb", "K4.<init>").map(count) ===
           List(2, 1, 1, 1, 8).map(Count.Finite(_))
@@ -289,8 +309,8 @@ class ContextualSpec extends Specification {
         List(
           "inner2",
           "imports.m",
-          "shadowed.<new#1>.get",
-          "inherits.<new#1>.get",
+          "rival.<new#1>.get",
+          "generic.<new#1>.get",
           "inner3",
           "Caps.projected"
         )

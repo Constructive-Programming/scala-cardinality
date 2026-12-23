@@ -39,11 +39,17 @@ of both supplied (a class type conforms to another only through a base class: `A
 the two types are compared as the wider class: they are unrelated where the arguments at some place
 are, whatever its variance (`[F[_]: Alternative, G[_]: Applicative]`: `Applicative[F]` and
 `Applicative[G]`; an `Order[K]` and an `Eq[V]`), and overlap otherwise (a subtrait's capability
-record is the wider product). A top, a bottom, `Singleton`, a wildcard, a bounded binder and a path
+record is the wider product). A type lambda is compared by its result: `Applicative[M]` and
+`Applicative[Validated[E, *]]` are unrelated, `M` a rigid parameter and `Validated` a class. A top, a bottom, `Singleton`, a wildcard, a bounded binder and a path
 are related to anything, and a context function answers searches for its result too.
 Otherwise `?`: `ambiguous anonymous evidence: T` (the same type — the same declarations, binders
 and arguments — declared by the same template or method) or `anonymous evidence selection not
 resolved: T (overlaps U)`. Outer candidates never matter: the parameter is nested deeper and wins.
+A given that a block or a template between the parameter's method and a local definition declares or
+inherits is nested deeper and is compared the same way: `def f[A](using A): Get[A] = new Get[A] {
+given Option[A] = None; def get(s: Unit): A }` reaches the evidence, and `given A` in its place
+refuses. An import there, a self type that is not the class's own, and a given with type or value
+parameters are of no type read here, and refuse.
 
 **Limit.** The exact count would drop an unreachable parameter instead of refusing, and would count
 one that beats an inherited given; both need the ranking. Sums, the empty product (a top type may

@@ -7,7 +7,7 @@ import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.{ClassSymbol, Symbol, TermSymbol}
 import tastyquery.Trees.{ClassDef, DefDef, Import, Tree, ValDef, ValOrDefDef}
-import tastyquery.Types.{AppliedType, Type, TypeRef}
+import tastyquery.Types.{AppliedType, Type, TypeLambda, TypeRef}
 
 /** The anonymous contextual parameters implicit search finds for a definition (`Readings`): a
   * method's, a constructor's, a receiver's, each told apart from the candidates it competes with.
@@ -33,6 +33,10 @@ final private[compiled] class Evidence(using Context) {
         .toRight(Uncovered("an anonymous contextual parameter beside a context-function result"))
         .flatMap(apart(anonymous, competitors, _))
   }
+
+  /** Whether search tells an anonymous parameter apart from a given of type `other`. */
+  def apartFrom(parameter: ValDef, other: Type): Boolean =
+    Evidence.seen(parameter).exists(told(_, other))
 
   def functionResult(result: Type) = World.classNamed(result).exists(Readings.function)
 
@@ -110,9 +114,13 @@ final private[compiled] class Evidence(using Context) {
   // Whether neither of two types conforms to the other in any body: distinct rigid parameters, or
   // one applied to arguments told apart; one and a class type; class types neither of whose classes extends the other; or, where one does,
   // both seen as the wider class with arguments told apart at some place, whatever its variance. A
-  // type of no class read here (a bounded parameter, a path, a type lambda) is not told apart, nor
+  // type lambda is what it gives its own parameters, which are of no class. A type of no class
+  // read here (a bounded parameter, a path) is not told apart, nor
   // is a class whose parents are not all known.
   private def told(mine: Type, theirs: Type): Boolean =
+    unrelated(Evidence.applied(mine), Evidence.applied(theirs))
+
+  private def unrelated(mine: Type, theirs: Type): Boolean =
     (World.classNamed(mine), World.classNamed(theirs)) match {
       case (Some(a), Some(b)) =>
         Evidence.nominal(a) && Evidence.nominal(b) && Try(classes(mine -> a, theirs -> b))
@@ -212,6 +220,12 @@ private object Evidence {
         .getDecl(parameter.name)
         .collect { case field: TermSymbol if field.isParamAccessor => field.declaredType }
         .collect { case tpe: Type => tpe }
+  }
+
+  // A type lambda's result: two constructors are related only where what they give is.
+  private def applied(tpe: Type)(using Context): Type = tpe.dealias match {
+    case lambda: TypeLambda => lambda.resultType
+    case _                  => tpe
   }
 
   // The type parameter a type names or applies (`A`, `F[A]`), held rigid in a body: one its bounds

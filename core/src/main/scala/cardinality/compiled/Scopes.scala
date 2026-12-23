@@ -9,7 +9,7 @@ import tastyquery.Modifiers.Visibility
 import tastyquery.Symbols.*
 import tastyquery.Traversers
 import tastyquery.Trees.*
-import tastyquery.Types.Type
+import tastyquery.Types.{Type, TypeOrMethodic}
 
 /** What a local definition reads of the methods it is written in (`Readings`): the parameters the
   * scopes between hide from it, and what of those scopes is not read yet.
@@ -18,6 +18,7 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
   import Scopes.*
 
   private val spaces = new Spaces(world)
+  private val evidence = new Evidence
 
   // What a local definition reads of the methods around it: each of their parameters, by its
   // name, and the parameters a scope between that method and the definition binds again (a
@@ -142,11 +143,13 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
       held: List[(ValDef, Option[Boolean])]
   ): Option[String] = {
     // A search from the definition meets a given a scope between it and a method around it
-    // offers before that method's anonymous parameter.
+    // offers before that method's anonymous parameter, unless it tells the two apart.
     val offered = methods.collectFirst {
       case m
-          if Readings.taken(m).exists(Readings.anonymous) &&
-            inside(found.open, m).exists(_.offers) =>
+          if !Readings
+            .taken(m)
+            .filter(Readings.anonymous)
+            .forall(p => inside(found.open, m).forall(_.offers.apart(evidence.apartFrom(p, _)))) =>
         s"an anonymous contextual parameter beside a scope that may offer a given: ${m.name}"
     }
     val unknown = methods.exists { method =>
@@ -325,13 +328,19 @@ private[compiled] object Scopes {
       // What else may bind a holder's name there: a member a template inherits, or an import of
       // the scope.
       shadows: String => Boolean = _ => false,
-      // Whether a search from inside it may meet a given it declares, imports or inherits.
-      offers: Boolean = false,
+      // What a search from inside it may meet.
+      offers: Offers = Offers(Nil),
       // The names an import of the scope may bind that are not read (`importing`).
       unsure: String => Boolean = _ => false,
       // Whether it is a template's body, whose parents' fields `this` selects.
       template: Boolean = false
   )
+
+  // The types of the givens a scope declares or inherits; none where one is not read: an imported
+  // one, one of a self type, one with parameters of its own.
+  final private case class Offers(types: List[Option[Type]]) {
+    def apart(unrelated: Type => Boolean): Boolean = types.forall(_.exists(unrelated))
+  }
 
   // What `scopesAt` finds at the definition: the scopes `open` there, innermost first, the case
   // clauses `around` it and the function literals a `for` comprehension's generators made.
@@ -397,13 +406,18 @@ private[compiled] object Scopes {
 
     private def blockScope(block: Block): Scope = {
       val imports = block.stats.exists(_.isInstanceOf[Import])
-      val givens = block.stats.exists {
-        case d: ValOrDefDef => Readings.contextual(d.symbol)
-        case _              => false
+      val givens = block.stats.collect {
+        case d: ValOrDefDef if Readings.contextual(d.symbol) => valued(d.symbol.declaredType)
       }
       opened(
         block.stats,
-        Scope(None, named(block.stats), defined(block.stats), _ => imports, imports || givens)
+        Scope(
+          None,
+          named(block.stats),
+          defined(block.stats),
+          _ => imports,
+          offering(imports, givens)
+        )
       )
     }
 
@@ -427,9 +441,8 @@ private[compiled] object Scopes {
         case member: TermSymbol if !member.isPrivate && !World.isConstructor(member) =>
           member.name.toString
       }
-      val givens = inheritsGiven(template.symbol)
       val holders = template.rhs.parents ++ defined(body)
-      val offers = imports || givens || !World.ownSelf(template.symbol)
+      val offers = offering(imports || !World.ownSelf(template.symbol), givens(template.symbol))
       opened(
         body,
         Scope(None, named(body) ++ alias ++ members, holders, shadows, offers, template = true)
@@ -449,12 +462,18 @@ private[compiled] object Scopes {
 
   }
 
-  // Whether a template declares or inherits a contextual member.
-  private def inheritsGiven(template: ClassSymbol)(using Context): Boolean =
-    template.linearization.exists(_.declarations.exists {
-      case term: TermSymbol => Readings.contextual(term)
-      case _                => false
-    })
+  private def offering(unread: Boolean, givens: List[Option[Type]]): Offers =
+    Offers(Option.when(unread)(None).toList ++ givens)
+
+  // The types of the contextual members a template declares or inherits, as its instance sees them.
+  private def givens(template: ClassSymbol)(using Context): List[Option[Type]] =
+    template.linearization.flatMap(_.declarations).collect {
+      case term: TermSymbol if Readings.contextual(term) =>
+        valued(term.typeAsSeenFrom(template.thisType))
+    }
+
+  private def valued(declared: TypeOrMethodic): Option[Type] =
+    Some(declared).collect { case tpe: Type => tpe }
 
   private def named(stats: List[Tree]) = stats.collect {
     case d: ValOrDefDef =>
