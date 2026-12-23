@@ -49,6 +49,7 @@ class EstimatesSpec extends Specification {
     a stored builder with no known bound builds its fields          $unboundBuilder
     a class with no builder holds its observed fields, stored      $unbuilt
     a parameter passed to a parent is read as observed             $toParent
+    a generic recursive position is read one level deep           $recursivePosition
     a class in the domain of a function it takes is one value      $negative
     a count too wide to materialize is a marked upper bound        $pastWidth
     a number the symbolic form cannot hold is rounded down         $rounded
@@ -656,6 +657,36 @@ class EstimatesSpec extends Specification {
           "an upper bound, the observed fields' space with no builder at the site: e.Sole"
         )
       )
+  }
+
+  // The size algebra has no size for a recursion over a type parameter, so a constructor's position
+  // of one is read as a method's input is: `Tree[A]` one level deep is A + 1 (`Leaf(a)`, or a
+  // `Node` of two values read as one), a mixed sum: an optional A times an optional `Node`.
+  // `One`: from the one `t`, an A or none is 2 at an A and 1 at none, 2; times 2 is 4. `Node`: each
+  // position is 3 at two supplied As, 2 at one (twice) and 1 at none, 12, times 2: 24^2 = 576.
+  // `Wide`: the four objects are optional apart, 2^4, beside the optional A, 2, and Boolean, 3: 96,
+  // above the 7 values at an A (the objects read as 1 each gave 6).
+  def recursivePosition = {
+    val found = counts("""package e
+      |sealed trait Tree[A]
+      |final case class Leaf[A](a: A) extends Tree[A]
+      |final case class Node[A](l: Tree[A], r: Tree[A]) extends Tree[A]
+      |final class One[A](t: Tree[A])
+      |sealed trait Sort[A]
+      |case class Has[A](a: A) extends Sort[A]
+      |case class Flag[A](b: Boolean) extends Sort[A]
+      |case class N[A]() extends Sort[A]
+      |case class E[A]() extends Sort[A]
+      |case class S[A]() extends Sort[A]
+      |case class W[A]() extends Sort[A]
+      |final class Wide[A](s: Sort[A])
+      |""".stripMargin)
+    val level = "a recursive occurrence read as one value: e.Tree"
+    def split(name: String) =
+      s"an upper bound, a sum read as the product of its alternatives: $name"
+    (found("e.One.<init>") === estimate(Count.Finite(4), level, split("t")))
+      .and(found("e.Node.<init>") === estimate(Count.Finite(576), level, split("l"), split("r")))
+      .and(found("e.Wide.<init>") === estimate(Count.Finite(96), split("s")))
   }
 
   // A recursion through a function's domain has no least fixed point. The class whose equation

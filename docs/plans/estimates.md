@@ -80,6 +80,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a capability record's member that may call the measured one | the member kept as a capability | upper bound |
 | a capability record's member that may be the measured one on its receiver | the record read without it | lower bound |
 | a recursive occurrence (`trait R { def self: R }`, `enum Rose { case Node(kids: List[Rose]) }`) | the inner occurrence read as one value: the type observed one level deep | lower bound where the class surely has a value (`Inhabited`), else guess |
+| a constructor's position of a recursive type over a type parameter, which the size algebra has no size for | the same, as a method's input is read | likewise |
 | a class past 1000 others in one class's reading (`Expansions`) | one value | likewise |
 | a capability record with a member hidden at the use site | the member read as observable | guess |
 | a capability record with a parameter that is no public field | the public fields and members alone | lower bound |

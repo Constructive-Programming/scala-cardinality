@@ -179,7 +179,13 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
       // A recursive position takes the stored estimate below, not the method side's fallback.
       Estimates.exact(position) match {
         case Left(Unread.Refused(reason)) if recursive(reason) =>
-          estimated.map(Constructors.fromEstimate(reason, _, ground))
+          estimated.map(Constructors.fromEstimate(reason, _, ground)) match {
+            // The estimate has no size over a type parameter: the method side's fallback, one
+            // level of the recursion, stands where there is one.
+            case refused @ Right(Position.Unresolved(List(`reason`))) =>
+              position.flatMap(valued).orElse(refused)
+            case read => read
+          }
         // A recursive position the method side refuses for a parameter a class does not show:
         // under rule B the parameter is unobserved, so each class holds the fields this
         // constructor observes (`final class A(h: Boolean, b: => B)` beside `final class B(x: Int,
@@ -305,14 +311,15 @@ private[compiled] object Constructors {
       List(s"constructor position mixes type parameters with transparent ground values: $name")
     )
     shape match {
-      case Shape.Product(fields) =>
+      // A product too: one with no field, optional, is one value or none.
+      case _ if Spaces.closed(shape) => Right(closed(name, leaf(shape), None))
+      case Shape.Product(fields)     =>
         Traversals
           .sequence(
             fields.zipWithIndex.map((field, i) => split(s"$name._${i + 1}", field, optional))
           )
           .map(Parts(_))
-      case _ if Spaces.closed(shape) => Right(closed(name, leaf(shape), None))
-      case _ if !mixes(shape)        => Right(Shaped(name, leaf(shape)))
+      case _ if !mixes(shape)                               => Right(Shaped(name, leaf(shape)))
       case _: (Shape.Function | Shape.Applied | Shape.Poly) => Right(Shaped(name, leaf(shape)))
       case Shape.Repeated(element)                          =>
         Right(
