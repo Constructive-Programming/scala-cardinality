@@ -27,17 +27,20 @@ import Inhabitation.{Binding, Count, Shape}
   *     instance (`A => Nothing` beside an `a: A`) makes every longer environment absurd. Each
   *     length has an answer and the lengths choose apart, so `c(0̄)` is a lower bound (`Floor`).
   *
-  * Lengths 0 to 2 of at most three sequences are counted (27 environments), each by the whole
-  * solver, so an element that is itself a sequence is eliminated the same way.
+  * `Γ(n̄)` holds the elements alone, so sequences of one element type are told apart by nothing but
+  * how many elements they hold between them: `xs: List[A]` and `ys: List[A]` at lengths 1 and 2 are
+  * three values of `A`, as at lengths 2 and 1. Each length of each sequence from 0 to 2 is counted,
+  * one environment for each total of each element type, of which there are at most three, by the
+  * whole solver, so an element that is itself a sequence is eliminated the same way.
   */
 private[cardinality] object SequenceElimination {
 
-  private val MaxSequences = 3
+  private val MaxElements = 3
 
   val Floor =
     "a lower bound, the count at length 0, every longer length's answers left undecided"
 
-  private val Lengths = 0 to 2
+  private val MaxLength = 2
 
   private val OpenTier =
     "sequence elimination: a longer length's count is read only by the capacity algebra, at an " +
@@ -48,18 +51,20 @@ private[cardinality] object SequenceElimination {
       sequences: List[RepeatedArguments.Sequence],
       target: Shape,
       solve: (List[Binding], Shape) => Count
-  ): Count =
-    if (sequences.size > MaxSequences)
+  ): Count = {
+    val kinds = sequences.map(_.shape.element).distinct
+    if (kinds.sizeIs > MaxElements)
       Count.Unresolved(
         List(
-          s"sequence elimination budget exceeded: ${sequences.size} sequences " +
-            s"(at most $MaxSequences)"
+          s"sequence elimination budget exceeded: sequences of ${kinds.size} element types " +
+            s"(at most $MaxElements)"
         )
       )
     else {
-      def variant(lengths: List[Int]): Count =
-        solve(rest ++ sequences.zip(lengths).flatMap(elements), target)
-      val vectors = lengthVectors(sequences.size)
+      val alike = kinds.map(kind => sequences.filter(_.shape.element == kind))
+      def variant(totals: List[Int]): Count =
+        solve(rest ++ alike.map(_.head).zip(totals).flatMap(elements), target)
+      val vectors = totalVectors(alike.map(_.size * MaxLength))
       variant(vectors.head) match {
         case zero if zero.isZero          => zero
         case unresolved: Count.Unresolved => unresolved
@@ -86,6 +91,7 @@ private[cardinality] object SequenceElimination {
             )
       }
     }
+  }
 
   private def undecided(emptyChoice: Boolean): String =
     if (emptyChoice)
@@ -93,17 +99,17 @@ private[cardinality] object SequenceElimination {
         "(a longer environment may be absurd)"
     else "sequence elimination: goal unique up to length 2 but not structurally singleton"
 
-  // The fresh elements standing for one sequence at one length.
-  private def elements(sequence: RepeatedArguments.Sequence, length: Int): List[Binding] =
-    (1 to length).toList.map(i => Binding(s"${sequence.id}#$i", sequence.shape.element))
+  // The fresh elements standing for the sequences of one element type, named after the first.
+  private def elements(sequence: RepeatedArguments.Sequence, total: Int): List[Binding] =
+    (1 to total).toList.map(i => Binding(s"${sequence.id}#$i", sequence.shape.element))
 
-  // Every length vector, the empty one first.
-  private def lengthVectors(m: Int): List[List[Int]] =
-    (1 to m).foldLeft(List(List.empty[Int]))((vectors, _) =>
+  // Every vector of totals up to the greatest of each element type, the empty one first.
+  private def totalVectors(greatest: List[Int]): List[List[Int]] =
+    greatest.foldLeft(List(List.empty[Int]))((vectors, most) =>
       for {
         vector <- vectors
-        length <- Lengths.toList
-      } yield vector :+ length
+        total <- (0 to most).toList
+      } yield vector :+ total
     )
 
 }

@@ -110,7 +110,8 @@ it:
 - `c(0̄) = 0` → **0**: the empty sequences are an input with no answer;
 - the goal has one value → **1** (register D12);
 - `c(0̄) ≥ 1` and `c(k̄) ≥ 2` for some `k̄ ≠ 0̄` with every `kᵢ ≤ 2` → **ω**;
-- otherwise `?` (`sequence elimination: …`), and `?` past three sequences.
+- otherwise `?` (`sequence elimination: …`), and `?` past three element types (sequences of one type
+  count by their total).
 
 *Derivation.* `Seq[E] ≅ Σₙ Eⁿ`, and a function out of a sum is a product of functions
 (type-arithmetic.md §7: for `List` the shapes are lengths), so an implementation is a family
@@ -395,7 +396,7 @@ under an unsupplied wildcard (a `given` selector, a package spelled only as a pr
 importer whose prefix is no path included), and the source names and paths' first names it may
 bind; a definition in another block of the reading file's package on the stored side and in the
 constructor slots it reads (the method side reads it); a foreign
-parent of an open owner; SE beyond its three sequences and
+parent of an open owner; SE beyond its three element types and
 lengths ≤ 2, and the places listed under Rule SE; every name the sources and the table do not
 declare — a written `p.type`'s path excepted, which its own spelling decides
 ([Singleton terms](#singleton-terms)). Not modelled: `PartialFunction`, `LazyList`,

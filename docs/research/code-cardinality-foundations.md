@@ -691,7 +691,7 @@ declarations are not read; absence stays `?`. See [stdlib-model.md](stdlib-model
 
 ## D17. A supplied sequence is eliminated by length
 
-**Decision.** With `c(n̄)` the count when each of at most three opaque-element sequences is
+**Decision.** With `c(n̄)` the count when each opaque-element sequence (of at most three element types) is
 replaced by `nᵢ` fresh elements: `c(0̄) = 0` gives 0; a one-valued goal 1; `c(0̄) ≥ 1` and
 `c(k̄) ≥ 2` for some nonzero `k̄` with every `kᵢ ≤ 2` gives ω; anything else is `?`. A sequence the
 rule cannot reach (in a supplied sum, a callable's result, a built function's parameter) is `?`.

@@ -26,6 +26,7 @@ class SequenceEliminationSpec extends Specification {
       singleton references share one sequence                       $sharedReference
       a singleton alias of a product is the product itself          $singletonAlias
       three sequences are within the budget                         $threeSequences
+      sequences of one element type count by their total            $alike
       an absurd element type beside a branch keeps the other's choice $absurdBranch
       a rigid constructor's application is no element of a sequence $rigidGoal
     Refused with a reason
@@ -37,7 +38,7 @@ class SequenceEliminationSpec extends Specification {
       a closed sequence a callable returns                          $closedCallableResult
       a sequence inside a supplied sum                              $insideSum
       a sequence parameter of a built function                      $builtFunction
-      more than three sequences                                     $budget
+      sequences of more than three element types                    $budget
       a private constructor is callable in its own class             $constrainedReceiver
       a non-public or local class is built by its constructors      $scopedReceivers
       a sequence under an existential or a proof                    $hiddenSequence
@@ -196,6 +197,20 @@ class SequenceEliminationSpec extends Specification {
       "E.three"
     ) === Count.Countable
 
+  // Only how many `A`s the lists hold between them reaches a body. `four`: None at a total of 0,
+  // None or Some(a) at 1: ω. `none`: no A at a total of 0: 0. `zip` (cats' `zwRev`): Nil at a total
+  // of 0, and one A beside one B give `f(a, b)`, so lists of every length: ω there, ε₀ in all.
+  def alike = {
+    val code = """object E {
+      |  def four[A](a: List[A], b: List[A], c: List[A], d: List[A]): Option[A] = ???
+      |  def none[A](a: List[A], b: List[A], c: List[A], d: List[A]): A = ???
+      |  def zip[A, B, C](p: List[A], q: List[B], f: (A, B) => C, as: List[A], bs: List[B], acc: List[C]): List[C] = ???
+      |}""".stripMargin
+    (entry(code, "E.four") === Count.Countable)
+      .and(entry(code, "E.none") === Count.Finite(0))
+      .and(entry(code, "E.zip") === Count.Epsilon)
+  }
+
   // `A => Nothing` elements beside an A make every nonempty length absurd (one answer), so only
   // length 0 has a choice: the true count is 2 (a or b), not ω — refused rather than overcounted.
   def absurdElems =
@@ -274,10 +289,10 @@ class SequenceEliminationSpec extends Specification {
   def budget =
     refused(
       entry(
-        "object E { def f[A](a: List[A], b: List[A], c: List[A], d: List[A]): Option[A] = ??? }",
+        "object E { def f[A, B, C, D](a: List[A], b: List[B], c: List[C], d: List[D]): Option[A] = ??? }",
         "E.f"
       ),
-      "sequence elimination budget exceeded: 4 sequences (at most 3)"
+      "sequence elimination budget exceeded: sequences of 4 element types (at most 3)"
     )
 
   // Inside `NonEmpty` its private constructor is callable (rule B), and it admits Nil, where no A
