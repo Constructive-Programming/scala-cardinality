@@ -782,11 +782,11 @@ class CapabilitySpec extends Specification {
       object Use { def g(t: T): Boolean = t.p }
     """)("Use.g") === Count.Finite(4)
 
-  // An extension member is an observation this reading does not take apart (capability-records.md,
-  // Limits): refused with its reason. A pattern-defined member of an open receiver is read: DestrO
-  // overrides p, so p is a free A beside a, and q is a's copy: pick is a or p, 2. An abstract `var`
-  // is its getter (D-pure: the model has no mutation, the setter is an effect): Mut is (v, x), and
-  // an A is t.v or t.x — 2.
+  // An extension member is a method of the record over all its clauses: `ext` returns `t.x`,
+  // `t.twice(t.x)`, `t.twice(t.twice(t.x))`, …: ω. A pattern-defined member of an open receiver is
+  // read: DestrO overrides p, so p is a free A beside a, and q is a's copy: pick is a or p, 2. An
+  // abstract `var` is its getter (D-pure: the model has no mutation, the setter is an effect): Mut
+  // is (v, x), and an A is t.v or t.x — 2.
   def unreadMembers = {
     val found = one("""
       trait TP[A](val seed: A) { def x: A }
@@ -809,12 +809,7 @@ class CapabilitySpec extends Specification {
       // has the one implementation t.x.
       .and(found("U.pl") === Count.Finite(1))
       .and(found("U.mut") === Count.Finite(2))
-      .and(
-        refused(
-          found("U.ext"),
-          "an extension method among the members of a capability record: twice"
-        )
-      )
+      .and(found("U.ext") === Count.Infinite(Card.Omega))
       .and(found("Destr.pick") === Count.Finite(2))
   }
 

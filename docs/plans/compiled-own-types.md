@@ -1426,7 +1426,7 @@ that takes it for one is not derived; 35 of the group's 40 fixture rows and cats
 
 - A class's extension method is a method of its instance (`Shapes.member`, `extensions`), which a
   body in the class may call on any receiver: a capability over all its clauses. A capability
-  record's is not read yet (g1's path).
+  record's is read the same way since 2026-12-23 (`RecordsSpec`, `tagged` and `tags`).
 - A member of a one-valued result supplies nothing, whatever it calls: neither re-entry nor an
   input not read leaves the row (`Receivers.own`, `inheritedCapability`, `Shapes.member`).
 - A constructor without parameters builds one value, whatever the instances around hold

@@ -700,12 +700,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       })
       members <- Traversals.sequence(capabilities.map { member =>
         lazy val shape = shapes.member(member, where, env)
-        def left(why: String) = Left(Uncovered(s"$why among the members of $where: ${member.name}"))
+        // An extension method is a method of the template's instance, over all its clauses.
         if (reenters(template.symbol, member.symbol, asked, shape))
-          left(Receivers.Reenters)
-        // A class's extension method is a method of its instance, which a body in it may call on
-        // any receiver; a capability record's is not read yet.
-        else if (value && member.symbol.isExtensionMethod) left("an extension method")
+          Left(Uncovered(s"${Receivers.Reenters} among the members of $where: ${member.name}"))
         else shape.map(_.map(held(member, _)))
       })
       more <- Traversals.sequence(
@@ -762,9 +759,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       binding: => Either[Unread, Option[Binding]]
   ): Either[String, Unit] =
     if (reenters(c, member, asked, binding)) Left(Receivers.Reenters)
-    // An extension method of a class is a method of its instance, which a body in it may call
-    // on any receiver; a capability record's is not read yet.
-    else if (member.isExtensionMethod && asked.value) Left("an extension method")
     else if (Readings.contextual(member) && member.name.toString.startsWith("given_"))
       Left("an anonymous given")
     else if (member.isInline) Left("a deferred inline member")

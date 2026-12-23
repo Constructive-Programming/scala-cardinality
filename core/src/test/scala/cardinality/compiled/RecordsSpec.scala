@@ -29,6 +29,7 @@ class RecordsSpec extends Specification {
       |trait Log { def log(b: Boolean): Unit; def id: Boolean }
       |final class Box2[A](val a: A, val b: A)
       |trait Ext { extension (b: Boolean) def tag: Boolean }
+      |trait Tags extends Ext { extension (u: Unit) def tag: Boolean }
       |trait Over { def equals(x: Boolean, y: Boolean): Boolean }
       |final abstract class Never
       |final class Hid(secret: Boolean) { def reveal: Boolean = secret }
@@ -132,6 +133,7 @@ class RecordsSpec extends Specification {
       |  def fromBox[A](b: Box2[A]): A = b.a
       |  def makeBox[A](x: A, y: A): Box2[A] = Box2(x, y)
       |  def tagged(e: Ext): Boolean = true
+      |  def tags(e: Tags): Boolean = true
       |  def hid(h: Hid): Boolean = true
       |  def fromHidA[A](h: HidA[A]): A = h.reveal
       |  def getter[S, A](f: S => A): Get2[S, A] = new Get2(f)
@@ -283,8 +285,13 @@ class RecordsSpec extends Specification {
       // `OpenSub` overrides `m`, which so varies across instances of `Open`: a capability beside
       // the field `b`, and `n` computes from it. 2^2 values, `opened` one of 2^4.
       .and(count("opened") === Count.Finite(16))
+      // An extension method is a method of the record over all its clauses: an `Ext` is one of the
+      // 2^2 functions of a Boolean, `tagged` one of 2^4. `Tags` holds that inherited one beside an
+      // overload on Unit, a Boolean: 4 * 2 values, `tags` one of 2^8.
+      .and(count("tagged") === Count.Finite(16))
+      .and(count("tags") === Count.Finite(256))
 
-  // Not read yet, each by its reason: an extension member; a class whose only overriding subclass
+  // Not read yet, each by its reason: a class whose only overriding subclass
   // is never built (`DormSub`, D26: `m` is `b` on every `Dorm` there is); a parameter a member
   // observes on part of its domain alone (`Narrow.at` widens a Byte), one a parent's field holds
   // as a wider type (`Wide.w: Any`, one value in an input) or one a parent's secondary constructor
@@ -334,7 +341,6 @@ class RecordsSpec extends Specification {
       _ -> s"${Receivers.Reenters} among the members of a capability record"
     )).and(
       List(
-        "tagged",
         "narrow",
         "widen",
         "viaSec",
@@ -346,7 +352,6 @@ class RecordsSpec extends Specification {
         "ord"
       )
         .map(reason) === List(
-        "an extension method among the members of a capability record",
         "a capability record with a parameter that is no public field",
         "a capability record with a parameter that is no public field",
         "a capability record with a parameter that is no public field",
