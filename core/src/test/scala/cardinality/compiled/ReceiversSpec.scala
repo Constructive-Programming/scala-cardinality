@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import cardinality.Compiled
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
@@ -18,6 +19,7 @@ class ReceiversSpec extends Specification {
     a template that inherits, or a sum, reads what it holds       $inherited
     a local definition reads the methods it is written in         $locals
     a case clause around one is the values that reach it          $clauses
+    a self type narrower than the class is what the instance is   $selfTypes
     a receiver this slice does not read is uncovered, or counted  $later
   """
 
@@ -563,9 +565,62 @@ class ReceiversSpec extends Specification {
       )
   }
 
+  // `this` of a class with a self type is an instance of that type too.
+  // - `Above.m`: an instance is a `Low`, which holds `z`; one of 2^(z, b) — 2^4 = 16. `Above.f`
+  //   takes an `F[Unit]` and may apply `z` alone to nothing: 2^2 = 4 for a Boolean.
+  // - `Mixed.m`: both `flag` and `own` are abstract, 2^(2 · 2) = 16; `Mixed.own`: from `flag`, 4.
+  // - `Applied.pair`: `a` of the `Seed[A]` or `b` — 2.
+  // - `State.m`: a `Kept(b, c)`, 2^4 = 16. `Family.m`: `One` alone extends it — 2^2 = 4.
+  // Refused: `Shares`, whose `flag` both declare; `Secret`, whose state only its own class reads;
+  // `Typed`, whose `T` is each instance's own; `Fixed`, whose argument is no parameter.
+  private def selfTypes = {
+    val rows = Compiled
+      .analyze(Compiled.inputs("Self.scala" -> """
+        |trait Above[F[_]] { self: Low[F] =>
+        |  def m(b: Boolean): Boolean = ???
+        |  def f(x: F[Unit]): Boolean = ???
+        |}
+        |trait Low[F[_]] extends Above[F] { def z: Boolean }
+        |trait Flag { def flag: Boolean }
+        |trait Mixed { self: Flag => def m: Boolean = ???; def own: Boolean }
+        |trait Seed[A] { def a: A }
+        |trait Applied[A] { self: Seed[A] => def pair(b: A): A = ??? }
+        |trait State { self: Kept => def m: Boolean = ??? }
+        |class Kept(val b: Boolean, val c: Boolean) extends State
+        |sealed trait Family { self: Top => def m(b: Boolean): Boolean = ??? }
+        |sealed trait Top extends Family
+        |object One extends Top
+        |trait Shares { self: Flag => def flag: Boolean; def m: Boolean = ??? }
+        |trait Secret { self: Hides => def m: Boolean = ??? }
+        |class Hides(b: Boolean) extends Secret { def got: Boolean = b }
+        |trait Typed { self: Holds => def m: Boolean = ??? }
+        |trait Holds { type T; def t: T }
+        |trait Fixed { self: Seed[Int] => def m: Boolean = ??? }
+        |""".stripMargin))
+      .map(entry => entry.name -> entry.count)
+      .toMap
+    val expected = Map[String, Count](
+      "Above.m" -> Count.Finite(16),
+      "Above.f" -> Count.Finite(4),
+      "Mixed.m" -> Count.Finite(16),
+      "Mixed.own" -> Count.Finite(4),
+      "Applied.pair" -> Count.Finite(2),
+      "State.m" -> Count.Finite(16),
+      "Family.m" -> Count.Finite(4)
+    )
+    val refused = List("Shares", "Secret", "Typed", "Fixed")
+    (expected.map((name, _) => name -> rows(name)) === expected).and(
+      refused.map(name => rows(s"$name.m")) === refused.map(name =>
+        Count.Unresolved(
+          List(s"${TastyFrontEnd.Uncovered}: an enclosing class with a self type: $name")
+        )
+      )
+    )
+  }
+
   // What S4's first step leaves, each row uncovered for its own reason: a parent of the module with constructor parameters or in
   // a class (its members may read state the class's own code may not); a concrete sealed class or an enum case; a self
-  // type narrower than the class; a deferred inline member whose type a value of the scope may empty
+  // type whose class keeps a constructor parameter to itself; a deferred inline member whose type a value of the scope may empty
   // (`Wished.wish: A`; one built from nothing is dropped: `Deferred.m` and `Chooses.m` count 2, as
   // if it were absent); an abstract
   // type member of a class only its own scope may extend, whose types are those

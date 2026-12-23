@@ -145,8 +145,9 @@ Override keying does not follow inherited names: such an override in an open tem
 - A `var` constructor parameter, like a `var` member, reads as the value it holds (the model
   excludes mutation); the interim `mutable capture` diagnostic is gone
   ([environment completeness](environment-completeness.md) §2).
-- A typed self type (`self: Cap[A] =>`) adds members this reading does not enumerate:
-  `self type not resolved: Cap[A]` until capability records read them.
+- A typed self type (`self: Cap[A] =>`) adds what an instance of it supplies, where it is one
+  class given the enclosing class's own type parameters (`SelfTypes`); any other is
+  `an enclosing class with a self type`.
 - An enum case with an `extends` clause is a subtype like a sealed family's: its own parameters (the
   declared ones, or the enum's that its fields or its `extends` clause mention — fixtures:
   `case K(a: A) extends G[A]` and `case K(n: Boolean) extends G[A]` make `G.K[String](…)` valid,

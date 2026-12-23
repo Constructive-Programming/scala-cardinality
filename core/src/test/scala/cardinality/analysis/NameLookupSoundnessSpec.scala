@@ -31,9 +31,7 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
     )}
     Scopes Scala does not open
       read the package's member, not the companion's, in a class        $companionMember
-      read a self type's member before a package member of another file ${Pending.knownLoss(
-      selfTypeMember
-    )}
+      read a self type's member before a package member of another file $selfTypeMember
       read a path's first name through an enclosing export              $exportedPathHead
   """
 
@@ -206,8 +204,7 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
 
   // In `trait A { self: B => ... }` a name `B` declares is a member of `A.this`, ahead of the
   // package's `p.T = Unit` of another file (3.9.0: `def isBoolean(t: T): Boolean = t` compiles in
-  // `A`). `m` is `Boolean => Boolean`: 4. The 2026-11-14 eo ledger recorded 1; the TASTy front end
-  // refuses it (`an enclosing class with a self type: A`).
+  // `A`). `m` is `Boolean => Boolean`: 4. The 2026-11-14 eo ledger recorded 1.
   def selfTypeMember = {
     val found = counts(
       "a.scala" -> """package p

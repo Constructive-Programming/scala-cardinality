@@ -49,15 +49,15 @@ import tastyquery.Types.*
   * in a class or a body, a parent whose private constructor parameters a subclass passes, a
   * constructor field something overrides, and for a class that is not fixed a parent without TASTy
   * that is no trait; an overridden member a behavior of which may call the measured one
-  * (`Reentry`), or overriders the classes read do not settle; a self type narrower than the class
-  * (`World.ownSelf`); a type parameter of another kind than `F[_]` that a type read names; an
-  * abstract type member of a sum, a bounded one or one of another kind than `F[_]`, a bounded one
-  * two enclosing instances hold, one of a class no class written elsewhere extends, one another
-  * declaration of its name bounds or hides; a capability with type parameters of its own; a
-  * deferred inline member whose type may be empty, or a deferred `inline val` an inline body reads;
-  * and what implicit search chooses (S5's remainder): a contextual parameter without a name, an
-  * abstract given without a name, an abstract extension method. A given written `= deferred` is a
-  * capability like an abstract member.
+  * (`Reentry`), or overriders the classes read do not settle; a self type `SelfTypes` does not read
+  * (one it reads supplies what its class does); a type parameter of another kind than `F[_]` that a
+  * type read names; an abstract type member of a sum, a bounded one or one of another kind than
+  * `F[_]`, a bounded one two enclosing instances hold, one of a class no class written elsewhere
+  * extends, one another declaration of its name bounds or hides; a capability with type parameters
+  * of its own; a deferred inline member whose type may be empty, or a deferred `inline val` an
+  * inline body reads; and what implicit search chooses (S5's remainder): a contextual parameter
+  * without a name, an abstract given without a name, an abstract extension method. A given written
+  * `= deferred` is a capability like an abstract member.
   */
 final private[compiled] class Receivers(world: World, shapes: Shapes, including: Boolean = false)(
     using Context
@@ -254,7 +254,16 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           Left(s"an enclosing class whose inherited members are not read: ${c.name}")
       }
 
-  private def covered(tree: ClassDef): Either[String, Unit] = {
+  // What the members of a class run on: an instance of it, and of its self type.
+  private def covered(tree: ClassDef): Either[String, Unit] =
+    for {
+      read <- SelfTypes
+        .instance(tree)
+        .toRight(s"an enclosing class with a self type: ${tree.symbol.name}")
+      _ <- Traversals.sequence((tree :: read.templates).distinct.map(readable))
+    } yield ()
+
+  private def readable(tree: ClassDef): Either[String, Unit] = {
     val c = tree.symbol
     def refused(left: Boolean, what: String) = Either.cond(!left, (), s"$what: ${c.name}")
     // A concrete member a class of the program overrides is a capability of this class; one a
@@ -272,7 +281,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       // the sum holds.
       _ <- if (sum) Right(()) else inherits(tree).flatMap(_ => inheriting)
       _ <- refused(unsettled(tree), "an enclosing class whose overriders are not read")
-      _ <- refused(!World.ownSelf(c), "an enclosing class with a self type")
     } yield ()
   }
 
@@ -427,7 +435,12 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
           named = c.typeParams.map(Shapes.binder(c, _, Shapes.typeParameters(tree.rhs.constr)))
           held <-
             if (Receivers.split(c)) Right(Nil) else typeMembers(tree, inherited(c).getOrElse(Nil))
-        } yield c.typeParams.zip(named) ++ Shapes.typeParameters(tree.rhs.constr).zip(named) ++
+          own = c.typeParams.zip(named)
+          // The type parameters of its self type, which stand for the class's own.
+          self = SelfTypes.instance(tree).toList.flatMap(_.bound).flatMap { (parameter, standing) =>
+            own.toMap[Symbol, Either[Unread, Shape]].get(standing).map(parameter -> _)
+          }
+        } yield own ++ Shapes.typeParameters(tree.rhs.constr).zip(named) ++ self ++
           held.map((member, shape) => member -> Right(shape))
       })
       .flatMap { pairs =>
@@ -511,15 +524,20 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       evidenceFound: Set[Symbol]
   ): Either[Unread, List[Binding]] =
     Traversals
-      .sequence(receivers.map(r => supplied(r, measured, env, evidenceFound(r.symbol))))
+      .sequence(
+        templates(receivers).map(r => supplied(r, measured, env, evidenceFound(r.symbol)))
+      )
       .map(_.flatten)
+
+  private def templates(receivers: List[ClassDef]): List[ClassDef] =
+    receivers.flatMap(tree => SelfTypes.instance(tree).fold(List(tree))(_.templates))
 
   /** The names the receivers give a member's captures, as the report lists them: each constructor
     * parameter and each member a subclass supplies, the measured one aside. (A value that is an
     * alias of one of those is not listed, nor is a later overload named `name#2`.)
     */
   def names(receivers: List[ClassDef], measured: TermSymbol): List[String] =
-    receivers.flatMap { tree =>
+    templates(receivers).flatMap { tree =>
       if (Receivers.split(tree.symbol)) List(Receivers.whole(tree.symbol))
       else
         // An anonymous contextual parameter is named by its class and position.

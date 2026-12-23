@@ -74,7 +74,7 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       key an override through an inherited name as the member $inheritedOverride
     Templates and families
       read a `var` as the value it holds                           $varParameter
-      read a self type's member as a value                         ${Pending.knownLoss(selfType)}
+      read a self type's member as a value                         $selfType
       an enum case pinned to one instantiation adds no value       ${Pending.knownLoss(enumPin)}
       read enum cases that bind or bottom-pin the parameters       $enumBinds
       read enum cases that take parameters through `extends`       $enumBindsByExtends
@@ -627,8 +627,8 @@ class EnvironmentSoundnessSpec extends Specification with InventoryFixtures {
       .and(found("VarParam.<init>") === Count.Finite(4))
   }
 
-  // `self.get` is the one value of `A`: 1 (the front end refuses it today). A self
-  // alias without a type adds nothing; a constructor's own self type is not yet a `this`.
+  // `self.get` is the one value of `A`: 1. A self alias without a type
+  // adds nothing; a constructor's own self type is not yet a `this`.
   def selfType = {
     val found = counts("Self.scala" -> """trait Cap[A] { def get: A }
       |trait SelfT[A] { self: Cap[A] => def again: A = ??? }

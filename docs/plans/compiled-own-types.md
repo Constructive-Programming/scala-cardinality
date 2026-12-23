@@ -1340,9 +1340,13 @@ The differential, after `b3f8fce` and after `4c87c8d`; every input passes (defin
   so it was refused wherever a self type was. `World.ownSelf` reads a self type the class already
   conforms to (`appliedRefInsideThis <:< givenSelfType`) as none: `this` is of the class's own type.
   It frees receivers, capability records and type-only templates alike. A self type narrower than
-  the class (11 classes in cats-core, `ApplyArityFunctions { self: Apply[F] => }` among them) stays
-  uncovered: reading it is reading what a second parent brings, the case of templates that reach a
-  parent through two parents, and it is left with them.
+  the class (11 classes in cats-core, `ApplyArityFunctions { self: Apply[F] => }` among them) is
+  read since 2026-12-23 (`SelfTypes`): the instance is an `Apply[F]`, read as `Apply`'s receiver
+  with its parameters the class's own, or a value of both where the two are unrelated and share no
+  member. A sealed class with a self type is the sum of its cases. Left: a self type that is no one
+  class (a refinement, an intersection), one given a type that is no parameter of the class, one
+  whose constructor keeps a parameter to itself, one with an abstract type member, and a class with
+  constructor parameters of its own.
 - **Constructor rows.** A constructor ignores the objects around it: an object's members compute
   from no state a position may take, so an object with parents is read like one without. A class
   in a class is built on an instance of it (`Constructors.count` takes the receivers around): a

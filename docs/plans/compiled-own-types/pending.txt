@@ -65,7 +65,6 @@
 (c) known loss | EnvironmentSoundnessSpec | keep a capture a final implementation reads past a shadow
 (c) known loss | EnvironmentSoundnessSpec | read a parent reached with two instantiations
 (c) known loss | EnvironmentSoundnessSpec | read a parent that is an inherited member class
-(c) known loss | EnvironmentSoundnessSpec | read a self type's member as a value
 (c) known loss | EnvironmentSoundnessSpec | tell tuples apart by arity; evidence of an empty tuple is absurd
 (c) known loss | ExistentialInputSpec | reject unimplemented wildcard bounds explicitly
 (c) known loss | GroundEnvironmentSpec | a member reading the receiver is refused
@@ -92,7 +91,6 @@
 (c) known loss | MethodRefinementSpec | preserve non-exact Tuple bounds as diagnostics
 (c) known loss | MethodTypePlaceholderSpec | retains upper and lower existential bounds in diagnostics
 (c) known loss | NameLookupSoundnessSpec | read a path the compiler bound past an unsupplied parent
-(c) known loss | NameLookupSoundnessSpec | read a self type's member before a package member of another file
 (c) known loss | NamespaceSpec | an enum's class case is the type it names
 (c) known loss | NestedScopesSpec | a case clause's binder is refused, never counted
 (c) known loss | NestedScopesSpec | a case pattern or guard leaves the typing context as it is
