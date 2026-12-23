@@ -25,7 +25,8 @@ class ExistentialInputSpec extends Specification {
       do not equate a hidden type with a universal method binder $rigidWitness
       do not choose Unit to feed an existential callable         $noInstantiation
       keep result construction separate from input opening      $resultBoundary
-      reject unimplemented wildcard bounds explicitly           ${Pending.knownLoss(boundsBoundary)}
+      open a bounded wildcard with its bound's proof             $bounds
+      judge a proof about a wildcard by its bound                $boundProofs
       reject fresh packages returned by opaque callables         $callableBoundary
       shield nested witness binders during substitution          $nestedScopes
       avoid collisions with free atom identities                $atomCollisions
@@ -108,10 +109,38 @@ class ExistentialInputSpec extends Specification {
   def resultBoundary =
     unresolved(count("def run(p: Option[?]): Option[?] = p"), "result construction and repackaging")
 
-  def boundsBoundary =
-    unresolved(count("def run[A](p: Option[? <: A]): Boolean = true"), "? <: A").and(
-      unresolved(count("def run[A](p: Option[? >: A]): Boolean = true"), "? >: A")
+  // An Option is None or Some of a value nothing consumes: 2^2 Booleans. Above A, the consumer
+  // takes `p.value` and `a`: a Boolean of two, 2^4 = 16. Below A, `a` and `p.value` are As and
+  // `consume(p.value)` picks one, 2^2 = 4. Between D and E, `d` and `p.value` are Es, each consumed:
+  // 2^4 = 16. An `Option[A]` is consumed where it holds an A: 2^(1 + 2) = 8. Nothing above A is
+  // an A: 0.
+  def bounds = {
+    val counts = List(
+      "[A](p: Option[? <: A]): Boolean" -> 4,
+      "[A](p: Option[? >: A]): Boolean" -> 4,
+      "[A](a: A, p: Packed[? >: A, Boolean]): Boolean" -> 16,
+      "[A](a: A, p: Packed[? <: A, Boolean]): A" -> 4,
+      "[D, E](d: D, p: Packed[? >: D <: E, Boolean]): E" -> 16,
+      "[A](a: Option[A], consume: Sink[? >: A]): Boolean" -> 8,
+      "[A](p: Packed[? >: A, Boolean]): A" -> 0
     )
+    val sink = "trait Sink[A] { def put(a: A): Boolean }\n"
+    counts.map((signature, _) => count(s"$packed${sink}def run$signature = ???")) ===
+      counts.map((_, expected) => Count.Finite(expected))
+  }
+
+  // `conv` needs a `String <:< W`: nothing below the witness W is known but A, and nothing where it
+  // is unbounded. `put(a)` is one Boolean, 2^2 = 4; without the bound it takes no value, 2. A
+  // String bound is the values a String has, not the type `conv` names: not read.
+  def boundProofs = {
+    def needs(signature: String) = count(
+      "trait Needs[A] { def put(a: A): Boolean; def conv(implicit ev: String <:< A): Boolean }\n" +
+        s"def run$signature: Boolean = ???"
+    )
+    (needs("[A](a: A, n: Needs[? >: A])") === Count.Finite(4))
+      .and(needs("[A](a: A, n: Needs[?])") === Count.Finite(2))
+      .and(unresolved(needs("(n: Needs[? >: String])"), "unsupported evidence relationship"))
+  }
 
   def callableBoundary =
     unresolved(

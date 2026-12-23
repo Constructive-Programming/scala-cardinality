@@ -1,6 +1,6 @@
 # Scoped existential inputs
 
-Method analysis can now open **unbounded wildcard inputs** as fresh rigid types.
+Method analysis opens **wildcard inputs** as fresh rigid types.
 This supports uniform parametric reasoning about an unknown witness without
 turning it into a caller-instantiable universal quantifier.
 
@@ -68,9 +68,10 @@ universally quantified `A`.
    `Packed[?, R]` requires witness selection or repackaging. This is not the same
    operation as opening a supplied input; it remains unresolved. A result typed
    by a validated input singleton can still refer to that known input.
-2. **Upper/lower bounds.** `? <: A` and `? >: A` retain their bounds in explicit
-   unresolved diagnostics. They are never silently treated as unbounded
-   captures. A future fragment can model justified read/coercion capabilities.
+2. **A bounded parameter.** A wildcard's own bound is read: `C[? >: A]` is
+   `∃W. C[W] × (A <:< W)`, so a value of `A` is one of `W`, and `? <: A` gives `W <:< A`. The
+   bound is a proof under the rules of a type parameter's bound (`Bounds`). A wildcard for a
+   parameter that is itself bounded (`Flagged[?]` over `A <: Flag`) is unresolved.
 3. **Opaque callables returning fresh packages.** Each invocation can choose a
    witness. Their elimination needs scoped witness generation after application,
    not a single reusable witness assigned to the callable. It remains unresolved.

@@ -57,7 +57,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       Shapes.siteMember(env.site, c.displayFullName).exists(receivers.holds(c, member, _))
   )
 
-  private val paths = new PathTypes(of)
+  private val paths = new PathTypes(of, new Bounds(this).witness)
   private val expansions = new Expansions(Inhabited(world), () => closures.size + paths.named)
 
   /** The classes read by their declaration. */
@@ -424,9 +424,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   }
 
   // A proof between two types that have no identity as shapes, by their keys: of one type, it
-  // carries nothing; beside a type parameter without bounds, whose only proofs are the ones
-  // supplied, it relates the two keys (`EvidenceAnalysis`). Any other is not read: the keys do not
-  // tell which declared type is below which, nor what a bound says of its parameter.
+  // carries nothing; beside a type whose only proofs are the ones supplied (`free`), it relates the
+  // two keys (`EvidenceAnalysis`). Any other is not read: the keys do not tell which declared type is below which, nor what a bound says of its parameter.
   private def evidence(name: String, sides: List[Type], env: Env): Option[Shape] =
     Traversals.sequence(sides.map(key(_, env))).toOption.collect {
       case List(left, right) if left == right                          => Shape.Product(Nil)
@@ -434,11 +433,19 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
         Shape.Evidence(left, right, name.endsWith("=:="))
     }
 
+  // A type whose only proofs are the ones supplied: a type parameter without bounds, or a wildcard's
+  // witness bounded by such types alone, whose package supplies the proofs.
   private def free(key: Shape, env: Env): Boolean = env.binders.exists {
     case (p: TypeParamSymbol, `key`) =>
       Shapes.unbounded(p.declaredBounds) && Shapes.binder(p.owner, p).contains(key)
     case _ => false
-  }
+  } || paths
+    .bounds(key)
+    .exists(_.forall {
+      case Shape.Evidence(left, right, _) =>
+        List(left, right).filterNot(_ == key).forall(free(_, env))
+      case _ => false
+    })
 
   // The environment a class's declaration is read in: its parameters bound to the arguments written.
   private def written(c: ClassSymbol, arguments: List[Type], env: Env) =

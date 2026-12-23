@@ -3551,8 +3551,9 @@ New readings in `PathTypes.scala` (beside `Shapes`, which stays under 1,000 line
   `∃W. Packed[W, R]`, one witness per wildcard (`PathTypes.existential`, the old
   `ExistentialInputs`): the wildcards become the parameters of a type lambda whose references read
   as the witnesses' atoms. The solver opens an input package per value and refuses one built as a
-  result. A bounded wildcard, or one for a bounded parameter or one that takes a constructor (a
-  bound would give the witness proofs, not read), stays uncovered.
+  result. A bounded wildcard is a witness whose package also holds its bound's proofs
+  (`C[? >: E]` is `∃W. C[W] × (E <:< W)`, `Bounds.witness`). One for a bounded parameter, or one
+  that takes a constructor, stays uncovered.
 - A class bound (`AnyRef`, `Object`, `AnyVal`) beside structural lower bounds is a no-op where
   every structural lower bound is a subtype of every class bound of the environment (`Bounds`,
   tasty-query's `isSubType`; which parameter lies below which is not read), as `Matchable` always

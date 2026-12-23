@@ -66,7 +66,6 @@
 (c) known loss | EnvironmentSoundnessSpec | read a parent reached with two instantiations
 (c) known loss | EnvironmentSoundnessSpec | read a parent that is an inherited member class
 (c) known loss | EnvironmentSoundnessSpec | tell tuples apart by arity; evidence of an empty tuple is absurd
-(c) known loss | ExistentialInputSpec | reject unimplemented wildcard bounds explicitly
 (c) known loss | GroundEnvironmentSpec | a member reading the receiver is refused
 (c) known loss | GroundEnvironmentSpec | a self type's members shadow the builtin
 (c) known loss | HigherKindedBindingSpec | a bounded binder's evidence is not provably unrelated
@@ -174,8 +173,8 @@
 (c) known loss | TopTypesUnionSpec | a self type outside the sources
 (c) known loss | TransparentInlineSpec | a closed transparent result is still narrowed at the call site
 (c) known loss | TransparentInlineSpec | a transparent result of an open class may be a subclass
-(c) known loss | TypeFormsSpec | a bounded wildcard is the witness of an input package
 (c) known loss | TypeFormsSpec | a lambda of another body or order is a rigid head
+(c) known loss | TypeFormsSpec | a wildcard for a bounded parameter is a witness below it
 (c) known loss | TypeMemberBoundarySpec | a member scrutinee is spelled by its path
 (c) known loss | TypeMemberBoundarySpec | a parent's private alias is that parent's own
 (c) known loss | TypeMemberBoundarySpec | a refinement no value of its base may have is vacuous

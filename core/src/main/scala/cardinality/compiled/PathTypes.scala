@@ -19,7 +19,10 @@ import tastyquery.Types.*
   * aliases (`standard`) and a class applied to wildcards (`existential`); and which match types
   * scalac reduces (`trusted`).
   */
-final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
+final private[compiled] class PathTypes(
+    of: Shapes.Reading,
+    proofs: (Shape, WildcardTypeArg, Shapes.Env) => Either[Unread, List[Shape]]
+)(using Context) {
   import Shapes.Env
   import Unread.Uncovered
   import cardinality.analysis.Estimates
@@ -129,15 +132,21 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
   // value), so the order the lambdas are built in changes no count.
   private val witnesses = scala.collection.mutable.ListBuffer.empty[TypeLambda]
 
+  private val bounding = scala.collection.mutable.Map.empty[Shape, List[Shape]]
+
+  /** The proofs of a witness's bounds; none for any other shape. */
+  def bounds(witness: Shape): Option[List[Shape]] = bounding.get(witness)
+
   private def witnessId(lambda: Int, parameter: Int) = s"wildcard:$lambda:$parameter"
 
   /** A class applied to wildcards (`Packed[?, R]`) is a package whose witnesses are the wildcards,
     * one each: `∃W. Packed[W, R]`. The solver opens an input package per value and refuses to build
-    * one as a result (as `ExistentialInputs` does). Read where each wildcard and the parameter it
-    * stands for are unbounded and take types: a bound would give the witness proofs, which are not
-    * read. Or, as a guess (`Receivers.Shared`), where the wildcard is an invariant `F[_]` with
-    * rigid bounds, read as one rigid constructor every value shares (`packed`). None otherwise
-    * (`World.proper` refuses the wildcard).
+    * one as a result (as `ExistentialInputs` does). Read where the parameter each wildcard stands
+    * for is unbounded and takes types. A wildcard's bound is a proof each value of the package
+    * holds beside its own (`C[? >: E]` is `∃W. C[W] × (E <:< W)`, `Bounds.witness`). Or, as a guess
+    * (`Receivers.Shared`), where the wildcard is an invariant `F[_]` with rigid bounds, read as one
+    * rigid constructor every value shares (`packed`). None otherwise (`World.proper` refuses the
+    * wildcard).
     */
   def existential(
       ref: TypeRef,
@@ -167,11 +176,28 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
       )
       witnesses += lambda
       val ids = wildcards.indices.collect {
-        case i if Shapes.unbounded(wildcards(i).bounds) => witnessId(witnesses.size, i)
+        case i if Shapes.proper(wildcards(i).bounds) => witnessId(witnesses.size, i)
       }.toList
-      of(lambda.resultType, env).map(read =>
-        if (ids.isEmpty) read else Shape.Existential(ids, read)
-      )
+      for {
+        held <- Traversals.sequence(
+          wildcards.zip(lambda.paramRefs).filter(w => Shapes.proper(w._1.bounds)).map {
+            (wildcard, ref) =>
+              for {
+                atom <- witness(ref)
+                found <- proofs(atom, wildcard, env)
+              } yield {
+                bounding(atom) = found
+                found
+              }
+          }
+        )
+        // Read once its witnesses' proofs are known (`bounds`).
+        read <- of(lambda.resultType, env)
+      } yield held.flatten match {
+        case _ if ids.isEmpty => read
+        case Nil              => Shape.Existential(ids, read)
+        case bounds           => Shape.Existential(ids, Shape.Product(read :: bounds))
+      }
     }
   }
 
@@ -252,7 +278,7 @@ final private[compiled] class PathTypes(of: Shapes.Reading)(using Context) {
           .toRight(Uncovered(s"a type: ${ref.showBasic}"))
       case (index, _) =>
         val id = witnessId(index + 1, ref.paramNum)
-        Right(if (Shapes.unbounded(ref.bounds)) Shape.Atom(id) else Shape.Constructor(id))
+        Right(if (Shapes.proper(ref.bounds)) Shape.Atom(id) else Shape.Constructor(id))
     }
 
 }
@@ -271,7 +297,7 @@ private[compiled] object PathTypes {
     here && World.owners(c.owner).filterNot(_.isPackage).forall(World.owners(site).contains)
   }
 
-  // A wildcard a package reads: unbounded over an unbounded parameter, its witness an atom. One of
+  // A wildcard a package reads: a type over an unbounded parameter, its witness an atom. One of
   // kind `F[_]`, bounds rigid and invariant, is one rigid constructor every value shares, a guess
   // (each value may pick its own; the solver renames only atom witnesses per value).
   private def packed(wildcard: WildcardTypeArg, parameter: ClassTypeParamSymbol)(using
@@ -285,7 +311,7 @@ private[compiled] object PathTypes {
         cardinality.analysis.Estimates
           .fallback(s"${Receivers.Shared}: ${parameter.name}")(())
           .nonEmpty
-    Shapes.unbounded(wildcard.bounds) && Shapes.unbounded(bounds) || constructor
+    Shapes.proper(wildcard.bounds) && Shapes.unbounded(bounds) || constructor
   }
 
   // Whether a refinement's member `name` is new, or abstract and unbounded, in a trait or abstract

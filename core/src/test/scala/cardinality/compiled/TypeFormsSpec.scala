@@ -17,8 +17,9 @@ class TypeFormsSpec extends Specification {
     a match on a named tuple is not reduced                 $namedStuck
     another opaque type of the library is one value (rule F) $libraryOpaque
     a wildcard argument is the witness of an input package  $wildcards
-    a bounded wildcard is the witness of an input package   ${Pending.knownLoss(
-      wildcardsBounded
+    a bounded wildcard is the witness of an input package   $wildcardsBounded
+    a wildcard for a bounded parameter is a witness below it ${Pending.knownLoss(
+      parameterBounded
     )}
     a wildcard returned is no number                        $wildcardsRefused
     a class bound every lower bound is an instance of       $classBounds
@@ -248,11 +249,14 @@ class TypeFormsSpec extends Specification {
 
   // A bounded wildcard is the witness of an input package as an unbounded one is. `W.bounded`'s
   // `Option[? <: A]` is None or Some of a value nothing consumes (no other input takes an A): 2,
-  // and a Boolean of it one of 2^2 = 4. `W.boundedParameter`'s `Flagged[?]` holds an `a` whose
+  // and a Boolean of it one of 2^2 = 4.
+  private def wildcardsBounded = count("W.bounded") === Count.Finite(4)
+
+  // `W.boundedParameter`'s `Flagged[?]` holds an `a` whose
   // witness lies below the open `Flag1`: its one observation is `a.on`, 2 (`OpenRecords`), and a
-  // Boolean of it one of 2^2 = 4. The front end does not read a wildcard type argument yet.
-  private def wildcardsBounded =
-    List("W.bounded", "W.boundedParameter").map(count) === List.fill(2)(Count.Finite(4))
+  // Boolean of it one of 2^2 = 4. The front end does not read a wildcard for a bounded
+  // parameter yet.
+  private def parameterBounded = count("W.boundedParameter") === Count.Finite(4)
 
   // A package built as a result needs a witness chosen, which the solver refuses (as
   // `RecordsSpec`'s `packOut`).
