@@ -201,6 +201,10 @@ lazy val loaderSettings = Seq(
   // which failed `packageInternal` now and then (`scalafixAll --check` in CI). Publishing still
   // packages its own jar.
   exportJars := false,
+  // The tests' compilation hashes that directory, and sbt 2 does not order it after the copy.
+  Test / compileIncremental := Def.uncached(
+    (Test / compileIncremental).dependsOn(Compile / copyResources).value
+  ),
   Compile / unmanagedSourceDirectories +=
     (ThisBuild / baseDirectory).value / "plugin-loader" / "src" / "main" / "scala",
   Compile / unmanagedResourceDirectories +=
