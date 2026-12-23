@@ -66,16 +66,19 @@ private[compiled] object SelfTypes {
   // Whether the state of an `s` is what the class's members see of it.
   private def readable(tree: ClassDef, s: ClassSymbol, template: ClassDef)(using Context) = {
     val c = tree.symbol
-    def seen(member: TermSymbol) = World.callable(member, c) || (member.visibility match {
-      case Visibility.Protected | Visibility.ProtectedThis => true
-      case _                                               => false
-    })
     val fields = members(s).filter(_.isParamAccessor)
     World.inObjects(s) && (World.ownSelf(s) || Receivers.split(s)) && !typed(s) &&
     Shapes.parameters(tree.rhs.constr).isEmpty &&
     Shapes.parameters(template.rhs.constr).forall(p => fields.exists(_.name == p.name)) &&
-    members(s).filter(m => m.isParamAccessor || !hidden(m)).forall(seen)
+    members(s).filter(m => m.isParamAccessor || !hidden(m)).forall(seen(_, c))
   }
+
+  // Whether a class that has a member as its self type's reads it.
+  private def seen(member: TermSymbol, c: ClassSymbol)(using Context): Boolean =
+    World.callable(member, c) || (member.visibility match {
+      case Visibility.Protected | Visibility.ProtectedThis => true
+      case _                                               => false
+    })
 
   // A member no class but its own reads.
   private def hidden(member: TermSymbol): Boolean = member.visibility match {
