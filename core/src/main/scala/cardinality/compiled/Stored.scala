@@ -455,7 +455,7 @@ final private[compiled] class Stored(world: World)(using Context) {
     // part is an open template, any tuple of the members of all of them (`World.meet`).
     case or: OrType =>
       if (or.first.isSameType(or.second)) of(or.first, env)
-      else both(or.first, or.second, env)(_ + _)
+      else each(List(or.first, or.second), env).map(_.reduce(_.zip(_)(_ + _)))
     case and: AndType =>
       Relations.narrowed(Relations.narrowest(Relations.conjuncts(and)))(of(_, env)) { several =>
         // An object is one value that is built (`World.meet`), as a family's object case is.
@@ -573,12 +573,6 @@ final private[compiled] class Stored(world: World)(using Context) {
     OpenRecords.held(world, parts, fixed)((tpe, owner, members) =>
       of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
     )
-
-  private def both(left: Type, right: Type, env: Env)(f: (Size, Size) => Size) =
-    for {
-      l <- of(left, env)
-      r <- of(right, env)
-    } yield l.zip(r)(f)
 
   def each(types: List[Type], env: Env): Either[String, List[Held]] =
     Traversals.each(types)(of(_, env))

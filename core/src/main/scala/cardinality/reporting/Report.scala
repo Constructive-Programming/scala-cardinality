@@ -35,7 +35,7 @@ final case class Report(
 
   /** The stored-value rows, source by source, each as the estimate table reads it. */
   def definitionRows: List[Report.DefinitionRow] =
-    sources.flatMap(source => source.definitions.map(Report.DefinitionRow.of(source.path, _)))
+    sources.flatMap(source => source.definitions.map(Report.DefinitionRow(source.path, _)))
 
   /** The report as it reads: the generic method and constructor implementation cardinalities, then
     * the stored-value estimate over the definitions a source introduces.
@@ -141,21 +141,13 @@ object Report {
   /** One stored-value row as the report reads it: the size cell — `?` for a row with reasons, `—`
     * for a definition with no size of its own.
     */
-  final case class DefinitionRow(source: String, definition: Definition, size: String)
+  final case class DefinitionRow(source: String, definition: Definition) {
 
-  object DefinitionRow {
-
-    def of(source: String, definition: Definition): DefinitionRow =
-      DefinitionRow(
-        source,
-        definition,
-        if (definition.unbound.nonEmpty)
-          definition.formula.fold("?")((if (definition.estimated.isEmpty) "" else "~") + _)
-        else
-          definition.size.fold("—")(size =>
-            (if (definition.estimated.isEmpty) "" else "~") + size.render
-          )
-      )
+    def size: String = {
+      val refused = definition.unbound.nonEmpty
+      (if (refused) definition.formula else definition.size.map(_.render))
+        .fold(if (refused) "?" else "—")((if (definition.estimated.isEmpty) "" else "~") + _)
+    }
 
   }
 
@@ -363,10 +355,8 @@ object Report {
         "Generic method / constructor implementation cardinalities",
         s"  ${plural(entries.size, "signature")}: " +
           // Finite and unresolved always; an infinite tier where a count reaches it.
-          (s"${tiers.getOrElse(Tiers.Finite, 0)} finite" ::
-            (Tiers.Omega to Tiers.Epsilon).toList.flatMap(t =>
-              tiers.get(t).map(n => s"$n ${Tiers.Names(t)}")
-            ) :::
+          (s"${tiers.getOrElse(Tier.Finite, 0)} finite" ::
+            Tier.infinite.reverse.flatMap(t => tiers.get(t).map(n => s"$n ${t.name}")) :::
             List(s"$unresolved unresolved")).mkString(" · "),
       ) ++ blocking ++ List("") ++ rows
     }

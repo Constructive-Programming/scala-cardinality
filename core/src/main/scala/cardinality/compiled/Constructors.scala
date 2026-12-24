@@ -77,7 +77,7 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
       for {
         (tree, env, held) <- made
         placed <- Traversals.sequence(
-          Shapes.parameters(constructor).map(position(_, tree, env, variables.toSet))
+          Shapes.parameters(constructor).map(new Place(_, tree, env, variables.toSet).read)
         )
         // The proofs of the bounds of the parameters the positions or the instances around mention.
         proofs <- bounds.proofs(held.map(_.shape) ++ placed.collect { case Shaped(_, s) => s }, env)
@@ -153,13 +153,6 @@ final private[compiled] class Constructors(shapes: Shapes, stored: Stored, recei
         else receivers.bindings(around, constructor.symbol, env, Set.empty)
     } yield (tree, env, held)
   }
-
-  private def position(
-      parameter: ValDef,
-      tree: ClassDef,
-      env: Shapes.Env,
-      variables: Set[Symbol]
-  ): Either[Unread, Position] = new Place(parameter, tree, env, variables).read
 
   // One position of the constructor: its parameter, on the class `tree`, read in `env`.
   final private class Place(

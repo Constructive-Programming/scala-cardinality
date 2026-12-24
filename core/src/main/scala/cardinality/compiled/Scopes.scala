@@ -84,8 +84,8 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
     val parameter = matched.flatMap(m => named(m.selector)).filter(p => taken(p))
     val expected = parameter
       .collect { case p: TermSymbol => p.declaredType }
-      .collect { case t: Type => t }
-      .orElse(matched.flatMap(m => Some(m.selector.tpe.widenTermRef).collect { case t: Type => t }))
+      .flatMap(World.valued)
+      .orElse(matched.flatMap(m => World.valued(m.selector.tpe.widenTermRef)))
     val equations = expected.fold(Refinements.None)(spaces.equations(clause.pattern, _, rigid))
     val reached = expected.flatMap { tpe =>
       val before = earlier.filter(_.guard.isEmpty).map(e => spaces.of(e.pattern, tpe, rigid))
@@ -411,7 +411,7 @@ private[compiled] object Scopes {
     private def blockScope(block: Block): Scope = {
       val imports = block.stats.exists(_.isInstanceOf[Import])
       val givens = block.stats.collect {
-        case d: ValOrDefDef if Readings.contextual(d.symbol) => valued(d.symbol.declaredType)
+        case d: ValOrDefDef if Readings.contextual(d.symbol) => World.valued(d.symbol.declaredType)
       }
       opened(
         block.stats,
@@ -473,11 +473,8 @@ private[compiled] object Scopes {
   private def givens(template: ClassSymbol)(using Context): List[Option[Type]] =
     template.linearization.flatMap(_.declarations).collect {
       case term: TermSymbol if Readings.contextual(term) =>
-        valued(term.typeAsSeenFrom(template.thisType))
+        World.valued(term.typeAsSeenFrom(template.thisType))
     }
-
-  private def valued(declared: TypeOrMethodic): Option[Type] =
-    Some(declared).collect { case tpe: Type => tpe }
 
   private def named(stats: List[Tree]) = stats.collect {
     case d: ValOrDefDef =>
@@ -525,10 +522,8 @@ private[compiled] object Scopes {
             .map { case ((a, b), (c, d)) => (a ++ c, b ++ d) }
         }
 
-  private def qualifier(i: Import)(using Context) = i.expr.tpe.widenTermRef match {
-    case tpe: Type => World.classNamed(tpe)
-    case _         => None
-  }
+  private def qualifier(i: Import)(using Context) =
+    World.valued(i.expr.tpe.widenTermRef).flatMap(World.classNamed)
 
   private def terms(c: ClassSymbol)(using Context) =
     c.linearization.flatMap(_.declarations).collect { case m: TermSymbol => m }
@@ -618,14 +613,7 @@ private[compiled] object Scopes {
   // A parent's field type as the parent call sees it: a type parameter of the parent is the
   // argument the call gives it (`new F[A](a)`'s `f: X` is an `A`), through an alias too.
   private def seen(field: TermSymbol, parent: Apply)(using Context): Option[Type] =
-    parent.tpe match {
-      case call: Type =>
-        field.typeAsSeenFrom(call) match {
-          case tpe: Type => Some(tpe)
-          case _         => None
-        }
-      case _ => None
-    }
+    World.valued(parent.tpe).flatMap(call => World.valued(field.typeAsSeenFrom(call)))
 
   /** The function literals a call passes that a `for` comprehension's generators made: the
     * parameter is written before the collection, the receiver of the call (of an extension method,

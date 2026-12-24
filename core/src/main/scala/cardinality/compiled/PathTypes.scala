@@ -324,17 +324,11 @@ private[compiled] object PathTypes {
     case _                     =>
       World.classNamed(parent).exists { c =>
         (c == defn.ObjectClass || c.isTrait || c.isAbstractClass) &&
-        c.linearization.flatMap(_.getDecl(name)).forall(unboundedAbstract)
+        c.linearization.flatMap(_.getDecl(name)).forall {
+          case member: TypeMemberSymbol => TypeBoundsFacts.bounds(member).exists(Shapes.unbounded)
+          case _                        => false
+        }
       }
-  }
-
-  private def unboundedAbstract(member: Symbol)(using Context): Boolean = member match {
-    case member: TypeMemberSymbol =>
-      member.typeDef match {
-        case TypeMemberDefinition.AbstractType(declared) => Shapes.unbounded(declared)
-        case _                                           => false
-      }
-    case _ => false
   }
 
   // Bounds a refinement fixes the member to, or bounds it by on one side.

@@ -1,7 +1,5 @@
 package cardinality.analysis.inhabitation
 
-import cardinality.types.Universe
-
 import Inhabitation.Shape
 import Inhabitation.Shape.*
 
@@ -15,15 +13,11 @@ private[cardinality] object TerminalHigherOrder {
   def certified(environment: List[Shape]): Boolean = {
     val calls = environment.flatMap(Shape.functionPrism.getOption).map(Shape.uncurried.get)
     val higher = calls.filter(_._1.exists(Shape.functionPrism.getOption(_).nonEmpty))
-    val inputAtoms =
-      calls
-        .flatMap(_._1)
-        .flatMap(Universe.select(_)(Shape.atomPrism.getOption))
-        .toSet
+    lazy val inputAtoms = calls.flatMap(_._1).flatMap(_.atoms).toSet
     environment.forall(readable(_, allowFunctionalInput = true)) &&
     higher.nonEmpty && higher.forall {
-      case (_, atom: Atom) => !inputAtoms(atom)
-      case _               => false
+      case (_, Atom(id)) => !inputAtoms(id)
+      case _             => false
     }
   }
 

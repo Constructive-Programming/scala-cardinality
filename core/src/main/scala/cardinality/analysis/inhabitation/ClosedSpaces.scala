@@ -19,11 +19,16 @@ import Shape.*
 private[cardinality] object ClosedSpaces {
 
   def closed(shape: Shape): Boolean =
-    !Shape.exists(shape) {
-      case Singleton(id, None) if LiteralTypes.literal(id)       => false
-      case _: Singleton | _: Evidence | _: Existential | _: Poly => true
-      case other                                                 => atomic(other)
-    }
+    !shape.kinds.exists(Open) && !(shape.kinds(classOf[Singleton]) && Shape.exists(shape) {
+      case Singleton(id, None) => !LiteralTypes.literal(id)
+      case other               => other.isInstanceOf[Singleton]
+    })
+
+  private val Atomic: Set[Class[?]] = Set(classOf[Atom], classOf[Applied], classOf[Constructor])
+  private val Open = Atomic ++ Set(classOf[Evidence], classOf[Existential], classOf[Poly])
+
+  private val Choice: Set[Class[?]] =
+    Set(classOf[Ground], classOf[Sum], classOf[Function], classOf[Repeated])
 
   /** The method-side value space of a closed shape. Callers test `closed` first: an open shape has
     * no value space, only a choice of supplied values.
@@ -33,7 +38,7 @@ private[cardinality] object ClosedSpaces {
   /** A closed shape's value space, or why its arithmetic exceeds what is computed. */
   def counted(shape: Shape): Either[String, Card] = Natural.attempt(space(shape))
 
-  /** A shape's value space, when it is closed and its arithmetic is computed. */
+  /** A shape's value space, when it is closed and its arithmetic is computed (`Shape.space`). */
   def count(shape: Shape): Option[Card] =
     Option.when(closed(shape))(counted(shape).toOption).flatten
 
@@ -62,22 +67,13 @@ private[cardinality] object ClosedSpaces {
 
   /** Atoms beside ground values: neither a value space nor a choice of supplied values. */
   def mixed(shape: Shape): Boolean =
-    !closed(shape) && Shape.exists(shape)(_.isInstanceOf[Ground]) &&
-      Shape.exists(shape)(atomic)
+    !closed(shape) && shape.kinds(classOf[Ground]) && shape.kinds.exists(Atomic)
 
   /** No atom, but a singleton, evidence or existential beside a node with a choice of values: a
     * value space this algebra does not read, whose functions differ from its values.
     */
   def valued(shape: Shape): Boolean =
-    !closed(shape) && !Shape.exists(shape)(atomic) && Shape.exists(shape) {
-      case _: Ground | _: Sum | _: Function | _: Repeated => true
-      case _                                              => false
-    }
-
-  private def atomic(shape: Shape): Boolean = shape match {
-    case _: Atom | _: Applied | _: Constructor => true
-    case _                                     => false
-  }
+    !closed(shape) && !shape.kinds.exists(Atomic) && shape.kinds.exists(Choice)
 
   // The two readings share one structure — products multiply, sums add, a function space is its
   // codomain raised to its domain, a sequence is ω unless its element is empty — and differ only in

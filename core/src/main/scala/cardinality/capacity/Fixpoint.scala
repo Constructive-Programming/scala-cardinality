@@ -68,16 +68,17 @@ private[cardinality] object Fixpoint {
   def solve[K, S](eqs: List[(K, S => Size)], empty: S, nu: Lazy[K, S], reaches: Map[K, Set[K]])(
       using Store[K, S]
   ): S = {
-    val mu = iterate(eqs, reaches, empty, frozen = Set.empty)
+    val groups = new Kleene.Groups(eqs.map(_._1), (k: K) => reaches.getOrElse(k, Set.empty))
+    val mu = iterate(eqs, groups, empty, frozen = Set.empty)
     // A definition between the cycle's nodes (one that reaches a node without being one) is read
     // again from the values a lap reads the nodes at.
     val nodes = nu.arms.keySet ++ nu.parents.keySet
     val between = eqs.map(_._1).filter { k =>
       !nodes(k) && reaches.getOrElse(k, Set.empty).exists(nodes)
     }
-    val read = iterate(eqs, reaches, _: S, eqs.map(_._1).toSet -- between)
-    val (groups, closed, readable) = cycleGroups(nu, mu, read)
-    val completed = groups.flatten.toSet
+    val read = iterate(eqs, groups, _: S, eqs.map(_._1).toSet -- between)
+    val (cycles, closed, readable) = cycleGroups(nu, mu, read)
+    val completed = cycles.flatten.toSet
     // What each definition names where its constructor does not demand it (a strict `Option[X]`
     // demands it).
     val lazily = nu.arms.map { (owner, arms) =>
@@ -94,10 +95,10 @@ private[cardinality] object Fixpoint {
     // all the way down.
     // `around(group)` keeps the other completed cycles and re-derives the rest, the group's own
     // nodes from the empty type.
-    val around = (group: Set[K]) => iterate(eqs, reaches, _: S, completed -- group)
+    val around = (group: Set[K]) => iterate(eqs, groups, _: S, completed -- group)
     val settled =
-      if (groups.isEmpty) mu
-      else around(Set.empty)(greatestFixpoint(readable, groups, mu, read, around))
+      if (cycles.isEmpty) mu
+      else around(Set.empty)(greatestFixpoint(readable, cycles, mu, read, around))
     settled.withBlocked(incomplete.map(_ -> Blocked.Lazy))
   }
 
@@ -115,7 +116,7 @@ private[cardinality] object Fixpoint {
   // reason, never the number.
   private def iterate[K, S](
       eqs: List[(K, S => Size)],
-      reaches: Map[K, Set[K]],
+      groups: Kleene.Groups[K],
       base: S,
       frozen: Set[K]
   )(using Store[K, S]): S = {
@@ -123,8 +124,6 @@ private[cardinality] object Fixpoint {
       base.withValues(eqs.collect {
         case (name, _) if !frozen(name) => name -> (NothingSize: Size)
       })
-    val names = eqs.map(_._1)
-    val groups = Kleene.Groups(names, (n: K) => reaches.getOrElse(n, Set.empty))
 
     @tailrec
     def step(
@@ -171,7 +170,7 @@ private[cardinality] object Fixpoint {
       }
     }
 
-    step(seeded, Set.empty, Map.empty, Set.empty, Kleene.budget(names, groups))
+    step(seeded, Set.empty, Map.empty, Set.empty, groups.budget)
   }
 
   // Expands `succ` transitively from `frontier` until nothing new is reachable.

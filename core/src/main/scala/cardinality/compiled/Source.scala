@@ -1,8 +1,6 @@
 package cardinality.compiled
 
-import scala.annotation.tailrec
-import scala.util.matching.Regex
-
+import cardinality.types.Graphs
 import tastyquery.SourcePosition
 import tastyquery.Trees.*
 
@@ -129,7 +127,8 @@ private[compiled] object Source {
   def spelled(reason: String): String = {
     val plain = Plain.foldLeft(reason) {
       case (text, (rule, replacement, repeated)) =>
-        if (repeated) settled(text, rule, replacement) else rule.replaceAllIn(text, replacement)
+        if (repeated) Graphs.fixpoint(text)(rule.replaceAllIn(_, replacement))
+        else rule.replaceAllIn(text, replacement)
     }
     infix(plain)
   }
@@ -144,12 +143,6 @@ private[compiled] object Source {
     ("""(^|[\s(\[,])\.([A-Za-z_])""".r, "$1$2", false),
     ("""(^|[^\w.$])(?:scala\.Predef|scala|java\.lang)\.([A-Z]\w*)\b([^.\w]|$)""".r, "$1$2$3", true)
   )
-
-  @tailrec
-  private def settled(text: String, rule: Regex, replacement: String): String = {
-    val again = rule.replaceAllIn(text, replacement)
-    if (again == text) text else settled(again, rule, replacement)
-  }
 
   // `scala.&[A, B]` and `scala.|[A, B]` as `A & B` and `A | B`, each side spelled first.
   private def infix(text: String): String = {

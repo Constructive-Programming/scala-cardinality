@@ -80,7 +80,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             term.tree.toList.collect { case d: DefDef => Shapes.typeParameters(d) }.flatten
           case _ => Nil
         }
-        val result = signature(tree)._3.toType
+        val result = World.declared(tree)
         !World.mentions(result, scoped.toSet) &&
         terminal(result, Shapes.Env.of(Nil, tree.symbol)).contains(true)
       }
@@ -191,7 +191,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       written: Readings.Written,
       receivers: Receivers
   ): Either[Unread, Count] = {
-    val (_, parameters, declared) = signature(tree)
+    val parameters = valueParameters(tree)
+    val declared = World.declared(tree)
     // The count over what the receivers `kept` hold.
     def solved(env: Shapes.Env, result: Shape, kept: List[ClassDef]) =
       for {
@@ -202,7 +203,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
           .filterNot(why => inlines.narrowed(tree.symbol).contains(why) && declaredBound(why))
           .map(Unread.Refused(_))
           .toLeft(())
-        wrapping = evidence.binders(tree, declared.toType)
+        wrapping = evidence.binders(tree, declared)
         _ <- evidence.searched(parameters, parameters, wrapping)
         found <- receiverEvidence(tree, around, parameters)
         held <- receivers.bindings(kept, tree.symbol, env, found)
@@ -226,7 +227,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       // (docs/plans/estimates.md).
       _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
       plain <- environment(tree, around, written, ranged = false)
-      one <- terminal(declared.toType, plain)
+      one <- terminal(declared, plain)
       // A type bound a clause around adds is read, each way, only where the result is not one value.
       count <-
         if (one) Right(Count.Finite(1))
@@ -234,7 +235,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
           // A sum receiver not read is refused: its cases multiply a goal's choices
           // (omega-polynomials.md), so no bound on the rest stands for the whole.
           environment(tree, around, written).flatMap(env =>
-            shapes.of(declared.toType, env).flatMap(solved(env, _, around))
+            shapes.of(declared, env).flatMap(solved(env, _, around))
           )
     } yield count
   }
@@ -257,7 +258,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   ): Either[Unread, Set[Symbol]] =
     if (
       !World.owners(tree.symbol.owner).takeWhile(!_.isClass).exists(_.isTerm) &&
-      !evidence.functionResult(signature(tree)._3.toType)
+      !evidence.functionResult(World.declared(tree))
     )
       evidence.receiverSearch(around, tree.symbol, parameters)
     else Right(Set.empty[Symbol])
@@ -312,8 +313,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   private def clauseBinders(written: Readings.Written, env: Shapes.Env) =
     Traversals.sequence(written.scope.binders.map { binder =>
       val id = s"${binder.owner.displayFullName}.<case>.${binder.name}"
-      Some(binder.declaredType)
-        .collect { case t: Type => t }
+      World
+        .valued(binder.declaredType)
         .toRight(Uncovered(Clauses))
         .flatMap(shapes.of(_, env))
         .map(Binding(id, _, Some(binder.name.toString)))
@@ -338,11 +339,10 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       case unread => Left(unread)
     }
 
-  // A member's type parameters, value parameters and declared result.
-  private def signature(tree: ValOrDefDef) = tree match {
-    case v: ValDef => (Nil, Nil, v.tpt)
-    case d: DefDef =>
-      (d.paramLists.flatMap(_.toOption.toList.flatten), Shapes.parameters(d), d.resultTpt)
+  // A member's value parameters.
+  private def valueParameters(tree: ValOrDefDef): List[ValDef] = tree match {
+    case _: ValDef => Nil
+    case d: DefDef => Shapes.parameters(d)
   }
 
   // The type parameters of the measured method and of the methods around it (`Shapes.binder`),
@@ -389,13 +389,13 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   // The equality proofs on type parameters a definition takes (`Reflexive`).
   private def proofs(tree: ValOrDefDef, written: Readings.Written): Reflexive.Proofs = {
     val rigid = typeBinders(written.methods :+ tree).map(_._1).toSet[Symbol]
-    Reflexive.of(signature(tree)._2, rigid)
+    Reflexive.of(valueParameters(tree), rigid)
   }
 
   // The elements whose runtime class the definition holds: an array of one among its parameters or
   // its captures (`Shapes.standard`).
   private def tagged(tree: ValOrDefDef, written: Readings.Written, env: Shapes.Env): Set[Shape] = {
-    val held = signature(tree)._2 ++ written.methods.flatMap(Readings.taken)
+    val held = valueParameters(tree) ++ written.methods.flatMap(Readings.taken)
     // A type the classpath does not hold is no array: what reads it refuses on its own.
     held
       .flatMap(p => scala.util.Try(p.tpt.toType.dealias).toOption)
@@ -411,11 +411,10 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   }
 
   // The type parameters of definitions (`Shapes.binder`).
-  private def typeBinders(of: List[ValOrDefDef]) = of.flatMap { definition =>
-    signature(definition)._1.map { binder =>
-      binder.symbol -> Shapes.binder(definition.symbol, binder.symbol.asInstanceOf[TypeParamSymbol])
-    }
-  }
+  private def typeBinders(of: List[ValOrDefDef]) = for {
+    case definition: DefDef <- of
+    case binder: TypeParamSymbol <- Shapes.typeParameters(definition)
+  } yield binder -> Shapes.binder(definition.symbol, binder)
 
   // The methods a definition is written in, outermost first, at whatever depth (a member of a
   // class in a body, or of a template inside such a class, is written in them too), and the
@@ -672,12 +671,8 @@ private[compiled] object Readings {
   private def instance(symbol: TermSymbol)(using Context): Boolean =
     symbol.isModuleVal || symbol.tree.exists {
       case member: ValOrDefDef =>
-        val declared = member match {
-          case method: DefDef => method.resultTpt
-          case value: ValDef  => value.tpt
-        }
         World
-          .classNamed(declared.toType)
+          .classNamed(World.declared(member))
           .exists { c =>
             // Made with the given, at its own place (`Targets.instances`): a class written apart
             // that the given shares its name with is an alias's type.

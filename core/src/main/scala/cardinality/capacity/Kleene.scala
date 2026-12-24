@@ -44,27 +44,26 @@ private[cardinality] object Kleene {
   final case class Lap[K, V](grown: Set[K], grewLastRound: Set[K], before: K => V, after: K => V)
 
   /** The cycles of a dependency graph: each name's strongly connected group (empty off a cycle). */
-  final case class Groups[K](reach: K => Set[K], group: K => Set[K]) {
-    def cyclic(name: K): Boolean = group(name)(name)
-  }
+  final class Groups[K](names: Iterable[K], val reach: K => Set[K]) {
 
-  object Groups {
-
-    def apply[K](names: Iterable[K], reaches: K => Set[K]): Groups[K] = {
-      val group = names.map(n => n -> reaches(n).filter(m => reaches(m)(n))).toMap
-      Groups(reaches, n => group.getOrElse(n, Set.empty))
+    // A group is read once, for all its members.
+    private val groups = names.foldLeft(Map.empty[K, Set[K]]) { (found, n) =>
+      if (found.contains(n)) found
+      else {
+        val group = reach(n).filter(reach(_)(n))
+        found ++ (group + n).map(_ -> group)
+      }
     }
 
-  }
+    def group(name: K): Set[K] = groups.getOrElse(name, Set.empty)
+    def cyclic(name: K): Boolean = group(name)(name)
 
-  /** A round budget the windows fit in, each group's degree rising once a lap. */
-  def budget[K](names: Iterable[K], groups: Groups[K]): Int =
-    names.size + 8 + names
-      .map(groups.group)
-      .toSet
-      .toList
-      .map(g => (g.size + 1) * 2 * (g.size + 1))
-      .sum
+    /** A round budget the windows fit in, each group's degree rising once a lap. */
+    lazy val budget: Int =
+      names.size + 8 +
+        names.map(group).toSet.toList.map(g => (g.size + 1) * 2 * (g.size + 1)).sum
+
+  }
 
   /** One round: the tracks carried on, and the names whose limit is read, with it. A cycle is read
     * as one: its members' sups are read together from where its reading began, so the order the
@@ -77,7 +76,11 @@ private[cardinality] object Kleene {
   ): (Map[Set[K], Track[K, V]], Map[K, V]) = {
     import lap.{after, before, grown}
     val moving = grown ++ lap.grewLastRound
-    def settled(g: Set[K]) = g.forall(n => (groups.reach(n) -- g).intersect(moving).isEmpty)
+    // The members of a cycle reach the same names.
+    def settled(g: Set[K]) = {
+      val reached = groups.reach(g.head)
+      !moving.exists(n => reached(n) && !g(n))
+    }
     val kept = tracks.filter((g, _) => settled(g))
     val updated = grown
       .filter(groups.cyclic)
@@ -112,15 +115,17 @@ private[cardinality] object Kleene {
     val c = carrier.coefficients
     val (was, now) = (carrier.coordinates(before), carrier.coordinates(after))
     val growing =
-      (Tiers.Epsilon to Tiers.Finite by -1).find(i => was(i) != now(i)).getOrElse(Tiers.Power)
+      Tier.falling.find(i => i.of(was) != i.of(now)).getOrElse(Tier.Power)
     val target = Tiers.above(growing)
-    val coefficient = if (target == growing) c.one else c.add(now(target), c.one)
+    val coefficient = if (target == growing) c.one else c.add(target.of(now), c.one)
     val degree = carrier.powerDegree(after)
     carrier.keep(
       after,
       carrier.of(
-        now.indices.map(i => if (i > target) now(i) else if (i == target) coefficient else c.zero),
-        if (growing == Tiers.Power) Tiers.saturated(BigInt(degree) + 1) else degree
+        Tier.rising.map(i =>
+          if (i.ordinal > target.ordinal) i.of(now) else if (i == target) coefficient else c.zero
+        ),
+        if (growing == Tier.Power) Tiers.saturated(BigInt(degree) + 1) else degree
       )
     )
   }

@@ -78,13 +78,8 @@ private[cardinality] object EvidenceAnalysis {
       validate: (List[Shape], List[Shape], Shape) => Either[String, Unit]
   )
 
-  private def named(proof: Evidence): Boolean = declared(proof.left) || declared(proof.right)
-
-  // Whether a side is the key of a declared type.
-  private def declared(side: Shape): Boolean = side match {
-    case Applied(head: Inhabitation.Head.Nominal, _) => head != Shape.Meet
-    case _                                           => false
-  }
+  private def named(proof: Evidence): Boolean =
+    Shape.declared(proof.left) || Shape.declared(proof.right)
 
   // Whether a proof is among what a shape gives where it is `supplied`, now or once a callable is
   // applied; or among what a body building it is given.
@@ -199,7 +194,7 @@ private[cardinality] object EvidenceAnalysis {
     private val graph = Graphs.fromEdges(edges)
 
     def reachable(start: Shape): List[Shape] =
-      Graphs.reachable(graph, Set(start)).toList.sortBy(_.toString)
+      Graphs.reachable(graph.withDefaultValue(Set.empty), Set(start)).toList.sortBy(_.toString)
 
   }
 

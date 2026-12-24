@@ -17,10 +17,11 @@ private[compiled] object OpaqueScopes {
 
   // Whether a symbol is inside the scope of some opaque type: a template around it declares one.
   private def scoped(symbol: Symbol)(using Context): Boolean =
-    World.owners(symbol).collect { case c: ClassSymbol => c.declarations }.flatten.exists {
-      case alias: TypeMemberSymbol => alias.isOpaqueTypeAlias
-      case _                       => false
-    }
+    World
+      .owners(symbol)
+      .collect { case c: ClassSymbol => c.declarations }
+      .flatten
+      .exists(World.opaque)
 
   // Past `depth` aliases, it is taken to name one.
   private def namesOpaque(tpe: Type, depth: Int = 8)(using Context): Boolean =

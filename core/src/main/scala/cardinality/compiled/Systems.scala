@@ -3,6 +3,7 @@ package cardinality.compiled
 import cardinality.analysis.Estimates
 import cardinality.capacity.{Fixpoint, NothingSize, Size}
 import cardinality.types.Traversals
+import cats.syntax.foldable.toFoldableOps
 import tastyquery.Contexts.Context
 import tastyquery.Symbols.*
 import tastyquery.Types.*
@@ -47,12 +48,12 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
     for {
       root <- reading(like)
       found <- discover(like, root)
-      reaches = reaching(found)
+      reached = Reached(found)
       negative =
         for {
           k <- ordered(found.keys)
           to <- ordered(found(k).domains)
-          if to == k || reaches(to)(k)
+          if to == k || reached.reaches(to)(k)
         } yield k -> to
       _ <- negative
         .map(_._1.cls.displayFullName)
@@ -65,31 +66,35 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
         .map(name => s"recursion through a function's domain: $name")
         .toLeft(())
       read <-
-        if (negative.isEmpty) solution(like, self, reading, found)
+        if (negative.isEmpty) solution(like, self, reading, reached)
         else system(env, self, reading, cut ++ negative)
     } yield read
   }
 
-  // The classes each class of a system reaches.
-  private def reaching(found: Map[Instance, Held]): Map[Instance, Set[Instance]] =
-    Fixpoint.reaches(found.view.mapValues(_.refs).toMap)
+  // The classes a system reads, each over empty values, and which of them each leads to.
+  final private class Reached(val found: Map[Instance, Held]) {
+
+    val reaches: Map[Instance, Set[Instance]] =
+      Fixpoint.reaches(found.view.mapValues(_.refs).toMap)
+
+  }
 
   // The value of `reading` over the least fixed point of the system it reaches.
   private def solution(
       env: Env,
       self: Option[Instance],
       reading: Env => Either[String, Held],
-      found: Map[Instance, Held]
+      reached: Reached
   ): Either[String, Held] = {
-    val key = (found.keySet, env.isValue, env.observer, blank(env).cut, Estimates.mode)
+    val key = (reached.found.keySet, env.isValue, env.observer, blank(env).cut, Estimates.mode)
     val (fixed, entries) = fixpoints
-      .getOrElseUpdate(key, Estimates.recording(fixpoint(env, found)))
+      .getOrElseUpdate(key, Estimates.recording(fixpoint(env, reached)))
     Estimates.replay(entries)
     for {
       (values, all) <- fixed
       read <- reading(env.copy(system = Some(values)))
     } yield read
-      .copy(size = self.filter(found.contains).fold(read.size)(values.value))
+      .copy(size = self.filter(reached.found.contains).fold(read.size)(values.value))
       .joined(all)
   }
 
@@ -109,15 +114,15 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   // The least fixed point of a system, and each of its equations read over it.
   private def fixpoint(
       env: Env,
-      found: Map[Instance, Held]
+      reached: Reached
   ): Either[String, (Values, List[Held])] = {
-    val keys = ordered(found.keys)
+    val keys = ordered(reached.found.keys)
     for {
-      nu <- lazily(found, env)
+      nu <- lazily(reached.found, env)
       eqs = keys.map(k =>
         k -> ((values: Values) => settled(equation(env)(values)(k), NothingSize)(_.size))
       )
-      values = Fixpoint.solve(eqs, blank(env), nu, reaching(found))
+      values = Fixpoint.solve(eqs, blank(env), nu, reached.reaches)
       _ <- keys
         .collectFirst {
           case k if values.blocked.contains(k) => values.blocked(k).about(k.cls.displayFullName)
@@ -151,9 +156,8 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   }
 
   // The classes a system reads from what `root` reads.
-  def discover(like: Env, root: Held): Found =
-    ordered(root.refs)
-      .foldLeft(Right(Map.empty): Found)((acc, k) => acc.flatMap(discovered(like)(k, _)))
+  def discover(like: Env, root: Held, found: Map[Instance, Held] = Map.empty): Found =
+    ordered(root.refs).foldLeftM(found)((sofar, k) => discovered(like)(k, sofar))
 
   // The classes a system reads from `k` on, each with its equation read over empty values. A class
   // read with ever new type arguments (`N[A](n: Option[N[(A, A)]])`) would not end: one read with
@@ -163,11 +167,8 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
     else if (found.keys.count(_.cls == k.cls) >= Equations.Instantiations)
       Left(s"a class a system reads with ever new type arguments: ${k.cls.displayFullName}")
     else
-      equation(like)(blank(like))(k).flatMap { held =>
-        ordered(held.refs).foldLeft(Right(found.updated(k, held)): Found) { (acc, next) =>
-          acc.flatMap(discovered(like)(next, _))
-        }
-      }
+      equation(like)(blank(like))(k)
+        .flatMap(held => discover(like, held, found.updated(k, held)))
 
   // What the ν completion reads of a system (`Fixpoint.Lazy`): each concrete class's and enum's
   // constructors and a family's subtypes.

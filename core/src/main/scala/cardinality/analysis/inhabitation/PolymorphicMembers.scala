@@ -1,7 +1,10 @@
 package cardinality.analysis.inhabitation
 
+import scala.collection.mutable
+
 import cardinality.analysis.resolution.TopTypes
 import cardinality.types.{Graphs, Traversals}
+import cats.syntax.foldable.toFoldableOps
 import dev.constructive.eo.optics.Getter
 
 import GoalSolver.Producer
@@ -95,7 +98,7 @@ private[cardinality] object PolymorphicMembers {
 
   def occurs(shape: Shape, binder: Binder): Boolean = mentions(shape, binder.id)
 
-  private def mentions(shape: Shape, id: String): Boolean = Shape.exists(shape)(_ == Atom(id))
+  private def mentions(shape: Shape, id: String): Boolean = shape.atoms(id)
 
   // PB1: the generators of each binder, removed, and the binder replaced by the sum of their
   // domains — when every binder is covariant in what remains.
@@ -135,10 +138,7 @@ private[cardinality] object PolymorphicMembers {
     }
 
   private def free(shape: Shape, bound: Set[String]): Boolean =
-    bound.isEmpty || !Shape.exists(shape) {
-      case Atom(id) => bound(id)
-      case _        => false
-    }
+    !bound.exists(shape.atoms)
 
   private def alternatives(domains: List[Shape]): Shape = domains match {
     case List(single) => single
@@ -219,11 +219,12 @@ private[cardinality] object PolymorphicMembers {
     * not of that form. The set is open, and the path refused, when a polymorphic producer that can
     * be applied builds such a value at a type its own binders choose (`make[X, A](a: A): F[X, A]`).
     */
-  def supplied(
-      binders: List[Binder],
-      producer: Producer,
-      supply: Supply
-  ): Option[Either[String, List[Shape]]] = {
+  def supplied(binders: List[Binder], producer: Producer, supply: Supply): Instances =
+    supply.instances.getOrElseUpdate(binders -> producer, instances(binders, producer, supply))
+
+  private type Instances = Option[Either[String, List[Shape]]]
+
+  private def instances(binders: List[Binder], producer: Producer, supply: Supply): Instances = {
     val bound = mentioned(binders, producer)
     val ids = bound.map(_.id).toSet
     val patterns = producer.parameters.collect { case p: Applied if !free(p, ids) => p }
@@ -265,6 +266,9 @@ private[cardinality] object PolymorphicMembers {
     * can be called builds a value of one of them at a type its binders choose.
     */
   final class Supply(val env: List[Shape], val values: Shape => Option[Shape]) {
+
+    /** What `supplied` found of each path. */
+    val instances = mutable.Map.empty[(List[Binder], Producer), Instances]
 
     private val callable = {
       val paths = env.flatMap(pathsOf)
@@ -371,7 +375,7 @@ private[cardinality] object PolymorphicMembers {
       val placed = parts.map(valued(_, Set(binder.id)))
       placed.exists(typed(_, binder.id)) || (placed != parts && values(key).isEmpty)
     }
-    val declared = bound.filter(b => fixed.get(b.id).exists(named))
+    val declared = bound.filter(b => fixed.get(b.id).exists(Shape.declared))
     val instance = at(fixed, values)(Function(producer.parameters, producer.output))
     declared
       .find(b => fixed.get(b.id).exists(valueless(b)))
@@ -387,11 +391,6 @@ private[cardinality] object PolymorphicMembers {
       })
   }
 
-  private def named(key: Shape): Boolean = key match {
-    case Applied(head: Head.Nominal, _) => head != Shape.Meet
-    case _                              => false
-  }
-
   // Whether a proof or an intersection takes the binder as a type.
   private def typed(shape: Shape, id: String): Boolean = Shape.exists(shape) {
     case part @ (_: Evidence | Applied(Shape.Meet, _)) => mentions(part, id)
@@ -401,7 +400,9 @@ private[cardinality] object PolymorphicMembers {
   // A shape at an instantiation of its binders: each is its type in an application's arguments, and
   // the values of that type elsewhere.
   private def at(fixed: Map[String, Shape], values: Shape => Option[Shape])(shape: Shape): Shape = {
-    val held = fixed.collect { case (id, key) if named(key) => values(key).map(id -> _) }.flatten
+    val held = fixed.collect {
+      case (id, key) if Shape.declared(key) => values(key).map(id -> _)
+    }.flatten
     val all = fixed ++ held.map((id, value) => valueOf(id) -> value)
     ExistentialInputs.mapAtoms(valued(shape, held.map(_._1).toSet))(a => all.getOrElse(a.id, a))
   }
@@ -457,9 +458,9 @@ private[cardinality] object PolymorphicMembers {
       case _ if !sameNode(pattern, target) => None
       case _                               =>
         val pairs = Shape.children(pattern).zip(Shape.children(target))
-        pairs.foldLeft(Option(Map.empty[String, Shape])) {
-          case (found, (p, t)) =>
-            found.flatMap(sofar => matching(p, t, bound).flatMap(agreeing(sofar, _)))
+        pairs.foldLeftM(Map.empty[String, Shape]) {
+          case (sofar, (p, t)) =>
+            matching(p, t, bound).flatMap(agreeing(sofar, _))
         }
     }
 

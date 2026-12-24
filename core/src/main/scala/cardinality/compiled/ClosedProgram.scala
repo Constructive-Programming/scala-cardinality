@@ -5,6 +5,7 @@ import scala.reflect.NameTransformer
 import scala.util.control.NonFatal
 
 import cardinality.tasty.CompiledClasses
+import cats.syntax.foldable.toFoldableOps
 import tastyquery.Contexts.*
 import tastyquery.Exceptions.MemberNotFoundException
 import tastyquery.Modifiers.OpenLevel
@@ -421,13 +422,11 @@ private[compiled] object ClosedProgram {
         val start = scala.util
           .Try(ctx.findStaticClass(top))
           .orElse(scala.util.Try(ctx.findStaticModuleClass(top)))
-        rest.foldLeft(start.toOption) { (outer, name) =>
-          outer.flatMap { k =>
-            (k :: k.companionClass.toList)
-              .flatMap(_.declarations)
-              .collectFirst { case member: ClassSymbol if member.name.toString == name => member }
-          }
-        }
+        start.toOption.flatMap(rest.foldLeftM(_) { (k, name) =>
+          (k :: k.companionClass.toList)
+            .flatMap(_.declarations)
+            .collectFirst { case member: ClassSymbol if member.name.toString == name => member }
+        })
       }
     catch { case NonFatal(_) => None }
 

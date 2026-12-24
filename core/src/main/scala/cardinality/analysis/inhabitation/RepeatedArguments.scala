@@ -56,7 +56,8 @@ private[cardinality] object RepeatedArguments {
   def prepare(bindings: List[Binding], result: Shape): Either[Count, Prepared] = {
     val prepared = bindings.map(bindingShapeLens.modify(normalized.get(_)._1))
     val target = normalized.get(result)._1
-    val hasSequence = bindings.exists(b => contains(b.shape)) || contains(result)
+    val hasSequence =
+      bindings.exists(b => b.shape.kinds(classOf[Repeated])) || result.kinds(classOf[Repeated])
     // Leave even singleton goals to the solver, so evidence validation cannot be bypassed.
     if (hasSequence && singletonCheck.get(target)) Right(Prepared.Direct(prepared, target))
     else {
@@ -93,9 +94,6 @@ private[cardinality] object RepeatedArguments {
   final case class Sequence(id: String, shape: Repeated)
 
   private val Refused = "Repeated-argument sequence elimination is unsupported:"
-
-  private def contains(shape: Shape): Boolean =
-    Shape.exists(shape)(Shape.repeatedPrism.getOption(_).nonEmpty)
 
   // A sequence whose elements are not a closed space (a type parameter, a non-literal singleton,
   // evidence, an existential, a polymorphic or rigid shape): the one the solver cannot split.

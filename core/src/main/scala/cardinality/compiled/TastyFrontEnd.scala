@@ -8,6 +8,7 @@ import cardinality.capacity.Definition
 import cardinality.reporting.Report
 import cardinality.reporting.Report.Entry
 import cardinality.tasty.CompiledClasses
+import cardinality.types.{Traversals, Workers}
 import tastyquery.Contexts.*
 import tastyquery.Exceptions.MemberNotFoundException
 import tastyquery.Symbols.ClassSymbol
@@ -52,19 +53,25 @@ private[cardinality] object TastyFrontEnd {
               missed = failed.filterNot(_.contains("trying to add a second entry"))
               found
             }
-            // The closed world asks for the same listing, and for the classpath's classes no
-            // symbol stands for, only where a question is about a class outside the module.
-            val closed = new ClosedProgram(
-              own.distinct,
-              unloaded,
-              (dependencies, missed),
-              CompiledClasses.unnamed(classes.output),
-              CompiledClasses.unnamed(classes.classpath)
-            )
+            lazy val unnamed = CompiledClasses.unnamed(classes.output)
+            lazy val unnamedOutside = CompiledClasses.unnamed(classes.classpath)
             // A class file is read only for a class without TASTy that a type names.
             lazy val facts = CompiledClasses.javaFacts(classes)
-            val world = new World(own.toSet, closed, new DependencyClasses(c => facts(c)))
-            val answers = read(sources, own, new Inlines(own.toSet, dependencies), world)
+            def reader(): Reader = {
+              // The closed world asks for the same listing, and for the classpath's classes no
+              // symbol stands for, only where a question is about a class outside the module.
+              val closed = new ClosedProgram(
+                own.distinct,
+                unloaded,
+                (dependencies, missed),
+                unnamed,
+                unnamedOutside
+              )
+              val world = new World(own.toSet, closed, new DependencyClasses(c => facts(c)))
+              val stored = new Stored(world)
+              Reader(new Readings(world, stored, new Inlines(own.toSet, dependencies)), stored)
+            }
+            val answers = read(sources, own, () => CompiledClasses.preload(classes), () => reader())
             Rows(
               answers,
               (unloaded ++ missed).map(why => s"compiled class not read: $why")
@@ -82,13 +89,11 @@ private[cardinality] object TastyFrontEnd {
   private def read(
       sources: List[(String, String)],
       own: List[ClassSymbol],
-      inlines: Inlines,
-      world: World
+      preload: () => Unit,
+      reader: () => Reader
   )(using Context): List[Either[Report.Error, Report.Source]] = {
     // A class file is listed under its class's and its object's name: each class once.
     val trees = own.distinct.flatMap(_.tree).groupBy(_.pos.sourceFile.path)
-    val stored = new Stored(world)
-    val measure = rowsOf(new Readings(world, stored, inlines), stored)
     // Each compiled path belongs to the source that shares most of it (`Exp.scala` against
     // `lib/Exp.scala`), and a source is read from the one compiled path that belongs to it. Two
     // sources that share as much of a compiled path are not told apart: neither is read from it.
@@ -99,24 +104,47 @@ private[cardinality] object TastyFrontEnd {
         case _               => None
       }
     }
-    sources.map { (path, text) =>
+    val targets = sources.map { (path, text) =>
       def error(why: String) = Left(Report.Error(path, why))
       owners.getOrElse(Some(path), Nil) match {
         case List(compiled) =>
-          // A tree this reading cannot walk costs its source, said, not the report.
-          try measure(new Source(path, text), trees(compiled))
-          catch { case NonFatal(failure) => error(s"compiled classes not read: $failure") }
+          attempt(rowsOf(new Source(path, text), trees(compiled))).left.map(Report.Error(path, _))
         case Nil if owners.getOrElse(None, Nil).exists(shared(path, _) > 0) =>
           error("compiled classes not told apart from another source's")
         // A source that defines nothing has no classes and no rows; one that defines something
         // and has no classes was not compiled.
-        case Nil if Defining.findFirstIn(text).isEmpty => Right(Report.Source(path, Nil, Nil))
+        case Nil if Defining.findFirstIn(text).isEmpty => Right(Nil)
         case Nil                                       => error(Uncompiled)
         case several                                   =>
           error(s"compiled from more than one source: ${several.sorted.mkString(", ")}")
       }
     }
+    // A row is a thread's work, not a source: one source may hold most of the rows' cost.
+    val rows = targets.flatMap(_.getOrElse(Nil))
+    if (Workers.shared(rows)) preload()
+    val found = rows
+      .zip(Workers.map(rows)(reader)((reader, row) => attempt(Right(reader.read(row)))))
+      .groupMap((row, _) => row.source.path)(_._2)
+    sources.zip(targets).map {
+      case ((path, _), target) =>
+        for {
+          _ <- target
+          read <- Traversals
+            .sequence(found.getOrElse(path, Nil))
+            .left
+            .map(Report.Error(path, _))
+        } yield Report.Source(
+          path,
+          read.collect { case d: Definition => d },
+          read.collect { case e: Entry => e }
+        )
+    }
   }
+
+  // A tree this reading cannot walk costs its source, said, not the report.
+  private def attempt[A](read: => Either[String, A]): Either[String, A] =
+    try read
+    catch { case NonFatal(failure) => Left(s"compiled classes not read: $failure") }
 
   // A keyword that starts a definition; in a comment or a string it counts too, which only keeps
   // the error.
@@ -144,53 +172,60 @@ private[cardinality] object TastyFrontEnd {
         Left(s"a member the classpath does not hold: ${missing.name}")
     }
 
-  private def rowsOf(readings: Readings, stored: Stored)(source: Source, trees: List[ClassDef])(
-      using Context
-  ): Either[Report.Error, Report.Source] = {
+  // A row to read, and the source it is of.
+  final private case class Row(source: Source, target: Targets.Defined | Targets.Method)
+
+  private def rowsOf(source: Source, trees: List[ClassDef])(using
+      Context
+  ): Either[String, List[Row]] = {
     val (methods, definitions, stale) = Targets.of(source, trees)
-    if (stale.nonEmpty)
-      Left(
-        Report.Error(
-          source.path,
-          s"compiled classes do not match the source: ${stale.mkString(", ")}"
-        )
+    Either.cond(
+      stale.isEmpty,
+      (definitions ++ methods).map(Row(source, _)),
+      s"compiled classes do not match the source: ${stale.mkString(", ")}"
+    )
+  }
+
+  // One reading of the program, which keeps what it reads: each thread has its own.
+  final private class Reader(readings: Readings, stored: Stored) {
+
+    def read(row: Row): Definition | Entry = row.target match {
+      case defined: Targets.Defined => definition(defined)
+      case method: Targets.Method   => entry(row.source, method)
+    }
+
+    private def definition(defined: Targets.Defined): Definition = {
+      val (row, estimated) =
+        Estimates.collecting(reading(stored.row(defined.kind, defined.tree)))
+      Definition(
+        defined.name,
+        defined.kind,
+        defined.params,
+        row.toOption.flatMap(_.size),
+        row
+          .fold(why => List(Definition.Unbound.Refusal(s"$Uncovered: $why")), _.unbound)
+          .map(spelled),
+        defined.tree.pos.startLine + 1,
+        row.toOption
+          .filter(r => r.unbound.isEmpty || formula(r).nonEmpty)
+          .fold(Nil)(_ => estimated),
+        row.toOption.flatMap(formula)
       )
-    else
-      Right(
-        Report.Source(
-          source.path,
-          definitions.map { defined =>
-            val (row, estimated) =
-              Estimates.collecting(reading(stored.row(defined.kind, defined.tree)))
-            Definition(
-              defined.name,
-              defined.kind,
-              defined.params,
-              row.toOption.flatMap(_.size),
-              row
-                .fold(why => List(Definition.Unbound.Refusal(s"$Uncovered: $why")), _.unbound)
-                .map(spelled),
-              defined.tree.pos.startLine + 1,
-              row.toOption
-                .filter(r => r.unbound.isEmpty || formula(r).nonEmpty)
-                .fold(Nil)(_ => estimated),
-              row.toOption.flatMap(formula)
-            )
-          },
-          methods.map { method =>
-            val read = reading(readings.method(method.measured))
-            Entry(
-              source.path,
-              method.name,
-              source.signature(method.shown),
-              method.shown.pos.startLine + 1,
-              method.kind,
-              spelled(read.fold(why => Count.Unresolved(List(s"$Uncovered: $why")), _._1)),
-              read.fold(_ => Nil, _._2)
-            )
-          }
-        )
+    }
+
+    private def entry(source: Source, method: Targets.Method): Entry = {
+      val read = reading(readings.method(method.measured))
+      Entry(
+        source.path,
+        method.name,
+        source.signature(method.shown),
+        method.shown.pos.startLine + 1,
+        method.kind,
+        spelled(read.fold(why => Count.Unresolved(List(s"$Uncovered: $why")), _._1)),
+        read.fold(_ => Nil, _._2)
       )
+    }
+
   }
 
   // A decided row whose only reasons are type parameters it is written under, as the formula the

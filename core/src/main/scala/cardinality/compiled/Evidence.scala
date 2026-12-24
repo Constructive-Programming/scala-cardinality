@@ -6,7 +6,7 @@ import cardinality.analysis.{Estimates, StdlibModel}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.{ClassSymbol, Symbol, TermSymbol}
-import tastyquery.Trees.{ClassDef, DefDef, Import, Tree, ValDef, ValOrDefDef}
+import tastyquery.Trees.{ClassDef, Import, Tree, ValDef, ValOrDefDef}
 import tastyquery.Types.{AppliedType, Type, TypeLambda, TypeRef}
 
 /** The anonymous contextual parameters implicit search finds for a definition (`Readings`): a
@@ -52,17 +52,10 @@ final private[compiled] class Evidence(using Context) {
     }
     def clauses(tpe: Type): Option[List[Type]] = tpe.dealias match {
       case applied: AppliedType if functionResult(applied) =>
-        val types = applied.args.collect { case t: Type => t }
-        Option
-          .when(types.sizeIs == applied.args.size)(types)
-          .flatMap(ts => clauses(ts.last).map(ts.init ++ _))
+        World.proper(applied.args).toOption.flatMap(ts => clauses(ts.last).map(ts.init ++ _))
       case other => Option.unless(functionResult(other))(Nil)
     }
-    val body = tree match {
-      case d: DefDef => d.rhs
-      case v: ValDef => v.rhs
-    }
-    body.map(literals).filter(_.nonEmpty).orElse(clauses(result))
+    World.rhs(tree).map(literals).filter(_.nonEmpty).orElse(clauses(result))
   }
 
   // Whether search tells each anonymous parameter apart from every other contextual candidate it
@@ -219,7 +212,7 @@ private object Evidence {
       owner.owner.asClass
         .getDecl(parameter.name)
         .collect { case field: TermSymbol if field.isParamAccessor => field.declaredType }
-        .collect { case tpe: Type => tpe }
+        .flatMap(World.valued)
   }
 
   // A type lambda's result: two constructors are related only where what they give is.

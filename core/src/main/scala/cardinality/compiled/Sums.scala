@@ -449,7 +449,7 @@ private[compiled] object Sums {
   private def clauseNames(clause: Tree, parent: ClassSymbol)(using Context): Boolean = {
     val named = clause match {
       case tree: TypeTree => Some(tree.toType)
-      case term: TermTree => Some(term.tpe).collect { case tpe: Type => tpe }
+      case term: TermTree => World.valued(term.tpe)
       case _              => None
     }
     !clause.pos.isZeroExtent && named.flatMap(World.classNamed).contains(parent)

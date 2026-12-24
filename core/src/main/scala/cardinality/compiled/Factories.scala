@@ -2,10 +2,9 @@ package cardinality.compiled
 
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Shape
-import cardinality.analysis.inhabitation.{Card, ClosedSpaces, Natural}
+import cardinality.analysis.inhabitation.{Card, Natural}
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
-import tastyquery.Traversers.TreeTraverser
 import tastyquery.Trees.*
 
 /** Rule B for a final class no constructor callable from the site builds (v1.md §2, register D42):
@@ -43,7 +42,7 @@ final private[compiled] class Factories(world: World)(using Context) {
       shapes
         .inputs(parameters, env)
         .toOption
-        .flatMap(read => ClosedSpaces.count(Shape.Product(read)))
+        .flatMap(read => Shape.Product(read).space)
     val made = builders(tree, site)
     val fields = telling(tree, site)
     if (made.isEmpty)
@@ -207,19 +206,13 @@ final private[compiled] class Factories(world: World)(using Context) {
   // a default argument's, whether or not public code reaches the mention.
   private def mentionedOutside(c: ClassSymbol): Set[Symbol] = mentions.getOrElseUpdate(
     c, {
-      val found = Set.newBuilder[Symbol]
-      val outside = new TreeTraverser {
-        override def traverse(tree: Tree): Unit = tree match {
-          case k: ClassDef if k.symbol == c => ()
-          case other                        =>
-            found ++= World.named(other)
-            super.traverse(other)
-        }
-      }
-      world.module.filter(_.owner.isPackage).flatMap(_.tree).foreach(outside.traverse)
-      found.result()
+      val inside = Factories.names(c.tree.filter(_ => world.ofModule(c)))
+      named.collect { case (s, count) if count > inside.getOrElse(s, 0) => s }.toSet
     }
   )
+
+  // How often the module names each symbol.
+  private lazy val named = Factories.names(world.module.filter(_.owner.isPackage).flatMap(_.tree))
 
   private val mentions = scala.collection.mutable.Map.empty[ClassSymbol, Set[Symbol]]
 
@@ -372,16 +365,13 @@ private[compiled] object Factories {
     }
 
   // The symbols a tree names.
-  private def mentioned(tree: Tree)(using Context): Set[Symbol] = {
-    val found = Set.newBuilder[Symbol]
-    new TreeTraverser {
-      override def traverse(tree: Tree): Unit = {
-        found ++= World.named(tree)
-        super.traverse(tree)
-      }
-    }.traverse(tree)
-    found.result()
-  }
+  private def mentioned(tree: Tree)(using Context): Set[Symbol] = names(List(tree)).keySet
+
+  // How often trees name each symbol.
+  private def names(trees: Iterable[Tree])(using Context): Map[Symbol, Int] =
+    trees.toList
+      .flatMap(World.collected(_)(Function.unlift(World.named)))
+      .groupMapReduce(s => s: Symbol)(_ => 1)(_ + _)
 
   // Whether a body's result constructs `c`, through at most `depth` delegating calls.
   private def constructs(body: TermTree, c: ClassSymbol, depth: Int)(using Context): Boolean =
@@ -394,16 +384,11 @@ private[compiled] object Factories {
 
   // A direct construction: `new C(…)` (applied to types and clauses), or a case class's `apply`.
   private def builds(term: TermTree, c: ClassSymbol)(using Context): Boolean = {
-    def creator(fun: TermTree): Boolean = fun match {
-      case Apply(inner, _)     => creator(inner)
-      case TypeApply(inner, _) => creator(inner)
+    def creator = Reentry.unapplied(term)._1 match {
       case Select(New(tpt), _) => World.classNamed(tpt.toType).contains(c)
       case _                   => false
     }
-    term match {
-      case _: Apply => creator(term) || callee(term).exists(applies(_, c))
-      case _        => false
-    }
+    term.isInstanceOf[Apply] && (creator || callee(term).exists(applies(_, c)))
   }
 
   // A case class's synthetic `apply` in its companion.
@@ -412,12 +397,8 @@ private[compiled] object Factories {
       c.companionClass.contains(method.owner)
 
   // The method a call runs, where the tree names it.
-  private def callee(term: TermTree)(using Context): Option[TermSymbol] = term match {
-    case Apply(fun, _)                => callee(fun)
-    case TypeApply(fun, _)            => callee(fun)
-    case reference: TermReferenceTree => World.named(reference).filter(_.isMethod)
-    case _                            => None
-  }
+  private def callee(term: TermTree)(using Context): Option[TermSymbol] =
+    World.named(Reentry.unapplied(term)._1).filter(_.isMethod)
 
   // The terms a body may evaluate to: its result through blocks, local `val`s and branches.
   private def results(term: TermTree, locals: Map[Symbol, TermTree])(using

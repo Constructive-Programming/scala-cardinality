@@ -1,6 +1,6 @@
 package cardinality.analysis.resolution
 
-import cardinality.analysis.inhabitation.{Card, ClosedSpaces, Inhabitation}
+import cardinality.analysis.inhabitation.{Card, Inhabitation}
 
 import Inhabitation.Shape
 
@@ -94,7 +94,7 @@ private[cardinality] object TopTypes {
     case Shape.Product(fields)                             => fields.forall(terminalGoal)
     case Shape.Function(_, result) if terminalGoal(result) => true
     case other                                             =>
-      ClosedSpaces.count(other).exists(_.isOne)
+      other.space.exists(_.isOne)
   }
 
 }

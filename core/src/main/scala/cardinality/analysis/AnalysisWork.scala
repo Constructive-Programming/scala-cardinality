@@ -1,9 +1,7 @@
 package cardinality.analysis
 
 /** Step fuel for one count: each solver step costs one, and a count with none left stops. */
-final private[cardinality] class AnalysisWork(quota: Long) {
-
-  private var remaining = quota
+final private[cardinality] class AnalysisWork(private var remaining: Long) {
 
   def step(operation: String): Unit = {
     if (remaining == 0) throw AnalysisWork.Exhausted(operation)

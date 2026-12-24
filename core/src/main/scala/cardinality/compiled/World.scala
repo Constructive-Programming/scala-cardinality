@@ -1,6 +1,9 @@
 package cardinality.compiled
 
+import scala.collection.mutable
+
 import cardinality.types.Traversals
+import cats.syntax.traverse.toTraverseOps
 import tastyquery.Contexts.*
 import tastyquery.Modifiers
 import tastyquery.Modifiers.Visibility
@@ -25,10 +28,15 @@ final private[compiled] class World(
   def module: Set[ClassSymbol] = own
 
   /** Whether a symbol is the module's: one of its top-level classes, or inside one. */
-  def ofModule(symbol: Symbol): Boolean = World.owners(symbol).exists {
-    case c: ClassSymbol => own(c)
-    case _              => false
-  }
+  def ofModule(symbol: Symbol): Boolean = symbol != null && inModule.getOrElseUpdate(
+    symbol,
+    symbol match {
+      case c: ClassSymbol if own(c) => true
+      case _                        => ofModule(symbol.owner)
+    }
+  )
+
+  private val inModule = mutable.Map.empty[Symbol, Boolean]
 
   /** The fully qualified name of a top-level class of the standard library or the JDK
     * (`World.standard`) that the module does not compile itself: the only names the standard model
@@ -41,8 +49,14 @@ final private[compiled] class World(
     * evaluates something that always throws. The measured member's own initializer, `site`'s, is
     * the choice being counted, and is not read.
     */
-  def unbuilt(c: ClassSymbol, site: Option[Symbol] = None): Boolean =
-    templates(c).exists(Bodies.alwaysThrows(_, site.flatMap(_.tree)))
+  def unbuilt(c: ClassSymbol, site: Option[Symbol] = None): Boolean = {
+    // Only a `val`'s initializer runs when the class is built.
+    val initializer = site.flatMap(_.tree).collect { case v: ValDef => v }
+    def read = templates(c).exists(Bodies.alwaysThrows(_, initializer))
+    if (initializer.isEmpty) unbuiltOf.getOrElseUpdate(c, read) else read
+  }
+
+  private val unbuiltOf = mutable.Map.empty[ClassSymbol, Boolean]
 
   /** The templates of the module a class's construction runs: its own and its ancestors'. */
   def templates(c: ClassSymbol): List[ClassDef] = c.linearization.filter(ofModule).flatMap(_.tree)
@@ -52,6 +66,9 @@ final private[compiled] class World(
     val below = closed.subclasses(c)
     below.any || !below.complete
   }
+
+  /** Whether a class is concrete and no class of the program extends it: written `final` or not. */
+  def closedClass(c: ClassSymbol): Boolean = !c.isAbstractClass && !extended(c)
 
   /** Whether a type is the singleton of a static object that is built: one value, whatever the
     * object holds.
@@ -83,13 +100,13 @@ final private[compiled] class World(
       }
     )
 
-  private val idleness = scala.collection.mutable.Map.empty[(ClassSymbol, Symbol), Boolean]
+  private val idleness = mutable.Map.empty[(ClassSymbol, Symbol), Boolean]
 
   /** Whether a class of the program that extends `c` is never built, its own initializers read. */
   def unbuiltBelow(c: ClassSymbol): Boolean =
     unbuiltBelowOf.getOrElseUpdate(c, below(c).exists(_.exists(unbuilt(_))))
 
-  private val unbuiltBelowOf = scala.collection.mutable.Map.empty[ClassSymbol, Boolean]
+  private val unbuiltBelowOf = mutable.Map.empty[ClassSymbol, Boolean]
 
   /** The classes of the program that extend `c`, where they are all known and read. */
   def below(c: ClassSymbol): Option[List[ClassSymbol]] = {
@@ -262,7 +279,7 @@ private[compiled] object World {
   /** Whether a class is one whose members every value has (`Any`, `Matchable`, `AnyVal` and the
     * compiler's parents of a case class), which call nothing back.
     */
-  def universal(owner: Symbol): Boolean = Universal(owner.displayFullName)
+  def universal(owner: Symbol): Boolean = Universal.contains(owner)
 
   /** Whether a symbol is declared in the standard library or the JDK's `java` packages, which the
     * standard model reads: the `scala` package and the subpackages the standard library declares (a
@@ -325,7 +342,18 @@ private[compiled] object World {
   val Memberless: Set[String] =
     Set("java.lang.Object", "scala.Product", "scala.Equals", "java.io.Serializable")
 
-  private val Universal = Memberless ++ Set("scala.Any", "scala.Matchable", "scala.AnyVal")
+  private val Universal = new Names(
+    Memberless ++ Set("scala.Any", "scala.Matchable", "scala.AnyVal")
+  )
+
+  /** Fully qualified names, a symbol's simple name read first: its full one is built each time. */
+  final class Names(full: Set[String]) {
+    private val simple = full.map(_.split('.').last)
+
+    def contains(symbol: Symbol): Boolean =
+      simple(symbol.name.toString) && full(symbol.displayFullName)
+
+  }
 
   /** The classes a class inherits members from: `Any`, `Object`, `AnyVal` and the compiler's own
     * parents of a case class declare none a count reads.
@@ -342,8 +370,10 @@ private[compiled] object World {
     val above = ancestors(c)
     scala.util
       .Try((c :: above).exists { k =>
-        above.exists { ancestor =>
-          val bases = k.parents.flatMap(_.baseType(ancestor))
+        val parents = k.parents
+        // One parent (beside `Object`, in every class) gives each ancestor one type.
+        parents.sizeIs > 1 && above.exists { ancestor =>
+          val bases = parents.flatMap(_.baseType(ancestor))
           bases.exists(!_.isSameType(bases.head))
         }
       })
@@ -486,11 +516,14 @@ private[compiled] object World {
   def isConstructor(symbol: Symbol): Boolean = symbol.name == nme.Constructor
 
   /** Every class a tree declares, itself included, at any depth. */
-  def classes(tree: Tree): List[ClassDef] = {
-    val found = List.newBuilder[ClassDef]
+  def classes(tree: Tree): List[ClassDef] = collected(tree) { case c: ClassDef => c }
+
+  /** What `read` gives each tree inside a tree, itself included, in order. */
+  def collected[A](tree: Tree)(read: PartialFunction[Tree, A]): List[A] = {
+    val found = List.newBuilder[A]
     new TreeTraverser {
       override def traverse(tree: Tree): Unit = {
-        found ++= Option(tree).collect { case c: ClassDef => c }
+        found ++= Option(tree).collect(read)
         super.traverse(tree)
       }
     }.traverse(tree)
@@ -501,11 +534,14 @@ private[compiled] object World {
   def tree(c: ClassSymbol): Either[String, ClassDef] =
     c.tree.toRight(s"a class without TASTy: ${c.displayFullName}")
 
+  /** A term's type where it is a value's, no method's or package's. */
+  def valued(tpe: TermType): Option[Type] = Some(tpe).collect { case value: Type => value }
+
   /** Type arguments that are types: a wildcard is not read. */
   def proper(arguments: List[TypeOrWildcard]): Either[String, List[Type]] =
-    arguments.foldRight[Either[String, List[Type]]](Right(Nil)) {
-      case (tpe: Type, rest) => rest.map(tpe :: _)
-      case _                 => Left("a wildcard type argument")
+    arguments.traverse {
+      case tpe: Type => Right(tpe)
+      case _         => Left("a wildcard type argument")
     }
 
   /** The first symbol a type as it is written names that passes `test`: through its prefix (a
@@ -517,17 +553,10 @@ private[compiled] object World {
   def mentioned(tpe: TypeOrWildcard, test: Symbol => Boolean)(using Context): Option[Symbol] = {
     def first(types: TypeOrWildcard*) = types.iterator.flatMap(mentioned(_, test)).nextOption()
     tpe match {
-      case ref: TypeRef =>
+      case ref: NamedType =>
         ref.optSymbol
           .filter(test)
           .orElse(ref.prefix match {
-            case prefix: Type => mentioned(prefix, test)
-            case _            => None
-          })
-      case path: TermRef =>
-        path.optSymbol
-          .filter(test)
-          .orElse(path.prefix match {
             case prefix: Type => mentioned(prefix, test)
             case _            => None
           })

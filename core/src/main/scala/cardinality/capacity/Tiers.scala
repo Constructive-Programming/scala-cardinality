@@ -1,19 +1,37 @@
 package cardinality.capacity
 
+/** A tier of a count, lowest first, as a report prints it: finite, `ω`, every finite power of ω
+  * above one (`ωⁿ`), and `ε₀`.
+  */
+enum Tier(val name: String) {
+  case Finite extends Tier("")
+  case Omega extends Tier("ω")
+  case Power extends Tier("ωⁿ")
+  case Epsilon extends Tier("ε₀")
+
+  /** This tier's coordinate, of a count's in the tiers' order. */
+  def of[C](coordinates: IndexedSeq[C]): C = coordinates(ordinal)
+}
+
+object Tier {
+  given Ordering[Tier] = Ordering.by(_.ordinal)
+
+  val rising: IndexedSeq[Tier] = values.toIndexedSeq
+  val falling: List[Tier] = values.toList.reverse
+
+  /** The infinite tiers, highest first. */
+  val infinite: List[Tier] = falling.init
+}
+
 /** The tier rules both counting algebras share (docs/plans/omega-polynomials.md): a count is
   * `a·ε₀ + b·P + c·ω + n`, where `P` (printed `ωⁿ`) stands for every finite power of ω above one.
   * Each algebra keeps its own coefficients — `Size` a rounded `FinitePart`, `Card` an exact
   * `Natural` — and hands their operations in as a `Coefficients`; the tiers multiply here, once.
   *
-  * Coordinates are indexed by tier, finite first: `Finite`, `Omega`, `Power`, `Epsilon`.
+  * Coordinates are in the order of the tiers (`Tier.of`), finite first.
   */
 private[cardinality] object Tiers {
-
-  val Finite = 0
-  val Omega = 1
-  val Power = 2
-  val Epsilon = 3
-  val Count = 4
+  import Tier.*
 
   /** What a carrier's coefficients do: the semiring the bilinear product runs over. */
   trait Coefficients[C] {
@@ -27,10 +45,10 @@ private[cardinality] object Tiers {
 
   /** A count over the tiers: its coordinates, finite first, and its `ωⁿ` term's degree. */
   final case class Poly[C](coordinates: IndexedSeq[C], powerDegree: Int) {
-    def finite: C = coordinates(Finite)
-    def omega: C = coordinates(Omega)
-    def power: C = coordinates(Power)
-    def epsilon: C = coordinates(Epsilon)
+    def finite: C = Finite.of(coordinates)
+    def omega: C = Omega.of(coordinates)
+    def power: C = Power.of(coordinates)
+    def epsilon: C = Epsilon.of(coordinates)
     def held: Int = powerDegree.max(MinPower)
   }
 
@@ -67,7 +85,7 @@ private[cardinality] object Tiers {
   /** The tier of a product of two tiers: one is the identity, `ε₀` absorbs every infinite tier, and
     * any other two infinite tiers make a finite power above one, `P`.
     */
-  def product(a: Int, b: Int): Int =
+  def product(a: Tier, b: Tier): Tier =
     if (a == Finite) b
     else if (b == Finite) a
     else if (a == Epsilon || b == Epsilon) Epsilon
@@ -75,20 +93,20 @@ private[cardinality] object Tiers {
 
   /** The bilinear product: every pair of coefficients multiplies, and adds into its tier. */
   def times[C](a: IndexedSeq[C], b: IndexedSeq[C])(using c: Coefficients[C]): IndexedSeq[C] = {
-    val out = Array.fill[Any](Count)(c.zero)
+    val out = Array.fill[Any](Tier.rising.size)(c.zero)
     for {
-      i <- 0 until Count if !c.isZero(a(i))
-      j <- 0 until Count if !c.isZero(b(j))
+      i <- Tier.rising if !c.isZero(i.of(a))
+      j <- Tier.rising if !c.isZero(j.of(b))
     } {
-      val k = product(i, j)
-      out(k) = c.add(out(k).asInstanceOf[C], c.mul(a(i), b(j)))
+      val k = product(i, j).ordinal
+      out(k) = c.add(out(k).asInstanceOf[C], c.mul(i.of(a), j.of(b)))
     }
     out.toIndexedSeq.map(_.asInstanceOf[C])
   }
 
   /** `a ^ k` for an exact `k ≥ 2`, by repeated squaring: a huge exponent costs its bit length. */
   def power[C](a: IndexedSeq[C], k: BigInt)(using c: Coefficients[C]): IndexedSeq[C] = {
-    var result = unit[C]
+    var result = unit(Finite)
     var base = a
     var rest = k
     while (rest > 0) {
@@ -99,23 +117,24 @@ private[cardinality] object Tiers {
     result
   }
 
-  def unit[C](using c: Coefficients[C]): IndexedSeq[C] =
-    IndexedSeq(c.one, c.zero, c.zero, c.zero)
+  /** One unit of a tier. */
+  def unit[C](tier: Tier)(using c: Coefficients[C]): IndexedSeq[C] =
+    Tier.rising.map(i => if (i == tier) c.one else c.zero)
 
   /** The tiers a power `a ^ k` holds for every exact `k ≥ 2`: those of `a²`. */
-  def presentInPowers[C](a: IndexedSeq[C])(using c: Coefficients[C]): Set[Int] = {
+  def presentInPowers[C](a: IndexedSeq[C])(using c: Coefficients[C]): Set[Tier] = {
     val square = times(a, a)
-    (0 until Count).filterNot(i => c.isZero(square(i))).toSet
+    Tier.rising.filterNot(i => c.isZero(i.of(square))).toSet
   }
 
   /** The highest tier with a coefficient, if any infinite one has. */
-  def top[C](a: IndexedSeq[C])(using c: Coefficients[C]): Int =
-    (Epsilon to Finite by -1).find(i => !c.isZero(a(i))).getOrElse(Finite)
+  def top[C](a: IndexedSeq[C])(using c: Coefficients[C]): Tier =
+    Tier.falling.find(i => !c.isZero(i.of(a))).getOrElse(Finite)
 
   /** The tier a growing coordinate at `tier` reaches in the limit: `ω·tier` (finite to ω, ω to `P`;
     * `P` and `ε₀` keep theirs).
     */
-  def above(tier: Int): Int = product(Omega, tier)
+  def above(tier: Tier): Tier = product(Omega, tier)
 
   /** The tier of a finite base `b ≥ 2` over an infinite exponent `e`. With `e = cω + n`,
     * `b^e = ω^c · b^n`: the ω tier for `c = 1`, `P` above; an exponent reaching `P` or `ε₀` gives
@@ -123,9 +142,9 @@ private[cardinality] object Tiers {
     * functions out of each summand: `Boolean^(String | Vector[Int]) = ω · ω = P`. The caller
     * multiplies the unit by `b^n`.
     */
-  def overInfinite[C](exponent: IndexedSeq[C])(using c: Coefficients[C]): Int =
-    if (!c.isZero(exponent(Power)) || !c.isZero(exponent(Epsilon))) Epsilon
-    else if (c.isOne(exponent(Omega))) Omega
+  def overInfinite[C](exponent: IndexedSeq[C])(using c: Coefficients[C]): Tier =
+    if (!c.isZero(Power.of(exponent)) || !c.isZero(Epsilon.of(exponent))) Epsilon
+    else if (c.isOne(Omega.of(exponent))) Omega
     else Power
 
   /** The least `ωⁿ` degree, `ω²`. */
@@ -140,16 +159,13 @@ private[cardinality] object Tiers {
     * `ωⁿ`, unbounded at ε₀.
     */
   def degree[C](a: IndexedSeq[C], powerDegree: Int)(using c: Coefficients[C]): Int =
-    if (!c.isZero(a(Epsilon))) Unbounded
-    else if (!c.isZero(a(Power))) powerDegree
-    else if (!c.isZero(a(Omega))) 1
+    if (!c.isZero(Epsilon.of(a))) Unbounded
+    else if (!c.isZero(Power.of(a))) powerDegree
+    else if (!c.isZero(Omega.of(a))) 1
     else 0
 
   // The `ωⁿ` degree a summand brings: none below the tier.
   private def held[C](p: Poly[C])(using c: Coefficients[C]): Int =
     if (c.isZero(p.power)) MinPower else p.powerDegree
-
-  /** The tier marker as a report prints it. */
-  val Names: IndexedSeq[String] = IndexedSeq("", "ω", "ωⁿ", "ε₀")
 
 }

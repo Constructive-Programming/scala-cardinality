@@ -44,7 +44,8 @@ final private[compiled] class Matches(using Context) {
 
   private def build(tree: Tree): List[Tree] = {
     val calls = Try(inserted(tree)(using tree.pos)).getOrElse(Nil)
-    if (calls.nonEmpty) built.put(tree, calls): Unit
+    // A match binds its variables once, whatever it calls; other trees that call nothing are many.
+    if (calls.nonEmpty || tree.isInstanceOf[Match]) built.put(tree, calls): Unit
     calls
   }
 
@@ -71,7 +72,7 @@ final private[compiled] class Matches(using Context) {
     case TypeTest(body, _)  => matched(body, scrutinee)
     case Alternative(trees) => trees.flatMap(matched(_, scrutinee))
     case ExprPattern(value) =>
-      val typed = Try(scrutinee.tpe.widenTermRef).toOption.collect { case tpe: Type => tpe }
+      val typed = Try(scrutinee.tpe.widenTermRef).toOption.flatMap(World.valued)
       (equality(value) ++ select(value, "==").filter(m =>
         !ofAny(m, "==") && typed.exists(takes(m, _))
       ))
@@ -114,14 +115,8 @@ final private[compiled] class Matches(using Context) {
       if (sequence) elements(base, count)
       else if (got.isEmpty || count == 1) (Nil, List.fill(count)(got))
       else (selectors(base), selectors(base).map(List(_)))
-    (
-      Option
-        .when(got.nonEmpty)(select(result, "isEmpty", parameterless = true))
-        .toList
-        .flatten
-        ++ got ++ read,
-      yielded
-    )
+    val tested = if (got.isEmpty) Nil else select(result, "isEmpty", parameterless = true)
+    (tested ++ got ++ read, yielded)
   }
 
   // A sequence read for `count` patterns: what is selected, and what each pattern is matched against.
@@ -202,10 +197,7 @@ final private[compiled] class Matches(using Context) {
             case _ => Nil
           })
     }
-    Try(term.tpe.widenTermRef match {
-      case tpe: Type => of(tpe).distinct
-      case _         => Nil
-    }).getOrElse(Nil)
+    Try(World.valued(term.tpe.widenTermRef).toList.flatMap(of).distinct).getOrElse(Nil)
   }
 
 }

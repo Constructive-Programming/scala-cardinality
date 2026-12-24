@@ -111,7 +111,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   private def inherits(tree: ClassDef): Either[String, Unit] = {
     val c = tree.symbol
     val parents = World.ancestors(c)
-    val whole = fixed(c)
+    val whole = world.closedClass(c)
     val overriddenField = (c :: parents).flatMap(fields).find { field =>
       world.overriding(c, field) == ClosedProgram.Overriding.Supplied
     }
@@ -185,10 +185,6 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   private def free(c: ClassSymbol, member: TermSymbol): Boolean =
     member.isParamAccessor && member.owner != c && !passed(c, member.owner.asClass)
 
-  // `abstract final` is legal and implements nothing.
-  private def fixed(c: ClassSymbol): Boolean =
-    c.isModuleClass || (!c.isAbstractClass && !c.isTrait && world.finalClass(c))
-
   // The members a template that is not fixed inherits as it resolves them: each ancestor's member
   // no class nearer the template replaces (a universal marker's aside). None for a fixed one,
   // which implements all it inherits, and a `Left` where a signature is not read.
@@ -199,7 +195,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     scala.collection.mutable.Map.empty[ClassSymbol, Either[String, List[TermOrTypeSymbol]]]
 
   private def inheritedOf(c: ClassSymbol): Either[String, List[TermOrTypeSymbol]] =
-    if (fixed(c)) Right(Nil)
+    if (world.closedClass(c)) Right(Nil)
     // A parent two of its parents extend with other type arguments is read once by the
     // linearization: not read yet.
     else if (World.reachesTwice(c))
@@ -950,11 +946,7 @@ private[compiled] object Receivers {
   def deferred(member: TermSymbol)(using Context): Boolean =
     member.isGivenOrUsing && member.tree.exists {
       case definition: ValOrDefDef =>
-        val body = definition match {
-          case method: DefDef => method.rhs
-          case value: ValDef  => value.rhs
-        }
-        body.exists {
+        World.rhs(definition).exists {
           case reference: TermReferenceTree =>
             val named = reference.symbol
             named.name.toString == "deferred" && World.under(named, "scala.compiletime")

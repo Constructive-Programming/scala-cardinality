@@ -10,7 +10,10 @@ import tastyquery.Symbols.ClassSymbol
 private[compiled] object Equations {
 
   // A class of the module with its type parameters bound: a definition of a system.
-  final case class Instance(cls: ClassSymbol, arguments: List[Held])
+  final case class Instance(cls: ClassSymbol, arguments: List[Held]) {
+    // Every set and map of a system looks its classes up: each keeps its hash.
+    override lazy val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
+  }
 
   // A system's values so far, and the classes the fixed point left blocked. `cut` holds the pairs
   // `(k, c)` where the equation of `k` reads `c` as one value (an estimate, `Systems.system`), and

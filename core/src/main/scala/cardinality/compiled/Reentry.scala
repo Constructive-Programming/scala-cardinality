@@ -221,15 +221,13 @@ final private[compiled] class Reentry(world: World)(using Context) {
       case definition: DefDef if definition.symbol == measured => Some(false)
       case reference: TermReferenceTree if measures(reference) => Some(true)
       case tree if handsOut(tree)                              => Some(true)
-      case tree @ Select(_: This | _: Super, _) => Some(called(tree).forall(fromInstance))
-      case _: This                              => Some(true)
-      // A name that does not resolve may be anything (a package is no call).
-      case reference: Ident if unresolved(reference) => Some(true)
       // A member named alone is the instance's, or an object's (imported, or `Predef`'s `???`),
       // which is read as a selection on that object.
-      case reference: Ident if instanceMember(reference) =>
-        Some(called(reference).forall(fromInstance))
-      case _ => None
+      case tree if Reentry.onInstance(tree) => Some(called(tree).forall(fromInstance))
+      case _: This                          => Some(true)
+      // A name that does not resolve may be anything (a package is no call).
+      case reference: Ident if unresolved(reference) => Some(true)
+      case _                                         => None
     }
 
     // What any other node decides of itself (`calls`): a selection, an object's member, a `new`.
@@ -243,9 +241,6 @@ final private[compiled] class Reentry(world: World)(using Context) {
 
     def unresolved(reference: Ident): Boolean =
       !Try(reference.symbol).toOption.exists(_.isPackage) && called(reference).isEmpty
-
-    def instanceMember(reference: Ident): Boolean =
-      called(reference).exists(m => m.owner.isClass && !Reentry.objectMember(m))
 
     def selection(reference: TermReferenceTree): Boolean =
       reference.isInstanceOf[Select] || called(reference).exists(Reentry.objectMember)
@@ -396,7 +391,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
     // Read from fresh searches (each with its own `Reach`), the answer depends on the measured
     // member and the record's class alone.
     def handsMade: Boolean = {
-      val inputs = hasInputs
+      lazy val inputs = hasInputs
       def ofRecord(made: Made) = made.forall(_.exists { k =>
         Try(k.isSubClass(c) && (inputs || home.forall(h => mixes(k, h) || stateful(h))))
           .getOrElse(true)
@@ -575,7 +570,12 @@ final private[compiled] class Reentry(world: World)(using Context) {
   // Whether code outside the module may call `m`: it overrides a member of that code, or a class
   // of the program that inherits it has a parent outside the module declaring a member of its name,
   // which `m` implements there (`trait Half { def compare… }; object C extends Half with Ordering`).
-  private def calledOutside(m: TermSymbol): Boolean = Try(
+  private def calledOutside(m: TermSymbol): Boolean =
+    outsideCalls.getOrElseUpdate(m, Try(implementsOutside(m)).getOrElse(true))
+
+  private val outsideCalls = mutable.Map.empty[TermSymbol, Boolean]
+
+  private def implementsOutside(m: TermSymbol): Boolean =
     m.allOverriddenSymbols.exists(o => !world.ofModule(o)) || (m.owner match {
       case owner: ClassSymbol =>
         world.below(owner).forall { below =>
@@ -585,7 +585,6 @@ final private[compiled] class Reentry(world: World)(using Context) {
         }
       case _ => false
     })
-  ).getOrElse(true)
 
   // The classes a function literal of the module implements other than a function type (a single
   // abstract method conversion): its body runs where that method is called. `None` for one whose
@@ -888,12 +887,7 @@ private[compiled] object Reentry {
   private def onInstance(tree: Tree)(using Context): Boolean = tree match {
     case Select(_: This | _: Super, _) => true
     case reference: Ident              =>
-      World
-        .named(reference)
-        .exists(_.owner match {
-          case k: ClassSymbol => !k.isModuleClass
-          case _              => false
-        })
+      World.named(reference).exists(m => m.owner.isClass && !objectMember(m))
     case _ => false
   }
 
@@ -932,10 +926,11 @@ private[compiled] object Reentry {
     * member calls nothing back. (`World.universal`, which `callersOf` and `opens` read, also holds
     * `Product` and `Equals`: there the question is which members a count reads.)
     */
-  def silent(owner: Symbol): Boolean = Silent(owner.displayFullName)
+  def silent(owner: Symbol): Boolean = Silent.contains(owner)
 
-  private val Silent =
+  private val Silent = new World.Names(
     Set("scala.Any", "scala.Matchable", "scala.AnyVal", "java.lang.Object", "java.io.Serializable")
+  )
 
   /** How many members the search reads before it gives up. */
   val Reach = 200

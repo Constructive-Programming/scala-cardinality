@@ -39,36 +39,12 @@ private[cardinality] object ExistentialInputs {
       }
     }
 
-  private val collectedNames =
-    Shape.cata[(Boolean, Set[String]) => Set[String]] { (node, kids) => (includeBound, bound) =>
-      node match {
-        case Atom(id) =>
-          if (!includeBound && bound(id)) Set.empty else Set(id)
-        case Binders(ids) =>
-          (if (includeBound) ids.toSet else Set.empty[String]) ++
-            kids.head(includeBound, bound ++ ids)
-        case _ =>
-          kids.foldLeft(Set.empty[String])((acc, kid) => acc ++ kid(includeBound, bound))
-      }
-    }
-
-  // The atoms a node binds over its body: an existential's witnesses, a member's own binders.
-  private object Binders {
-
-    def unapply(node: Shape): Option[List[String]] = node match {
-      case Existential(witnesses, _) => Some(witnesses)
-      case Poly(binders, _)          => Some(binders.map(_.id))
-      case _                         => None
-    }
-
-  }
-
   /** Capture-avoiding rewriting of free atoms. Renaming is deterministic and scoped. */
   def mapAtoms(shape: Shape)(rewrite: Atom => Shape): Shape = {
-    val replacements = freeAtoms(shape).map(id => id -> rewrite(Atom(id))).toMap
-    val inserted = replacements.values.flatMap(freeAtoms).toSet
+    val replacements = shape.free.map(id => id -> rewrite(Atom(id))).toMap
+    val inserted = replacements.values.flatMap(_.free).toSet
     val reserved = scala.collection.mutable.Set.from(
-      names(shape) ++ replacements.values.flatMap(names)
+      shape.names ++ replacements.values.flatMap(_.names)
     )
     var alphaNumber = 0
     def freshName(): String = {
@@ -79,10 +55,5 @@ private[cardinality] object ExistentialInputs {
     }
     mappedAtoms.get(shape)(RewriteEnv(replacements, inserted, () => freshName()), Map.empty)
   }
-
-  def freeAtoms(shape: Shape): Set[String] = collectedNames.get(shape)(false, Set.empty)
-
-  /** Fresh allocation must avoid binders as well as free atoms. */
-  def names(shape: Shape): Set[String] = collectedNames.get(shape)(true, Set.empty)
 
 }

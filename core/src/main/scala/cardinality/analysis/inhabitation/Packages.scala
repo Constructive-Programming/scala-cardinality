@@ -1,5 +1,7 @@
 package cardinality.analysis.inhabitation
 
+import cats.syntax.all.*
+
 import Inhabitation.Shape
 import Shape.Atom
 
@@ -18,16 +20,10 @@ private[inhabitation] object Packages {
     * `target` itself.
     */
   def choices(env: List[Shape], target: Shape, bound: List[String], body: Shape): List[Shape] = {
-    val named = (env.flatMap(ExistentialInputs.freeAtoms) ++ ExistentialInputs.freeAtoms(
-      target
-    )).distinct.sorted
+    val named = (target :: env).flatMap(_.free).distinct.sorted
     bound
-      .foldLeft(List(Map.empty[String, Shape])) { (picked, witness) =>
-        for {
-          chosen <- picked
-          atom <- named
-        } yield chosen + (witness -> Atom(atom))
-      }
+      .traverse(witness => named.map(atom => witness -> Atom(atom)))
+      .map(_.toMap)
       .map(chosen => ExistentialInputs.mapAtoms(body)(atom => chosen.getOrElse(atom.id, atom)))
   }
 

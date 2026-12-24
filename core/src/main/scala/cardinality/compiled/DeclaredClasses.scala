@@ -1,7 +1,7 @@
 package cardinality.compiled
 
+import cardinality.analysis.inhabitation.Card
 import cardinality.analysis.inhabitation.Inhabitation.Shape
-import cardinality.analysis.inhabitation.{Card, ClosedSpaces}
 import cardinality.types.Traversals
 import tastyquery.Contexts.{defn, Context}
 import tastyquery.Modifiers.OpenLevel
@@ -132,16 +132,12 @@ final private[compiled] class DeclaredClasses(
       } yield shape
   }
 
-  // A class written `final`, or a concrete one nothing extends.
-  private def fixed(c: ClassSymbol): Boolean =
-    !c.isTrait && !c.isAbstractClass && (Shapes.isFinal(c) || !world.extended(c))
-
   private def recordRefusal(c: ClassSymbol, env: Env): Either[Unread, Unit] = {
     val refused = Shapes.unread(c.displayFullName)
     for {
       _ <- refused(
         // A family is read here only where its instances are all anonymous (`Sums`).
-        c.openLevel == OpenLevel.Sealed && !fixed(c) && !Shapes.isFamily(c),
+        c.openLevel == OpenLevel.Sealed && !world.closedClass(c) && !Shapes.isFamily(c),
         "of a sealed class"
       )
       _ <- refused(!World.ownSelf(c), "with a self type")
@@ -149,13 +145,13 @@ final private[compiled] class DeclaredClasses(
       // A concrete case class open to extension (closed world: a supplied subclass): not read
       // yet.
       _ <- refused(
-        c.isCaseClass && !c.isAbstractClass && !fixed(c),
+        c.isCaseClass && !c.isAbstractClass && !world.closedClass(c),
         "of a case class something extends"
       )
       // A subclass that is never built has no instance (D26), so what it overrides does not vary
       // across the instances of the class, trait or abstract class: not read yet.
       _ <- refused(
-        !fixed(c) && world.unbuiltBelow(c),
+        !world.closedClass(c) && world.unbuiltBelow(c),
         "of a class something extends that is never built"
       )
     } yield ()
@@ -178,12 +174,12 @@ final private[compiled] class DeclaredClasses(
     val refused = Shapes.unread(name)
     val public = World.callable(template.rhs.constr.symbol, site)
     for {
-      _ <- refused(!fixed(c) && !public, "with a restricted constructor")
+      _ <- refused(!world.closedClass(c) && !public, "with a restricted constructor")
       _ <- refused(public && hidden(template, site, read), Shapes.NoField)
       // A final class no constructor callable from the site builds is one of what the site may
       // call to build one, over the fields it observes (rule B).
       shape <-
-        if (fixed(c) && !public)
+        if (world.closedClass(c) && !public)
           factories.record(template, site, read, shapes)(receivers.record(template, site, read))
         else receivers.record(template, site, read)
     } yield shape
@@ -197,7 +193,8 @@ final private[compiled] class DeclaredClasses(
     val fieldNames = shown(template, site)
     val quiet = unread(template, site, read)
     !Shapes.parameters(template.rhs.constr).forall { p =>
-      fieldNames(p.name) || fixed(c) && observers.exposed(template, p.symbol, site, read) ||
+      fieldNames(p.name) || world
+        .closedClass(c) && observers.exposed(template, p.symbol, site, read) ||
       quiet.get(p.name.toString).exists(_.nonEmpty)
     } && Fallbacks.noField(c.displayFullName)
   }
@@ -230,7 +227,7 @@ final private[compiled] class DeclaredClasses(
         .parameters(template.rhs.constr)
         .collect {
           case p if !seen(p.symbol) && !factories.passed(template)(p) =>
-            p.name.toString -> of(p.tpt.toType, read).toOption.flatMap(ClosedSpaces.count)
+            p.name.toString -> of(p.tpt.toType, read).toOption.flatMap(_.space)
         }
         .toMap
     }

@@ -1,6 +1,7 @@
 package cardinality.analysis.inhabitation
 
 import scala.annotation.tailrec
+import scala.math.Ordering.Implicits.seqOrdering
 import scala.util.DynamicVariable
 
 /** An exact natural number, kept symbolic once it outgrows a literal.
@@ -121,20 +122,11 @@ object Natural {
       case (Pow(b1, e1), Pow(b2, e2)) =>
         val byBase = compare(b1, b2)
         if (byBase != 0) byBase else compare(e1, e2)
-      case (Prod(x), Prod(y)) => lexicographic(x, y)
-      case (Sum(x), Sum(y))   => lexicographic(x, y)
+      case (Prod(x), Prod(y)) => seqOrdering[List, Natural](using this).compare(x, y)
+      case (Sum(x), Sum(y))   => seqOrdering[List, Natural](using this).compare(x, y)
       case _                  => rank(a).compare(rank(b))
     }
 
-  }
-
-  @tailrec private def lexicographic(x: List[Natural], y: List[Natural]): Int = (x, y) match {
-    case (Nil, Nil)           => 0
-    case (Nil, _)             => -1
-    case (_, Nil)             => 1
-    case (h1 :: t1, h2 :: t2) =>
-      val byHead = order.compare(h1, h2)
-      if (byHead != 0) byHead else lexicographic(t1, t2)
   }
 
   private def rank(n: Natural): Int = n match {

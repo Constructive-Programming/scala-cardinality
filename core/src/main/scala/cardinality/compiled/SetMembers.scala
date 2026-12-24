@@ -23,10 +23,7 @@ private[compiled] object SetMembers {
     for {
       (ref, written, aliases) <- chain(refined)
       c <- ref.optSymbol.collect { case c: ClassSymbol if open(world, c) => c }
-      arguments <- Traversals.defined(written.map {
-        case t: Type => Some(t)
-        case _       => None
-      })
+      arguments <- World.proper(written).toOption
       set <- Traversals.defined(aliases.map((name, tpe) => members(c, refined, name, tpe)))
     } yield (c, arguments, set.flatten.toMap)
 

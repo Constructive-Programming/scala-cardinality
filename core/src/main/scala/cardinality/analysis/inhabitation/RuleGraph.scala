@@ -3,7 +3,8 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
-import cardinality.capacity.{FinitePart, Kleene, Size, Tiers, UnitSize}
+import cardinality.capacity.{FinitePart, Kleene, Size, Tier, Tiers, UnitSize}
+import cardinality.types.Graphs
 
 import Inhabitation.Count
 
@@ -161,20 +162,13 @@ final private[inhabitation] class Live(
   private def unfolded[V, C](root: Int)(count: (Rule, Int => V) => V)(using
       carrier: Kleene.Carrier[V, C]
   ): Option[V] = {
-    val zero = carrier.of(IndexedSeq.fill(Tiers.Count)(carrier.coefficients.zero), Tiers.MinPower)
+    val zero = carrier.of(Tier.rising.map(_ => carrier.coefficients.zero), Tiers.MinPower)
     val nodes = mutable.LinkedHashSet(root)
     walk(root, Walk(Step.Cycle, rules))(nodes ++= _.children)
     val successors = nodes.iterator.map(id => id -> rules(id).flatMap(_.children).toSet).toMap
-    def closure(from: Set[Int]): Set[Int] = {
-      val seen = mutable.Set.empty[Int]
-      val stack = mutable.Stack.from(from)
-      while (stack.nonEmpty) {
-        val id = stack.pop(); if (seen.add(id)) stack.pushAll(successors(id))
-      }
-      seen.toSet
-    }
-    val reaches = nodes.iterator.map(id => id -> closure(successors(id))).toMap
-    val groups = Kleene.Groups(nodes, reaches)
+    val reaches =
+      nodes.iterator.map(id => id -> Graphs.reachable(successors, successors(id))).toMap
+    val groups = new Kleene.Groups(nodes, reaches)
     @annotation.tailrec
     def step(
         values: Map[Int, V],
@@ -206,7 +200,7 @@ final private[inhabitation] class Live(
         step(values ++ evaluated ++ limits, grown, next, widened ++ limits.keySet, budget - 1)
       }
     }
-    step(Map.empty, Set.empty, Map.empty, Set.empty, Kleene.budget(nodes, groups))
+    step(Map.empty, Set.empty, Map.empty, Set.empty, groups.budget)
   }
 
   private def total(root: Int, quotients: List[String]): Count = {

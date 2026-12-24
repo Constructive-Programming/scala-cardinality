@@ -7,6 +7,7 @@ import java.util.Locale
 
 import scala.jdk.CollectionConverters.*
 
+import cardinality.capacity.Tier
 import cardinality.reporting.Report
 import cardinality.tasty.CompiledClasses
 
@@ -72,15 +73,15 @@ object CorpusRun {
   // Rows by kind. A method row reaches a tier (finite, ω, ωⁿ, ε₀) or is `?`; a stored value row
   // is one of those or `—` (an abstract type, with no size of its own).
   private def rows(report: Report): String = {
-    val names = Vector("finite", "omega", "power", "epsilon")
+    val names = Tier.rising.map(_.toString.toLowerCase)
     def kinds(found: List[String]) =
       (names :+ "?").map(k => s"$k=${found.count(_ == k)}").mkString(" ")
-    val methods = report.methods.map(_.count.tier.fold("?")(names))
+    val methods = report.methods.map(_.count.tier.fold("?")(_.toString.toLowerCase))
     val definitions = report.definitionRows.map { row =>
       (row.size, row.definition.size) match {
         case ("?", _)        => "?"
         case (_, None)       => "—"
-        case (_, Some(size)) => names(size.top)
+        case (_, Some(size)) => size.top.toString.toLowerCase
       }
     }
     s"sources=${report.sources.size} signatures=${methods.size} ${kinds(methods)} | " +

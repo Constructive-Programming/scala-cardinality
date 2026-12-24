@@ -3,6 +3,7 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
+import cardinality.types.Graphs
 
 import Inhabitation.{Binder, Binding, Count, Head, Shape}
 import Shape.*
@@ -20,7 +21,7 @@ final private[inhabitation] class GoalSolver(
 
   private val nodes = mutable.ArrayBuffer.empty[List[Rule]]
   private val memo = mutable.Map.empty[(List[Value], Shape), Int]
-  private val prepared = mutable.Map.empty[List[Value], (List[Value], EvidenceAnalysis.Context)]
+  private val prepared = mutable.Map.empty[List[Value], Reads]
   private val absurd = mutable.Map.empty[Int, Int]
   // The context each absurdity goal reads, and whether a context has a model (`ContextModels`).
   private val absurdContexts = mutable.Map.empty[Int, List[Value]]
@@ -38,12 +39,10 @@ final private[inhabitation] class GoalSolver(
   private val instanceNumbers = mutable.Map.empty[Shape, Int]
   // What a context supplies its polymorphic paths (PB5), read once per context.
   private val supplies = mutable.Map.empty[List[Shape], PolymorphicMembers.Supply]
-  // What each shape met reads as on its own, read once: a closed one's value space (`closedSplit`)
-  // and how deep each type constructor nests in one.
+  // The value space of each closed shape met (`closedSplit`), read once.
   private val spaces = mutable.Map.empty[Shape, Option[Card]]
   // The values of a declared type's key, read once.
   private val keyed = mutable.Map.empty[Shape, Option[Shape]]
-  private val nestings = mutable.Map.empty[Shape, Map[Head, Int]]
   private var witnessNumber = 0
   private var work = 0
   private var depth = 0
@@ -51,9 +50,9 @@ final private[inhabitation] class GoalSolver(
   private var largest = Map.empty[Head, Int]
 
   def run(bindings: List[Binding], result: Shape): Count = {
-    largest = (result :: bindings.map(_.shape)).flatMap(nests).groupMapReduce(_._1)(_._2)(math.max)
-    reservedAtoms ++= bindings.flatMap(binding => ExistentialInputs.names(binding.shape))
-    reservedAtoms ++= ExistentialInputs.names(result)
+    largest = Shape.nesting(result :: bindings.map(_.shape))
+    reservedAtoms ++= bindings.flatMap(_.shape.names)
+    reservedAtoms ++= result.names
     labels ++= bindings.flatMap(binding => binding.label.map(binding.id -> _))
     val env = bindings.distinct.map(binding => Value(List("input", binding.id), binding.shape))
     val root = goal(env, result)
@@ -146,9 +145,7 @@ final private[inhabitation] class GoalSolver(
       if (depth >= maxDepth) Some(DepthBudgetCut)
       else
         Option.when(
-          nestings
-            .getOrElseUpdate(target, nests(target))
-            .exists((head, n) => n > largest.getOrElse(head, 0) + 1)
+          target.nesting.exists((head, n) => n > largest.getOrElse(head, 0) + 1)
         )(DepthCut)
     if (cut.exists(Estimates.fallback(_)(()).nonEmpty)) {
       nodes += Nil
@@ -163,30 +160,17 @@ final private[inhabitation] class GoalSolver(
   }
 
   private def readGoal(raw: List[Value], target: Shape): Int = {
-    val (env, evidence) = prepared.getOrElseUpdate(raw, prepare(raw))
-    val rewrite = rewriting(evidence)
-    val normalized = rewrite(target)
-    // The interactions are judged on what the goal reads, views and their fields included. A
-    // Unit goal has its one construction whatever the context holds.
-    if (normalized != Product(Nil)) {
-      val (views, own) = live(env).partition(v => Set(Reading.View, Reading.Raised)(v.reading))
-      evidence
-        .validate(own.map(_.shape), views.map(_.shape), normalized)
-        .left
-        .foreach(reason => throw new Inhabitation.Unsupported(reason))
-    }
-    memo.get((env, normalized)) match {
-      case Some(id) => id
-      case None     =>
-        record(
-          Recorded(env, normalized, nodes.size, evidence)
-        )
-    }
+    val reads = prepared.getOrElseUpdate(raw, prepare(raw))
+    val normalized = rewriting(reads.evidence)(target)
+    // A Unit goal has its one construction whatever the context holds.
+    if (normalized != Product(Nil))
+      reads.refused(normalized).foreach(reason => throw new Inhabitation.Unsupported(reason))
+    memo.getOrElse((reads.env, normalized), record(Recorded(reads, normalized, nodes.size)))
   }
 
   // An environment as goals read it, the same for every target: its values flattened, with the
   // views and instances its proofs and polymorphic paths give. Read once per environment.
-  private def prepare(raw: List[Value]): (List[Value], EvidenceAnalysis.Context) = {
+  private def prepare(raw: List[Value]): Reads = {
     val flat = flatten(raw)
     val evidence = EvidenceAnalysis
       .context(live(flat).map(_.shape), valued)
@@ -195,7 +179,7 @@ final private[inhabitation] class GoalSolver(
     // An available proof stays in the environment, so a value a later split or binder brings is
     // read under it too.
     val viewed = (value: Value) => withViews(value, evidence, rewrite)
-    (instantiated(flat.flatMap(viewed).distinct, viewed), evidence)
+    new Reads(instantiated(flat.flatMap(viewed).distinct, viewed), evidence)
   }
 
   // The structural types a lower bound lets a type be built as: one more way per bound.
@@ -320,18 +304,13 @@ final private[inhabitation] class GoalSolver(
   // one implementation where its unproved reading counts more: the cut is then no lower bound. A
   // context with a model has no such proof, so only the absurdity goals of the others are read.
   private def hidesAbsurdity: Boolean = cuts.nonEmpty && {
-    val seen = mutable.Set.empty[Int]
-    val stack = mutable.Stack.from(absurdContexts.collect {
+    val absurd = absurdContexts.collect {
       case (id, env)
           if !models
             .getOrElseUpdate(env.map(_.shape), ContextModels.satisfiable(env.map(_.shape))) =>
         id
-    })
-    while (stack.nonEmpty) {
-      val id = stack.pop()
-      if (seen.add(id)) stack.pushAll(nodes(id).flatMap(_.children))
     }
-    seen.exists(cuts)
+    Graphs.reachable((id: Int) => nodes(id).flatMap(_.children).toSet, absurd.toSet).exists(cuts)
   }
 
   private def absurdRule(env: List[Value], shape: Shape, id: Int): List[Rule] =
@@ -366,7 +345,7 @@ final private[inhabitation] class GoalSolver(
       List(Rule(List(goal(recorded.env ++ added, recorded.target))))
     } else
       Option
-        .when(spent.isEmpty)(OpaqueSumForwarding.count(data(recorded.env), recorded.target))
+        .when(spent.isEmpty)(OpaqueSumForwarding.count(recorded.reads.data, recorded.target))
         .flatten
         .fold(ordinaryRules(recorded, plan.refused))(count => List.fill(count)(Rule(Nil)))
   }
@@ -440,7 +419,7 @@ final private[inhabitation] class GoalSolver(
     target match {
       case Existential(bound, body) =>
         Estimates
-          .fallback(Packages.Reason)(Packages.choices(live(env).map(_.shape), target, bound, body))
+          .fallback(Packages.Reason)(Packages.choices(recorded.reads.shapes, target, bound, body))
           .fold(List(Rule(Nil, Some(ExistentialInputs.resultBoundary))))(
             _.map(chosen => Rule(List(goal(env, chosen))))
           )
@@ -536,7 +515,7 @@ final private[inhabitation] class GoalSolver(
       case applied: Applied if applied == recorded.target => List(Rule(Nil))
       case _: Function                                    =>
         callees(value).flatMap { (callee, producer) =>
-          application(recorded.env, recorded.target, producer, refused.get(callee))
+          application(recorded, producer, refused.get(callee))
         }
       case poly: Poly => polymorphic(recorded, value.path, poly, refused)
       case _          => Nil
@@ -551,19 +530,19 @@ final private[inhabitation] class GoalSolver(
       poly: Poly,
       refused: Refusals
   ): List[Rule] = {
-    import recorded.{env, target}
-    val context = supply(live(env).map(_.shape))
+    import recorded.target
+    val context = supply(recorded.reads.shapes)
     producerPaths(poly.body).zipWithIndex.flatMap { (producer, index) =>
       val fixing = PolymorphicMembers.supplied(poly.binders, producer, context)
       PolymorphicMembers.offer(poly.binders, producer, target, context) match {
         case _ if fixing.exists(_.isRight)        => Nil
         case PolymorphicMembers.Offer.Irrelevant  => Nil
         case PolymorphicMembers.Offer.Monomorphic =>
-          application(env, target, producer, refused.get(NeutralSaturation.Callee(path, index)))
+          application(recorded, producer, refused.get(NeutralSaturation.Callee(path, index)))
         case PolymorphicMembers.Offer.Refused(reason) =>
           List(Rule(Nil, Some(fixing.flatMap(_.left.toOption).getOrElse(reason))))
         case PolymorphicMembers.Offer.Instantiated(instance, quotient) =>
-          application(env, target, instance, None).map(_.copy(quotient = quotient))
+          application(recorded, instance, None).map(_.copy(quotient = quotient))
       }
     }
   }
@@ -572,11 +551,11 @@ final private[inhabitation] class GoalSolver(
   // higher-order result can feed argument synthesis. Otherwise retain the diagnostic rule. An
   // eliminable result is a neutral the context splits (C10), unless `refusal` says why not.
   private def application(
-      env: List[Value],
-      target: Shape,
+      recorded: Recorded,
       value: Producer,
       refusal: Option[String]
   ): List[Rule] = {
+    import recorded.{env, target}
     // Empty-result callables are negations, not opaque tagged choices. A proved call to one
     // is handled by absurd elimination above; only nonempty sum results need case analysis.
     val eliminable = NeutralSaturation.eliminable(value.output)
@@ -597,7 +576,7 @@ final private[inhabitation] class GoalSolver(
     })
     if (idle || noAbsurdRule) Nil
     else {
-      val certified = TerminalHigherOrder.certified(data(env))
+      val certified = recorded.reads.certified
       val dependencies =
         value.parameters.filter(p => certified || !higherOrder(p)).map(goal(env, _))
       List(Rule(dependencies, opaque.orElse(unsupported(value, certified))))
@@ -608,12 +587,6 @@ final private[inhabitation] class GoalSolver(
     Option.when(!certified && value.parameters.exists(higherOrder))(
       "Higher-order application is unsupported"
     )
-
-  // The values the certificates read: a proof is no datum, only the unit it was discharged to.
-  private def data(env: List[Value]): List[Shape] = live(env).map {
-    case Value(_, _: Evidence, _) => Product(Nil)
-    case value                    => value.shape
-  }
 
   // The instances PB5 reads a polymorphic path at; `None` where its binders are not so fixed, or
   // the set is open (the path keeps its reason).
@@ -685,7 +658,11 @@ final private[inhabitation] class GoalSolver(
   // changes no count). Only values that hold a polymorphic member are rewritten.
   private def hoisted(shape: Shape): Shape = shape match {
     case Function(parameters, result) =>
-      under(Function(parameters, _), b => parameters.exists(mentions(_, b)), hoisted(result))
+      under(
+        Function(parameters, _),
+        b => parameters.exists(Shape.mentions(_, Set(b.id))),
+        hoisted(result)
+      )
     case Poly(binders, body) => under(Poly(binders, _), binders.contains, hoisted(body))
     case Product(fields)     => Product(fields.map(hoisted))
     case other               => other
@@ -702,13 +679,6 @@ final private[inhabitation] class GoalSolver(
         }
       case Product(fields) if fields.exists(holdsPoly) => Product(fields.map(under(wrap, meets, _)))
       case other                                       => wrap(other)
-    }
-
-  private def mentions(shape: Shape, binder: Binder): Boolean =
-    Shape.exists(shape) {
-      case Atom(id)                   => id == binder.id
-      case Applied(Head.Rigid(id), _) => id == binder.id
-      case _                          => false
     }
 
   private def holdsPoly(shape: Shape): Boolean = shape match {
@@ -747,15 +717,6 @@ private[inhabitation] object GoalSolver {
   val DepthBudgetCut =
     "a lower bound, the constructions through goals past the solver depth budget left out"
 
-  // How deep each head of an application nests in `shape`.
-  private def nests(shape: Shape): Map[Head, Int] = {
-    val below = Shape.children(shape).flatMap(nests).groupMapReduce(_._1)(_._2)(math.max)
-    shape match {
-      case Applied(head, _) => below.updated(head, below.getOrElse(head, 0) + 1)
-      case _                => below
-    }
-  }
-
   // How a value stands to the subtype proofs: not yet read through them, read (its supertypes are
   // values beside it), or one of those supertypes — the same value seen as its bound (`View`) or as
   // an atomic type, itself or in a callable's result (`Raised`), never read further. A mark of its own, not a step of the path: a path is provenance, and its first steps
@@ -765,15 +726,41 @@ private[inhabitation] object GoalSolver {
     case Unread, Read, View, Raised, Spent
   }
 
-  final case class Value(path: List[String], shape: Shape, reading: Reading = Reading.Unread)
+  final case class Value(path: List[String], shape: Shape, reading: Reading = Reading.Unread) {
+    // Environments are looked up again and again: each value keeps its hash.
+    override lazy val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
+  }
 
-  // A goal being recorded: what it reads, what it builds, its node, and its context's proofs.
-  final case class Recorded(
-      env: List[Value],
-      target: Shape,
-      id: Int,
-      evidence: EvidenceAnalysis.Context
-  )
+  // An environment as goals read it, with its proofs, and what every goal over it asks, read once.
+  final class Reads(val env: List[Value], val evidence: EvidenceAnalysis.Context) {
+    val shapes: List[Shape] = live(env).map(_.shape)
+
+    // The values the certificates read: a proof is no datum, only the unit it was discharged to.
+    lazy val data: List[Shape] = shapes.map {
+      case _: Evidence => Product(Nil)
+      case shape       => shape
+    }
+
+    lazy val certified: Boolean = TerminalHigherOrder.certified(data)
+
+    private lazy val (views, own) =
+      live(env).partition(v => v.reading == Reading.View || v.reading == Reading.Raised)
+
+    private val judged = mutable.Map.empty[Shape, Option[String]]
+
+    // Why a goal is not read beside the proofs. The interactions are judged on what the goal
+    // reads, views and their fields included.
+    def refused(target: Shape): Option[String] = judged.getOrElseUpdate(
+      target,
+      evidence.validate(own.map(_.shape), views.map(_.shape), target).left.toOption
+    )
+
+  }
+
+  // A goal being recorded: what it reads, what it builds and its node.
+  final case class Recorded(reads: Reads, target: Shape, id: Int) {
+    export reads.{env, evidence}
+  }
 
   final case class Producer(parameters: List[Shape], output: Shape)
 

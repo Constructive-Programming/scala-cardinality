@@ -925,10 +925,6 @@ private[compiled] object Shapes {
     case _                           => None
   }
 
-  /** Whether a template declares an abstract type member. */
-  def abstractTypeMember(tree: ClassDef): Boolean =
-    abstractType(tree.rhs.body.collect { case member: TypeMember => member.symbol })
-
   /** A class's tree, or what it needs that is not read. */
   def tree(c: ClassSymbol): Either[Unread, ClassDef] = World.tree(c).left.map(Unread.Uncovered(_))
 

@@ -1,6 +1,7 @@
 package cardinality.analysis.inhabitation
 
 import cardinality.analysis.Estimates
+import cats.syntax.all.*
 
 import Inhabitation.{Binding, Count, Shape}
 
@@ -105,11 +106,6 @@ private[cardinality] object SequenceElimination {
 
   // Every vector of totals up to the greatest of each element type, the empty one first.
   private def totalVectors(greatest: List[Int]): List[List[Int]] =
-    greatest.foldLeft(List(List.empty[Int]))((vectors, most) =>
-      for {
-        vector <- vectors
-        total <- (0 to most).toList
-      } yield vector :+ total
-    )
+    greatest.traverse(most => (0 to most).toList)
 
 }

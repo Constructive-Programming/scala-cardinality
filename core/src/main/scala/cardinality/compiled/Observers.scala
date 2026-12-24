@@ -126,7 +126,9 @@ final private[compiled] class Observers(
     parentTemplate(call.fun).toList.flatMap { parent =>
       val parameters = Shapes.parameters(parent.rhs.constr)
       if (
-        !constructor(call.fun).contains(parent.rhs.constr.symbol) || parameters.sizeIs != taken.size
+        !World
+          .named(Reentry.unapplied(call)._1)
+          .contains(parent.rhs.constr.symbol) || parameters.sizeIs != taken.size
       ) Nil
       else
         taken.zip(parameters).collect {
@@ -147,15 +149,11 @@ final private[compiled] class Observers(
 
   // The template of the class whose constructor a parent call runs.
   private def parentTemplate(fun: TermTree): Option[ClassDef] =
-    constructor(fun).flatMap(_.owner match {
-      case parent: ClassSymbol => parent.tree
-      case _                   => None
-    })
-
-  private def constructor(fun: TermTree): Option[TermSymbol] = fun match {
-    case Apply(inner, _)     => constructor(inner)
-    case TypeApply(inner, _) => constructor(inner)
-    case other               => World.named(other)
-  }
+    World
+      .named(Reentry.unapplied(fun)._1)
+      .flatMap(_.owner match {
+        case parent: ClassSymbol => parent.tree
+        case _                   => None
+      })
 
 }

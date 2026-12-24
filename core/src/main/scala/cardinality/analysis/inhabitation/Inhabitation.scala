@@ -2,7 +2,7 @@ package cardinality.analysis.inhabitation
 
 import cardinality.analysis.Estimates
 import cardinality.analysis.resolution.TopTypes
-import cardinality.capacity.Size
+import cardinality.capacity.{Size, Tier, Tiers}
 import cardinality.types.Traversals
 import dev.constructive.eo.generics.prism
 import dev.constructive.eo.optics.{Getter, Plated}
@@ -55,9 +55,39 @@ object Inhabitation {
     // The solver looks deep shapes up again and again: each keeps its hash.
     override lazy val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
 
+    /** The cases of every node in it. */
+    lazy val kinds: Set[Class[?]] =
+      Shape.children(this).foldLeft(Set[Class[?]](getClass))(_ ++ _.kinds)
+
     /** Whether a proof is anywhere in it. */
-    lazy val holdsEvidence: Boolean =
-      this.isInstanceOf[Shape.Evidence] || Shape.children(this).exists(_.holdsEvidence)
+    def holdsEvidence: Boolean = kinds(classOf[Shape.Evidence])
+
+    /** Its value space, when it is closed and its arithmetic is computed. */
+    lazy val space: Option[Card] = ClosedSpaces.count(this)
+
+    /** Every atom in it, bound ones included. */
+    lazy val atoms: Set[String] = named(_.atoms)
+
+    /** The atoms no binder in it binds. */
+    lazy val free: Set[String] = named(_.free) -- Shape.bound(this)
+
+    /** Every name in it, a binder of an atom it does not hold included. */
+    lazy val names: Set[String] = named(_.names) ++ Shape.bound(this)
+
+    // An atom's own name; what `read` gives the children of any other shape.
+    private def named(read: Shape => Set[String]): Set[String] = this match {
+      case Shape.Atom(id) => Set(id)
+      case _              => Shape.children(this).flatMap(read).toSet
+    }
+
+    /** How deep each head of an application nests in it. */
+    lazy val nesting: Map[Head, Int] = {
+      val below = Shape.nesting(Shape.children(this))
+      this match {
+        case Shape.Applied(head, _) => below.updated(head, below.getOrElse(head, 0) + 1)
+        case _                      => below
+      }
+    }
 
   }
 
@@ -109,8 +139,12 @@ object Inhabitation {
     def cata[A](alg: (Shape, Iterable[A]) => A): Getter[Shape, A] =
       Schemes.untyped.cata[Shape, A]((node, kids) => alg(node, kids.toList))
 
-    def rebuild[A](node: Shape, kids: Iterable[A])(f: A => Shape): Shape =
-      parts(node)._2(kids.iterator.map(f).toList)
+    /** `node` over new children: `node` itself, with what it keeps, where they are its own. */
+    def rebuild[A](node: Shape, kids: Iterable[A])(f: A => Shape): Shape = {
+      val (own, over) = parts(node)
+      val made = kids.iterator.map(f).toList
+      if (made.corresponds(own)(_ eq _)) node else over(made)
+    }
 
     def children(shape: Shape): List[Shape] = shape match {
       case Singleton(_, Some(u))      => List(u)
@@ -125,14 +159,40 @@ object Inhabitation {
       case _                          => Nil
     }
 
+    // The atoms a node binds over its body: an existential's witnesses, a member's own binders.
+    private def bound(node: Shape): List[String] = node match {
+      case Existential(witnesses, _) => witnesses
+      case Poly(binders, _)          => binders.map(_.id)
+      case _                         => Nil
+    }
+
+    /** How deep each head of an application nests in the deepest of these shapes. */
+    def nesting(shapes: List[Shape]): Map[Head, Int] =
+      shapes.flatMap(_.nesting).groupMapReduce(_._1)(_._2)(math.max)
+
+    /** Every shape in a shape, itself first. */
+    def universe(shape: Shape): List[Shape] = shape :: children(shape).flatMap(universe)
+
     def exists(shape: Shape)(predicate: Shape => Boolean): Boolean =
       predicate(shape) || children(shape).exists(exists(_)(predicate))
+
+    /** Whether a key names a declared type. */
+    def declared(key: Shape): Boolean = key match {
+      case Applied(head: Head.Nominal, _) => head != Meet
+      case _                              => false
+    }
+
+    /** Whether a shape holds one of these atoms, or an application of one. */
+    def mentions(shape: Shape, names: Set[String]): Boolean = exists(shape) {
+      case Atom(id)                   => names(id)
+      case Applied(Head.Rigid(id), _) => names(id)
+      case _                          => false
+    }
 
     val atomPrism = prism[Shape, Atom]
     val functionPrism = prism[Shape, Function]
     val sumPrism = prism[Shape, Sum]
     val evidencePrism = prism[Shape, Evidence]
-    val repeatedPrism = prism[Shape, Repeated]
 
     def tryRebuild(node: Shape, kids: Iterable[Either[String, Shape]]): Either[String, Shape] =
       Traversals.sequence(kids).map(rebuild(node, _)(identity))
@@ -225,8 +285,8 @@ object Inhabitation {
     }
 
     /** The highest tier the count reaches (`Tiers`: finite, ω, ωⁿ, ε₀); none for `?`. */
-    def tier: Option[Int] = this match {
-      case Finite(_) | Symbolic(_) => Some(cardinality.capacity.Tiers.Finite)
+    def tier: Option[Tier] = this match {
+      case Finite(_) | Symbolic(_) => Some(Tier.Finite)
       case Infinite(card)          => Some(card.top)
       case Bounded(space)          => Some(space.top)
       case Unresolved(_)           => None
@@ -286,14 +346,14 @@ object Inhabitation {
       * prints in parentheses before its tier.
       */
     def render(card: Card): String =
-      (cardinality.capacity.Tiers.Epsilon to cardinality.capacity.Tiers.Omega by -1)
-        .map(i => term(card.coordinates(i), cardinality.capacity.Tiers.Names(i)))
+      Tier.infinite
+        .map(i => term(i.of(card.coordinates), i.name))
         .:+(if (card.finite == Natural.Zero) "" else card.finite.render)
         .filter(_.nonEmpty)
         .mkString(" + ")
 
     private def term(coefficient: Natural, tier: String): String = coefficient match {
-      case Natural.Lit(n) => cardinality.capacity.Tiers.term(n, tier)
+      case Natural.Lit(n) => Tiers.term(n, tier)
       case symbolic       => s"(${symbolic.render})·$tier"
     }
 

@@ -187,7 +187,7 @@ class SizeSpec extends Specification {
   // of the tier above, ωⁿ, and marked. (`Size.overInfinite`.)
   def pastCoefficient = {
     val read = IntSize.pow(EffectiveOmega + wide)
-    (read.top === Tiers.Power).and(read.bounds === List(Size.PastCoefficient))
+    (read.top === Tier.Power).and(read.bounds === List(Size.PastCoefficient))
   }
 
   // (ω + 1)^N for a capacity N past the width: by the binomial expansion over the tiers,

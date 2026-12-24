@@ -3,6 +3,7 @@ package cardinality.compiled
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.analysis.inhabitation.{Card, Natural}
 import cardinality.types.Traversals
+import cats.syntax.foldable.toFoldableOps
 import tastyquery.Constants.Constant
 import tastyquery.Contexts.{defn, Context}
 import tastyquery.Modifiers.Variance
@@ -55,7 +56,9 @@ final private[compiled] class Spaces(world: World)(using Context) {
         // A test on a value of an abstract type, at a scalar: an `A` that is an `Int` is read as the
         // `A` it is, which is all a body may use it as beyond the literals it may write anyway.
         else
-          Option.when(Spaces.bare(body) && Spaces.scalar(at))(Whole(expected))
+          Option.when(Spaces.unbound(body).isInstanceOf[WildcardPattern] && Spaces.scalar(at))(
+            Whole(expected)
+          )
       case ExprPattern(Literal(constant)) => Some(Value(constant))
       case ExprPattern(ref)               =>
         World.named(ref).flatMap(Spaces.singular).map(Value(_))
@@ -64,19 +67,15 @@ final private[compiled] class Spaces(world: World)(using Context) {
           val types = fieldTypes(tpe, cls)
           Option
             .when(types.sizeIs == patterns.size)(
-              patterns.zip(types).map((p, t) => of(p, Spaces.typed(p).getOrElse(t), rigid))
+              each(patterns.zip(types))((p, t) => of(p, Spaces.typed(p).getOrElse(t), rigid))
             )
-            .flatMap(fields => Traversals.sequence(fields.map(_.toRight(()))).toOption)
+            .flatten
             .map(Fields(tpe, cls, _))
         }
       case Alternative(trees) =>
-        Traversals
-          .sequence(trees.map(of(_, expected, rigid).toRight(())))
-          .toOption
+        each(trees)(of(_, expected, rigid))
           .flatMap(
-            _.foldLeft(Option(Empty: Space))((sofar, next) =>
-              sofar.flatMap(s => minus(next, s).map(rest => union(List(s, rest))))
-            )
+            _.foldLeftM(Empty: Space)((s, next) => minus(next, s).map(rest => union(List(s, rest))))
           )
       case _ => None
     }
@@ -205,7 +204,7 @@ final private[compiled] class Spaces(world: World)(using Context) {
 
   /** The values a clause is reached with: its own pattern's, less the earlier clauses'. */
   def reached(own: Space, earlier: List[Space]): Option[Space] =
-    earlier.foldLeft(Option(own))((sofar, taken) => sofar.flatMap(minus(_, taken)))
+    earlier.foldLeftM(own)(minus)
 
   /** Whether a space holds every value of a type. */
   def whole(space: Space, tpe: Type): Boolean = covers(space, Whole(tpe))
@@ -254,20 +253,14 @@ final private[compiled] class Spaces(world: World)(using Context) {
   // family's levels, each case is less what those before it hold, so that they share no value.
   private def cases(tpe: Type, cls: ClassSymbol): Option[List[Space]] = {
     val arguments = tpe.dealias match {
-      case applied: AppliedType =>
-        Traversals
-          .sequence(applied.args.map {
-            case t: Type => Right(t)
-            case _       => Left(())
-          })
-          .toOption
-      case _ => Some(Nil)
+      case applied: AppliedType => World.proper(applied.args).toOption
+      case _                    => Some(Nil)
     }
     arguments.flatMap { args =>
       Traversals
-        .sequence(Sums.ownCases(world, cls).map {
+        .defined(Sums.ownCases(world, cls).map {
           case value: TermSymbol if value.isModuleVal || value.isEnumCase =>
-            Right(List(Value(value)))
+            Some(List(Value(value)))
           case child: ClassSymbol =>
             Sums
               .carried(child, cls, args)
@@ -279,18 +272,15 @@ final private[compiled] class Spaces(world: World)(using Context) {
                 else if (child.isAbstractClass) cases(part, child)
                 else None
               )
-              .toRight(())
-          case _ => Left(())
+          case _ => None
         })
-        .toOption
         .map(_.flatten)
         .flatMap { parts =>
           val reached = Sums.leaves(world, cls)
           if (reached.distinct == reached) Some(parts)
           else
-            parts.foldLeft(Option(List.empty[Space]))((sofar, part) =>
-              sofar.flatMap(kept => minus(part, Union(kept)).map(rest => kept :+ rest))
-            )
+            parts
+              .foldLeftM(List.empty[Space])((kept, part) => minus(part, Union(kept)).map(kept :+ _))
         }
     }
   }
@@ -393,19 +383,16 @@ final private[compiled] class Spaces(world: World)(using Context) {
       (a, b) match {
         case (Union(parts), _) => each(parts)(minus(_, b)).map(union)
         case (_, Union(parts)) =>
-          parts.foldLeft(Option(a))((sofar, part) => sofar.flatMap(minus(_, part)))
+          parts.foldLeftM(a)(minus)
         case (Whole(tpe), _) => split(tpe).fold(unsplit(a, tpe, b))(p => minus(Union(p), b))
         case (Fewer(tpe, removed), Value(c: Constant)) => Some(Fewer(tpe, removed + c))
         case Spaces.Alike(tpe, x, mine, theirs)        =>
           // The values that differ first at field `i`: equal (both) before it, not `b`'s at it.
-          Traversals
-            .sequence(mine.indices.toList.map { i =>
-              each(mine.take(i).zip(theirs))(intersect)
-                .zip(minus(mine(i), theirs(i)))
-                .map((before, at) => Fields(tpe, x, before ++ (at :: mine.drop(i + 1))))
-                .toRight(())
-            })
-            .toOption
+          each(mine.indices.toList) { i =>
+            each(mine.take(i).zip(theirs))(intersect)
+              .zip(minus(mine(i), theirs(i)))
+              .map((before, at) => Fields(tpe, x, before ++ (at :: mine.drop(i + 1))))
+          }
             .map(pieces => union(pieces.filterNot(empty)))
         case (_, Whole(tpe)) => split(tpe).flatMap(parts => minus(a, Union(parts)))
         case _               => None
@@ -422,7 +409,7 @@ final private[compiled] class Spaces(world: World)(using Context) {
 
   // Each read, where every one is.
   private def each[A](items: List[A])(read: A => Option[Space]): Option[List[Space]] =
-    Traversals.sequence(items.map(read(_).toRight(()))).toOption
+    Traversals.defined(items.map(read))
 
   /** The values in both, where it is read. */
   def intersect(a: Space, b: Space): Option[Space] =
@@ -491,13 +478,6 @@ private[compiled] object Spaces {
     case Bind(_, _, symbol)   => Some(symbol.declaredType).collect { case t: Type => plain(t) }
     case WildcardPattern(tpe) => Some(plain(tpe))
     case _                    => None
-  }
-
-  // A pattern that binds or matches anything: a wildcard, or a name for one.
-  private def bare(pattern: PatternTree): Boolean = pattern match {
-    case _: WildcardPattern => true
-    case Bind(_, body, _)   => bare(body)
-    case _                  => false
   }
 
   // A transparent scalar: its values are literals (`Int`, `String`, …).

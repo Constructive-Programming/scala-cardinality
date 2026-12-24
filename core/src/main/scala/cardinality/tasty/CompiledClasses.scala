@@ -13,7 +13,13 @@ import tastyquery.Symbols.*
 import tastyquery.jdk.ClasspathLoaders
 
 /** The module's compiled output, and the classpath its types are read against. */
-final case class CompiledClasses(output: Seq[Path], classpath: Seq[Path] = Nil)
+final case class CompiledClasses(output: Seq[Path], classpath: Seq[Path] = Nil) {
+
+  /** The classpath's entries, read once. */
+  private[tasty] lazy val dependencies: List[ClasspathEntry] =
+    CompiledClasses.entries(classpath.distinct)
+
+}
 
 /** The module's compiled classes and its dependencies' (docs/plans/compiled-own-types.md), read
   * with tasty-query: Scala 3 (TASTy), Scala 2 (pickle) and Java (`.class`) classes, the running
@@ -41,16 +47,9 @@ object CompiledClasses {
       classes: CompiledClasses
   ): (Context, List[ClassSymbol], List[String]) = {
     val (jdkEntries, jdkNames) = jdk
-    val output = classes.output.toList.map(readable)
-    val own = output.flatMap(path => ClasspathLoaders.read(List(path)))
-    val rest = classes.classpath.toList.distinct.map(readable)
-    val later =
-      firstLoaded(
-        own ++ rest.flatMap(path => ClasspathLoaders.read(List(path))),
-        jdkNames
-      )
-    val entries = jdkEntries ++ later
-    given context: Context = Context.initialize(entries)
+    val own = entries(classes.output)
+    val later = firstLoaded(own ++ classes.dependencies, jdkNames)
+    given context: Context = Context.initialize(jdkEntries ++ later)
     val (found, failed) = classesOf(later.take(own.size))
     (context, found, failed)
   }
@@ -63,7 +62,22 @@ object CompiledClasses {
   private[cardinality] def dependencies(
       classes: CompiledClasses
   )(using Context): (List[ClassSymbol], List[String]) =
-    classesOf(firstLoaded(classpath(classes), jdk._2))
+    classesOf(firstLoaded(classes.dependencies, jdk._2))
+
+  /** Loads every class, before threads share the context `loaded` made: tasty-query 1.10.0 may
+    * answer that a package has no class another thread is loading (`PackageSymbol.getDecl` reads
+    * the package's classes twice, and misses one that comes between the two reads).
+    */
+  private[cardinality] def preload(classes: CompiledClasses)(using Context): Unit =
+    (jdk._1 ++ classes.dependencies)
+      .flatMap(_.listAllPackages())
+      .groupBy(_.dotSeparatedName)
+      .values
+      .foreach { parts =>
+        // A package with a class that does not load is loaded class by class.
+        try packageOf(parts.head).declarations: Unit
+        catch { case NonFatal(_) => parts.foreach(symbolsOf(_)) }
+      }
 
   /** What a Java class's class file says and its symbol does not, for the classes of the JDK and of
     * the module's classpath: the names of its enum constants, in order, and whether it is sealed. A
@@ -72,7 +86,7 @@ object CompiledClasses {
   private[cardinality] def javaFacts(
       classes: CompiledClasses
   ): ClassSymbol => (List[String], Boolean) = {
-    val read = javaClassfiles(jdk._1 ++ classpath(classes))
+    val read = javaClassfiles(jdk._1 ++ classes.dependencies)
     c => {
       val file = read(c)
       (file.enumConstants, file.sealedClass)
@@ -89,9 +103,7 @@ object CompiledClasses {
     */
   private[cardinality] def unnamed(paths: Seq[Path]): List[ClassFile] =
     for {
-      entry <- paths.toList.distinct
-        .map(readable)
-        .flatMap(path => ClasspathLoaders.read(List(path)))
+      entry <- entries(paths.distinct)
       pkg <- entry.listAllPackages()
       all = pkg.listAllClassDatas()
       withTasty = all.filter(_.hasTastyFile).map(_.binaryName).toSet
@@ -106,16 +118,14 @@ object CompiledClasses {
       ClassFile(prefix + name, file.parents, file.methods)
     }
 
-  private def classpath(classes: CompiledClasses): List[ClasspathEntry] =
-    classes.classpath.toList.distinct
-      .map(readable)
-      .flatMap(path => ClasspathLoaders.read(List(path)))
+  private def entries(paths: Seq[Path]): List[ClasspathEntry] =
+    paths.toList.map(readable).flatMap(path => ClasspathLoaders.read(List(path)))
 
   // The top-level classes some entries list, and why each class that does not load fails.
   private def classesOf(
       entries: List[ClasspathEntry]
   )(using Context): (List[ClassSymbol], List[String]) = {
-    val read = entries.map(entry => symbolsOf(entry))
+    val read = entries.flatMap(_.listAllPackages()).map(symbolsOf(_))
     (read.flatMap(_._1).collect { case c: ClassSymbol => c }, read.flatMap(_._2))
   }
 
@@ -170,21 +180,21 @@ object CompiledClasses {
     }
   }
 
-  /** An entry's top-level symbols, and why each class that does not load fails. */
-  private def symbolsOf(entry: ClasspathEntry)(using Context): (List[Symbol], List[String]) = {
-    val found = entry.listAllPackages().flatMap { p =>
-      val pkg = ctx.findPackageFromRoot(
-        if (p.dotSeparatedName.isEmpty) PackageFullName.emptyPackageName
-        else PackageFullName(p.dotSeparatedName.split('.').toList.map(termName(_)))
-      )
-      p.listAllClassDatas().map { c =>
-        val name = termName(NameTransformer.decode(c.binaryName))
-        try
-          Right(List(name, name.toTypeName, name.withObjectSuffix.toTypeName).flatMap(pkg.getDecl))
-        catch { case NonFatal(e) => Left(s"${c.binaryName}: ${e.getMessage}") }
-      }
+  private def packageOf(data: PackageData)(using Context): PackageSymbol = ctx.findPackageFromRoot(
+    if (data.dotSeparatedName.isEmpty) PackageFullName.emptyPackageName
+    else PackageFullName(data.dotSeparatedName.split('.').toList.map(termName(_)))
+  )
+
+  /** A package's top-level symbols, and why each class that does not load fails. */
+  private def symbolsOf(data: PackageData)(using Context): (List[Symbol], List[String]) = {
+    val pkg = packageOf(data)
+    val (failed, found) = data.listAllClassDatas().partitionMap { c =>
+      val name = termName(NameTransformer.decode(c.binaryName))
+      try
+        Right(List(name, name.toTypeName, name.withObjectSuffix.toTypeName).flatMap(pkg.getDecl))
+      catch { case NonFatal(e) => Left(s"${c.binaryName}: ${e.getMessage}") }
     }
-    (found.collect { case Right(s) => s }.flatten, found.collect { case Left(e) => e })
+    (found.flatten, failed)
   }
 
   private def relocated(pkg: String, c: ClassData): Boolean =

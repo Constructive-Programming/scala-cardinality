@@ -178,21 +178,9 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
   // the method is: in its class, or in the definition around it.
   private def defaults(method: TermSymbol): List[DefDef] = {
     val prefix = s"${method.name}$$default$$"
-    method.owner.tree.toList.flatMap(methods).collect {
+    method.owner.tree.toList.flatMap(World.collected(_) {
       case d: DefDef if d.symbol.owner == method.owner && d.name.toString.startsWith(prefix) => d
-    }
-  }
-
-  // Every method a tree defines, at any depth.
-  private def methods(tree: Tree): List[DefDef] = {
-    val found = List.newBuilder[DefDef]
-    new Traversers.TreeTraverser {
-      override def traverse(tree: Tree): Unit = {
-        found ++= Option(tree).collect { case d: DefDef => d }
-        super.traverse(tree)
-      }
-    }.traverse(tree)
-    found.result()
+    })
   }
 
   // The inline methods some classes declare, by name: what may override a member inline.
@@ -240,10 +228,8 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
     // What an expansion may type more narrowly than declared: the method's own value parameters,
     // and those of a lambda in its body, which an expansion applied in place binds to its
     // arguments. A local method's parameters keep their declared types.
-    private val parameters = mutable.Set.empty[Symbol] ++= values(definition)
-
-    private def values(of: DefDef): List[Symbol] =
-      of.paramLists.collect { case Left(values) => values.map(_.symbol) }.flatten
+    private val parameters =
+      mutable.Set.empty[Symbol] ++= Shapes.parameters(definition).map(_.symbol)
 
     private def stop(why: String): Unit = if (reason.isEmpty) reason = Some(why)
 
@@ -307,7 +293,7 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
         case ref: TermReferenceTree => referenced(ref)
         case tpt: TypeTree          => written(tpt)
         case closure: DefDef if closure.name.toString.startsWith("$anonfun") =>
-          parameters ++= values(closure)
+          parameters ++= Shapes.parameters(closure).map(_.symbol)
         case _ => ()
       }
 

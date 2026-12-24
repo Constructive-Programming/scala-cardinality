@@ -29,10 +29,8 @@ private[inhabitation] object ContextModels {
   val Nothing = "scala.Nothing"
 
   def satisfiable(shapes: List[Shape]): Boolean =
-    !shapes.exists(Shape.exists(_) {
-      case _: Evidence | _: Constructor => true
-      case _                            => false
-    }) && List(false, true).exists(byArguments => new Model(byArguments).holds(shapes))
+    !shapes.exists(s => s.holdsEvidence || s.kinds(classOf[Constructor])) && List(false, true)
+      .exists(byArguments => new Model(byArguments).holds(shapes))
 
   final private class Model(byArguments: Boolean) {
     private var steps = 0
@@ -100,7 +98,7 @@ private[inhabitation] object ContextModels {
       val own = shape match {
         case atom @ Atom(id) if names(id) && !inner(id)                         => List(atom)
         case applied @ Applied(Head.Rigid(id), keys) if names(id) && !inner(id) =>
-          if (keys.exists(mentions(_, inner))) break(false) else List(applied)
+          if (keys.exists(Shape.mentions(_, inner))) break(false) else List(applied)
         case _ => Nil
       }
       val bound = shape match {
@@ -110,13 +108,6 @@ private[inhabitation] object ContextModels {
       }
       own ++ Shape.children(shape).flatMap(occurrences(names, _, bound))
     }
-
-    private def mentions(shape: Shape, names: Set[String]): Boolean =
-      Shape.exists(shape) {
-        case Atom(id)                   => names(id)
-        case Applied(Head.Rigid(id), _) => names(id)
-        case _                          => false
-      }
 
   }
 

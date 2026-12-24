@@ -1,6 +1,6 @@
 package cardinality.analysis.inhabitation
 
-import cardinality.capacity.{FinitePart, Kleene, Size, Tiers}
+import cardinality.capacity.{FinitePart, Kleene, Size, Tier, Tiers}
 
 /** A count the solver carries: `a·ε₀ + b·ωⁿ + c·ω + n` with exact `Natural` coefficients
   * (docs/plans/omega-polynomials.md). The tiers multiply as `Tiers` says, bilinearly, and a finite
@@ -68,8 +68,8 @@ final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: 
     if (!isFinite) Card.Epsilon
     else
       Tiers.overInfinite(exponent.coordinates) match {
-        case Tiers.Epsilon => Card.Epsilon
-        case tier          =>
+        case Tier.Epsilon => Card.Epsilon
+        case tier         =>
           Card.Exact(finite ^ exponent.finite) * Card.unit(tier, Card.atMost(exponent.omega))
       }
 
@@ -97,7 +97,7 @@ final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: 
   )
 
   /** The tier this count reaches at most: `Tiers.top` of its coordinates. */
-  def top: Int = Tiers.top(coordinates)
+  def top: Tier = Tiers.top(coordinates)
 
 }
 
@@ -168,20 +168,20 @@ object Card {
   }
 
   /** One unit of a tier; at `ωⁿ`, of the given degree. */
-  def unit(tier: Int, powerDegree: Int = Tiers.MinPower): Card =
-    of((0 until Tiers.Count).map(i => if (i == tier) Natural.One else Natural.Zero), powerDegree)
+  def unit(tier: Tier, powerDegree: Int = Tiers.MinPower): Card =
+    of(Tiers.unit(tier), powerDegree)
 
   val zero: Card = Exact(Natural.Zero)
   val one: Card = Exact(Natural.One)
 
   /** One unit of the ω tier: countably many. */
-  val Omega: Card = unit(Tiers.Omega)
+  val Omega: Card = unit(Tier.Omega)
 
   /** One unit of the `ωⁿ` tier: a finite power of ω above one. */
-  val Power: Card = unit(Tiers.Power)
+  val Power: Card = unit(Tier.Power)
 
   /** One unit of the ε₀ tier. */
-  val Epsilon: Card = unit(Tiers.Epsilon)
+  val Epsilon: Card = unit(Tier.Epsilon)
 
   def exact(value: BigInt): Card = Exact(Natural(value))
 
