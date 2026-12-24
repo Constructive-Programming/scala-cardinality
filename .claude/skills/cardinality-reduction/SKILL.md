@@ -20,7 +20,7 @@ Terms used below:
 
 ```bash
 sbt publishLocal        # only needed after changing core/, plugin*/ or mill-plugin/ sources
-sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport   # target/**/<module>/cardinality/report.txt
+sbt -Dcardinality.self=0.3.0-SNAPSHOT cardinalityReport   # target/**/<module>/cardinality/report.txt
 ```
 
 - The build loads its own plugin only when `-Dcardinality.self=<version>` is set (CI never does).
@@ -38,7 +38,7 @@ sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport   # target/**/<module>/c
 
   Two modules are named `sbt-cardinality`: tell them apart by the `scala-*` directory. Run one
   module alone with `<module>/cardinalityReport` (`plugin/cardinalityReport`).
-- Narrow a single signature with `sbt -Dcardinality.self=0.2.0-SNAPSHOT 'cardinalityReportSelected <fqcn>'`.
+- Narrow a single signature with `sbt -Dcardinality.self=0.3.0-SNAPSHOT 'cardinalityReportSelected <fqcn>'`.
 - Before changing anything, keep the starting report for §8:
   `cp target/out/jvm/scala-3.10.1/scala-cardinality/cardinality/report.txt /tmp/cardinality-before.txt`
   (and the report of each plugin module the run touches). The committed baseline is not a substitute:

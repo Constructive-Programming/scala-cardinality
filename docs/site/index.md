@@ -22,7 +22,7 @@ space or grew it.
 Add the plugin to `project/plugins.sbt`:
 
 ```scala
-addSbtPlugin("dev.constructive" % "sbt-cardinality" % "0.1.0")
+addSbtPlugin("dev.constructive" % "sbt-cardinality" % "0.2.0")
 ```
 
 and run it:
@@ -96,7 +96,7 @@ and the dependency classpath it is read against. See
 [counting methods](arithmetic/counting-methods.md) for the other number a report gives:
 the implementations a signature admits.
 
-Current release: 0.1.0, which reads compiled classes. These pages describe `main`.
+Current release: 0.2.0, which reads compiled classes. These pages describe `main`.
 
 ## Further Reading
 

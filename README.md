@@ -282,7 +282,7 @@ only; sbt 1 runs 2.12), and `core` is free to move to a later Scala 3.
 The plugin is on Maven Central for sbt 2; add it to `project/plugins.sbt`:
 
 ```scala
-addSbtPlugin("dev.constructive" % "sbt-cardinality" % "0.1.0")
+addSbtPlugin("dev.constructive" % "sbt-cardinality" % "0.2.0")
 ```
 
 From 0.0.3, sbt 1 builds (1.10 or later) use the same line and the same keys: sbt
@@ -301,13 +301,13 @@ TASTy reader (tasty-query) is built on: 0.0.5 and later read Scala 3.0 through 3
 earlier read up to 3.9. A newer Scala's classes show up as `compiled class not read: …` at the end
 of the report; they need a calculator built on that Scala.
 
-The calculator alone is `"dev.constructive" %% "scala-cardinality" % "0.1.0"`.
+The calculator alone is `"dev.constructive" %% "scala-cardinality" % "0.2.0"`.
 
 For Mill (1.3 or later), load the plugin in `build.mill`'s header and mix
 `CardinalityModule` into a `ScalaModule`:
 
 ```scala
-//| mvnDeps: ["dev.constructive::mill-cardinality_mill1:0.1.0"]
+//| mvnDeps: ["dev.constructive::mill-cardinality_mill1:0.2.0"]
 import millcardinality.CardinalityModule
 
 object foo extends ScalaModule with CardinalityModule { def scalaVersion = "3.10.1" }
@@ -418,7 +418,7 @@ a later run can be diffed against it.
 
 The plugin also measures this repository itself: with `-Dcardinality.self=<version>`,
 `project/plugins.sbt` adds that published plugin (`sbt publishLocal` first for the snapshot), so
-`sbt -Dcardinality.self=0.2.0-SNAPSHOT cardinalityReport` reports on every aggregated module:
+`sbt -Dcardinality.self=0.3.0-SNAPSHOT cardinalityReport` reports on every aggregated module:
 `core`, `plugin`, `sbt1Plugin` and `millPlugin`, each under
 `target/out/jvm/scala-<version>/<name>/cardinality/report.txt` (`plugin` and `sbt1Plugin` are both
 named `sbt-cardinality`, under `scala-3.9.0` and `scala-2.12.21`). That self-measurement is checked in at
