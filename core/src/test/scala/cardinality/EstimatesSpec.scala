@@ -49,7 +49,7 @@ class EstimatesSpec extends Specification {
     a record's constructor member is the receiver's                $sharedOut
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
     a constructor stores such a family's members                  $anonymousFamily
-    a concrete subtype something extends is its members           $grownSubtype
+    an anonymous class below a concrete subtype is left out       $grownSubtype
     and so does the stored side                                   $unnamedStored
     one value where its members are not read                      $unnamedUnread
     a stored builder with no known bound builds its fields          $unboundBuilder
@@ -904,21 +904,17 @@ class EstimatesSpec extends Specification {
       "a guess, the receiver's members read, not which case of its sealed family it is: Flag"
     )
 
-  // `Variant` as any tuple of its members is `b` and the `c` that `Grown` overrides, 2^2; with `Flat`
-  // `Shape` holds 5 values: 2^5. Its own 2 values and `Grown`'s would make 4, so it is a guess. The
-  // stored side counts `Variant`'s own 2 and `Flat`, below that 4.
+  // `Variant`'s own 2 values, without the one the anonymous class adds: 2^2, and 2 stored.
   def grownSubtype = {
     val code = """package e
       |sealed trait Shape
-      |class Variant(val b: Boolean) extends Shape { def c: Boolean = b }
-      |class Grown extends Variant(true) { override def c: Boolean = false }
-      |case object Flat extends Shape
+      |class Variant(val b: Boolean) extends Shape
+      |object Variant { val one = new Variant(true) { def c: Int = 1 } }
       |object U { def side(s: Shape): Boolean = ??? }
       |""".stripMargin
-    val members = "a guess, the members of a sealed subtype something extends: e.Variant"
-    val own = "a lower bound, the own values of a sealed subtype something extends: e.Variant"
-    (counts(code)("e.U.side") === estimate(Count.Finite(32), members))
-      .and(stored(code)("e.Shape") === ("~3" -> List(own)))
+    def named(level: String) = s"a lower bound, the named cases of a sealed family: $level"
+    (counts(code)("e.U.side") === estimate(Count.Finite(4), named("Variant")))
+      .and(stored(code)("e.Shape") === ("~2" -> List(named("Variant"))))
   }
 
   // `half` hides `fa`, whose length `len` holds: read without either, `half` has its two Booleans and

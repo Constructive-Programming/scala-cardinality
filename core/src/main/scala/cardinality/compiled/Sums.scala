@@ -14,6 +14,7 @@ import tastyquery.Types.*
   * a class nothing extends is the parameters of all its lists, each field public or read by nothing
   * at the site; an intermediate is its own cases, those of the supplied classes that extend it
   * where it is not sealed (`isLevel`), any tuple of its members where nothing does (`isChildless`).
+  * A class case something extends is its own values and theirs.
   *
   * A sum with one missing branch is a wrong sum, so a case the model does not read refuses the
   * whole: an anonymous instance, an inner or local subtype, a parameter that is no member and that
@@ -25,7 +26,7 @@ import tastyquery.Types.*
   * What the reading does not cover yet stays `Uncovered`: a construction that inherits an abstract
   * member of the empty type; an enum's value case, or an enum class, under a sealed family; a given
   * instance; an abstract subtype whose subclasses are not all known; a restricted field or
-  * constructor (rule B); a subtype something extends, case class or not; a plain class with no
+  * constructor (rule B); a class whose subclasses are not all known; a plain class with no
   * parameter (`class L` and `class L()` are one tree); a subtype two levels name at other
   * arguments; an abstract member of the empty type that takes parameters; a sum whose cases the
   * classpath does not list; a subtype without a tree; and a subtype that instantiates its parent
@@ -77,14 +78,13 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
 
     // The level where it is no sum but one case, named by itself.
     def alone: Either[Unread, Shape] =
-      construction(tree).flatMap {
-        case false => Right(Shape.Sum(Nil))
-        case true  =>
-          accessRefusal(symbol, tree)
-            .toLeft(())
-            .flatMap(_ => classes.fields(tree, arguments, env))
-            .map(Shape.Product(_))
-      }
+      construction(tree).flatMap(built =>
+        if (built) own.map(Shape.Product(_)) else Right(Shape.Sum(Nil))
+      )
+
+    // What the level's own constructor builds.
+    private def own: Either[Unread, List[Shape]] =
+      accessRefusal(symbol, tree).toLeft(()).flatMap(_ => classes.fields(tree, arguments, env))
 
     // A case's summand where every template that builds it is built (register D26), else none.
     private def summand(c: ClassSymbol | TermSymbol, templates: List[ClassDef]): Cases =
@@ -123,7 +123,8 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
 
     private def namedCases: Cases = {
       val children = Sums.children(world, symbol)
-      val (named, unnamed) = children.partition(c => c != symbol && World.inObjects(c))
+      val (named, unnamed) =
+        children.partition(c => (c != symbol || !symbol.isAbstractClass) && World.inObjects(c))
       // Estimate: the named cases alone, a lower bound (docs/plans/estimates.md).
       if (
         unnamed.nonEmpty &&
@@ -159,7 +160,9 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
         value.moduleClass
           .fold(Right(Nil))(Shapes.tree(_).map(List(_)))
           .flatMap(summand(value, _))
-      case cls: ClassSymbol =>
+      // A concrete level's own values, beside those of the classes below it.
+      case cls: ClassSymbol if cls == symbol => own.map(fields => List(cls -> fields))
+      case cls: ClassSymbol                  =>
         Shapes.tree(cls).flatMap(classCases(cls, _))
     }
 
@@ -168,8 +171,11 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
     private def classCases(cls: ClassSymbol, below: ClassDef): Cases =
       if (cls.isEnum) Left(Uncovered(s"an enum under a sealed family: ${cls.displayFullName}"))
       else if (Sums.isLevel(world, cls))
-        instantiated(cls).flatMap(new Level(below, _, passed(cls)).familyCases)
-      else if (Sums.isChildless(world, cls) || Sums.grown(world, cls))
+        instantiated(cls).flatMap(read =>
+          new Level(below, read, passed(cls)).familyCases
+            .map(_.map((c, fields) => c -> packed(cls, read)(fields)))
+        )
+      else if (Sums.isChildless(world, cls))
         instantiated(cls)
           .flatMap(classes.declared(cls, _, passed(cls)))
           .map(record => List(cls -> List(record)))
@@ -189,23 +195,22 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
               .orElse(accessRefusal(cls, below))
               .toLeft(())
               .flatMap(_ => instantiated(cls))
-              .flatMap { read =>
-                // A parameter the case keeps hidden is a witness of each value (`carried`).
-                val witnesses = cls.typeParams.zip(read).collect {
-                  case (p, Shape.Atom(id)) if id == Sums.witness(p) => id
-                }
-                classes
-                  .fields(below, read, passed(cls))
-                  .map(fields =>
-                    if (witnesses.isEmpty) fields
-                    else List(Shape.Existential(witnesses, Shape.Product(fields)))
-                  )
-              }
+              .flatMap(read => classes.fields(below, read, passed(cls)).map(packed(cls, read)))
           }
       }
 
-    // Why a class case's shape is not read: a class something extends, whose values are its own and
-    // those of the supplied classes below it.
+    // A case's fields with each parameter `cls`, the case or a level above it, keeps hidden: a
+    // witness of each value (`carried`).
+    private def packed(cls: ClassSymbol, read: List[Shape])(fields: List[Shape]): List[Shape] = {
+      val witnesses = cls.typeParams.zip(read).collect {
+        case (p, Shape.Atom(id)) if id == Sums.witness(p) => id
+      }
+      if (witnesses.isEmpty) fields
+      else List(Shape.Existential(witnesses, Shape.Product(fields)))
+    }
+
+    // Why a class case's shape is not read: a class something extends that is no level, since the
+    // classes below it are not all known.
     private def shapeRefusal(cls: ClassSymbol): Option[Unread] =
       Option.when(world.extended(cls))(
         Uncovered(s"a sealed subtype something extends: ${cls.displayFullName}")
@@ -309,20 +314,15 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
 
 private[compiled] object Sums {
 
-  /** Why the stored side does not read a built subtype of a sealed family: an enum, an abstract
-    * one, or one something extends; a sealed level below is read as its own sum.
+  /** Why the stored side does not read a built subtype of a sealed family: an enum, or one whose
+    * subclasses are not all known; a level below is read as its own sum.
     */
   def unreadSubtype(world: World, cls: ClassSymbol): Option[String] =
     if (cls.isEnum) Some(s"an enum under a sealed family: ${cls.displayFullName}")
     else if (isLevel(world, cls) || isChildless(world, cls)) None
     else if (cls.isAbstractClass)
       Some(s"a family with an abstract subtype: ${cls.displayFullName}")
-    // Estimate: its own values, a lower bound (docs/plans/estimates.md).
-    else if (
-      world.extended(cls) && Estimates.refuses(
-        s"a lower bound, the own values of a sealed subtype something extends: ${cls.displayFullName}"
-      )
-    )
+    else if (world.extended(cls))
       Some(s"a family with a subtype something extends: ${cls.displayFullName}")
     // A subtype nothing extends is final in the closed world, written so or not: it is read.
     else None
@@ -336,7 +336,7 @@ private[compiled] object Sums {
     */
   def unnamed(world: World, level: ClassSymbol)(using Context): Boolean = {
     val found = children(world, level)
-    found.nonEmpty && found.forall(c => c == level || !World.inObjects(c))
+    level.isAbstractClass && found.nonEmpty && found.forall(c => c == level || !World.inObjects(c))
   }
 
   /** Estimate: a family no named class extends (`unnamed`) as any tuple of its members, as a
@@ -375,9 +375,10 @@ private[compiled] object Sums {
   }
 
   /** Whether a class is a level of a sealed family, the sum of the subtypes below it: a sealed one,
-    * or a trait or abstract class the program extends (owner ruling 2026-12-22). One nothing
-    * extends is none (`isChildless`). Named by itself, one that is not sealed is any tuple of its
-    * members (`OpenRecords`), in no family.
+    * or one the program extends, a trait or abstract class (owner ruling 2026-12-22) or a concrete
+    * class, whose own values are one more case (owner ruling 2026-12-24). One nothing extends is
+    * none (`isChildless`). Named by itself, one that is not sealed is any tuple of its members
+    * (`OpenRecords`), in no family.
     */
   def isLevel(world: World, c: ClassSymbol): Boolean = Shapes.isFamily(c) || isOpenLevel(world, c)
 
@@ -390,37 +391,29 @@ private[compiled] object Sums {
     * by itself (owner ruling 2026-12-22).
     */
   def isChildless(world: World, c: ClassSymbol): Boolean =
-    openBelow(world, c).exists(_.isEmpty)
+    c.isAbstractClass && openBelow(world, c).exists(_.isEmpty)
 
-  /** Estimate: whether the method side reads a concrete subtype something extends as any tuple of
-    * its members, as it is by itself, in no family (docs/plans/estimates.md).
-    */
-  def grown(world: World, c: ClassSymbol): Boolean =
-    !c.isAbstractClass && !c.isEnum && world.extended(c) &&
-      !Estimates.refuses(
-        s"a guess, the members of a sealed subtype something extends: ${c.displayFullName}"
-      )
-
-  // The classes that extend a trait or abstract class that is not sealed, where all are known.
+  // The classes that extend a class that is no sealed family, where all are known.
   private def openBelow(world: World, c: ClassSymbol): Option[List[ClassSymbol]] =
     if (isOpen(c)) world.below(c) else None
 
   private def isOpen(c: ClassSymbol): Boolean =
-    c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c)
+    !c.isEnum && !Shapes.isFamily(c)
 
   /** The direct subtypes of a level: those the compiler lists for a sealed one, those the program
-    * supplies for another.
+    * supplies for another, a concrete one's own values under its own name.
     */
   def children(world: World, level: ClassSymbol)(using
       Context
   ): List[ClassSymbol | TermSymbol] =
     if (isOpenLevel(world, level))
-      world
-        .below(level)
-        .toList
-        .flatten
-        .filter(_.parentClasses.contains(level))
-        .map(c => c.moduleValue.getOrElse(c))
+      Option.when(!level.isAbstractClass)(level).toList ++
+        world
+          .below(level)
+          .toList
+          .flatten
+          .filter(_.parentClasses.contains(level))
+          .map(c => c.moduleValue.getOrElse(c))
     else level.sealedChildren
 
   /** A family's subtypes as its own level counts them (`Stored`): a case under one of its levels is

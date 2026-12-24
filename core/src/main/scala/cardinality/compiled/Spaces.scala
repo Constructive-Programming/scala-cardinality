@@ -272,9 +272,12 @@ final private[compiled] class Spaces(world: World)(using Context) {
             Sums
               .carried(child, cls, args)
               .map(own => if (own.isEmpty) child.staticRef else child.staticRef.appliedTo(own))
-              // A level that is not sealed is its cases here, and an open class by itself.
+              // A level that is not sealed is its cases here, and an open class by itself. A
+              // concrete one's own values have no type apart from those of the classes below it.
               .flatMap(part =>
-                if (Sums.isOpenLevel(world, child)) cases(part, child) else Some(List(Whole(part)))
+                if (!Sums.isOpenLevel(world, child)) Some(List(Whole(part)))
+                else if (child.isAbstractClass) cases(part, child)
+                else None
               )
               .toRight(())
           case _ => Left(())

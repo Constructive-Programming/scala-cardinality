@@ -626,7 +626,7 @@ class TastyFrontEndSpec extends Specification {
       "holder" -> "an enum under a sealed family",
       "giv" -> "a sealed family with a given instance",
       "opn" -> "Finite(1)",
-      "ext" -> "a sealed subtype something extends"
+      "ext" -> "Finite(3)"
     )
     reasons(true, expected.map(_._1)) === expected.map(_._2)
   }
@@ -775,8 +775,8 @@ class TastyFrontEndSpec extends Specification {
     "meet" -> sized("1")
   )
 
-  // Uncovered on the stored side, each for its own reason: a sealed family with a subtype
-  // something extends (`Wide2`), or with an enum's value case under a sealed level
+  // Uncovered on the stored side, each for its own reason: a sealed family with an enum's value
+  // case under a sealed level
   // (`Deep`) or behind a reference (`HasMixed`); a class's alias read as its prefix sees it from
   // inside an opaque type's scope, where what it names was written elsewhere; a private
   // constructor (rule B); an enum case that pins its enum's parameter to a type; a refinement
@@ -784,7 +784,6 @@ class TastyFrontEndSpec extends Specification {
   // its parent does not hold; a wildcard argument; a class the algebra lacks.
   private def unstored = {
     val expected = List(
-      "Wide2" -> "a family with a subtype something extends",
       "Deep" -> "an enum case under a sealed family",
       "HasMixed" -> "an enum case under a sealed family",
       "Scope.Held" -> "an alias of a class beside an opaque type's scope",

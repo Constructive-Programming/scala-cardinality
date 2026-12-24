@@ -93,8 +93,6 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a sealed subtype that does not pass its own parameters to its parent | its parameters as the parent's arguments where they line up, else opaque atoms | guess |
 | a sealed family with named and local or anonymous subclasses (both sides) | its named cases | lower bound |
 | a sealed family, or an open template under one, that no named class extends (both sides) | any tuple of its members, as a template that is not sealed | guess |
-| a concrete subtype of a sealed family that something extends (method side) | any tuple of its members, as it is by itself | guess |
-| the same (stored side) | its own values, those of its subclasses left out | lower bound |
 | a union whose alternatives no runtime class tells apart (`Rejection[E] \| T`, method side) | the sum of its alternatives | guess |
 | a match type no reduction reads (`Fst[F[A]]`), its scrutinee a type with a key | one opaque value of its cases over its scrutinee | guess |
 | an intersection of an abstract type and a class (`C[G] & Functor[G]`, method side) | a value of each part, side by side | guess |

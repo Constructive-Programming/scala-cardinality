@@ -47,7 +47,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       read a sealed family as the sum it enumerates               $sealedSum
       read a sealed family's covariant pin and mirror binders     $sealedFamilyWithBinder
       read an empty sealed enumeration as no values               $sealedEmpty
-      leave unread a sealed subtype something extends             $sealedOpenSubtype
+      count a sealed subtype something extends with its subclass  $sealedOpenSubtype
       read a sealed family's abstract intermediate                 $sealedOpenIntermediate
       refuse a builtin an import could shadow                     $shadowedBuiltin
       bind an imported type from a sibling package               $importedType
@@ -442,9 +442,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
   }
 
   def sealedOpenSubtype = {
-    // A plain class leaf a supplied class extends (Grown) holds Grown's values beside its own: the
-    // enumeration is no longer the space, and that reading is not taken yet (`?`, not read yet).
-    // With none, the closed world makes it final, and its hidden parameter `x` is read by nothing
+    // A plain class leaf a supplied class extends (Grown) holds Grown's one value beside its own
+    // (owner ruling 2026-12-24): Variant 1, Grown 1 and Flat 1, 2^3 = 8. With none, the closed world makes it final, and its hidden parameter `x` is read by nothing
     // at `side`: Variant is one value (owner ruling 2026-12-21), Shape = Variant + Flat = 2, and
     // side 2^2 = 4.
     val code =
@@ -452,10 +451,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
          |class Variant(x: Int) extends Shape
          |case object Flat extends Shape
          |def side(s: Shape): Boolean = ???""".stripMargin
-    (entry(code + "\nclass Grown extends Variant(1)", "side").count must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("a sealed subtype something extends")) must beTrue
-    }).and(entry(code, "side").count === Count.Finite(4))
+    (entry(code + "\nclass Grown extends Variant(1)", "side").count === Count.Finite(8))
+      .and(entry(code, "side").count === Count.Finite(4))
   }
 
   def sealedOpenIntermediate = {

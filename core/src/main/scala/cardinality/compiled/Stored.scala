@@ -276,12 +276,17 @@ final private[compiled] class Stored(world: World)(using Context) {
         Held(UnitSize)
       )
 
+  // A family's cases without the family itself, which an anonymous instance lists; a concrete
+  // level's own values stay.
+  private def listed(parent: ClassSymbol): List[ClassSymbol | TermSymbol] =
+    Sums.ownCases(world, parent).filterNot(_ == parent && parent.isAbstractClass)
+
   private def eachCase[A](tree: ClassDef)(
       read: (ClassSymbol | TermSymbol) => Either[String, A]
   ): Either[String, List[A]] = {
     val parent = tree.symbol
     val name = parent.displayFullName
-    val children = Sums.ownCases(world, parent).filterNot(_ == parent)
+    val children = listed(parent)
     // A family a class declares is one per instance of that class. An anonymous instance lists
     // the family itself; none listed for a family something extends means the classpath lacks the
     // annotation that lists them.
@@ -305,8 +310,13 @@ final private[compiled] class Stored(world: World)(using Context) {
       Left(s"a family with a given instance: ${parent.displayFullName}")
     case value: TermSymbol if value.isEnumCase =>
       Left(s"an enum case under a sealed family: ${value.displayFullName}")
+    // Estimate: the named cases alone, as `eachCase` and the method side read them.
     case _ if !World.inObjects(child) =>
-      Left(s"a family with an inner or local subtype: ${parent.displayFullName}")
+      Estimates
+        .fallback(s"a lower bound, the named cases of a sealed family: ${parent.name}")(
+          Held(NothingSize)
+        )
+        .toRight(s"a family with an inner or local subtype: ${parent.displayFullName}")
     case value: TermSymbol =>
       for {
         unbuilt <- value.moduleClass.fold(Right(false))(c =>
@@ -314,7 +324,9 @@ final private[compiled] class Stored(world: World)(using Context) {
         )
         _ <- passed(parent, env, "a subtype")(value)
       } yield Held(if (unbuilt) NothingSize else UnitSize)
-    case cls: ClassSymbol => classCase(parent, env, cls)
+    // A concrete level's own values, beside those of the classes below it (`Sums.isLevel`).
+    case cls: ClassSymbol if cls == parent => World.tree(cls).flatMap(constructed(_, env))
+    case cls: ClassSymbol                  => classCase(parent, env, cls)
   }
 
   private def classCase(parent: ClassSymbol, env: Env, cls: ClassSymbol): Either[String, Held] =
@@ -384,7 +396,7 @@ final private[compiled] class Stored(world: World)(using Context) {
   // Each case a family counts (`Sums.leaves`), with what it stores.
   private def leaves(tree: ClassDef, env: Env): Either[String, List[(Symbol, Held)]] =
     eachCase(tree) {
-      case level: ClassSymbol if Sums.isLevel(world, level) =>
+      case level: ClassSymbol if level != tree.symbol && Sums.isLevel(world, level) =>
         builtCase(tree.symbol, env, level)(List.empty[(Symbol, Held)])((below, _, inside) =>
           leaves(below, inside)
         )

@@ -261,10 +261,9 @@ class OwnersAndRecordsSpec extends Specification {
   // compiles), L.foo (the leaf's second-clause foo is a parameter, no member), the parent's
   // d(s: String) (a final overload d(i: Int) fixes nothing), PP.d (GP's private d is no member of
   // PP's subclasses) and an overload of `==`: 3.9.0 runs observe each override. Each leaf here has
-  // a supplied subclass (`…X`), so every family is `?`: a case-class leaf a supplied class extends
-  // is no closed summand when a subclass may override a member it has (register D15, "Boundary";
-  // each read 8). The front end names the extended leaf. With no subclass, the closed world closes
-  // the leaf: E1(x) for each x and E2, 3 values, 2^3 = 8.
+  // a supplied subclass (`…X`) without a field, whose one value stands beside the leaf's own (owner
+  // ruling 2026-12-24): 2 + 1 and the object, 2^4 = 16 each. With no subclass, the closed world
+  // closes the leaf: E1(x) for each x and E2, 3 values, 2^3 = 8.
   def openLeafMembers = {
     val code = """
       sealed trait E
@@ -304,13 +303,8 @@ class OwnersAndRecordsSpec extends Specification {
       class Y1X extends Y1(true) { override def ==(i: Int): Boolean = false }
     """
     )
-    val open = "not read from compiled classes yet: a sealed subtype something extends"
-    refused(found("Use.e"), s"$open: E1")
-      .and(refused(found("Use.l"), s"$open: L1"))
-      .and(refused(found("Use.f"), s"$open: F1"))
-      .and(refused(found("Use.o"), s"$open: O1"))
-      .and(refused(found("Use.r"), s"$open: R1"))
-      .and(refused(found("Use.y"), s"$open: Y1"))
+    (List("e", "l", "f", "o", "r", "y").map(n => found(s"Use.$n")) ===
+      List.fill(6)(Count.Finite(16)))
       .and(one(code)("Use.e") === Count.Finite(8))
   }
 
