@@ -39,6 +39,9 @@ Entry shape:
   with `Budget.States(max: Int)` keeping the one open number: ω → ≤2^33 (`<init>` 2^32 + 2).
   Pass 4: `Live.Walk(step: String, skipFinished: Boolean, …)` had three literal steps, each with
   one fixed flag → `Live.Step` (3). `Walk` keeps its rule function, so its own row stays `?`.
+  2026-12-24: the same in an `Int`. The four tiers were `Int` constants, so `Tiers.product(a: Int,
+  b: Int): Int` was `2^(2^69)`; as `enum Tier` it is `4^16`. Signal: `val Finite = 0; val Omega = 1`
+  beside `0 until Count`.
 
 ### R2 Correlated fields in a product — confirmed
 - Signal (R): `ω` row with generic fields (`budget`, `frontier`, `message`) where one field's
@@ -67,6 +70,13 @@ Entry shape:
 - Expect: the row halves.
 - Boundary: a writer may still set one of them alone; only the readers decide.
 - Evidence: pass 4, `TargetViews.Reads(outer, escapes)` → `reaches`; 2^8589934595 → 2^8589934594.
+
+### R9 Field derived from its neighbours — confirmed
+- Signal (R/source): a case class with one `of` factory that computes a field from the others.
+- Fix: stage 1. A `def` on the class; the factory and its object go.
+- Expect: the row loses a factor (an ω for a `String`).
+- Evidence: 2026-12-24, `Report.DefinitionRow(source, definition, size)`, `size` rendered from
+  `definition`.
 
 ### R3 Case analysis outside the sum — confirmed
 - Signal (R/source): `match` / `isInstanceOf` on one of the build's own sums in another file,
@@ -183,12 +193,38 @@ Entry shape:
   every template by the compiler's symbol.
 - Evidence: 2026-11-10, reason 2277 → 0 lines.
 
+### M10 The analyzer's own speed shows on its own newest sources — confirmed
+- Signal (M): a self-report far slower than the last pass's, or than a corpus of like size.
+- Fix: profile the run (`-XX:StartFlightRecording=filename=x.jfr,settings=profile`, then
+  `jfr print --events jdk.ExecutionSample`) and look for work repeated per row. What helped, in
+  order: rows shared between threads (`types/Workers`), a memo that survives cycles (`Fixed`, by
+  strongly connected components: 174 → 44 s on this repository), facts read once per node
+  (`Shape.free`, `kinds`, `space` as lazy fields), one tree traversal for all callers
+  (`World.collected`).
+- Expect: no count or reason moves. Compare whole reports with `cmp`, on every corpus.
+- Boundary: `AnalysisWork.step` counts are part of the answer; a cache must not skip a step.
+
+### M11 tasty-query loads a package's classes unsafely between threads — confirmed
+- Signal (M): rows turn `?` in some runs only, with a class the classpath holds "not found".
+- Cause: tasty-query 1.10.0 `PackageSymbol.getDecl` looks a name up, then lists what is not loaded
+  yet; a class another thread loads in between is in neither.
+- Fix: `CompiledClasses.preload` loads every class before threads share the context.
+- Evidence: 2026-12-24, 366 rows `?` in one run of about ten; none in 15 after.
+
+### M12 A long literal hangs or stops report-diff — confirmed
+- Signal (M): `report-diff.scala` never ends, or ends in `unread size`.
+- Cause: a number past 308 digits is `Infinity` as a `Double`; a formula row (`2^|A|·|A|`) is no
+  number.
+- Fix: long digits are read by their logarithm; formula rows are counted beside the `?` rows.
+
 ## Source shape (stage 4)
 
 ### S1 Hand-rolled short-circuiting Option fold — confirmed
 - Signal (source): `foldLeft(Option(...))((acc, x) => acc.flatMap(...))`.
 - Fix: `flatTraverse` or `foldLeftM`, after M2.
 - Evidence: 331b579, `Conversions.all`, `ConstrainedReceivers`.
+  2026-12-24: seven more in the TASTy front end (`Spaces` 4, `ClosedProgram`, `Systems`,
+  `PolymorphicMembers`).
 
 ### S2 Hand-written worklist reachability — confirmed
 - Signal (source): `@tailrec` loop over `(pending, seen)` that returns start + reachable.
@@ -240,6 +276,7 @@ Entry shape:
 - Fix: a type alias beside the code that uses it (once in `types/Trees.scala`, deleted with the
   scalameta front end).
 - Expect: no report movement.
+- Boundary: `Either[Unread, Shape]` (65 sites) stays: an alias would hide which side refuses.
 - Evidence: `TemplateDefn`, `ClassDefn`, `MethodDefn`; at pass 4 each union is spelled once, in
   its alias.
 

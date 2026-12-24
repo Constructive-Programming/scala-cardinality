@@ -5,7 +5,8 @@
 // Usage: scala-cli run report-diff.scala -- <before report.txt> <after report.txt> [--rows]
 // Native: scala-cli --power package --native report-diff.scala -o report-diff
 // Every row of both sections (implementations and stored values) is summed. `?` rows have no
-// size and are counted beside the polynomial; `—` rows have none of their own. A bound `≤2^k`
+// size and are counted beside the polynomial, as are formulas in type parameters (`2^|A|`); `—` rows
+// have none of their own. A bound `≤2^k`
 // counts as 2^k, a coefficient too (`≤2^64·ω`, `(2^(2^70))·ωⁿ`). The finite part is exact up to 2^53, otherwise printed as a tower of twos
 // (≈2^(2^103.00)). `--rows` also lists every row whose size changed, appeared (`·`) or left;
 // `--check` runs the arithmetic's self-check.
@@ -77,7 +78,10 @@ object Tower:
         val digits = src.drop(at).takeWhile(_.isDigit)
         if digits.isEmpty then sys.error(s"unread size: $text")
         at += digits.length
-        normal(0, BigDecimal(digits).toDouble)
+        // A number past 300 digits leaves Double's range: read its first 300 and the power of ten left.
+        val (lead, rest) = digits.splitAt(300)
+        val first        = normal(0, lead.toDouble)
+        if rest.isEmpty then first else first * Tower(0, rest.length * lg(10)).exp2
     val result = sum()
     if at != src.length then sys.error(s"unread size: $text")
     result
@@ -85,7 +89,7 @@ object Tower:
 def lg(x: Double): Double = math.log(x) / math.log(2)
 
 /** Coefficients per tier, highest first: ε₀, ωⁿ, ω, then the finite part. */
-final case class Polynomial(terms: Map[String, Tower], finite: Tower, unresolved: Int):
+final case class Polynomial(terms: Map[String, Tower], finite: Tower, unresolved: Int, formulas: Int = 0):
   def add(tier: String, coefficient: Tower): Polynomial =
     copy(terms = terms.updated(tier, terms.getOrElse(tier, Tower.Zero) + coefficient))
 
@@ -119,6 +123,7 @@ def polynomial(path: String): Polynomial =
   rows(path).map(_._2).foldLeft(Polynomial(Map.empty, Tower.Zero, 0)) {
     case (p, "?")  => p.copy(unresolved = p.unresolved + 1)
     case (p, "—")  => p
+    case (p, size) if size.contains('|') => p.copy(formulas = p.formulas + 1)
     // An estimate (`~`) counts in the totals like an exact row (docs/plans/estimates.md).
     case (p, size) => size.stripPrefix("~").split(" \\+ ").map(_.trim).foldLeft(p)(term)
   }
@@ -128,7 +133,7 @@ def coefficient(k: Tower): String =
 
 def render(p: Polynomial): String =
   val parts = Tiers.flatMap(t => p.terms.get(t).filterNot(_.isZero).map(k => coefficient(k) + t)) :+ p.finite.render
-  parts.mkString(" + ") + s"   (${p.unresolved} rows ?)"
+  parts.mkString(" + ") + s"   (${p.unresolved} rows ?${if p.formulas == 0 then "" else s", ${p.formulas} formulas"})"
 
 // The smallest check that fails if the tower arithmetic breaks.
 def selfCheck(): Unit =
@@ -138,6 +143,7 @@ def selfCheck(): Unit =
   shows("2^32 + 2", "4294967298")
   shows("3·4", "12")
   shows("2^320", "≈2^320.00")
+  shows(BigInt(2).pow(4000).toString, "≈2^4000.00")
   shows("2^(2^103)", "≈2^(2^103.00)")
   shows("2^(2^33)·4294967297^(2^32)", "≈2^146028888065.44")
   shows("2^(2^32·3^(2^32)·4294967297^(2^32))", "≈2^(2^144246315611.43)")

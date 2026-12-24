@@ -40,7 +40,7 @@ sbt -Dcardinality.self=0.3.0-SNAPSHOT cardinalityReport   # target/**/<module>/c
   module alone with `<module>/cardinalityReport` (`plugin/cardinalityReport`).
 - Narrow a single signature with `sbt -Dcardinality.self=0.3.0-SNAPSHOT 'cardinalityReportSelected <fqcn>'`.
 - Before changing anything, keep the starting report for §8:
-  `cp target/out/jvm/scala-3.10.1/scala-cardinality/cardinality/report.txt /tmp/cardinality-before.txt`
+  `cp target/out/jvm/scala-3.10.1/scala-cardinality/cardinality/report.txt /var/tmp/cardinality-before.txt`
   (and the report of each plugin module the run touches). The committed baseline is not a substitute:
   it may predate commits pulled since.
 - Diff each run against the starting report with `report-diff.scala` (§8).
@@ -72,7 +72,7 @@ Smaller is better, compared lexicographically (`a`, then `b`, then `c`, then `n`
 (`ε₀` → `ωⁿ` → `ω` → finite) is the largest win; shrinking a coefficient or a finite size inside
 a tier is also a win.
 
-Baselines measured before the four tiers (`docs/baselines/self-2026-11-06.txt` and older) read
+Baselines measured before the four tiers (`self-2026-11-06.txt` and older, in git history) read
 products and method powers as `ω`. Never diff a new run against one; measure the starting report
 afresh (§1) and diff against that.
 
@@ -206,9 +206,9 @@ more places. Run CPD after each pass. CI gates on 25 tokens (`.github/workflows/
 PMD=~/pmd/pmd-bin-<PMD_VERSION>/bin/pmd     # install as ci.yml does if missing
 DIRS="--dir=core/src/main/scala --dir=plugin/src/main/scala"
 $PMD cpd --minimum-tokens=25 --language=scala $DIRS --format=text   # the gate: must be empty
-$PMD cpd --minimum-tokens=12 --language=scala $DIRS --format=csv > /tmp/cpd12.csv
-scala-cli run .claude/skills/cardinality-reduction/cpd-idioms.scala -- /tmp/cpd12.csv 40
-# native binary, once: scala-cli --power package --native .claude/skills/cardinality-reduction/cpd-idioms.scala -o /tmp/cpd-idioms
+$PMD cpd --minimum-tokens=12 --language=scala $DIRS --format=csv > /var/tmp/cpd12.csv
+scala-cli run .claude/skills/cardinality-reduction/cpd-idioms.scala -- /var/tmp/cpd12.csv 40
+# native binary, once: scala-cli --power package --native .claude/skills/cardinality-reduction/cpd-idioms.scala -o /var/tmp/cpd-idioms
 ```
 
 1. **Clear the gate.** Merge every group of 25 or more tokens into one copy, unless the copies
@@ -283,17 +283,17 @@ starts ahead of this one.
 End every run by re-measuring (§1) and printing the total program cardinality before and after:
 
 ```bash
-scala-cli run .claude/skills/cardinality-reduction/report-diff.scala -- /tmp/cardinality-before.txt \
+scala-cli run .claude/skills/cardinality-reduction/report-diff.scala -- /var/tmp/cardinality-before.txt \
   target/out/jvm/scala-3.10.1/scala-cardinality/cardinality/report.txt
-# native binary, once: scala-cli --power package --native .claude/skills/cardinality-reduction/report-diff.scala -o /tmp/report-diff
+# native binary, once: scala-cli --power package --native .claude/skills/cardinality-reduction/report-diff.scala -o /var/tmp/report-diff
 ```
 
 It sums every row of both sections into one polynomial `a·ε₀ + b·ωⁿ + c·ω + n`, with the `?`
 rows counted beside it:
 
 ```
-before: 62ε₀ + 41ωⁿ + 672ω + ≈2^(2^103.00)   (3480 rows ?)
-after:  62ε₀ + 40ωⁿ + 674ω + ≈2^(2^103.00)   (3481 rows ?)
+before: 62ε₀ + 41ωⁿ + 672ω + ≈2^(2^103.00)   (3480 rows ?, 5 formulas)
+after:  62ε₀ + 40ωⁿ + 674ω + ≈2^(2^103.00)   (3481 rows ?, 4 formulas)
 ```
 
 Show the user these two lines. Compare lexicographically (§1): the tier coefficients carry the

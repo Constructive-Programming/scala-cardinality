@@ -15,7 +15,7 @@ final case class Group(occurrences: Int, tokens: Int, files: Int, text: String, 
 
 @main def cpdIdioms(csv: String, top: Int = 40): Unit =
   val groups = Files.readAllLines(Path.of(csv)).asScala.toList.drop(1).flatMap { row =>
-    val cells       = row.split(',')
+    val cells       = row.split(',').map(_.stripPrefix("\"").stripSuffix("\""))
     val occurrences = cells(2).toInt
     val locations   = List.tabulate(occurrences)(i => (cells(3 + 2 * i).toInt, cells(4 + 2 * i)))
     val (line, path) = locations.head

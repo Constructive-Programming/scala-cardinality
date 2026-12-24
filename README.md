@@ -422,7 +422,7 @@ The plugin also measures this repository itself: with `-Dcardinality.self=<versi
 `core`, `plugin`, `sbt1Plugin` and `millPlugin`, each under
 `target/out/jvm/scala-<version>/<name>/cardinality/report.txt` (`plugin` and `sbt1Plugin` are both
 named `sbt-cardinality`, under `scala-3.9.0` and `scala-2.12.21`). That self-measurement is checked in at
-[`docs/baselines/self-2026-11-06.txt`](docs/baselines/self-2026-11-06.txt); the reduction
+[`docs/baselines/self-2026-12-24.txt`](docs/baselines/self-2026-12-24.txt); the reduction
 workflow that consumes it — including the ranked stage hierarchy from the TPC articles — is in
 [`.claude/skills/cardinality-reduction/SKILL.md`](.claude/skills/cardinality-reduction/SKILL.md).
 
