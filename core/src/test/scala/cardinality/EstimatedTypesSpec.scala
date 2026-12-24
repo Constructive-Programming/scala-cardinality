@@ -13,6 +13,7 @@ class EstimatedTypesSpec extends Specification {
     a match type no reduction reads is one opaque value           $stuckMatch
     an abstract type met with a class is a value of each          $abstractMeet
     a class nested in a class is read by itself                   $nestedClass
+    a subtype's parameter is the parent's argument that names it  $namedSlot
   """
 
   // `Bad | T`: `of` keeps `t` or makes a `Bad` of one Boolean, 3; `is` answers each `Bad` and any `T`,
@@ -66,6 +67,17 @@ class EstimatedTypesSpec extends Specification {
       |""".stripMargin)("e.U.read") === estimate(
       Count.Finite(4),
       "a guess, a class nested in a class or a body read by itself: e.Around.In"
+    )
+
+  // `Same` passes X to two slots, S and T: read as S, the first. `f(s)` and `g(s)` give an A, 2.
+  def namedSlot =
+    counts("""package e
+      |sealed trait Q[S, T, A]
+      |final case class Same[X, Y](f: X => Y, g: X => Y) extends Q[X, X, Y]
+      |object U { def get[S, T, A](q: Q[S, T, A], s: S): A = ??? }
+      |""".stripMargin)("e.U.get") === estimate(
+      Count.Finite(2),
+      "a sealed subtype's parameters read as its parent's arguments: e.Same"
     )
 
 }

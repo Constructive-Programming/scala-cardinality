@@ -265,18 +265,23 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
     private def instantiated(child: ClassSymbol | TermSymbol): Either[Unread, List[Shape]] =
       Sums
         .carried(child, symbol, arguments, Some(p => Shape.Atom(Sums.witness(p))))
-        // Estimate: the subtype's own parameters as the parent's arguments where they line up,
-        // else each one opaque value (docs/plans/estimates.md).
+        // Estimate: each of the subtype's own parameters as the type parameter in the first slot of
+        // the parent that names it, else as the argument in its place where as many line up, else
+        // one opaque value (docs/plans/estimates.md).
         .orElse(
           Estimates.fallback(
             s"a sealed subtype's parameters read as its parent's arguments: ${child.displayFullName}"
           ) {
-            val own = child match {
-              case c: ClassSymbol => c.typeParams
-              case _              => Nil
+            val own = Sums.slots(child, symbol)
+            val placed = Option.when(own.sizeIs == arguments.size)(arguments)
+            own.zipWithIndex.map {
+              case ((p, slots), index) =>
+                slots.headOption
+                  .map(arguments)
+                  .collect { case atom: Shape.Atom => atom }
+                  .orElse(placed.map(_(index)))
+                  .getOrElse(Shape.Atom(s"estimate:${child.displayFullName}#${p.name}"))
             }
-            if (own.sizeIs == arguments.size) arguments
-            else own.map(p => Shape.Atom(s"estimate:${child.displayFullName}#${p.name}"))
           }
         )
         .toRight(
@@ -485,9 +490,7 @@ private[compiled] object Sums {
       free: Option[ClassTypeParamSymbol => A] = None
   )(using Context): Option[List[A]] = {
     val (parents, parameters) = clause(child)
-    val passed = parents.collectFirst {
-      case tpe: Type if World.classNamed(tpe).contains(parent) => passedArguments(tpe)
-    }
+    val passed = Sums.passed(parents, parent)
     val filled = passed.toList.flatten.zip(parent.typeParams).zipWithIndex
     // Each parameter with the slots that carry it.
     val bound = parameters.map { parameter =>
@@ -642,6 +645,21 @@ private[compiled] object Sums {
         (slot.declaredVariance == Variance.Contravariant && tpe.isSameType(defn.AnyType))
       case _ => false
     }
+
+  // The arguments a subtype's clause passes to `parent`.
+  private def passed(parents: List[TypeOrMethodic], parent: ClassSymbol)(using Context) =
+    parents.collectFirst {
+      case tpe: Type if World.classNamed(tpe).contains(parent) => passedArguments(tpe)
+    }
+
+  // Each of a subtype's own type parameters, with the slots of `parent` its clause passes it to.
+  private def slots(child: ClassSymbol | TermSymbol, parent: ClassSymbol)(using
+      Context
+  ): List[(ClassTypeParamSymbol, List[Int])] = {
+    val (parents, parameters) = clause(child)
+    val arguments = passed(parents, parent).toList.flatten.zipWithIndex
+    parameters.map(p => p -> arguments.collect { case (a, index) if carries(a, p) => index })
+  }
 
   // Whether a clause's argument is the subtype's own type parameter.
   private def carries(argument: TypeOrWildcard, parameter: ClassTypeParamSymbol)(using
