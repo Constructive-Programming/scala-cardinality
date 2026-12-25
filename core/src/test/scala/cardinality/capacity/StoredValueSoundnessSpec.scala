@@ -780,7 +780,7 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
   )("≤2^65 (lossy)" -> Enum -> "Shape", "≤2^96 (lossy)" -> Class -> "P")
 
   // Three counts the algebra cannot materialize (`Size.bounds`, owner ruling 2026-12-21). Exactly
-  // (estimates off) each row is `?` naming the bound it would be (EstimatesSpec.pastWidth shows it).
+  // (estimates off) each row is `?` naming the bound it would be (StoredEstimatesSpec.pastWidth shows it).
   // `Int => Int` holds 2^(32·2^32) = 2^(2^37) values, a capacity of 2^37 bits.
   //   - `Narrow = (Int => Int) => Boolean`: 2^(2^(2^37)), finite; the exponent's 2^37 bits are past
   //     what `FinitePart.pow` raises, so it reads ω, an upper bound. It was an unmarked ω.

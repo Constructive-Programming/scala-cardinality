@@ -252,8 +252,8 @@ The analyzer's code does not define what a number means; these documents do.
   - **An estimate is better than `?`.** Where the exact reading refuses and an argued fallback
     reading exists, give `~count` (docs/plans/estimates.md), its reason saying whether it is a
     lower bound, an upper bound or a guess. A fallback is a general rule with a pinned fixture in
-    `EstimatesSpec`, never a per-signature patch. Core specs pin the exact model (estimates off in
-    the test JVM).
+    `EstimatesSpec` or `StoredEstimatesSpec`, never a per-signature patch. Core specs pin
+    the exact model (estimates off in the test JVM).
   - **`?` is better than a wrong answer.** Where no reading bounds the count, report `?` with a
     specific reason: an unsupplied declaration, an overridable member, an inferred type that
     cannot be typed soundly. A wrong answer is an unmarked number that is not exact, or an

@@ -66,8 +66,9 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 - `Estimates.exact` suspends fallbacks where a caller has its own reading of a refusal (a
   constructor's recursive position takes the stored estimate).
 - The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`.
-  `EstimatesSpec` turns estimates on (`Estimates.estimating`) and pins one
-  fixture per fallback with its derivation; `ReportSpec.estimatedRow` pins the rendering.
+  `EstimatesSpec` (methods) and `StoredEstimatesSpec` (what a class or a family holds) turn
+  estimates on (`Estimates.estimating`) and pin one fixture per fallback with its derivation;
+  `ReportSpec.estimatedRow` pins the rendering.
 
 ## Fallbacks (as landed)
 
@@ -101,7 +102,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a receiver that is such a family, or one whose cases are not read | the members it supplies, not which case it is | guess |
 | a wildcard of kind `F[_]` (`Path[A, ?]` over `P[_]`), its parameter invariant and unbounded | one rigid constructor every value shares | guess |
 | a `transparent inline` result | the declared result type | upper bound |
-| a count too wide to materialize (a finite power past the representable width, a tier coefficient past it below ε₀) | a tier above it: ω, or one unit of the tier above (ε₀ above `ωⁿ`), the size marked (`EstimatesSpec.pastWidth`); at ε₀ no bound, `?` | upper bound |
+| a count too wide to materialize (a finite power past the representable width, a tier coefficient past it below ε₀) | a tier above it: ω, or one unit of the tier above (ε₀ above `ωⁿ`), the size marked (`StoredEstimatesSpec.pastWidth`); at ε₀ no bound, `?` | upper bound |
 | a number the solver's symbolic form cannot hold (a literal past 65,536 bits, more than 256 nodes) | each such literal rounded down to a power of two, one term kept of each sum; asked only where the count has no exact reading | lower bound |
 | a constructor's exact factor with a symbolic coefficient, beside an infinite position the estimate read | the coefficient read as one | lower bound |
 | a constructor position's sum mixing type parameters with stored values | the product of its alternatives, each optional, split field by field | upper bound |
@@ -301,7 +302,7 @@ After the third round, the remaining buckets are taken one by one (exact reading
   parameter, has no closed space to bound its builders with: it was refused ("a capability record
   whose observed fields' space is not read"). It is now read as its fields, as a public
   constructor builds them, an upper bound: each builder builds at most the fields' values (rule
-  B; `EstimatesSpec.factoryRecord`: `re(o: Un[B, D], f: B => T): Un[T, D]` is `~1`, the one
+  B; `StoredEstimatesSpec.factoryRecord`: `re(o: Un[B, D], f: B => T): Un[T, D]` is `~1`, the one
   `D => T`, exactly 1). eo's `Optic.andThen(o: Unfold[B, D, G])` and `Review.andThen` are `~1`
   (were `?`). Core `?`: 10 to 8; jsoniter unchanged; no counted row changed.
 - Past the solver's state budget, a cut goal an absurdity proof reaches may hide that the context
@@ -383,7 +384,7 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `Option[A]` over `a`). A wildcard of kind `F[_]` is one rigid constructor every value shares, a
   guess (`EstimatesSpec.kindWildcard`). A constructor storing a sealed family with an anonymous
   instance reads the family as its named cases, a lower bound, as the method side already did
-  (`EstimatesSpec.anonymousFamily`). jsoniter: `selectDynamicCommon`, `elementWise` and
+  (`StoredEstimatesSpec.anonymousFamily`). jsoniter: `selectDynamicCommon`, `elementWise` and
   `eachImpl` `~ε₀`, `JsoniterInPlacePrism.<init>` `~1` (were `?`). jsoniter `?`: 4 to 0; core
   unchanged; no counted row changed.
 
@@ -391,7 +392,7 @@ After the third round, the remaining buckets are taken one by one (exact reading
   a size resting on a fallback prints `~` and its `estimated:` reasons (`Definition.estimated`),
   merged into the summary like an exact row (ruling 2026-12-03). The first stored fallback is a
   restricted constructor's builder with no known bound: every builder builds at most the
-  observed fields' space, an upper bound (`EstimatesSpec.unboundBuilder`: `Buf(n: Int, b:
+  observed fields' space, an upper bound (`StoredEstimatesSpec.unboundBuilder`: `Buf(n: Int, b:
   Boolean)` built by `make(n)` and by `next` on a `Buf`, `~≤2^33`). eo's `TraverseBuf` is
   `~≤2^32·ε₀` (was `?`). Fallbacks the stored side already met now apply too: jsoniter's
   `InPlaceFocus` and `JsoniterInPlacePrism` are `~0`, the named cases of a family whose
@@ -523,7 +524,7 @@ The third round changed no exact count either:
   types that recur through a function's domain (`MatchTypeCase`). Three fallbacks read them: the
   stored side reads a class with no builder at the site as the method side does, a parameter passed
   to a parent is read as observed, and a class in the domain of a function it takes is one value
-  (`EstimatesSpec.unbuilt`, `toParent`, `negative`). A solved system is kept per set of classes
+  (`StoredEstimatesSpec.unbuilt`, `toParent`, `negative`). A solved system is kept per set of classes
   (`Systems.fixpoints`): many rows reach the same one. 98 method rows and 65 definitions leave
   `?`; no count without a mark changed. Seven estimates rose, each a predicate or a constructor over
   a `TypeMemberSymbol`, whose name was left out before and is a string.
