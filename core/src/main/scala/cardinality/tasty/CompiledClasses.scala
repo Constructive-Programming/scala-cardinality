@@ -69,7 +69,7 @@ object CompiledClasses {
     * the package's classes twice, and misses one that comes between the two reads).
     */
   private[cardinality] def preload(classes: CompiledClasses)(using Context): Unit =
-    (jdk._1 ++ classes.dependencies)
+    (jdk._1 ++ firstLoaded(classes.dependencies, jdk._2))
       .flatMap(_.listAllPackages())
       .groupBy(_.dotSeparatedName)
       .values
