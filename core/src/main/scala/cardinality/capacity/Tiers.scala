@@ -164,7 +164,7 @@ final case class Tiered[C](epsilon: C, power: C, omega: C, finite: C)(
   def pow(exponent: Tiered[C])(using c: Coefficients[C]): Tiered[C] =
     (if (exponent.isZero) Tiers.one
      // 0 and 1 are their own powers, and so is every count to the first.
-     else if (exponent.isOne || isZero || isOne) this
+     else if (exponent.isOne || List(Tiers.zero, Tiers.one).contains(this)) this
      else if (exponent.hasInfinite) overInfinite(exponent)
      else if (hasInfinite)
        c.literal(exponent.finite).fold(c.bounded(this, exponent.finite))(raised)
