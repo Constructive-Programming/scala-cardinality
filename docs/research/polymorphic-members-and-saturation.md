@@ -148,8 +148,9 @@ own name is not kept). Neutrals are
 identified by their structure — the callable, its path index and its argument terms — never by a
 rendering of names, so two distinct neutrals never merge however their values are named.
 
-The forwarding certificate (`OpaqueSumForwarding`) still answers where nothing was eliminated yet;
-on every case it covered, saturation agrees with it.
+A callable that needs an atom nothing in the context builds is never applied, so it closes no cycle
+(`NeutralSaturation.callable`): beside `pick: S => Option[A]`, a `(S, C) => S` with no `C` leaves
+`pick`'s arguments finite.
 
 *Superseded 2026-12-03 (issue #39, option 1): a root whose rules carry reasons is `?`, cycle or
 not, since the cycle proves only a lower bound once counts may exceed ω. The conditions below stay

@@ -21,12 +21,11 @@ import dev.constructive.eo.schemes.Schemes
   * (`SequenceElimination`) where it is a value of the environment, and refused elsewhere.
   *
   * A supplied callable with a sum or ground result is eliminated once per argument tuple and path
-  * (`NeutralSaturation`); the isolated-observation certificate in OpaqueSumForwarding answers where
-  * nothing was eliminated yet. A supplied member's own type parameters are read by
-  * `PolymorphicMembers`. TerminalHigherOrder certifies terminal atomic higher-order outputs and
-  * first-order functional arguments. Other elimination and higher-order application remain
-  * unresolved when potentially relevant. No equations on opaque functions, effects, recursion, or
-  * casts are assumed. The search itself is `GoalSolver`; its rule graph is counted by `Live`.
+  * (`NeutralSaturation`). A supplied member's own type parameters are read by `PolymorphicMembers`.
+  * TerminalHigherOrder certifies terminal atomic higher-order outputs and first-order functional
+  * arguments. Other elimination and higher-order application remain unresolved when potentially
+  * relevant. No equations on opaque functions, effects, recursion, or casts are assumed. The search
+  * itself is `GoalSolver`; its rule graph is counted by `Live`.
   */
 object Inhabitation {
 

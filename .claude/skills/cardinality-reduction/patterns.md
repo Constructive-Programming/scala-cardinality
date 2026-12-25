@@ -259,7 +259,7 @@ Entry shape:
 - Boundary: a loop with a widening branch (`Fixpoint.iterate`) or a solver loop
   (`GoalSolver.leastProductive` spends `inspect` fuel per node and mutates in place).
 - Evidence: pass 3, `PolymorphicMembers.opens`, `TargetViews.classify`, `Positivity.slots`,
-  `OpaqueSumForwarding` (its `var` loop).
+  `OpaqueSumForwarding` (its `var` loop; the solver has since gone).
 
 ### S5 Hand-written parent walk — retired
 - Signal (source): `@tailrec` match on `tree.parent`, or `Iterator.iterate(tree.parent)(…)`.

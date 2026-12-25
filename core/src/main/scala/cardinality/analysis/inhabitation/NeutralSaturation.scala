@@ -94,11 +94,13 @@ private[cardinality] object NeutralSaturation {
     /** Every neutral the first-order `values` and the callables' `paths` make available, eliminated
       * or not yet, and the refusals.
       */
-    def plan(values: List[(List[String], Shape)], paths: List[Path]): Plan = {
+    def plan(values: List[(List[String], Shape)], supplied: List[Path]): Plan = {
+      val built = (shape: Shape) => lowers(shape).nonEmpty || polymorphic(shape)
+      val paths = callable(values, supplied, built)
       val terms = new Terms(
         values,
         paths.filterNot(p => eliminable(p.output)),
-        shape => lowers(shape).nonEmpty || polymorphic(shape),
+        built,
         unprovable
       )
       val graph = new Graph(paths, views)
@@ -119,6 +121,24 @@ private[cardinality] object NeutralSaturation {
       )
     }
 
+  }
+
+  // The paths whose arguments may exist: a path that needs an atom nothing here builds is never
+  // applied, so it leads nowhere. A goal that supplies the atom plans anew.
+  private def callable(
+      values: List[(List[String], Shape)],
+      paths: List[Path],
+      built: Shape => Boolean
+  ): List[Path] = {
+    def among(known: Set[String]) =
+      paths.filter(
+        _.parameters
+          .flatMap(Shape.dataAtoms.get(_).getOrElse(Nil))
+          .forall(atom => known(atom.id) || built(atom))
+      )
+    among(Graphs.fixpoint(values.flatMap(_._2.free).toSet) { known =>
+      known ++ among(known).flatMap(_.output.free)
+    })
   }
 
   private def tuples(arguments: List[List[Neutral]]): List[List[Neutral]] =

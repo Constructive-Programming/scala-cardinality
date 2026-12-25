@@ -1166,8 +1166,8 @@ saturation](polymorphic-members-and-saturation.md).
   however the values are named; `branchCycle` ω, `branchAbsurd` and `reasonedAbsurd` never ω,
   `branchAbsurdPlain` 1, `siblingZero` never ω, `siblingEmpty` 0, `reasonedCycle` `?`, a cycle
   through a polymorphic instantiation never ω),
-  `OpaqueSumForwardingSpec` (saturation agrees with the certificate where it applies: 2, 1, 1, 2;
-  12, 12, 4, 1, ω, 6, 6, 2, 2, 2 beyond it), `InhabitationSpec`, `GroundTypesSpec.groundCallable`,
+  `OpaqueSumForwardingSpec` (one opaque sum forwarded: 2, 1, 1, 2, and 2, 12, 2, 3 beside a callable
+  that is never applied; 12, 12, 4, 1, ω, 6, 6, 2, 2, 2), `InhabitationSpec`, `GroundTypesSpec.groundCallable`,
   `TopTypesUnionSpec.callableSum` (27), `EnvironmentCompletenessSpec.opaqueCallable` (4).
 
 **Boundary.** Arguments over ground (literal) spaces, sums, sequences, lower-bounded types or

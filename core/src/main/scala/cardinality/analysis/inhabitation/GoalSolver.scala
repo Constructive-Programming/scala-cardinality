@@ -329,8 +329,7 @@ final private[inhabitation] class GoalSolver(
     }
 
   // Context sums split first; then the new neutrals of eliminable callables join the context to be
-  // split in turn (capabilities C10). The forwarding certificate reads a context nothing was
-  // eliminated in yet.
+  // split in turn (capabilities C10).
   private def rules(recorded: Recorded): List[Rule] =
     split(recorded.env, recorded.target).map(List(_)).getOrElse(saturated(recorded))
 
@@ -344,11 +343,7 @@ final private[inhabitation] class GoalSolver(
         List(Value(neutralPath(neutral), output), Value(spentPath(neutral), output, Reading.Spent))
       }
       List(Rule(List(goal(recorded.env ++ added, recorded.target))))
-    } else
-      Option
-        .when(spent.isEmpty)(OpaqueSumForwarding.count(recorded.reads.data, recorded.target))
-        .flatten
-        .fold(ordinaryRules(recorded, plan.refused))(count => List.fill(count)(Rule(Nil)))
+    } else ordinaryRules(recorded, plan.refused)
   }
 
   // The name a reason gives a callable: the source name of the binding it was read from — an

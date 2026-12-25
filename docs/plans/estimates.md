@@ -358,6 +358,17 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `pick[CC[X] <: Iterable[X], A](s, t: CC[A]): CC[A]` is `~2`). eo's `At.apply` is `~1728`,
   `Index.apply(k)` `~3920ωⁿ + 2940ω + 1988` and `Index.apply(i)` `~1` (were `?`). Core `?`: 4
   to 1; jsoniter unchanged; no counted row changed.
+- A callable that needs an atom nothing in the context builds is never applied, so it closes no
+  cycle (`NeutralSaturation.callable`, 2026-12-26). eo's `PickMendPrism.andThen(inner: PLens)` is
+  `~396ωⁿ + 1584ω + 1188` (was `~20ωⁿ + 80ω + 60`), a product over the three lens classes of the
+  sum over the two result classes a body can build (`FromFunctions`, `Fused`). The read
+  `S => Either[S, C]` has no `D`, so no write runs: 2 bodies for a `GetReplaceLens`, 3 for a
+  `SplitCombineLens` (`OpaqueSumForwardingSpec.pickThenLens`), where the cycle through `mend` left
+  1 of each. `Fused` has the same read, and its `to` over the witness `M0` (a guess): `S`, `A`, `B`
+  give 2 + 2 + 1 = 5, and 3 + 3 + 1 + 3 = 10 with the lens's own `XA`. So 2 + 2·5 = 12 and
+  3 + 3·10 = 33; the `SimpleLens` factor is `(ω + 1)(ω + 3)` as before; 12·33 = 396 (was 4·5 = 20).
+  The writes `(S, D) => S` do have a `D`: `pick(mend(enplace(a, d)))` iterates without end, ω
+  bodies each, still read as 1. The number stays a lower bound there, as its reason says.
 - A record whose type constructor member the receiver holds too (`ReadCompose.compose` meets a
   `ReadCompose` through `Optic.andThen(using rc): rc.Out[S, C]`) refused. It now takes the guess
   a record with held values already takes: one rigid constructor its values and the receiver

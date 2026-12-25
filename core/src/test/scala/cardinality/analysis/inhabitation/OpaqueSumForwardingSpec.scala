@@ -7,12 +7,14 @@ class OpaqueSumForwardingSpec extends Specification {
   import Shape.*
 
   def is = s2"""
-    Certified opaque sum forwarding
+    An opaque sum forwarded
       count forwarding and constant None separately               $option
       count Either forwarding modulo sum eta                       $either
       prove unrelated applications unreachable                    $unreachable
       retain a unique unrelated result after observing a sum       $irrelevant
-    Beyond the certificate: neutrals eliminated once (capabilities C10)
+      a callable never applied closes no cycle                     $uncallable
+      a prism before a lens reads through the lens                 $pickThenLens
+    Neutrals eliminated once (capabilities C10)
       multiple opaque observations combine their cases             $multipleCalls
       multiple argument values are one neutral each                $multipleArguments
       unrelated results are chosen per case                        $multipleResults
@@ -48,6 +50,30 @@ class OpaqueSumForwardingSpec extends Specification {
   def irrelevant =
     count(List(pick, Function(List(b), s)), Product(List(pick, Function(List(b), s)))) ===
       Count.Finite(2)
+
+  // Nothing builds a `B`, so `(S, B) => S` is never applied: the count is `pick`'s alone, 2, and 12
+  // with one more S (as in `multipleArguments`).
+  def uncallable = {
+    val stuck = Function(List(s, b), s)
+    (count(List(pick, stuck), Function(List(s), opt)) === Count.Finite(2))
+      .and(count(List(s, pick, stuck), Function(List(s), opt)) === Count.Finite(12))
+  }
+
+  // eo's `PickMendPrism.andThen(inner: PLens)`, the read `S => Either[S, C]` of its result. Nothing
+  // builds a `D`, so the lens never writes and `mend` never runs: the only S is the argument.
+  // `pick(s)`: None gives Left(s) (1); Some(a) gives Left(s) or Right(read(a)) (2), and beside a
+  // `split: A => (X, C)` also Right(split(a)._2) (3).
+  def pickThenLens = {
+    val (c, d, x) = (Atom("C"), Atom("D"), Atom("X"))
+    val prism = List(pick, Function(List(b), s), Function(List(a), c))
+    val read = Function(List(s), Sum(List(s, c)))
+    (count(prism :+ Function(List(a, d), b), read) === Count.Finite(2)).and(
+      count(
+        prism ++ List(Function(List(a), Product(List(x, c))), Function(List(x, d), b)),
+        read
+      ) === Count.Finite(3)
+    )
+  }
 
   // Two observations (two pickers, or one picker of two values): the four case combinations answer
   // None (1); None or Some(a₂) (2); None or Some(a₁) (2); None, Some(a₁) or Some(a₂) (3) — 12.
