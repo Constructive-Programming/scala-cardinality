@@ -8,7 +8,7 @@ import java.io.{ByteArrayInputStream, DataInputStream}
   * anonymous one) the binary names of the classes it extends and the names of the methods an
   * instance of it declares.
   */
-final private[tasty] case class JavaClassfile(
+final private[cardinality] case class JavaClassfile(
     enumConstants: List[String],
     sealedClass: Boolean,
     parents: List[String] = Nil,

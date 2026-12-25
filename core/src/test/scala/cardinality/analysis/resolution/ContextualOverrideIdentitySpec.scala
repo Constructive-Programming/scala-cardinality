@@ -37,11 +37,9 @@ class ContextualOverrideIdentitySpec extends Specification {
   """
 
   private def count(code: String): Count =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Context.scala" -> code))
-      .find(_.name == "Instance.get")
-      .get
-      .count
+    cardinality.Compiled.counts(cardinality.Compiled.inputs("Context.scala" -> code))(
+      "Instance.get"
+    )
 
   private def identityUnresolved(code: String) =
     count(code) must beLike {

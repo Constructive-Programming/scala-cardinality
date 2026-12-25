@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
 import scala.util.Try
 
 import cardinality.analysis.StdlibModel
@@ -57,26 +58,18 @@ final private[compiled] class PathTypes(
   // Another method's parameter (a capability's, a constructor's read as a field) is one path per
   // call: not read.
   def member(ref: TypeRef, env: Env): Either[Unread, Shape] = {
-    val constructor = PathTypes.rigid(ref)
-    val atom = for {
-      (where, declared) <- path(ref.prefix, env.site)
-      if ref.optAliasedType.isEmpty && (Shapes.unbounded(ref.bounds) || constructor)
-      read <- of(declared, env).toOption
-      if PathTypes.featureless(read)
-      id = s"path:$where#${ref.name}"
-    } yield if (constructor) Shape.Constructor(id) else Shape.Atom(id)
-    // Estimate: one opaque value per path, as a type parameter is, whatever else holds it.
-    def opaque = {
-      val id = path(ref.prefix, env.site).fold(s"estimate:${ref.showBasic}")((where, _) =>
-        s"path:$where#${ref.name}"
-      )
-      if (constructor) Shape.Constructor(id) else Shape.Atom(id)
-    }
-    atom
-      .orElse(
-        Estimates.fallback(s"a type member read as one opaque value: ${ref.showBasic}")(opaque)
-      )
-      .toRight(Uncovered(s"a type: ${ref.showBasic}"))
+    val at = path(ref.prefix, env.site)
+    val alone = at.exists((_, declared) =>
+      ref.optAliasedType.isEmpty && (Shapes.unbounded(ref.bounds) || PathTypes.rigid(ref)) &&
+        of(declared, env).exists(PathTypes.featureless)
+    )
+    val identity = PathTypes.identity(ref, at.map(_._1))
+    if (alone) Right(identity)
+    else
+      // Estimate: one opaque value per path, as a type parameter is, whatever else holds it.
+      Estimates
+        .fallback(s"a type member read as one opaque value: ${ref.showBasic}")(identity)
+        .toRight(Uncovered(s"a type: ${ref.showBasic}"))
   }
 
   /** The same member as an argument of an uninterpreted application, where only its identity is
@@ -86,10 +79,7 @@ final private[compiled] class PathTypes(
   def key(ref: TypeRef, env: Env): Either[Unread, Shape] =
     path(ref.prefix, env.site)
       .filter(_ => ref.optAliasedType.isEmpty)
-      .fold(member(ref, env)) { (where, _) =>
-        val id = s"path:$where#${ref.name}"
-        Right(if (PathTypes.rigid(ref)) Shape.Constructor(id) else Shape.Atom(id))
-      }
+      .fold(member(ref, env))((where, _) => Right(PathTypes.identity(ref, Some(where))))
 
   // The parameter a path names (`p`, or `q` for a `q: p.type`) of the measured definition or of a
   // method around `site`, with its declared type.
@@ -175,22 +165,18 @@ final private[compiled] class PathTypes(
         }
       )
       witnesses += lambda
-      val ids = wildcards.indices.collect {
-        case i if Shapes.proper(wildcards(i).bounds) => witnessId(witnesses.size, i)
-      }.toList
+      val atoms = lambda.paramRefs.filter(ref => Shapes.proper(ref.bounds))
+      val ids = atoms.map(ref => witnessId(witnesses.size, ref.paramNum))
       for {
-        held <- Traversals.sequence(
-          wildcards.zip(lambda.paramRefs).filter(w => Shapes.proper(w._1.bounds)).map {
-            (wildcard, ref) =>
-              for {
-                atom <- witness(ref)
-                found <- proofs(atom, wildcard.bounds, env)
-              } yield {
-                bounding(atom) = found
-                found
-              }
+        held <- Traversals.sequence(atoms.map { ref =>
+          for {
+            atom <- witness(ref)
+            found <- proofs(atom, ref.bounds, env)
+          } yield {
+            bounding(atom) = found
+            found
           }
-        )
+        })
         // Read once its witnesses' proofs are known (`bounds`).
         read <- of(lambda.resultType, env)
       } yield held.flatten match {
@@ -244,28 +230,6 @@ final private[compiled] class PathTypes(
       case _ => None
     }
 
-  /** A constructor witness (`existential`) applied: an uninterpreted application over its
-    * arguments, each read as the type it is (`key`).
-    */
-  def appliedWitness(
-      app: AppliedType,
-      env: Env,
-      key: (Type, Env) => Either[Unread, Shape]
-  ): Either[Unread, Shape] =
-    (app.tycon match {
-      case ref: TypeParamRef => witness(ref)
-      case _                 => Right(Shape.Product(Nil))
-    }).flatMap {
-      case Shape.Constructor(id) =>
-        World
-          .proper(app.args)
-          .left
-          .map(Uncovered(_))
-          .flatMap(args => Traversals.sequence(args.map(key(_, env))))
-          .map(Shape.rigid(id, _))
-      case _ => Left(Uncovered(s"a type: ${app.showBasic}"))
-    }
-
   /** A wildcard's witness (`existential`), or a polymorphic function's parameter (`polyFunction`),
     * as its atom.
     */
@@ -311,9 +275,7 @@ private[compiled] object PathTypes {
       Shapes.rigidBounds(wildcard.bounds) && Shapes.rigidBounds(bounds) &&
         parameter.declaredVariance == tastyquery.Modifiers.Variance.Invariant &&
         tastyquery.Variances.invariant(bounds.high) &&
-        cardinality.analysis.Estimates
-          .fallback(s"${Receivers.Shared}: ${parameter.name}")(())
-          .nonEmpty
+        !cardinality.analysis.Estimates.refuses(s"${Receivers.Shared}: ${parameter.name}")
     Shapes.proper(wildcard.bounds) && Shapes.unbounded(bounds) || constructor
   }
 
@@ -345,6 +307,12 @@ private[compiled] object PathTypes {
     case _ => false
   }
 
+  // What a member selected `where` stands for: its own rigid constructor or atom.
+  private def identity(ref: TypeRef, where: Option[String])(using Context): Shape = {
+    val id = where.fold(s"estimate:${ref.showBasic}")(w => s"path:$w#${ref.name}")
+    if (rigid(ref)) Shape.Constructor(id) else Shape.Atom(id)
+  }
+
   /** Whether a polymorphic function type is the identity's, `[A] => A => A` with `A` unbounded: its
     * one implementation (by parametricity, its only total function). Any other is not read yet.
     */
@@ -369,10 +337,8 @@ private[compiled] object PathTypes {
     case _ => false
   }
 
-  private def ownParameter(tpe: TypeOrMethodic, poly: PolyType): Boolean = tpe match {
-    case ref: TypeParamRef => ref.binder eq poly
-    case _                 => false
-  }
+  private def ownParameter(tpe: TypeOrMethodic, poly: PolyType): Boolean =
+    cond(tpe) { case ref: TypeParamRef => ref.binder eq poly }
 
   /** A type lambda that applies one constructor to its parameters in their order is that
     * constructor (`[y] =>> G[y]` is `G`, `[a, b] =>> Either[a, b]` is `Either`).

@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
+
 import cardinality.capacity.Definition.Unbound
 import cardinality.capacity.{EffectiveOmega, Formula, Size}
 import tastyquery.Symbols.*
@@ -76,10 +78,8 @@ private[compiled] object Held {
     val classes = World.owners(definition).collect { case c: ClassSymbol => c }
     val enclosing = World.owners(definition.owner).collect { case c: ClassSymbol => c.typeParams }
     // An abstract member of the row's class or of one around it, which each instance chooses.
-    def member(symbol: Any): Boolean = symbol match {
-      case m: TypeMemberSymbol => classes.contains(m.owner)
-      case _                   => false
-    }
+    def member(symbol: Any): Boolean =
+      cond(symbol) { case m: TypeMemberSymbol => classes.contains(m.owner) }
     val allowed: Set[Any] = (own ++ enclosing.flatten).toSet
     def named(key: Any): Boolean = key match {
       case Unreduced(_, arguments)        => arguments.forall(named)

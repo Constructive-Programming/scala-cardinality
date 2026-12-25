@@ -2,7 +2,7 @@ package cardinality.analysis.inhabitation
 
 import org.specs2.Specification
 
-class InhabitationSpec extends Specification {
+class InhabitationSpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.*
   import Shape.*
   import Count.*
@@ -158,11 +158,6 @@ class InhabitationSpec extends Specification {
       .and(Finite(BigInt(123)).render === "123")
       .and(Countable.render === "ω")
       .and(Unresolved(List("reason")).render === "?")
-  }
-
-  private def refused(value: Count, reason: String) = value must beLike {
-    case Unresolved(reasons) =>
-      reasons.exists(_.contains(reason)) must beTrue
   }
 
   // `f_i: (A_i, A_i) => A_(i+1)` from `x: A_0`: one `A_40`, f_39(…, …) all the way down, 1. The

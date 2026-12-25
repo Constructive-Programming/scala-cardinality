@@ -122,7 +122,7 @@ class TopTypesUnionSpec extends Specification {
   private def count(code: String, name: String): Count = entry(code, name).count
 
   private def countIn(files: (String, String)*)(name: String): Count =
-    cardinality.Compiled.analyze(cardinality.Compiled.inputs(files*)).find(_.name == name).get.count
+    cardinality.Compiled.counts(cardinality.Compiled.inputs(files*))(name)
 
   // Declarations of the package `ext` a fixture names and the analysis is not supplied: the fixture
   // is compiled against them and they are withheld (`Compiled.withheld`).

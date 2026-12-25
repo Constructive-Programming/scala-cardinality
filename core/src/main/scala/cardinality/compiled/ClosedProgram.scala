@@ -2,6 +2,7 @@ package cardinality.compiled
 
 import scala.collection.mutable
 import scala.reflect.NameTransformer
+import scala.util.Try
 import scala.util.control.NonFatal
 
 import cardinality.tasty.CompiledClasses
@@ -52,7 +53,7 @@ final private[compiled] class ClosedProgram(
 
   // One part of the program: each class it declares under the classes it extends, and whether
   // every parent of every class was read.
-  final private class Part(tops: List[ClassSymbol]) {
+  final private class Part(tops: List[ClassSymbol], files: => List[CompiledClasses.ClassFile]) {
 
     val (below: Map[ClassSymbol, List[ClassSymbol]], parentsRead: Boolean) = {
       val read = tops.flatMap(declared).distinct.map { c =>
@@ -61,6 +62,8 @@ final private[compiled] class ClosedProgram(
       }
       (read.flatMap(_._1).groupMap(_._1)(_._2), read.forall(_._2))
     }
+
+    lazy val (unnamed: List[Unnamed], unnamedRead: Boolean) = indexed(files)
 
   }
 
@@ -71,10 +74,10 @@ final private[compiled] class ClosedProgram(
     case _              => false
   }
 
-  private lazy val module = new Part(own)
+  private lazy val module = new Part(own, ownFiles)
   private lazy val listing = dependencies
   private lazy val listed: Set[Symbol] = listing._1.toSet
-  private lazy val outside = new Part(listing._1.filterNot(ofModule))
+  private lazy val outside = new Part(listing._1.filterNot(ofModule), classpathFiles)
 
   // The classes no symbol stands for in a part of the program, and whether every parent of each
   // resolved. One that extends another has that one's parents and declares its methods too.
@@ -121,25 +124,11 @@ final private[compiled] class ClosedProgram(
     (read.map(_._1), read.forall(_._2))
   }
 
-  private lazy val (moduleUnnamed: List[Unnamed], moduleUnnamedRead: Boolean) = indexed(ownFiles)
-
-  private lazy val (outsideUnnamed: List[Unnamed], outsideUnnamedRead: Boolean) =
-    indexed(classpathFiles)
-
-  // The classes no symbol stands for, among `among`, that extend `c`.
-  private def unnamedBelow(c: ClassSymbol, among: List[Unnamed]): List[Unnamed] =
-    among.filter(_.parents.exists(linearized(_)._1.contains(c)))
-
-  private val extenders = mutable.Map.empty[ClassSymbol, Subclasses]
-
   /** The classes of the program that extend `c`, at any depth, and whether they are all of them. */
-  def subclasses(c: ClassSymbol): Subclasses = extenders.get(c).getOrElse {
-    val found =
-      if (c.openLevel == OpenLevel.Final || c.isModuleClass) Subclasses.Empty
-      else sealedBelow(c).getOrElse(listedBelow(c))
-    extenders.update(c, found)
-    found
-  }
+  val subclasses = new Memo[ClassSymbol, Subclasses](c =>
+    if (c.openLevel == OpenLevel.Final || c.isModuleClass) Subclasses.Empty
+    else sealedBelow(c).getOrElse(listedBelow(c))
+  )
 
   // The compiler lists a Scala 3 sealed class's children, wherever they are: where each is a
   // class or an object, they and what extends them are all. A child that is the class itself
@@ -163,26 +152,21 @@ final private[compiled] class ClosedProgram(
       }
     }
 
-  private def listedBelow(c: ClassSymbol): Subclasses =
+  private def listedBelow(c: ClassSymbol): Subclasses = {
     // A parent the module does not read is no class of the module, and leads to none.
-    if (ofModule(c))
-      Subclasses(
-        module.below.getOrElse(c, Nil),
-        unloaded.isEmpty && moduleUnnamedRead,
-        unnamedBelow(c, moduleUnnamed)
-      )
-    else
-      Subclasses(
-        (module.below.getOrElse(c, Nil) ++ outside.below.getOrElse(c, Nil)).distinct,
-        everyRead(c),
-        unnamedBelow(c, moduleUnnamed ++ outsideUnnamed)
-      )
+    val parts = if (ofModule(c)) List(module) else List(module, outside)
+    Subclasses(
+      parts.flatMap(_.below.getOrElse(c, Nil)).distinct,
+      unloaded.isEmpty && parts.forall(_.unnamedRead) && (ofModule(c) || everyRead(c)),
+      parts.flatMap(_.unnamed).filter(_.parents.exists(linearized(_)._1.contains(c)))
+    )
+  }
 
-  // Whether every class of the program that may extend `c`, outside the module, was listed and
-  // read.
+  // Whether every class of the program that may extend `c`, a class outside the module, was
+  // listed and read, those no symbol stands for aside.
   private def everyRead(c: ClassSymbol): Boolean =
-    unloaded.isEmpty && module.parentsRead && listing._2.isEmpty && outside.parentsRead &&
-      moduleUnnamedRead && outsideUnnamedRead && World.owners(c).exists(listed)
+    module.parentsRead && listing._2.isEmpty && outside.parentsRead &&
+      World.owners(c).exists(listed)
 
   /** Whether no instance of `c` is of a subclass: it is written `final`, or it is an object, or it
     * is a concrete class (no trait, not `abstract`) that no class of the program extends, written
@@ -193,7 +177,7 @@ final private[compiled] class ClosedProgram(
     c.openLevel == OpenLevel.Final || c.isModuleClass ||
       (!c.isTrait && !c.isAbstractClass && subclasses(c) == Subclasses.Empty)
 
-  private val overriders = mutable.Map.empty[(ClassSymbol, TermOrTypeSymbol), Overriding]
+  private val overridings = mutable.Map.empty[(ClassSymbol, TermOrTypeSymbol), Overriding]
 
   /** How a class extending `owner` may override its member `member` (one it declares or inherits).
     * The question is asked from each subclass's side: the classes its linearization has before
@@ -203,7 +187,7 @@ final private[compiled] class ClosedProgram(
     * in beside `owner`, may override it.
     */
   def overriding(owner: ClassSymbol, member: TermOrTypeSymbol): Overriding =
-    overriders.getOrElseUpdate(
+    overridings.getOrElseUpdate(
       (owner, member),
       if (closedMember(member)) Overriding.No
       else {
@@ -245,13 +229,10 @@ final private[compiled] class ClosedProgram(
       subclass: ClassSymbol,
       between: List[ClassSymbol]
   ): Boolean =
-    try between.exists(k => member.matchingSymbol(k, subclass).exists(overrides(member, k, _)))
-    // A signature that is not read: a declaration of the name between the two is taken
-    // for an overrider: the name alone decides (the member stays open).
-    catch {
-      case NonFatal(_) =>
-        between.exists(_.declarations.exists(d => d.name == member.name && !d.isPrivate))
-    }
+    Try(between.exists(k => member.matchingSymbol(k, subclass).exists(overrides(member, k, _))))
+      // A signature that is not read: a declaration of the name between the two is taken
+      // for an overrider: the name alone decides (the member stays open).
+      .getOrElse(between.exists(_.declarations.exists(d => d.name == member.name && !d.isPrivate)))
 
   // Whether `found`, the member of `k` matching `member`, overrides it.
   private def overrides(
@@ -411,24 +392,22 @@ private[compiled] object ClosedProgram {
     nested(binary).orElse {
       val whole = binary.replace('/', '.')
       List(whole, NameTransformer.decode(whole)).distinct.iterator
-        .flatMap(name => scala.util.Try(ctx.findStaticClass(name)).toOption)
+        .flatMap(name => Try(ctx.findStaticClass(name)).toOption)
         .nextOption()
     }
 
   private def nested(binary: String)(using Context): Option[ClassSymbol] =
-    try
+    Try {
       parts(binary).flatMap { (top, rest) =>
         // A member of an object without a companion class is under the object's class.
-        val start = scala.util
-          .Try(ctx.findStaticClass(top))
-          .orElse(scala.util.Try(ctx.findStaticModuleClass(top)))
+        val start = Try(ctx.findStaticClass(top)).orElse(Try(ctx.findStaticModuleClass(top)))
         start.toOption.flatMap(rest.foldLeftM(_) { (k, name) =>
           (k :: k.companionClass.toList)
             .flatMap(_.declarations)
             .collectFirst { case member: ClassSymbol if member.name.toString == name => member }
         })
       }
-    catch { case NonFatal(_) => None }
+    }.toOption.flatten
 
   /** How a member may be overridden: not at all, or only by a class that is not read, or by a class
     * of the program.
@@ -440,27 +419,17 @@ private[compiled] object ClosedProgram {
   // A class's linearization and whether it is whole: where a parent is not read, the class, the
   // parents that are and what they extend.
   private def linearized(c: ClassSymbol)(using Context): (List[ClassSymbol], Boolean) =
-    try (c.linearization, true)
-    catch {
-      case NonFatal(_) =>
-        val parents =
-          try c.parents
-          catch { case NonFatal(_) => Nil }
-        val above = parents.flatMap { parent =>
-          try World.classNamed(parent).toList.flatMap(linearized(_)._1)
-          catch { case NonFatal(_) => Nil }
-        }
-        ((c :: above).distinct, false)
+    Try((c.linearization, true)).getOrElse {
+      val above = Try(c.parents).getOrElse(Nil).flatMap { parent =>
+        Try(World.classNamed(parent).toList.flatMap(linearized(_)._1)).getOrElse(Nil)
+      }
+      ((c :: above).distinct, false)
     }
 
   // Whether a parent that is not read is among what `c` extends beside `owner`: not above it.
   private def unreadBeside(c: ClassSymbol, owner: ClassSymbol)(using Context): Boolean =
-    c != owner && {
-      val parents =
-        try Some(c.parents.map(World.classNamed))
-        catch { case NonFatal(_) => None }
-      parents.forall(_.exists(_.forall(unreadBeside(_, owner))))
-    }
+    c != owner && Try(c.parents.map(World.classNamed)).toOption
+      .forall(_.exists(_.forall(unreadBeside(_, owner))))
 
   // A class and every class its tree declares: nested, local and anonymous ones. A class without
   // TASTy is itself and its member classes.
@@ -468,9 +437,7 @@ private[compiled] object ClosedProgram {
     c.tree match {
       case Some(tree) => World.classes(tree).map(_.symbol)
       case None       =>
-        val members =
-          try c.declarations.collect { case member: ClassSymbol => member }
-          catch { case NonFatal(_) => Nil }
+        val members = Try(c.declarations).getOrElse(Nil).collect { case k: ClassSymbol => k }
         c :: members.flatMap(declared)
     }
 

@@ -181,8 +181,7 @@ class TypeFormsSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Forms.scala" -> text)
 
   private def count(name: String): Count =
-    rows.sources
-      .flatMap(_.toOption.toList.flatMap(_.methods))
+    rows.methods
       .find(_.name == s"tf.$name")
       .get
       .count

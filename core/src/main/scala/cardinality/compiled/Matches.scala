@@ -185,17 +185,12 @@ final private[compiled] class Matches(using Context) {
       case and: AndType             => of(and.first) ++ of(and.second)
       case or: OrType               => of(or.first) ++ of(or.second)
       case annotated: AnnotatedType => of(annotated.typ)
-      case other                    =>
-        World
-          .classNamed(other)
-          .map(List(_))
-          .getOrElse(other.dealias match {
-            case ref: TypeRef =>
-              ref.optSymbol
-                .collect { case b: TypeSymbolWithBounds => of(b.declaredBounds.high) }
-                .getOrElse(Nil)
-            case _ => Nil
-          })
+      case ref: TypeRef             =>
+        ref.optSymbol.toList.flatMap {
+          case k: ClassSymbol          => List(k)
+          case b: TypeSymbolWithBounds => of(b.declaredBounds.high)
+        }
+      case other => World.classNamed(other).toList
     }
     Try(World.valued(term.tpe.widenTermRef).toList.flatMap(of).distinct).getOrElse(Nil)
   }

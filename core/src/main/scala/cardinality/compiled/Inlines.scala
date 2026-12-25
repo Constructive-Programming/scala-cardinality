@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
 import scala.collection.mutable
 
 import tastyquery.Constants.Constant
@@ -131,10 +132,7 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
   private def singleton(tpt: TypeTree): Boolean = tpt match {
     case _: SingletonTypeTree => true
     case other                =>
-      other.toType match {
-        case _: TermRef | _: ConstantType | _: ThisType => true
-        case _                                          => false
-      }
+      cond(other.toType) { case _: TermRef | _: ConstantType | _: ThisType => true }
   }
 
   // One inline method's own definition: why an expansion of it is decided at the call site, and
@@ -152,10 +150,7 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
       summons: List[Type] = Nil
   )
 
-  private val bodies = mutable.Map.empty[TermSymbol, Body]
-
-  private def read(method: TermSymbol): Body = bodies.getOrElseUpdate(
-    method,
+  private val read = new Memo[TermSymbol, Body](method =>
     method.tree match {
       case Some(definition: DefDef) =>
         val walk = new Walk(definition)
@@ -365,10 +360,7 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
     private def instantiated(tpe: TermType): Boolean = tpe match {
       case tpe: Type =>
         World.mentioned(tpe, symbol => typeParameters(symbol) || parameters(symbol)).nonEmpty ||
-        (tpe match {
-          case local: TermRef => instantiated(local.underlying)
-          case _              => false
-        })
+        cond(tpe) { case local: TermRef => instantiated(local.underlying) }
       case _ => false
     }
 
@@ -376,10 +368,7 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
       case _: This      => true
       case ident: Ident =>
         symbolOf(ident).exists { symbol =>
-          parameters(symbol) || (symbol.owner match {
-            case c: ClassSymbol => !c.isModuleClass
-            case _              => false
-          })
+          parameters(symbol) || cond(symbol.owner) { case c: ClassSymbol => !c.isModuleClass }
         }
       case Select(inner, _)     => narrowable(inner)
       case Apply(called, _)     => narrowable(called)

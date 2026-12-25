@@ -1,7 +1,8 @@
 package cardinality.analysis.inhabitation
 
+import scala.PartialFunction.cond
+
 import cardinality.analysis.Estimates
-import dev.constructive.eo.generics.lens
 
 import Inhabitation.{Binding, Count, Shape}
 import Shape.*
@@ -25,8 +26,6 @@ private[cardinality] object RepeatedArguments {
     case Direct(bindings: List[Binding], target: Shape)
     case Eliminate(rest: List[Binding], sequences: List[Sequence], target: Shape)
   }
-
-  private val bindingShapeLens = lens[Binding](_.shape)
 
   // One bottom-up pass that normalizes empty-element sequences to Unit and proves structural
   // emptiness as it goes; opaque atoms and functions are not guessed.
@@ -54,7 +53,7 @@ private[cardinality] object RepeatedArguments {
     }
 
   def prepare(bindings: List[Binding], result: Shape): Either[Count, Prepared] = {
-    val prepared = bindings.map(bindingShapeLens.modify(normalized.get(_)._1))
+    val prepared = bindings.map(b => b.copy(shape = normalized.get(b.shape)._1))
     val target = normalized.get(result)._1
     val hasSequence =
       bindings.exists(b => b.shape.kinds(classOf[Repeated])) || result.kinds(classOf[Repeated])
@@ -67,11 +66,11 @@ private[cardinality] object RepeatedArguments {
       stranded.headOption match {
         case Some(_)
             if stranded.exists(Unread) &&
-              Estimates
-                .fallback(s"$Ignored: ${stranded.filter(Unread).distinct.mkString(", ")}")(())
-                .nonEmpty =>
+              !Estimates.refuses(
+                s"$Ignored: ${stranded.filter(Unread).distinct.mkString(", ")}"
+              ) =>
           prepare(
-            bindings.map(bindingShapeLens.modify(ignoring(_, read = true))),
+            bindings.map(b => b.copy(shape = ignoring(b.shape, read = true))),
             ignoring(result, read = false)
           )
         case Some(place) => Left(Count.Unresolved(List(s"$Refused $place")))
@@ -97,16 +96,14 @@ private[cardinality] object RepeatedArguments {
 
   // A sequence whose elements are not a closed space (a type parameter, a non-literal singleton,
   // evidence, an existential, a polymorphic or rigid shape): the one the solver cannot split.
-  private def opaque(shape: Shape): Boolean = shape match {
-    case sequence: Repeated => !ClosedSpaces.closed(sequence)
-    case _                  => false
-  }
+  private def opaque(shape: Shape): Boolean =
+    cond(shape) { case sequence: Repeated => !ClosedSpaces.closed(sequence) }
 
   /** Whether an environment value holds an opaque sequence where no rule eliminates it. */
   def strands(shape: Shape): Boolean = unsplit(shape, read = true).nonEmpty
 
   // Whether a shape holds a sequence the solver cannot split.
-  private def holdsOpaque(shape: Shape): Boolean = Shape.exists(shape)(opaque)
+  private def holdsOpaque(shape: Shape): Boolean = Shape.exists(shape) { case s => opaque(s) }
 
   // A goal function's parameters are the environment of its body (arrow introduction is unique), so
   // a curried goal is its result under its parameters as values. Done only where a parameter holds

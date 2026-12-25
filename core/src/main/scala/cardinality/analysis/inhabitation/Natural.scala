@@ -4,6 +4,8 @@ import scala.annotation.tailrec
 import scala.math.Ordering.Implicits.seqOrdering
 import scala.util.DynamicVariable
 
+import cardinality.capacity.Tiers
+
 /** An exact natural number, kept symbolic once it outgrows a literal.
   *
   * A count up to `MaxLiteralBits` bits is a `Lit`, always: a value that fits is never a power, a
@@ -67,6 +69,13 @@ object Natural {
 
   val Zero: Natural = Lit(0)
   val One: Natural = Lit(1)
+
+  given Tiers.Coefficients[Natural] with {
+    def zero: Natural = Zero
+    def one: Natural = One
+    def add(a: Natural, b: Natural): Natural = a + b
+    def mul(a: Natural, b: Natural): Natural = a * b
+  }
 
   def apply(value: BigInt): Natural = {
     require(value >= 0, s"a natural number is not negative: $value")

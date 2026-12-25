@@ -56,14 +56,11 @@ class ReentrySpec extends Specification {
   """
 
   private def one(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(
-        cardinality.Overriders.opened(
-          List(cardinality.Compiled.Input("Reentry.scala", code))
-        )
+    cardinality.Compiled.counts(
+      cardinality.Overriders.opened(
+        List(cardinality.Compiled.Input("Reentry.scala", code))
       )
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    )
 
   private def view(count: Count, member: String): Result =
     count must beLike {

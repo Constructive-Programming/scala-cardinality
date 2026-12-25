@@ -99,7 +99,7 @@ class ConstructionSpec extends Specification {
   // The counts of the rows of one name in source order: a class's primary constructor, then its
   // secondary ones.
   private def counts(name: String): List[Count] =
-    rows.sources.flatMap(_.toOption.toList.flatMap(_.methods)).filter(_.name == name).map(_.count)
+    rows.methods.filter(_.name == name).map(_.count)
 
   // `Pattern` is built, and its `g` is one of the 2^2 functions. `Nameless`'s `val _ = ???` throws
   // whenever the object is built, so no call of its `g` returns: 1, and so for `PatT.g`; but `pa`

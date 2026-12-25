@@ -16,7 +16,7 @@ import tastyquery.Types.*
   */
 final private[compiled] class Relations(
     world: World,
-    of: Relations.Read,
+    of: Shapes.Reading,
     holds: (ClassSymbol, TermSymbol, Shapes.Env) => Boolean
 )(using Context) {
   import Relations.{arity, maximal, runtimeClass, top}
@@ -174,9 +174,6 @@ private[compiled] object Relations {
     case Shape.Applied(Inhabitation.Head.Rigid(_), _) => true
     case _                                            => false
   }
-
-  /** How a part of a union or an intersection is read: `Shapes.of`. */
-  type Read = (Type, Shapes.Env) => Either[Unread, Shape]
 
   /** How many value parameters a member takes, clause after clause; none for a value or a type. */
   def arity(member: Symbol): Int = {

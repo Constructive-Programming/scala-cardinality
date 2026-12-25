@@ -1,14 +1,13 @@
 package cardinality.analysis.inhabitation
 
 import org.specs2.Specification
-import org.specs2.execute.Result
 
 /** Supplied sequences eliminated by length (`SequenceElimination`): `0` when the empty sequence
   * leaves the goal empty, `1` for a one-valued goal, `ω` when some nonempty length already admits
   * two answers, `?` otherwise and wherever a sequence sits that no length test reaches. Every
   * expected number is derived in its comment; the fixtures are valid Scala 3.9.0.
   */
-class SequenceEliminationSpec extends Specification {
+class SequenceEliminationSpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.{Binding, Count, Shape}
   import Shape.*
 
@@ -49,18 +48,9 @@ class SequenceEliminationSpec extends Specification {
   private val b = Atom("B")
 
   private def entry(code: String, name: String): Count =
-    cardinality.Compiled
-      .analyze(
-        List(cardinality.Compiled.Input("Seq.scala", code))
-      )
-      .find(_.name == name)
-      .get
-      .count
-
-  private def refused(found: Count, fragment: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
-    }
+    cardinality.Compiled.counts(
+      List(cardinality.Compiled.Input("Seq.scala", code))
+    )(name)
 
   // eo's `MultiFocusFromList`: with `F` rigid (hkt R1) nothing builds an `F[A]` from the empty list,
   // so no total implementation exists: 0. The concrete sibling delegates to the target and is not

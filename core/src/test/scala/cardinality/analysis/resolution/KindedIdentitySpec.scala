@@ -22,12 +22,9 @@ class KindedIdentitySpec extends Specification {
   """
 
   private def entries(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(
-        List(cardinality.Compiled.Input("Identity.scala", code))
-      )
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(
+      List(cardinality.Compiled.Input("Identity.scala", code))
+    )
 
   // Anonymous parameters all have the empty name, so a position is keyed by its place: the order of
   // `A` and `Boolean`, or naming them, changes nothing. The Boolean position is its space, 2; each

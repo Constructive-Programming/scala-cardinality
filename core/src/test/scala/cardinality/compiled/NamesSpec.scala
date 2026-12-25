@@ -32,8 +32,7 @@ class NamesSpec extends Specification {
 
   // The last row of a name: an overload taking parameters is written after the member.
   private def count(name: String): Count =
-    rows.sources
-      .flatMap(_.toOption.toList.flatMap(_.methods))
+    rows.methods
       .filter(_.name.endsWith(name))
       .last
       .count

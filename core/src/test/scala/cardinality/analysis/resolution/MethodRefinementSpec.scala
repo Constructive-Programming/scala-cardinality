@@ -40,7 +40,7 @@ class MethodRefinementSpec extends Specification {
     cardinality.Compiled.Input("Refinement.scala", code)
 
   private def count(code: String, name: String = "choose"): Count =
-    cardinality.Compiled.analyze(List(input(code))).find(_.name == name).get.count
+    cardinality.Compiled.counts(List(input(code)))(name)
 
   def equality =
     count(

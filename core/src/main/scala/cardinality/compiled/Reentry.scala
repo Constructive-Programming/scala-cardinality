@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import scala.PartialFunction.{cond, condOpt}
 import scala.collection.mutable
 import scala.util.Try
 
@@ -10,6 +11,8 @@ import tastyquery.Symbols.*
 import tastyquery.Traversers.TreeTraverser
 import tastyquery.Trees.*
 import tastyquery.Types.{ByNameType, MethodType, PolyType, TermType, ThisType, Type, TypeLambda}
+
+import World.named as called
 
 /** Whether a concrete member a class of the program overrides may call the member being measured (a
   * view, capabilities C6): such a member is a behavior of the measured member's own, not a
@@ -311,11 +314,9 @@ final private[compiled] class Reentry(world: World)(using Context) {
     def callsBack(head: Tree, clauses: List[List[TermTree]]): Boolean = {
       def function(term: Tree) = term match {
         case value: TermTree =>
-          Try(value.tpe.widenTermRef match {
-            case tpe: Type =>
-              World.functional(tpe) ||
-              Reentry.classOf(tpe).exists(k => literalFor(k) && !mixes(k, c))
-            case _ => false
+          Try(World.valued(value.tpe.widenTermRef).exists { tpe =>
+            World.functional(tpe) ||
+            Reentry.classOf(tpe).exists(k => literalFor(k) && !mixes(k, c))
           }).getOrElse(true)
         case _ => false
       }
@@ -487,10 +488,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
     }
 
     def aliased(d: TermSymbol): Boolean =
-      fixed(d)(bound.get(d).exists(_.exists(value)) || d.tree.exists {
-        case definition: ValOrDefDef => World.rhs(definition).exists(value)
-        case _: Bind                 => false
-      })
+      fixed(d)(bound.get(d).exists(_.exists(value)) || World.body(d).exists(value))
 
     def names(reference: Tree): Boolean = named(reference) || alias(reference)
 
@@ -515,10 +513,8 @@ final private[compiled] class Reentry(world: World)(using Context) {
   }
 
   // Whether `this` of a class that may be an instance of `c` is part of a term's value (`holder`).
-  private def holdsSelf(c: ClassSymbol): Tree => Boolean =
-    selfHeld.getOrElseUpdate(c, holder(_ => false, Some(c)))
-
-  private val selfHeld = mutable.Map.empty[ClassSymbol, Tree => Boolean]
+  private val holdsSelf =
+    new Memo[ClassSymbol, Tree => Boolean](c => holder(_ => false, Some(c)))
 
   // Each variable a match's pattern binds in the module, with the scrutinee and what its pattern is
   // matched against (`Matches.boundTo`)
@@ -570,10 +566,8 @@ final private[compiled] class Reentry(world: World)(using Context) {
   // Whether code outside the module may call `m`: it overrides a member of that code, or a class
   // of the program that inherits it has a parent outside the module declaring a member of its name,
   // which `m` implements there (`trait Half { def compare… }; object C extends Half with Ordering`).
-  private def calledOutside(m: TermSymbol): Boolean =
-    outsideCalls.getOrElseUpdate(m, Try(implementsOutside(m)).getOrElse(true))
-
-  private val outsideCalls = mutable.Map.empty[TermSymbol, Boolean]
+  private val calledOutside =
+    new Memo[TermSymbol, Boolean](m => Try(implementsOutside(m)).getOrElse(true))
 
   private def implementsOutside(m: TermSymbol): Boolean =
     m.allOverriddenSymbols.exists(o => !world.ofModule(o)) || (m.owner match {
@@ -657,11 +651,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
   // What a member's value makes: its definition's, or what `bound` gives a variable or parameter.
   private def factory(m: TermSymbol): Made =
     if (!world.ofModule(m)) Some(Set.empty)
-    else
-      madeMemo(m)(union(bound.getOrElse(m, Nil).map(madeOf) ++ m.tree.toList.flatMap {
-        case definition: ValOrDefDef => World.rhs(definition).map(madeOf)
-        case _: Bind                 => Nil
-      }))
+    else madeMemo(m)(union((bound.getOrElse(m, Nil) ++ World.body(m)).map(madeOf)))
 
   // Every call and selection of the module that hands on (as a call's argument, a selection's
   // receiver) what may be an instance the module builds or names, with what those may be
@@ -701,8 +691,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
     * may call (`calledOutside`), of a class that is no object (which `new` runs), or a class of the
     * module without a tree.
     */
-  private def callersOf(measured: TermSymbol): Option[Set[Symbol]] =
-    callerSets.getOrElseUpdate(measured, new Callers(measured).found)
+  private val callersOf = new Memo[TermSymbol, Option[Set[Symbol]]](new Callers(_).found)
 
   // One search of `callersOf`: the callers found, and the members whose referrers are still to be
   // read.
@@ -743,8 +732,6 @@ final private[compiled] class Reentry(world: World)(using Context) {
     }
 
   }
-
-  private val callerSets = mutable.Map.empty[TermSymbol, Option[Set[Symbol]]]
 
   // Each name the module references, with the code that holds such a reference: the nearest
   // method or lazy value around it, the class whose body does, or the parameter a by-name argument
@@ -817,9 +804,6 @@ final private[compiled] class Reentry(world: World)(using Context) {
     case tpe                => Reentry.classOf(tpe)
   }
 
-  // The member a reference names; none where it does not resolve, which may be anything.
-  private def called(tree: Tree): Option[TermSymbol] = World.named(tree)
-
 }
 
 private[compiled] object Reentry {
@@ -838,22 +822,16 @@ private[compiled] object Reentry {
     Try(World.classNamed(tpe)).toOption.flatten
 
   /** The class `this` stands for; none where it does not resolve. */
-  private def thisClass(here: This)(using Context): Option[ClassSymbol] = Try(here.tpe match {
-    case tpe: ThisType => Some(tpe.cls)
-    case _             => None
-  }).toOption.flatten
+  private def thisClass(here: This)(using Context): Option[ClassSymbol] =
+    Try(condOpt(here.tpe) { case tpe: ThisType => tpe.cls }).toOption.flatten
 
   /** Whether a member is an object's, which a name alone reaches through an import or `Predef`. */
-  def objectMember(m: TermSymbol): Boolean = m.owner match {
-    case k: ClassSymbol => k.isModuleClass
-    case _              => false
-  }
+  def objectMember(m: TermSymbol): Boolean =
+    cond(m.owner) { case k: ClassSymbol => k.isModuleClass }
 
   /** The receiver a call's function is selected on, if any. */
-  private def receiver(head: Tree): Option[Tree] = head match {
-    case Select(qualifier, _) => Some(qualifier)
-    case _                    => None
-  }
+  private def receiver(head: Tree): Option[Tree] =
+    condOpt(head) { case Select(qualifier, _) => qualifier }
 
   /** Which parameters of a call's function, applied to `clauses` clauses, are by name, as it is
     * typed where it is selected (a function value's `apply` of a by-name type included); none where
@@ -902,10 +880,8 @@ private[compiled] object Reentry {
   }
 
   /** Whether a term's value holds no function: a primitive value, a `String` or `Unit`. */
-  private def plain(term: TermTree)(using Context): Boolean = Try(term.tpe match {
-    case tpe: Type => plainType(tpe)
-    case _         => false
-  }).getOrElse(false)
+  private def plain(term: TermTree)(using Context): Boolean =
+    Try(World.valued(term.tpe).exists(plainType)).getOrElse(false)
 
   def plainType(tpe: Type)(using Context): Boolean =
     List(

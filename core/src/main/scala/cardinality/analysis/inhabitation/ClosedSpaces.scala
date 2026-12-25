@@ -1,7 +1,7 @@
 package cardinality.analysis.inhabitation
 
 import cardinality.analysis.resolution.{LiteralTypes, TopTypes}
-import cardinality.capacity.{EffectiveOmega, FinitePart, NothingSize, Size, UnitSize}
+import cardinality.capacity.{EffectiveOmega, FinitePart, Size, Tier, Tiers}
 
 import Inhabitation.Shape
 import Shape.*
@@ -77,55 +77,27 @@ private[cardinality] object ClosedSpaces {
 
   // The two readings share one structure — products multiply, sums add, a function space is its
   // codomain raised to its domain, a sequence is ω unless its element is empty — and differ only in
-  // carrier and in how a ground leaf enters it; the constructor reading compares them, so they must
+  // algebra and in how a ground leaf enters it; the constructor reading compares them, so they must
   // not drift apart.
-  private trait Algebra[C] {
-    def zero: C
-    def one: C
-    def omega: C
-    def ground(size: Card): C
-    def plus(a: C, b: C): C
-    def times(a: C, b: C): C
-    def power(base: C, exponent: C): C
-    def empty(c: C): Boolean
-  }
-
-  private def reading[C](algebra: Algebra[C]) = Shape.cata[C] { (node, kids) =>
-    import algebra.*
-    def product(factors: Iterable[C]) = factors.foldLeft(one)(times)
-    node match {
-      case Ground(_, size)                                 => ground(size)
-      case Singleton(id, None) if LiteralTypes.literal(id) => one
-      case Product(_)                                      => product(kids)
-      case Sum(_)                                          => kids.foldLeft(zero)(plus)
-      case Function(_, _)                                  => power(kids.last, product(kids.init))
-      case Repeated(_)                                     => if (empty(kids.head)) one else omega
-      case open                                            => unclosed(open)
+  private def reading[V <: Tiers.Tiered[C], C](algebra: Tiers.Algebra[V, C])(ground: Card => V) =
+    Shape.cata[V] { (node, kids) =>
+      import algebra.{coefficients, one, zero}
+      def product(factors: Iterable[V]) = factors.foldLeft(one)(algebra.times)
+      node match {
+        case Ground(_, size)                                 => ground(size)
+        case Singleton(id, None) if LiteralTypes.literal(id) => one
+        case Product(_)                                      => product(kids)
+        case Sum(_)                                          => kids.foldLeft(zero)(algebra.plus)
+        case Function(_, _) => algebra.pow(kids.last, product(kids.init))
+        case Repeated(_)    => if (kids.head.isZero) one else algebra.unit(Tier.Omega)
+        case open           => unclosed(open)
+      }
     }
-  }
 
-  private val exact = reading(new Algebra[Card] {
-    def zero = Card.zero
-    def one = Card.one
-    def omega = Card.Omega
-    def ground(size: Card) = size
-    def plus(a: Card, b: Card) = a + b
-    def times(a: Card, b: Card) = a * b
-    def power(base: Card, exponent: Card) = base ^ exponent
-    def empty(c: Card) = c.isZero
-  })
+  private val exact = reading(Card)(identity)
 
-  private val tiers = reading(new Algebra[Size] {
-    def zero = NothingSize
-    def one = UnitSize
-    def omega = EffectiveOmega
-    // A ground size is a word-sized literal or ω.
-    def ground(size: Card) = size.literalSize.getOrElse(EffectiveOmega)
-    def plus(a: Size, b: Size) = a + b
-    def times(a: Size, b: Size) = a * b
-    def power(base: Size, exponent: Size) = base.pow(exponent)
-    def empty(c: Size) = c.isZero
-  })
+  // A ground size is a word-sized literal or ω.
+  private val tiers = reading(Size)(_.literalSize.getOrElse(EffectiveOmega))
 
   /** Whether a stored-size estimate of a position agrees with its finite value space: the size
     * algebra reads the method side's type as the estimate reads its own, the same count up to 127,

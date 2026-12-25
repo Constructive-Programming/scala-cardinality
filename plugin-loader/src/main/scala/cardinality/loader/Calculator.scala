@@ -24,7 +24,7 @@ final class Calculator private (jars: Seq[Path]) {
     * alone), read from their compiled `classes`; the number of errors it holds.
     */
   def report(sources: Seq[Path], names: Seq[String], classes: Calculator.Classes, out: Path): Int =
-    count(call("report", list(sources), list(names), compiled(classes), out))
+    call("report", list(sources), list(names), compiled(classes), out).asInstanceOf[Int]
 
   private def list[A](values: Seq[A]): java.util.List[A] = {
     val result = new java.util.ArrayList[A]
@@ -36,8 +36,6 @@ final class Calculator private (jars: Seq[Path]) {
     Optional.ofNullable(
       classes.output.map(paths => java.util.Map.entry(list(paths), list(classes.classpath))).orNull
     )
-
-  private def count(result: AnyRef): Int = result.asInstanceOf[java.lang.Integer].intValue
 
   // The entry point's method of that name, run with the calculator's loader as the thread's. One
   // call at a time in the JVM: a report holds its sources' and its dependencies' compiled trees, and

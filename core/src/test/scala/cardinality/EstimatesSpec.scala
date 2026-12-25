@@ -956,11 +956,9 @@ class EstimatesSpec extends Specification {
   }
 
   def off =
-    Estimates.exactly(
-      Compiled
-        .analyze(List(Compiled.Input("E.scala", "package e\ntrait N { def size(n: N): Int }")))
-        .map(_.count)
-    ) must beLike { case List(Count.Unresolved(_)) => ok }
+    Compiled
+      .analyze(List(Compiled.Input("E.scala", "package e\ntrait N { def size(n: N): Int }")))
+      .map(_.count) must beLike { case List(Count.Unresolved(_)) => ok }
 
 }
 
@@ -969,10 +967,7 @@ object EstimatesSpec {
   /** Each method's count, read with estimates on. */
   def counts(code: String): Map[String, Count] =
     Estimates.estimating(
-      Compiled
-        .analyze(List(Compiled.Input("E.scala", code)))
-        .map(entry => entry.name -> entry.count)
-        .toMap
+      Compiled.counts(List(Compiled.Input("E.scala", code)))
     )
 
   def estimate(count: Count, reasons: String*) = Count.Estimate(count, reasons.toList)

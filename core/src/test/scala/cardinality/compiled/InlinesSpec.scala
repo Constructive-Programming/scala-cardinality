@@ -442,8 +442,7 @@ class InlinesSpec extends Specification {
       .linesIterator
       .toList
     val imported = lines.map(_.trim).filter(_.startsWith("import ")).map(_.stripPrefix("import "))
-    (imported.filterNot(i => i.startsWith("tastyquery.") || i == "scala.collection.mutable") must
-      beEmpty)
+    (imported.filterNot(i => i.startsWith("tastyquery.") || i.startsWith("scala.")) must beEmpty)
       .and(lines.filter(_.contains("scala.meta")) must beEmpty)
       .and(
         lines.filter(_.contains("cardinality.")) === List("package cardinality.compiled")

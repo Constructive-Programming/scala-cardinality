@@ -1,9 +1,12 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
+
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.resolution.TopTypes
 import cardinality.types.Traversals
+import cats.syntax.foldable.toFoldableOps
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.Visibility
 import tastyquery.Symbols.*
@@ -51,7 +54,7 @@ final private[compiled] class Scopes(world: World, shapes: Shapes)(using Context
     val taken = methods.flatMap(Readings.taken).map(_.symbol).toSet[Symbol] -- hidden
     val rigid = rigidParameters(tree, methods)
     val clauses = found.around.map(c => clause(c, found.scrutinee(c), taken, rigid))
-    val refinements = clauses.map(_.equations).foldLeft(Refinements.None)(_ ++ _)
+    val refinements = Refinements.all(clauses.map(_.equations))
     Local(
       hidden,
       blocked(methods, found, held),
@@ -513,14 +516,10 @@ private[compiled] object Scopes {
       i.selectors
         // A wildcard is spelled `_` too; a selector renamed to `_` binds nothing.
         .filterNot(s => s.isGiven || !s.isWildcard && s.rename.toString == "_")
-        .foldLeft(Option(Set.empty[String] -> Set.empty[String])) { (sofar, s) =>
-          sofar
-            .zip(
-              if (s.isWildcard) wildcard(tree, i)
-              else explicit(i, s.name.toString, s.rename.toString)
-            )
-            .map { case ((a, b), (c, d)) => (a ++ c, b ++ d) }
-        }
+        .foldMapA(s =>
+          if (s.isWildcard) wildcard(tree, i)
+          else Some(explicit(i, s.name.toString, s.rename.toString))
+        )
 
   private def qualifier(i: Import)(using Context) =
     World.valued(i.expr.tpe.widenTermRef).flatMap(World.classNamed)
@@ -549,10 +548,9 @@ private[compiled] object Scopes {
   // name leaves the term to an outer scope); unsure where the qualifier is not read.
   private def explicit(i: Import, name: String, rename: String)(using Context) =
     qualifier(i) match {
-      case Some(c) if terms(c).exists(_.name.toString == name) =>
-        Some(Set(rename) -> Set.empty)
-      case Some(_) => Some(Set.empty[String] -> Set.empty[String])
-      case None    => Some(Set.empty[String] -> Set(rename))
+      case Some(c) if terms(c).exists(_.name.toString == name) => (Set(rename), Set.empty[String])
+      case Some(_) => (Set.empty[String], Set.empty[String])
+      case None    => (Set.empty[String], Set(rename))
     }
 
   // The scopes open at the definition that are nearer than a method around it.
@@ -584,10 +582,8 @@ private[compiled] object Scopes {
 
   // A function literal the definition is in has no name: the definition cannot call
   // it, so what else it reads holds nothing for it.
-  private def enclosingLiteral(path: Set[Symbol])(holder: Tree): Boolean = holder match {
-    case d: DefDef => path(d.symbol) && d.name.toString.startsWith("$anonfun")
-    case _         => false
-  }
+  private def enclosingLiteral(path: Set[Symbol])(holder: Tree): Boolean =
+    cond(holder) { case d: DefDef => path(d.symbol) && d.name.toString.startsWith("$anonfun") }
 
   // Whether a holder reads the parameter in a value a result may be built from (`kept`).
   private def reads(parameter: ValDef, site: Symbol)(holder: Tree, caught: Boolean)(using

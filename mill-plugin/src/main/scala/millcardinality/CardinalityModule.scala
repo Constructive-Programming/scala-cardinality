@@ -90,12 +90,9 @@ trait CardinalityModule extends ScalaModule {
       "module" -> module
     )
     val output = cardinalitySkillFile()
-    val changed =
+    Task.log.info(
       try Skill.seed(output.toNIO, "mill-cardinality", "mill", values)
       catch { case e: IllegalStateException => Task.fail(e.getMessage) }
-    Task.log.info(
-      if (changed) s"seeded the cardinality-reduction skill: $output"
-      else s"skill already up to date: $output"
     )
     PathRef(output)
   }

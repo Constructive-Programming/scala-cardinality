@@ -81,16 +81,30 @@ object CompiledClasses {
 
   /** What a Java class's class file says and its symbol does not, for the classes of the JDK and of
     * the module's classpath: the names of its enum constants, in order, and whether it is sealed. A
-    * class file that is not found or read is sealed with no constants.
+    * class file that is not found or read is sealed with no constants. (A Java class's nested
+    * classes are files of the same package, `Outer$Inner`.)
     */
-  private[cardinality] def javaFacts(
-      classes: CompiledClasses
-  ): ClassSymbol => (List[String], Boolean) = {
-    val read = javaClassfiles(jdk._1 ++ classes.dependencies)
-    c => {
-      val file = read(c)
-      (file.enumConstants, file.sealedClass)
+  private[cardinality] def javaFacts(classes: CompiledClasses): ClassSymbol => JavaClassfile = {
+    val packages = (jdk._1 ++ classes.dependencies)
+      .flatMap(e => scala.util.Try(e.listAllPackages()).getOrElse(Nil))
+      .groupBy(_.dotSeparatedName)
+    def binaryName(c: ClassSymbol): String = c.owner match {
+      case o: ClassSymbol => binaryName(o) + "$" + objectName(c)
+      case _              => objectName(c)
     }
+    def pkg(s: Symbol): String = s match {
+      case p: PackageSymbol => p.fullName.path.mkString(".")
+      case other            => pkg(other.owner)
+    }
+    c =>
+      packages
+        .getOrElse(pkg(c), Nil)
+        .iterator
+        .flatMap(_.getClassDataByBinaryName(binaryName(c)))
+        .find(_.hasClassFile)
+        .fold(JavaClassfile(Nil, sealedClass = true))(d =>
+          JavaClassfile.read(IArray.genericWrapArray(d.readClassFileBytes()).toArray)
+        )
   }
 
   /** A class no symbol stands for, from its class file: its binary name (`a/b/Outer$1`), the binary
@@ -200,37 +214,6 @@ object CompiledClasses {
   private def relocated(pkg: String, c: ClassData): Boolean =
     c.hasTastyFile &&
       !TastyNames.declares(IArray.genericWrapArray(c.readTastyFileBytes()).toArray, pkg)
-
-  /** A Java class's `.class` file facts, read from the entries (a Java class's nested classes are
-    * files of the same package, `Outer$Inner`).
-    */
-  private def javaClassfiles(
-      entries: List[ClasspathEntry]
-  ): ClassSymbol => JavaClassfile = {
-    val packages = entries
-      .flatMap(e =>
-        try e.listAllPackages()
-        catch { case NonFatal(_) => Nil }
-      )
-      .groupBy(_.dotSeparatedName)
-    def binaryName(c: ClassSymbol): String = c.owner match {
-      case o: ClassSymbol => binaryName(o) + "$" + objectName(c)
-      case _              => objectName(c)
-    }
-    def pkg(s: Symbol): String = s match {
-      case p: PackageSymbol => p.fullName.path.mkString(".")
-      case other            => pkg(other.owner)
-    }
-    c =>
-      packages
-        .getOrElse(pkg(c), Nil)
-        .iterator
-        .flatMap(_.getClassDataByBinaryName(binaryName(c)))
-        .find(_.hasClassFile)
-        .fold(JavaClassfile(Nil, sealedClass = true))(d =>
-          JavaClassfile.read(IArray.genericWrapArray(d.readClassFileBytes()).toArray)
-        )
-  }
 
   /** tasty-query reads a directory or a `.jar`; sbt 2 hands out content-addressed jars with no
     * suffix, which are read through a `.jar`-named link, made once per jar (a content-addressed

@@ -25,8 +25,8 @@ private[cardinality] object Estimates {
   private val off =
     new DynamicVariable[Boolean](sys.props.get("cardinality.estimates").contains("off"))
 
-  /** Runs `body` with a fresh log; its result and the distinct reasons it logged, in order. Inside
-    * `exactly`, no log: every refusal stands.
+  /** Runs `body` with a fresh log; its result and the distinct reasons it logged, in order. With
+    * estimates off, no log: every refusal stands.
     */
   def collecting[A](body: => A): (A, List[String]) = {
     val (result, reasons, _) = collected(body)
@@ -44,9 +44,6 @@ private[cardinality] object Estimates {
 
   /** `body` with every site that has both readings reading its lower bound. */
   def downward[A](body: => A): A = direction.withValue(Direction.Down)(body)
-
-  /** `body` with no estimate in any row it reads: the exact counts and refusals alone. */
-  def exactly[A](body: => A): A = off.withValue(true)(body)
 
   /** `body` with estimates on, whatever the JVM says. */
   def estimating[A](body: => A): A = off.withValue(false)(body)

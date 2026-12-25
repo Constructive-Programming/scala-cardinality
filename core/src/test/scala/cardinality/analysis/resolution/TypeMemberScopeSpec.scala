@@ -6,12 +6,11 @@ import cardinality.Pending
 import cardinality.analysis.*
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.execute.Result
 
 // The scope a member reading binds names in (second review of B2): refinement bodies, fields read
 // for a receiver, templates only some scope may extend. Every fixture is valid Scala 3.9.0 unless
 // marked (`$S/probes/b2fix2/spec`); the compiler facts are pinned against `memberfixture`.
-class TypeMemberScopeSpec extends Specification {
+class TypeMemberScopeSpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.Count
   import NaturalSyntax.pow
 
@@ -56,15 +55,7 @@ class TypeMemberScopeSpec extends Specification {
   """
 
   private def entries(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Scopes.scala", code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
-
-  private def refused(found: Count, reason: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(reason)) must beTrue
-    }
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Scopes.scala", code)))
 
   private def refusal(reason: String): Count = Count.Unresolved(List(reason))
 

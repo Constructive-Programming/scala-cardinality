@@ -137,8 +137,7 @@ class ContextualSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Contextual.scala" -> text)
 
   private def count(name: String): Count =
-    rows.sources
-      .flatMap(_.toOption.toList.flatMap(_.methods))
+    rows.methods
       .find(_.name.endsWith(name))
       .get
       .count
@@ -247,8 +246,7 @@ class ContextualSpec extends Specification {
       .and(count("Params.same").toString must contain("ambiguous anonymous evidence"))
       // A secondary constructor's two `Qv`s are ambiguous too, whatever the primary's fields are.
       .and(
-        rows.sources
-          .flatMap(_.toOption.toList.flatMap(_.methods))
+        rows.methods
           .filter(_.name.endsWith("Sec.<init>"))
           .last
           .count

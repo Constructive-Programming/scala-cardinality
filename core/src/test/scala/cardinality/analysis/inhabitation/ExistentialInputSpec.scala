@@ -4,7 +4,7 @@ import cardinality.Pending
 import cardinality.analysis.*
 import org.specs2.Specification
 
-class ExistentialInputSpec extends Specification {
+class ExistentialInputSpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.{Binding, Count, Shape}
   import Shape.*
 
@@ -42,17 +42,8 @@ class ExistentialInputSpec extends Specification {
     "case class Packed[A, R](value: A, consume: A => R)\n"
 
   private def count(code: String, name: String = "run"): Count = {
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Existentials.scala", code)))
-      .find(_.name == name)
-      .get
-      .count
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Existentials.scala", code)))(name)
   }
-
-  private def unresolved(value: Count, reason: String) =
-    value must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(reason)) must beTrue
-    }
 
   def ownWitness =
     count(packed + "def run[R](p: Packed[?, R]): R = ???") === Count.Finite(1)
@@ -107,7 +98,7 @@ class ExistentialInputSpec extends Specification {
     count("def run[R](consume: Function1[?, R]): R = ???") === Count.Finite(0)
 
   def resultBoundary =
-    unresolved(count("def run(p: Option[?]): Option[?] = p"), "result construction and repackaging")
+    refused(count("def run(p: Option[?]): Option[?] = p"), "result construction and repackaging")
 
   // An Option is None or Some of a value nothing consumes: 2^2 Booleans. Above A, the consumer
   // takes `p.value` and `a`: a Boolean of two, 2^4 = 16. Below A, `a` and `p.value` are As and
@@ -139,11 +130,11 @@ class ExistentialInputSpec extends Specification {
     )
     (needs("[A](a: A, n: Needs[? >: A])") === Count.Finite(4))
       .and(needs("[A](a: A, n: Needs[?])") === Count.Finite(2))
-      .and(unresolved(needs("(n: Needs[? >: String])"), "unsupported evidence relationship"))
+      .and(refused(needs("(n: Needs[? >: String])"), "unsupported evidence relationship"))
   }
 
   def callableBoundary =
-    unresolved(
+    refused(
       count(packed + "def run[R](make: Unit => Packed[?, R]): R = ???"),
       "scoped witness-generation"
     )

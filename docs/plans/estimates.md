@@ -65,8 +65,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   recursion cuts counts as one, so classes without recursion never reach the limit.
 - `Estimates.exact` suspends fallbacks where a caller has its own reading of a refusal (a
   constructor's recursive position takes the stored estimate).
-- The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`
-  (`Estimates.exactly`). `EstimatesSpec` turns estimates on (`Estimates.estimating`) and pins one
+- The core specs pin the exact model: their JVM runs with `-Dcardinality.estimates=off`.
+  `EstimatesSpec` turns estimates on (`Estimates.estimating`) and pins one
   fixture per fallback with its derivation; `ReportSpec.estimatedRow` pins the rendering.
 
 ## Fallbacks (as landed)

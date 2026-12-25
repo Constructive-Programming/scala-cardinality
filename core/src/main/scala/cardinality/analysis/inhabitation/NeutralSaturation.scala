@@ -2,7 +2,7 @@ package cardinality.analysis.inhabitation
 
 import scala.collection.mutable
 
-import cardinality.types.Traversals
+import cardinality.types.{Graphs, Traversals}
 import cats.syntax.traverse.toTraverseOps
 
 import Inhabitation.Shape
@@ -172,23 +172,16 @@ private[cardinality] object NeutralSaturation {
   // cases bind; a callable it returns or binds leads to its own result.
   final private class Graph(paths: List[Path], views: Shape => List[Shape]) {
 
-    private val edges: List[(Shape, Shape)] = paths.flatMap { path =>
-      val targets = results(path)
-      path.parameters.flatMap(reached).flatMap(source => targets.map(source -> _))
-    }
+    private val leads = Graphs
+      .fromEdges(paths.flatMap { path =>
+        val targets = results(path)
+        path.parameters.flatMap(reached).flatMap(source => targets.map(source -> _))
+      })
+      .withDefaultValue(Set.empty)
 
     // A path is unbounded when what its cases bind leads back to its own argument types.
-    def unbounded(path: Path): Boolean = {
-      val arguments = path.parameters.flatMap(reached).toSet
-      @annotation.tailrec
-      def reach(frontier: Set[Shape], seen: Set[Shape]): Boolean =
-        frontier.exists(arguments) || {
-          val next = edges.collect { case (from, to) if frontier(from) && !seen(to) => to }.toSet
-          next.nonEmpty && reach(next, seen ++ next)
-        }
-      val start = results(path).toSet
-      reach(start, start)
-    }
+    def unbounded(path: Path): Boolean =
+      Graphs.reachable(leads, results(path).toSet).exists(path.parameters.flatMap(reached).toSet)
 
     private def results(path: Path): List[Shape] = reached(path.output).flatMap(views)
 

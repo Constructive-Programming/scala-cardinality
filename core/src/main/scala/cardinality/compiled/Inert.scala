@@ -22,10 +22,7 @@ final private[compiled] class Inert(world: World)(using Context) {
 
   def apply(term: Tree): Boolean = term match {
     case value: TermTree =>
-      Try(value.tpe.widenTermRef match {
-        case tpe: Type => inertType(tpe)
-        case _         => false
-      }).getOrElse(false)
+      Try(World.valued(value.tpe.widenTermRef).exists(inertType)).getOrElse(false)
     case _ => false
   }
 

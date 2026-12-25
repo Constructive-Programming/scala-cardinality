@@ -1,8 +1,10 @@
 package cardinality.analysis.inhabitation
 
+import scala.PartialFunction.cond
+
 import cardinality.analysis.Estimates
 import cardinality.analysis.resolution.TopTypes
-import cardinality.capacity.{Size, Tier, Tiers}
+import cardinality.capacity.{FinitePart, Size, Tier, Tiers}
 import cardinality.types.Traversals
 import dev.constructive.eo.generics.prism
 import dev.constructive.eo.optics.{Getter, Plated}
@@ -173,20 +175,18 @@ object Inhabitation {
     /** Every shape in a shape, itself first. */
     def universe(shape: Shape): List[Shape] = shape :: children(shape).flatMap(universe)
 
-    def exists(shape: Shape)(predicate: Shape => Boolean): Boolean =
-      predicate(shape) || children(shape).exists(exists(_)(predicate))
+    /** Whether a shape or one in it satisfies `predicate`; one it has no case for does not. */
+    def exists(shape: Shape)(predicate: PartialFunction[Shape, Boolean]): Boolean =
+      cond(shape)(predicate) || children(shape).exists(exists(_)(predicate))
 
     /** Whether a key names a declared type. */
-    def declared(key: Shape): Boolean = key match {
-      case Applied(head: Head.Nominal, _) => head != Meet
-      case _                              => false
-    }
+    def declared(key: Shape): Boolean =
+      cond(key) { case Applied(head: Head.Nominal, _) => head != Meet }
 
     /** Whether a shape holds one of these atoms, or an application of one. */
     def mentions(shape: Shape, names: Set[String]): Boolean = exists(shape) {
       case Atom(id)                   => names(id)
       case Applied(Head.Rigid(id), _) => names(id)
-      case _                          => false
     }
 
     val atomPrism = prism[Shape, Atom]
@@ -277,13 +277,6 @@ object Inhabitation {
     /** The exact count zero: no implementation at all. */
     def isZero: Boolean = this == Finite(0)
 
-    def isFinite: Boolean = this match {
-      case Finite(_) | Symbolic(_)     => true
-      case Bounded(space)              => !space.hasInfinite
-      case Infinite(_) | Unresolved(_) => false
-      case Estimate(c, _)              => c.isFinite
-    }
-
     /** The highest tier the count reaches (`Tiers`: finite, ω, ωⁿ, ε₀); none for `?`. */
     def tier: Option[Tier] = this match {
       case Finite(_) | Symbolic(_) => Some(Tier.Finite)
@@ -346,11 +339,7 @@ object Inhabitation {
       * prints in parentheses before its tier.
       */
     def render(card: Card): String =
-      Tier.infinite
-        .map(i => term(i.of(card.coordinates), i.name))
-        .:+(if (card.finite == Natural.Zero) "" else card.finite.render)
-        .filter(_.nonEmpty)
-        .mkString(" + ")
+      card.terms(if (card.finite == Natural.Zero) "" else card.finite.render)(term)
 
     private def term(coefficient: Natural, tier: String): String = coefficient match {
       case Natural.Lit(n) => Tiers.term(n, tier)
@@ -420,9 +409,10 @@ object Inhabitation {
       if (space.upperBound) ceiling(space)
       else if (space.hasInfinite) Bounded(space)
       else
-        cardinality.capacity.SizeOptics.exactValue
-          .getOption(space.finite)
-          .fold[Count](Bounded(space))(Finite(_))
+        space.finite match {
+          case FinitePart.Exact(value) => Finite(value)
+          case _                       => Bounded(space)
+        }
 
     // A space the algebra read only as an upper bound: that estimate, its reasons logged, where
     // estimates are on; `?` with them otherwise, and always where it bounds nothing.

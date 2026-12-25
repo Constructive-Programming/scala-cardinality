@@ -35,16 +35,88 @@ private[cardinality] object Tiers {
 
   /** What a carrier's coefficients do: the semiring the bilinear product runs over. */
   trait Coefficients[C] {
-    def isZero(a: C): Boolean
-    def isOne(a: C): Boolean
+    def isZero(a: C): Boolean = a == zero
+    def isOne(a: C): Boolean = a == one
     def add(a: C, b: C): C
     def mul(a: C, b: C): C
     def zero: C
     def one: C
   }
 
-  /** A count over the tiers: its coordinates, finite first, and its `ωⁿ` term's degree. */
-  final case class Poly[C](coordinates: IndexedSeq[C], powerDegree: Int) {
+  /** A count over the tiers, in either algebra: a coefficient at each, and the most factors of ω in
+    * any term the `ωⁿ` one stands for.
+    */
+  trait Tiered[C] {
+    def epsilon: C
+    def power: C
+    def omega: C
+    def finite: C
+    def powerDegree: Int
+
+    /** The coordinates, finite first. */
+    def coordinates: IndexedSeq[C] = IndexedSeq(finite, omega, power, epsilon)
+
+    /** A contribution at the ω, `ωⁿ` or ε₀ tier. */
+    def hasInfinite(using c: Coefficients[C]): Boolean =
+      !(c.isZero(omega) && c.isZero(power) && c.isZero(epsilon))
+
+    /** No values at all. */
+    def isZero(using c: Coefficients[C]): Boolean = c.isZero(finite) && !hasInfinite
+
+    /** Exactly one value. */
+    def isOne(using c: Coefficients[C]): Boolean = c.isOne(finite) && !hasInfinite
+
+    /** The highest tier with a coefficient, if any infinite one has. */
+    def top(using c: Coefficients[C]): Tier =
+      Tier.falling.find(i => !c.isZero(i.of(coordinates))).getOrElse(Finite)
+
+    /** The nonzero terms, highest tier first and `finite` last, joined; empty at zero. */
+    def terms(finite: String)(term: (C, String) => String): String =
+      Tier.infinite
+        .map(i => term(i.of(coordinates), i.name))
+        .:+(finite)
+        .filter(_.nonEmpty)
+        .mkString(" + ")
+
+    /** The most factors of ω in any term: 0 for a finite count, 1 at the ω tier, `powerDegree` at
+      * `ωⁿ`, unbounded at ε₀.
+      */
+    def degree(using c: Coefficients[C]): Int =
+      if (!c.isZero(epsilon)) Unbounded
+      else if (!c.isZero(power)) powerDegree
+      else if (!c.isZero(omega)) 1
+      else 0
+
+  }
+
+  /** An algebra of such counts: how they are built and combined. */
+  trait Algebra[V <: Tiered[C], C](using val coefficients: Coefficients[C]) {
+
+    /** A count from its tier polynomial. */
+    def of(p: Poly[C]): V
+    def plus(a: V, b: V): V
+    def times(a: V, b: V): V
+    def pow(base: V, exponent: V): V
+
+    /** `value`, built from `from`, keeping what the algebra marks on `from` beside its coordinates
+      * (a size's upper-bound mark, `Size.bounds`).
+      */
+    def keep(@scala.annotation.unused from: V, value: V): V = value
+
+    /** A count from its coordinates, finite first, its `ωⁿ` term of degree `powerDegree`. */
+    def of(coordinates: IndexedSeq[C], powerDegree: Int = MinPower): V =
+      of(Poly(coordinates, powerDegree))
+
+    /** One unit of a tier; at `ωⁿ`, of the given degree. */
+    def unit(tier: Tier, powerDegree: Int = MinPower): V = of(Tiers.unit(tier), powerDegree)
+
+    lazy val zero: V = of(Tier.rising.map(_ => coefficients.zero))
+    lazy val one: V = unit(Finite)
+  }
+
+  /** A count over the tiers as its coordinates, finite first. */
+  final case class Poly[C](override val coordinates: IndexedSeq[C], powerDegree: Int)
+      extends Tiered[C] {
     def finite: C = Finite.of(coordinates)
     def omega: C = Omega.of(coordinates)
     def power: C = Power.of(coordinates)
@@ -53,15 +125,15 @@ private[cardinality] object Tiers {
   }
 
   /** Componentwise addition, the larger `ωⁿ` degree. */
-  def added[C](a: Poly[C], b: Poly[C])(using c: Coefficients[C]): Poly[C] =
+  def added[C](a: Tiered[C], b: Tiered[C])(using c: Coefficients[C]): Poly[C] =
     Poly(
       a.coordinates.zip(b.coordinates).map(c.add),
       held(a).max(held(b))
     )
 
   /** The bilinear product, its `ωⁿ` degree the most factors of ω two meeting terms hold. */
-  def multiplied[C](left: Poly[C], right: Poly[C])(using c: Coefficients[C]): Poly[C] = {
-    def degrees(p: Poly[C]) =
+  def multiplied[C](left: Tiered[C], right: Tiered[C])(using c: Coefficients[C]): Poly[C] = {
+    def degrees(p: Tiered[C]) =
       IndexedSeq(0, 1, p.powerDegree, Unbounded).zip(p.coordinates).collect {
         case (deg, k) if !c.isZero(k) => deg
       }
@@ -75,8 +147,8 @@ private[cardinality] object Tiers {
   }
 
   /** `a ^ k` for an exact `k ≥ 2`, each degree k times as large. */
-  def raised[C](a: Poly[C], k: BigInt)(using Coefficients[C]): Poly[C] =
-    Poly(power(a.coordinates, k), saturated(BigInt(degree(a.coordinates, a.powerDegree)) * k))
+  def raised[C](a: Tiered[C], k: BigInt)(using Coefficients[C]): Poly[C] =
+    Poly(power(a.coordinates, k), saturated(BigInt(a.degree) * k))
 
   /** One tier's term with an exact coefficient: nothing at zero, the tier alone at one. */
   def term(n: BigInt, tier: String): String =
@@ -127,10 +199,6 @@ private[cardinality] object Tiers {
     Tier.rising.filterNot(i => c.isZero(i.of(square))).toSet
   }
 
-  /** The highest tier with a coefficient, if any infinite one has. */
-  def top[C](a: IndexedSeq[C])(using c: Coefficients[C]): Tier =
-    Tier.falling.find(i => !c.isZero(i.of(a))).getOrElse(Finite)
-
   /** The tier a growing coordinate at `tier` reaches in the limit: `ω·tier` (finite to ω, ω to `P`;
     * `P` and `ε₀` keep theirs).
     */
@@ -155,17 +223,8 @@ private[cardinality] object Tiers {
 
   def saturated(degree: BigInt): Int = degree.min(BigInt(Unbounded)).toInt
 
-  /** The most factors of ω in any term: 0 for a finite count, 1 at the ω tier, `powerDegree` at
-    * `ωⁿ`, unbounded at ε₀.
-    */
-  def degree[C](a: IndexedSeq[C], powerDegree: Int)(using c: Coefficients[C]): Int =
-    if (!c.isZero(Epsilon.of(a))) Unbounded
-    else if (!c.isZero(Power.of(a))) powerDegree
-    else if (!c.isZero(Omega.of(a))) 1
-    else 0
-
   // The `ωⁿ` degree a summand brings: none below the tier.
-  private def held[C](p: Poly[C])(using c: Coefficients[C]): Int =
+  private def held[C](p: Tiered[C])(using c: Coefficients[C]): Int =
     if (c.isZero(p.power)) MinPower else p.powerDegree
 
 }

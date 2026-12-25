@@ -253,7 +253,7 @@ class ReceiversSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Receivers.scala" -> text)
 
   private def entry(name: String) =
-    rows.sources.flatMap(_.toOption.toList.flatMap(_.methods)).find(_.name == name).get
+    rows.methods.find(_.name == name).get
 
   private def count(name: String): Count = entry(name).count
 
@@ -359,7 +359,7 @@ class ReceiversSpec extends Specification {
       |  def on(o: Set { type T = Boolean }): Boolean = ???; def off(o: Set { type T = Boolean }): C = ???
       |}
       |""".stripMargin)
-    val methods = rows.sources.flatMap(_.toOption.toList.flatMap(_.methods))
+    val methods = rows.methods
     def count(name: String) = methods.find(_.name == s"own.$name").get.count
     (List("Own.make", "Own.peek", "Own.same", "Own.leak", "Own.body.g").map(count) ===
       List(2, 2, 16, 1, 4).map(Count.Finite(_)))
@@ -620,8 +620,7 @@ class ReceiversSpec extends Specification {
   // Refused: `Shares`, whose `flag` both declare; `Secret`, whose state only its own class reads;
   // `Typed`, whose `T` is each instance's own; `Fixed`, whose argument is no parameter.
   private def selfTypes = {
-    val rows = Compiled
-      .analyze(Compiled.inputs("Self.scala" -> """
+    val rows = Compiled.counts(Compiled.inputs("Self.scala" -> """
         |trait Above[F[_]] { self: Low[F] =>
         |  def m(b: Boolean): Boolean = ???
         |  def f(x: F[Unit]): Boolean = ???
@@ -643,8 +642,6 @@ class ReceiversSpec extends Specification {
         |trait Holds { type T; def t: T }
         |trait Fixed { self: Seed[Int] => def m: Boolean = ??? }
         |""".stripMargin))
-      .map(entry => entry.name -> entry.count)
-      .toMap
     val expected = Map[String, Count](
       "Above.m" -> Count.Finite(16),
       "Above.f" -> Count.Finite(4),
@@ -668,8 +665,7 @@ class ReceiversSpec extends Specification {
   // `rec` reads `x.a`, 2^2, and `Priv.m`, in the class that builds it, reads `a` and `b`, 2^4.
   // `Top` is a sum of itself and `Under`: not read.
   private def sealedAlone = {
-    val rows = Compiled
-      .analyze(Compiled.inputs("Sealed.scala" -> """
+    val rows = Compiled.counts(Compiled.inputs("Sealed.scala" -> """
         |sealed class Alone(val a: Boolean) { def m(b: Boolean): Boolean = ??? }
         |sealed class Priv private (val a: Boolean) { def m(b: Boolean): Boolean = ??? }
         |sealed class Top(val a: Boolean) { def m(b: Boolean): Boolean = ??? }
@@ -677,8 +673,6 @@ class ReceiversSpec extends Specification {
         |def rec(x: Alone): Boolean = ???
         |def recTop(x: Top): Boolean = ???
         |""".stripMargin))
-      .map(entry => entry.name -> entry.count)
-      .toMap
     def refused(name: String, why: String) =
       rows(name) === Count.Unresolved(List(s"${TastyFrontEnd.Uncovered}: $why: Top"))
     (rows("Alone.m") === Count.Finite(16))

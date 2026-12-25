@@ -219,8 +219,7 @@ class StoredRecursionSpec extends Specification {
   }
 
   private def constructor(name: String): String =
-    rows.sources
-      .flatMap(_.toOption.toList.flatMap(_.methods))
+    rows.methods
       .find(_.name == s"rec.$name.<init>")
       .get
       .count

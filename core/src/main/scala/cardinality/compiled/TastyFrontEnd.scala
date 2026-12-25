@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import scala.PartialFunction.condOpt
 import scala.util.control.NonFatal
 
 import cardinality.analysis.Estimates
@@ -38,7 +39,7 @@ private[cardinality] object TastyFrontEnd {
     classes match {
       case None          => refused(sources, "no compiled classes supplied")
       case Some(classes) =>
-        loaded(classes) match {
+        attempt(Right(CompiledClasses.loaded(classes))) match {
           case Left(why)                       => refused(sources, why)
           case Right((context, own, unloaded)) =>
             given Context = context
@@ -79,10 +80,6 @@ private[cardinality] object TastyFrontEnd {
         }
     }
 
-  private def loaded(classes: CompiledClasses) =
-    try Right(CompiledClasses.loaded(classes))
-    catch { case NonFatal(error) => Left(s"compiled classes not read: $error") }
-
   private def refused(sources: List[(String, String)], why: String): Rows =
     Rows(sources.map((path, _) => Left(Report.Error(path, why))), Nil)
 
@@ -99,10 +96,7 @@ private[cardinality] object TastyFrontEnd {
     // sources that share as much of a compiled path are not told apart: neither is read from it.
     val owners = trees.keys.toList.groupBy { compiled =>
       val named = sources.map((path, _) => path -> shared(path, compiled)).filter(_._2 > 0)
-      named.filter(_._2 == named.map(_._2).max) match {
-        case List((path, _)) => Some(path)
-        case _               => None
-      }
+      condOpt(named.filter(_._2 == named.map(_._2).max)) { case List((path, _)) => path }
     }
     val targets = sources.map { (path, text) =>
       def error(why: String) = Left(Report.Error(path, why))
@@ -141,7 +135,7 @@ private[cardinality] object TastyFrontEnd {
     }
   }
 
-  // A tree this reading cannot walk costs its source, said, not the report.
+  // Classes that do not load cost the report; a tree this reading cannot walk, its source alone.
   private def attempt[A](read: => Either[String, A]): Either[String, A] =
     try read
     catch { case NonFatal(failure) => Left(s"compiled classes not read: $failure") }
@@ -195,21 +189,20 @@ private[cardinality] object TastyFrontEnd {
     }
 
     private def definition(defined: Targets.Defined): Definition = {
-      val (row, estimated) =
+      val (read, estimated) =
         Estimates.collecting(reading(stored.row(defined.kind, defined.tree)))
+      def refused(why: String) = Definition.Unbound.Refusal(s"$Uncovered: $why")
+      val row = read.fold(why => Stored.Row(None, List(refused(why))), identity)
+      val shown = formula(row)
       Definition(
         defined.name,
         defined.kind,
         defined.params,
-        row.toOption.flatMap(_.size),
-        row
-          .fold(why => List(Definition.Unbound.Refusal(s"$Uncovered: $why")), _.unbound)
-          .map(spelled),
+        row.size,
+        row.unbound.map(spelled),
         defined.tree.pos.startLine + 1,
-        row.toOption
-          .filter(r => r.unbound.isEmpty || formula(r).nonEmpty)
-          .fold(Nil)(_ => estimated),
-        row.toOption.flatMap(formula)
+        if (row.unbound.isEmpty || shown.nonEmpty) estimated else Nil,
+        shown
       )
     }
 

@@ -56,10 +56,7 @@ class BinderBoundsSpec extends Specification {
   """
 
   private def entries(code: String, path: String = "Bounds.scala"): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs(path -> code))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(cardinality.Compiled.inputs(path -> code))
 
   private def count(code: String, name: String): Count = entries(code)(name)
 

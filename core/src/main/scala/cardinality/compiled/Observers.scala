@@ -25,7 +25,7 @@ final private[compiled] class Observers(
   // What the site observes of the template's parameter `asked`, read in `env`.
   final private class Exposure(template: ClassDef, asked: Symbol, site: TermSymbol, env: Env) {
     private val c = template.symbol
-    private lazy val shape = field(template, asked).flatMap(seen(_, c, env))
+    private lazy val shape = World.field(template.symbol, asked.name).flatMap(seen(_, c, env))
 
     // Whether the site observes the parameter of `level` as itself: a field of `level` it may
     // select (one of the template, or one of `shape` as `c` sees it), a member of `level` it may
@@ -34,7 +34,7 @@ final private[compiled] class Observers(
     // observes in turn. `shape` is the template's parameter's, so a wider observer is none. An
     // observer a class between `c` and `level` declares again is overridden there.
     def observed(level: ClassDef, parameter: Symbol): Boolean =
-      field(level, parameter).exists { field =>
+      World.field(level.symbol, parameter.name).exists { field =>
         selected(level, field, parameter) || aliased(level, field) ||
         passed(level, parameter).exists((parent, p) => observed(parent, p))
       }
@@ -76,12 +76,6 @@ final private[compiled] class Observers(
   private def aliases(alias: ValOrDefDef, field: TermSymbol): Boolean =
     World.rhs(alias).exists(body => Shapes.named(body).contains(field) || eta(alias, body, field))
 
-  // The field of a constructor parameter of `level`.
-  private def field(level: ClassDef, parameter: Symbol): Option[TermSymbol] =
-    level.symbol.declarations.collectFirst {
-      case field: TermSymbol if field.isParamAccessor && field.name == parameter.name => field
-    }
-
   // A method of one parameter clause whose body applies the field to those parameters in order.
   private def eta(alias: ValOrDefDef, body: TermTree, field: TermSymbol): Boolean =
     (alias, body) match {
@@ -122,19 +116,16 @@ final private[compiled] class Observers(
 
   // The parameters of the parent constructor `call` runs that take `parameter` verbatim.
   private def taking(call: Apply, level: ClassDef, parameter: Symbol): List[(ClassDef, Symbol)] = {
-    val taken = Bodies.passed(call)
-    parentTemplate(call.fun).toList.flatMap { parent =>
-      val parameters = Shapes.parameters(parent.rhs.constr)
-      if (
-        !World
-          .named(Reentry.unapplied(call)._1)
-          .contains(parent.rhs.constr.symbol) || parameters.sizeIs != taken.size
-      ) Nil
-      else
-        taken.zip(parameters).collect {
-          case (argument, p) if named(argument, parameter, level) => parent -> p.symbol
-        }
-    }
+    val (head, clauses) = Reentry.unapplied(call)
+    val taken = clauses.flatten
+    for {
+      constructor <- World.named(head).toList
+      parent <- constructor.owner.tree.toList.collect { case template: ClassDef => template }
+      parameters = Shapes.parameters(parent.rhs.constr)
+      if parent.rhs.constr.symbol == constructor && parameters.sizeIs == taken.size
+      (argument, p) <- taken.zip(parameters)
+      if named(argument, parameter, level)
+    } yield parent -> p.symbol
   }
 
   // Whether an argument names `parameter`, or the field of `level` it is.
@@ -146,14 +137,5 @@ final private[compiled] class Observers(
         }
       case _ => false
     }
-
-  // The template of the class whose constructor a parent call runs.
-  private def parentTemplate(fun: TermTree): Option[ClassDef] =
-    World
-      .named(Reentry.unapplied(fun)._1)
-      .flatMap(_.owner match {
-        case parent: ClassSymbol => parent.tree
-        case _                   => None
-      })
 
 }

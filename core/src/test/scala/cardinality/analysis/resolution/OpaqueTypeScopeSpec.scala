@@ -41,7 +41,7 @@ class OpaqueTypeScopeSpec extends Specification {
     }
 
   private def count(name: String, files: (String, String)*): Count =
-    cardinality.Compiled.analyze(inputs(files*)).find(_.name == name).get.count
+    cardinality.Compiled.counts(inputs(files*))(name)
 
   // Outside its scope an opaque type is one value (rule F): its representation stays hidden, so
   // nothing yields an `A` from it.

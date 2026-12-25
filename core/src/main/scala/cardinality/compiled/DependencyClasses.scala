@@ -2,6 +2,7 @@ package cardinality.compiled
 
 import scala.util.control.NonFatal
 
+import cardinality.tasty.JavaClassfile
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.{OpenLevel, TermSymbolKind}
 import tastyquery.SourceLanguage
@@ -18,7 +19,7 @@ import tastyquery.Symbols.*
   * its enum constants, and whether it is sealed (`CompiledClasses.javaFacts`).
   */
 final private[compiled] class DependencyClasses(
-    classFile: ClassSymbol => (List[String], Boolean)
+    classFile: ClassSymbol => JavaClassfile
 )(using Context) {
   import DependencyClasses.*
 
@@ -34,9 +35,9 @@ final private[compiled] class DependencyClasses(
   // of its abstract methods, unless it is sealed, whose permitted classes are its values; a class
   // keeps state its constructors set, which no signature ties to their parameters.
   private def javaClass(c: ClassSymbol): Either[String, Declared] = {
-    val (constants, sealedClass) = classFile(c)
-    if (c.isEnum) javaEnum(c, constants)
-    else if (sealedClass) Left(s"$SealedJava: ${c.displayFullName}")
+    val file = classFile(c)
+    if (c.isEnum) javaEnum(c, file.enumConstants)
+    else if (file.sealedClass) Left(s"$SealedJava: ${c.displayFullName}")
     else if (c.isTrait) Right(record(c))
     else Left(s"$HiddenState: ${c.displayFullName}")
   }

@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
+
 import cardinality.types.Traversals
 import tastyquery.Contexts.Context
 import tastyquery.Modifiers.Visibility
@@ -81,10 +83,8 @@ private[compiled] object SelfTypes {
     })
 
   // A member no class but its own reads.
-  private def hidden(member: TermSymbol): Boolean = member.visibility match {
-    case Visibility.Private | Visibility.PrivateThis => true
-    case _                                           => false
-  }
+  private def hidden(member: TermSymbol): Boolean =
+    cond(member.visibility) { case Visibility.Private | Visibility.PrivateThis => true }
 
   // Whether a class may be both: neither is closed to the other, and no member is one of each.
   private def apart(c: ClassSymbol, s: ClassSymbol)(using Context): Boolean = {

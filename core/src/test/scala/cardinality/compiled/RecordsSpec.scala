@@ -194,8 +194,7 @@ class RecordsSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Records.scala" -> text)
 
   private def count(name: String): Count =
-    rows.sources
-      .flatMap(_.toOption.toList.flatMap(_.methods))
+    rows.methods
       .find(_.name == s"rec.Use.$name")
       .get
       .count
@@ -333,8 +332,7 @@ class RecordsSpec extends Specification {
   // Each `T` value is a `Has`, one Boolean. `Own` holds it beside `n`, `Clos` beside `eat` of its one
   // `T`, and `Kid` beside `k`, its `T <: Pr[X]` seen at `X = Boolean`: 2^2 Booleans, 2^4 methods.
   private def boundedMember = {
-    val counts = Compiled
-      .analyze(Compiled.inputs("Bounded.scala" -> """package bnd
+    val counts = Compiled.counts(Compiled.inputs("Bounded.scala" -> """package bnd
         |trait Has { def b: Boolean }
         |trait Pr[X] { def p: X }
         |trait Own { type T <: Has; val tc: T; def n: Boolean }
@@ -347,8 +345,6 @@ class RecordsSpec extends Specification {
         |  def kid(o: Kid): Boolean = ???
         |}
         |""".stripMargin))
-      .map(e => e.name -> e.count)
-      .toMap
     List("own", "clos", "kid").map(n => counts(s"bnd.U.$n")) === List.fill(3)(Count.Finite(16))
   }
 

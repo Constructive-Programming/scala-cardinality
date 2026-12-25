@@ -22,11 +22,9 @@ private[compiled] object Reflexive {
     val found = parameters.flatMap { p =>
       Try(p.tpt.toType.dealias).toOption.toList
         .collect {
-          case proof: AppliedType
-              if World.classNamed(proof).exists(_.displayFullName == "scala.=:=") =>
-            proof.args
+          case World.Applied("scala.=:=", List(l, r)) =>
+            side(l, r, rigid).orElse(side(r, l, rigid))
         }
-        .collect { case List(l: Type, r: Type) => side(l, r, rigid).orElse(side(r, l, rigid)) }
         .flatten
         .map(p.symbol -> _)
     }

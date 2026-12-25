@@ -12,7 +12,7 @@ import org.specs2.execute.Result
   * template's environment inherits. Every fixture with a number is valid Scala 3.9.0 (compiled with
   * stub bodies this session); the refusal fixtures name a dependency nobody supplied.
   */
-class StdlibModelSpec extends Specification {
+class StdlibModelSpec extends Specification with Refusals {
 
   def is = s2"""
     Products, sums and functions
@@ -104,7 +104,7 @@ class StdlibModelSpec extends Specification {
     cardinality.Compiled.inputs(sources*)
 
   private def countIn(sources: (String, String)*)(name: String): Count =
-    cardinality.Compiled.analyze(inputs(sources*)).find(_.name == name).get.count
+    cardinality.Compiled.counts(inputs(sources*))(name)
 
   // Declarations a fixture names and the analysis is not supplied: the fixture is compiled against
   // them and they are withheld (`Compiled.withheld`).
@@ -116,11 +116,6 @@ class StdlibModelSpec extends Specification {
   )
 
   private def count(code: String, name: String): Count = countIn("Example.scala" -> code)(name)
-
-  private def refused(found: Count, fragment: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
-    }
 
   private def clean(found: Count, fragment: String): Result =
     found must beLike {

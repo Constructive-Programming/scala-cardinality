@@ -65,37 +65,32 @@ final private[compiled] case class ShapeEnv(
     * own; none where one symbol is bound differently at the two sites.
     */
   def under(outer: ShapeEnv): Option[ShapeEnv] =
-    Option.unless(
-      outer.binders.exists((symbol, meaning) => binders.get(symbol).exists(_ != meaning))
-    )(
-      copy(
-        binders = outer.binders ++ binders,
-        unread = outer.unread ++ unread,
-        applied = outer.applied ++ applied,
-        held = outer.held ++ held
-      )
-    )
+    Option.when(clash(outer).isEmpty)(beside(outer, outer, this))
 
   /** The environment with the binders of `outer`, the site that wrote a match type's scrutinee,
     * taking the place of its own where the two bind a symbol apart that the match's cases do not
     * name (a class named again in its own argument, at another one).
     */
   def apart(outer: ShapeEnv, matched: MatchType)(using Context): Option[ShapeEnv] = {
-    val clash = outer.binders.collect {
-      case (symbol, meaning) if binders.get(symbol).exists(_ != meaning) => symbol
-    }.toSet
+    val apart = clash(outer)
     val named = matched.cases.exists { c =>
-      (c.pattern :: c.result :: Nil).exists(World.mentioned(_, clash).isDefined)
+      (c.pattern :: c.result :: Nil).exists(World.mentions(_, apart))
     }
-    Option.unless(named)(
-      copy(
-        binders = binders ++ outer.binders,
-        unread = unread ++ outer.unread,
-        applied = outer.applied ++ applied,
-        held = held ++ outer.held
-      )
-    )
+    Option.unless(named)(beside(outer, this, outer))
   }
+
+  // The symbols the two sites bind apart.
+  private def clash(outer: ShapeEnv): Set[Symbol] = outer.binders.collect {
+    case (symbol, meaning) if binders.get(symbol).exists(_ != meaning) => symbol
+  }.toSet
+
+  // This environment with the binders of `outer`'s site too, `last`'s where the two differ.
+  private def beside(outer: ShapeEnv, first: ShapeEnv, last: ShapeEnv) = copy(
+    binders = first.binders ++ last.binders,
+    unread = first.unread ++ last.unread,
+    applied = outer.applied ++ applied,
+    held = outer.held ++ held
+  )
 
   /** The environment of `outer`, a site that wrote a type lambda, where each of the lambda's
     * parameters is the argument `applied` here: a reading of its body at the site that wrote it.

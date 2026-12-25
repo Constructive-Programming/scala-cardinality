@@ -25,10 +25,7 @@ class EnvironmentBinderSpec extends Specification {
   """
 
   private lazy val found: Map[String, Count] =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Env.scala", code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Env.scala", code)))
 
   private def code = """package binders
     |trait Accessor[F[_, _]] { def get[X, A](fa: F[X, A]): A }
@@ -129,12 +126,11 @@ class EnvironmentBinderSpec extends Specification {
   // - `list`: pure(Nil), pure(List(a)), … — ω. `noList`: pure(Nil) — 1.
   // - `top`: pure takes a value of a top type, one value (rule P) — 1. `topGet`: get(fa) tells
   //   nothing, so the two constants — 2.
-  private lazy val keys: Map[String, Count] = cardinality.Compiled
-    .analyze(
-      List(
-        cardinality.Compiled.Input(
-          "Keys.scala",
-          """sealed trait Color
+  private lazy val keys: Map[String, Count] = cardinality.Compiled.counts(
+    List(
+      cardinality.Compiled.Input(
+        "Keys.scala",
+        """sealed trait Color
             |case object Red extends Color
             |case object Green extends Color
             |case object Blue extends Color
@@ -170,11 +166,9 @@ class EnvironmentBinderSpec extends Specification {
             |  def noPair[F[_], G[_], B](v: Pairs[F, G], m: Mk[G]): F[B] = ???
             |}
             |""".stripMargin
-        )
       )
     )
-    .map(entry => entry.name -> entry.count)
-    .toMap
+  )
 
   def declaredKeys: Result = {
     val expected = Map[String, Count](

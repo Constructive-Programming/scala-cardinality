@@ -18,8 +18,7 @@ final private[compiled] class Inhabited(world: World)(using Context) {
 
   private val known = mutable.Map.empty[ClassSymbol, Boolean]
 
-  def apply(c: ClassSymbol): Boolean =
-    known.getOrElse(c, { val proved = new Proof().of(c); known(c) = proved; proved })
+  def apply(c: ClassSymbol): Boolean = known.getOrElseUpdate(c, new Proof().of(c))
 
   // A class met before in one proof and not proved is no support: a value needs a finite
   // construction.

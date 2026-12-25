@@ -74,19 +74,14 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   def around(owner: Symbol): Either[String, List[ClassDef]] = owner match {
     case _: PackageSymbol => Right(Nil)
     // A definition a class is written in: `Readings` reads what its methods supply.
-    case term: TermSymbol                  => around(term.owner)
-    case c: ClassSymbol if c.isModuleClass =>
+    case term: TermSymbol => around(term.owner)
+    case c: ClassSymbol   =>
+      val instance = !c.isModuleClass
       for {
         tree <- World.tree(c)
-        _ <- inherits(tree)
+        _ <- if (instance) covered(tree) else inherits(tree)
         outer <- around(c.owner)
-      } yield outer
-    case c: ClassSymbol =>
-      for {
-        tree <- World.tree(c)
-        _ <- covered(tree)
-        outer <- around(c.owner)
-      } yield outer :+ tree
+      } yield if (instance) outer :+ tree else outer
     case other => Left(s"an enclosing definition: ${other.name}")
   }
 
@@ -134,19 +129,15 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
 
   // Why `parent` keeps the template `c` from being read (`inherits`), if it does; `whole` where
   // `c` is fixed.
-  private def why(c: ClassSymbol, parent: ClassSymbol, whole: Boolean): Option[String] =
-    if (!instanceFree(c, parent)) Some("a parent with constructor parameters or in a class")
-    else
-      parent.tree match {
-        case Some(_) =>
-          val hidden = hiddenField(c, parent)
-          Option.when(!passed(c, parent) && hidden)(
-            "a parent with constructor parameters or in a class"
-          )
-        case None if whole           => Some("a parent compiled from Java")
-        case None if !parent.isTrait => Some("a parent without TASTy that is no trait")
-        case None                    => None
-      }
+  private def why(c: ClassSymbol, parent: ClassSymbol, whole: Boolean): Option[String] = {
+    val read = parent.tree.nonEmpty
+    def hidden = read && hiddenField(c, parent)
+    if (!instanceFree(c, parent) || hidden)
+      Some("a parent with constructor parameters or in a class")
+    else if (read) None
+    else if (whole) Some("a parent compiled from Java")
+    else Option.when(!parent.isTrait)("a parent without TASTy that is no trait")
+  }
 
   // A parent nested in objects alone, or written in a method body that also encloses the
   // template (objects and packages around both otherwise), holds no instance around it: what
@@ -161,9 +152,9 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   }
 
   // A private field of `parent`, or one the line answers otherwise than the parameter it was
-  // given.
+  // given, where nothing `c` holds passes its argument.
   private def hiddenField(c: ClassSymbol, parent: ClassSymbol): Boolean =
-    fields(parent).exists { field =>
+    !passed(c, parent) && fields(parent).exists { field =>
       !field.isPublic || Try(Receivers.resolved(field, c)).toOption.exists(_ != field)
     }
 
@@ -171,12 +162,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   private def passed(c: ClassSymbol, parent: ClassSymbol): Boolean =
     (c :: World.ancestors(c)).exists { k =>
       k != parent && k.tree.exists(_.rhs.parents.exists {
-        case term: TermTree =>
-          term.tpe match {
-            case tpe: Type => World.classNamed(tpe).contains(parent)
-            case _         => false
-          }
-        case _ => false
+        case term: TermTree => World.valued(term.tpe).flatMap(World.classNamed).contains(parent)
+        case _              => false
       })
     }
 
@@ -188,11 +175,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   // The members a template that is not fixed inherits as it resolves them: each ancestor's member
   // no class nearer the template replaces (a universal marker's aside). None for a fixed one,
   // which implements all it inherits, and a `Left` where a signature is not read.
-  private def inherited(c: ClassSymbol): Either[String, List[TermOrTypeSymbol]] =
-    inheritance.getOrElseUpdate(c, inheritedOf(c))
-
-  private val inheritance =
-    scala.collection.mutable.Map.empty[ClassSymbol, Either[String, List[TermOrTypeSymbol]]]
+  private val inherited =
+    new Memo[ClassSymbol, Either[String, List[TermOrTypeSymbol]]](inheritedOf(_))
 
   private def inheritedOf(c: ClassSymbol): Either[String, List[TermOrTypeSymbol]] =
     if (world.closedClass(c)) Right(Nil)
@@ -333,9 +317,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       )
       held <- own(
         template,
-        site,
+        Receivers.Asked(site, value = true),
         inside,
-        where,
         member => Receivers.observes(member) && !env.omitted(member)
       )
       // Estimate: the constructor taken as one rigid constructor every value shares, where each
@@ -641,15 +624,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       evidenceFound: Boolean
   ): Either[Unread, List[Binding]] = {
     def members =
-      own(
-        tree,
-        measured,
-        env,
-        "an enclosing class",
-        _ => true,
-        receiving = true,
-        evidenceFound
-      )
+      own(tree, Receivers.Asked(measured, value = false), env, _ => true, evidenceFound)
     // Estimate: the members every case supplies, not which case it is. A member that may call the
     // measured one is the row's to settle (`Readings.bounded`).
     def whole = Estimates.mode.flatMap { _ =>
@@ -687,44 +662,37 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     }
 
   // What a receiver that is no sum supplies: its constructor's parameters and its members a
-  // subclass supplies, `measured` aside, the ones `kept` keeps; `where` names the template in a
-  // reason.
+  // subclass supplies, `measured` aside, the ones `kept` keeps.
   private def own(
       template: ClassDef,
-      measured: TermSymbol,
+      asked: Receivers.Asked,
       env: Shapes.Env,
-      where: String,
       kept: TermSymbol => Boolean,
-      receiving: Boolean = false,
       evidenceFound: Boolean = false
   ) = {
-    val value = !receiving
+    val Receivers.Asked(measured, value) = asked
     val self = template.symbol.displayFullName
     // Overloads (extension methods on several receivers) are capabilities of their own: each is
     // named with its signature.
     def held(of: ValOrDefDef, shape: Shape) =
       Binding(s"$self.${of.symbol.signedName}", shape, Some(of.name.toString))
-    val asked = Receivers.Asked(measured, value)
     val parameters = Shapes.parameters(template.rhs.constr)
     val capabilities = supplies(template, measured, value).filter(member => kept(member.symbol))
     for {
       _ <- if (evidenceFound) Right(()) else Readings.plainInputs(parameters)
       // A parameter nothing at the measured site reads is one value, or none (`DeclaredClasses.unread`);
       // the receiver's own are read on `this` by the body measured in it.
-      quiet = if (receiving) Map.empty else shapes.classes.unread(template, measured, env)
+      quiet = if (value) shapes.classes.unread(template, measured, env) else Map.empty
       fields <- Traversals.sequence(parameters.map { p =>
-        quiet
-          .get(p.name.toString)
-          .flatten
-          .fold(parameterShape(template, p, env, receiving))(
-            Shapes.unseen
-          )
+        quiet.get(p.name.toString).fold(parameterShape(template, p, env, value))(Right(_))
       })
       members <- Traversals.sequence(capabilities.map { member =>
-        lazy val shape = shapes.member(member, where, env)
+        lazy val shape = shapes.member(member, asked.where, env)
         // An extension method is a method of the template's instance, over all its clauses.
         if (reenters(template.symbol, member.symbol, asked, shape))
-          Left(Uncovered(s"${Receivers.Reenters} among the members of $where: ${member.name}"))
+          Left(
+            Uncovered(s"${Receivers.Reenters} among the members of ${asked.where}: ${member.name}")
+          )
         else shape.map(_.map(held(member, _)))
       })
       more <- Traversals.sequence(
@@ -742,15 +710,12 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       template: ClassDef,
       parameter: ValDef,
       env: Shapes.Env,
-      receiving: Boolean
+      value: Boolean
   ): Either[Unread, Shape] = {
-    val fixed = template.rhs.body.exists {
-      case field: ValDef =>
-        field.name == parameter.name && field.symbol.isParamAccessor &&
-        world.overriding(template.symbol, field.symbol) == ClosedProgram.Overriding.No
-      case _ => false
-    }
-    val before = receiving && fixed && !parameter.symbol.isInline
+    val fixed = World
+      .field(template.symbol, parameter.name)
+      .exists(world.overriding(template.symbol, _) == ClosedProgram.Overriding.No)
+    val before = !value && fixed && !parameter.symbol.isInline
     shapes.of(parameter.tpt.toType, env.copy(preceding = before))
   }
 
@@ -767,9 +732,8 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     // signature.
     val identity = s"${c.displayFullName}.${member.signedName}"
     lazy val binding = capability(c, member, env, identity)
-    val where = if (asked.value) Receivers.Record else "an enclosing class"
     unreadCapability(c, member, asked, binding).left
-      .map(what => Uncovered(s"$what among the members of $where: ${member.name}"))
+      .map(what => Uncovered(s"$what among the members of ${asked.where}: ${member.name}"))
       .flatMap(_ => binding)
   }
 
@@ -893,7 +857,12 @@ private[compiled] object Receivers {
 
   // What a reading asks of a template: the member it measures, and whether it reads a value of a
   // capability record (else a receiver).
-  final private case class Asked(measured: TermSymbol, value: Boolean)
+  final private case class Asked(measured: TermSymbol, value: Boolean) {
+
+    /** The template asked about, as a reason names it. */
+    def where: String = if (value) Record else "an enclosing class"
+
+  }
 
   // A capability method's parameter types, all clauses in order, and its result.
   private def clauses(
@@ -944,14 +913,10 @@ private[compiled] object Receivers {
 
   /** A given written `= deferred`, which each class extending the trait gives. */
   def deferred(member: TermSymbol)(using Context): Boolean =
-    member.isGivenOrUsing && member.tree.exists {
-      case definition: ValOrDefDef =>
-        World.rhs(definition).exists {
-          case reference: TermReferenceTree =>
-            val named = reference.symbol
-            named.name.toString == "deferred" && World.under(named, "scala.compiletime")
-          case _ => false
-        }
+    member.isGivenOrUsing && World.body(member).exists {
+      case reference: TermReferenceTree =>
+        val named = reference.symbol
+        named.name.toString == "deferred" && World.under(named, "scala.compiletime")
       case _ => false
     }
 

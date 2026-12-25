@@ -8,7 +8,7 @@ import org.specs2.execute.Result
 // fixture is valid Scala 3.9.0 (compiled with scalac: probes/b4/spec sums1, c11, probes/b4fix/spec
 // sat, low and keys, probes/b4fix2/spec c11 and named; the c11 fixture extends research/xprobe/c11).
 // Each count is derived in the comment above its check.
-class NeutralSaturationSpec extends Specification {
+class NeutralSaturationSpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.Count
 
   def is = s2"""
@@ -44,15 +44,7 @@ class NeutralSaturationSpec extends Specification {
   """
 
   private def counts(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Sums.scala", code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
-
-  private def refused(found: Count, fragment: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
-    }
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Sums.scala", code)))
 
   private def refusedExactly(found: Count, reason: String): Result =
     found must beLike { case Count.Unresolved(reasons) => reasons must contain(reason) }
@@ -133,10 +125,7 @@ class NeutralSaturationSpec extends Specification {
       s"def odd[A](q: (A, A) => Boolean, a: A, `a,input/$scope:b`: A, c: A, " +
       s"`b,input/$scope:c`: A): Boolean = true\n" +
       "  def plain[A](q: (A, A) => Boolean, a: A, x: A, c: A, y: A): Boolean = true\n}\n"
-    val found = cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Keys.scala", code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    val found = cardinality.Compiled.counts(List(cardinality.Compiled.Input("Keys.scala", code)))
     (found("keys.U.odd") === found("keys.U.plain"))
       .and(found("keys.U.plain").render === "2^(2^16)")
   }

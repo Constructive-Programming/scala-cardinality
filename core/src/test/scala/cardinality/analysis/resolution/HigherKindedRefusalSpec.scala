@@ -55,10 +55,7 @@ class HigherKindedRefusalSpec extends Specification {
   """
 
   private def entries(code: String, path: String = "Refusals.scala"): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input(path, code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input(path, code)))
 
   private def count(code: String, name: String): Count = entries(code)(name)
 

@@ -90,10 +90,7 @@ class CapabilitySpec extends Specification {
   """
 
   private def counts(files: (String, String)*): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs(files*))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(cardinality.Compiled.inputs(files*))
 
   private def one(code: String): Map[String, Count] = counts("Capability.scala" -> code)
 

@@ -96,10 +96,7 @@ class HigherKindedBindingSpec extends Specification {
   """
 
   private def entries(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Kinds.scala" -> code))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(cardinality.Compiled.inputs("Kinds.scala" -> code))
 
   private def count(code: String, name: String): Count = entries(code)(name)
 

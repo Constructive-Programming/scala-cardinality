@@ -51,10 +51,7 @@ class OwnersAndRecordsSpec extends Specification {
   """
 
   private def one(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Owners.scala", code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Owners.scala", code)))
 
   private def refused(count: Count, reason: String): Result =
     count must beLike { case Count.Unresolved(reasons) => reasons must contain(reason) }

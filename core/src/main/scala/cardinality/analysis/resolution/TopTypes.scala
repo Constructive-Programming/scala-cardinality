@@ -71,7 +71,6 @@ private[cardinality] object TopTypes {
   /** Whether a shape holds a top type, in any place. */
   def holds(shape: Shape): Boolean = Shape.exists(shape) {
     case Shape.Ground(name, _) => top(name)
-    case _                     => false
   }
 
   /** An argument's shape: an output top in it, which the body cannot observe, is `()` (v1.md §2).

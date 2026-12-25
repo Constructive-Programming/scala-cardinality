@@ -1,6 +1,6 @@
 package cardinality.analysis.inhabitation
 
-import cardinality.capacity.{ByteSize, FiniteSize, IntSize, Size}
+import cardinality.capacity.{ByteSize, FiniteSize, IntSize, Size, Tier}
 import org.specs2.Specification
 
 /** What a count known only by a bound of its space says of its size and its tier. */
@@ -33,13 +33,13 @@ class BoundedSpaceSpec extends Specification {
     )
     (byte.atLeast(128) must beTrue)
       .and(byte.atLeast(129) must beFalse)
-      .and(byte.isFinite must beTrue)
+      .and(byte.tier must beSome(Tier.Finite))
       .and(settled must beLike {
         case Bounded(space) =>
           (space.hasInfinite must beTrue).and(space.upperBound must beFalse)
       })
       .and(settled.atLeast(2) must beTrue)
-      .and(settled.isFinite must beFalse)
+      .and(settled.tier must not(beSome(Tier.Finite)))
       .and(Count.estimated(wide) === Unresolved(List(Size.PastWidth)))
   }
 

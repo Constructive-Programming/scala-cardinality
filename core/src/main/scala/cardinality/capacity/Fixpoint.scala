@@ -2,6 +2,8 @@ package cardinality.capacity
 
 import scala.annotation.tailrec
 
+import cardinality.types.Graphs
+
 // The fixed point a system of stored-size equations is solved by: Kleene iteration with widening,
 // and the coinductive completion of lazy cycles (docs/site/arithmetic/counting-data.md §8). It knows definitions
 // only as keys `K` and their values only through a store `S`; what a definition is, and how its
@@ -105,7 +107,7 @@ private[cardinality] object Fixpoint {
   /** What each definition reaches through the dependency graph. */
   def reaches[K](deps: Map[K, Set[K]]): Map[K, Set[K]] = {
     val succ: K => Set[K] = n => deps.getOrElse(n, Set.empty)
-    deps.keySet.map(name => name -> closure(succ, succ(name), Set.empty)).toMap
+    deps.keySet.map(name => name -> Graphs.reachable(succ, succ(name))).toMap
   }
 
   // The Kleene iteration, each cycle's limit read from its iterates (`Kleene`). `base` seeds every
@@ -125,59 +127,19 @@ private[cardinality] object Fixpoint {
         case (name, _) if !frozen(name) => name -> (NothingSize: Size)
       })
 
-    @tailrec
-    def step(
-        scope: S,
-        grewLastRound: Set[K],
-        tracks: Map[Set[K], Kleene.Track[K, Size]],
-        widened: Set[K],
-        budget: Int
-    ): S = {
-      val evaluated = eqs.collect {
-        case (name, equation) if !frozen(name) && !widened(name) => name -> equation(scope)
-      }.toMap
-      val grown = evaluated.keySet.filter { name =>
-        val (before, after) = (scope.value(name), evaluated(name))
-        before != after || before.degree != after.degree
-      }
-      if (grown.isEmpty)
-        scope.withValues(evaluated)
-      else if (budget <= 0)
-        scope
-          .withValues(evaluated ++ grown.map(name => name -> evaluated(name).widen))
-          .withBlocked(
-            grown.map(n => n -> (if (groups.cyclic(n)) Blocked.Unsettled else Blocked.Unseen))
-          )
-      else {
-        val (next, limits) =
-          Kleene.round(
-            groups,
-            Kleene.Lap(
-              grown,
-              grewLastRound,
-              scope.value(_),
-              n => evaluated.getOrElse(n, scope.value(n))
-            ),
-            tracks
-          )
-        step(
-          scope = scope.withValues(evaluated ++ limits),
-          grewLastRound = grown,
-          tracks = next,
-          widened = widened ++ limits.keySet,
-          budget = budget - 1
-        )
-      }
-    }
-
-    step(seeded, Set.empty, Map.empty, Set.empty, groups.budget)
-  }
-
-  // Expands `succ` transitively from `frontier` until nothing new is reachable.
-  @tailrec
-  private def closure[K](succ: K => Set[K], frontier: Set[K], seen: Set[K]): Set[K] = {
-    val next = frontier.flatMap(succ).diff(seen)
-    if (next.isEmpty) seen else closure(succ, next, seen.union(next))
+    val end = Kleene.iterate(groups, seeded)(
+      _.value(_),
+      _.withValues(_),
+      (scope, limited) =>
+        eqs.collect {
+          case (name, equation) if !frozen(name) && !limited(name) => name -> equation(scope)
+        }.toMap
+    )
+    end.state
+      .withValues(end.evaluated ++ end.grown.map(name => name -> end.evaluated(name).widen))
+      .withBlocked(
+        end.grown.map(n => n -> (if (groups.cyclic(n)) Blocked.Unsettled else Blocked.Unseen))
+      )
   }
 
   // A lazy cycle: a by-name or function field (`tail: => X`, `f: D => X`) whose type names a
@@ -308,7 +270,7 @@ private[cardinality] object Fixpoint {
     val live = alive ++ unsure
     def lazyEdges(name: K) = named(ctx, name)(lazyTargets)
     def successors(name: K) = (strictEdges(ctx, name) ++ lazyEdges(name)).intersect(live)
-    val reach = live.map(name => name -> closure(successors, successors(name), Set.empty)).toMap
+    val reach = live.map(name => name -> Graphs.reachable(successors, successors(name))).toMap
     val (groups, open) = live.toList
       .map(name => live.filter(m => reach(name)(m) && reach(m)(name)))
       .distinct

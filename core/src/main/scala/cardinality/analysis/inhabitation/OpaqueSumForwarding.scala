@@ -1,5 +1,7 @@
 package cardinality.analysis.inhabitation
 
+import scala.PartialFunction.cond
+
 import cardinality.types.{Graphs, Traversals}
 
 import Inhabitation.Shape
@@ -118,9 +120,6 @@ private[cardinality] object OpaqueSumForwarding {
       }
     } yield Call(inputs, function.result)
 
-  private def flat(shape: Shape): Boolean = shape match {
-    case _: Atom | Product(Nil) => true
-    case _                      => false
-  }
+  private def flat(shape: Shape): Boolean = cond(shape) { case _: Atom | Product(Nil) => true }
 
 }

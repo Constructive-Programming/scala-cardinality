@@ -1,9 +1,11 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
+
 import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.types.Traversals
-import tastyquery.Contexts.{defn, Context}
+import tastyquery.Contexts.*
 import tastyquery.Modifiers.{Variance, Visibility}
 import tastyquery.Symbols.*
 import tastyquery.Trees.{ClassDef, DefDef, TermTree, Tree, TypeTree, ValDef}
@@ -224,7 +226,7 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
       val accessors = below.rhs.body.collect {
         // One the site observes (a case field its `_N` shows: `World.observable`) is no refusal.
         case v: ValDef
-            if v.symbol.isParamAccessor && !quiet.get(v.name.toString).exists(_.nonEmpty) &&
+            if v.symbol.isParamAccessor && !quiet.contains(v.name.toString) &&
               !World.observable(v.symbol, env.site) =>
           v.symbol
       }
@@ -490,32 +492,25 @@ private[compiled] object Sums {
       free: Option[ClassTypeParamSymbol => A] = None
   )(using Context): Option[List[A]] = {
     val (parents, parameters) = clause(child)
-    val passed = Sums.passed(parents, parent)
-    val filled = passed.toList.flatten.zip(parent.typeParams).zipWithIndex
-    // Each parameter with the slots that carry it.
-    val bound = parameters.map { parameter =>
-      parameter -> filled.collect {
-        case ((argument, slot), index) if carries(argument, parameter) => slot -> index
-      }
-    }
-    val slots = new Slots(
+    val (passed, own) = (Sums.passed(parents, parent), parent.typeParams)
+    val bound = slots(child, parent)
+    val single = new Slots(
       parameters,
       parent,
-      bound.collect { case (parameter, List((slot, _))) => (parameter: Symbol) -> slot }.toMap
+      bound.collect { case (parameter, List(at)) => (parameter: Symbol) -> own(at) }.toMap
     )
     val fits = bound.forall {
-      case (parameter, List((slot, _))) => slots.fits(child, parameter, slot)
-      case (parameter, Nil)             => free.isDefined && hidden(parameter, passed)
-      case _                            => false
+      case (parameter, List(at)) => single.fits(child, parameter, own(at))
+      case (parameter, Nil)      => free.isDefined && hidden(parameter, passed)
+      case _                     => false
     }
-    val settled = filled.forall {
-      case ((argument, slot), _) =>
-        pinned(argument, slot) || parameters.exists(carries(argument, _))
+    val settled = passed.toList.flatten.zip(own).forall { (argument, slot) =>
+      pinned(argument, slot) || parameters.exists(carries(argument, _))
     }
-    Option.when(passed.exists(_.sizeIs == parent.typeParams.size) && settled && fits)(
+    Option.when(passed.exists(_.sizeIs == own.size) && settled && fits)(
       bound.map {
         case (parameter, Nil) => free.fold(arguments.head)(_(parameter))
-        case (_, carriers)    => arguments(carriers.head._2)
+        case (_, carriers)    => arguments(carriers.head)
       }
     )
   }
@@ -620,10 +615,7 @@ private[compiled] object Sums {
     case ref: TypeRef if ref.optSymbol.exists(parameters) => allowed
     case by: ByNameType       => polar(by.resultType, parameters, allowed)
     case applied: AppliedType =>
-      val slots = (applied.tycon match {
-        case ref: TypeRef => ref.optSymbol.collect { case c: ClassSymbol => c.typeParams }
-        case _            => None
-      }).getOrElse(Nil)
+      val slots = World.classNamed(applied.tycon).toList.flatMap(_.typeParams)
       !World.mentions(applied.tycon, parameters) && slots.sizeIs == applied.args.size &&
       applied.args.lazyZip(slots).forall { (argument, slot) =>
         slot.declaredVariance match {
@@ -665,9 +657,6 @@ private[compiled] object Sums {
   private def carries(argument: TypeOrWildcard, parameter: ClassTypeParamSymbol)(using
       Context
   ): Boolean =
-    argument match {
-      case ref: TypeRef => ref.optSymbol.contains(parameter)
-      case _            => false
-    }
+    cond(argument) { case ref: TypeRef => ref.optSymbol.contains(parameter) }
 
 }

@@ -1,9 +1,10 @@
 package cardinality.compiled
 
+import scala.PartialFunction.{cond, condOpt}
 import scala.collection.mutable
 
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
-import cardinality.analysis.inhabitation.{Card, PolymorphicMembers}
+import cardinality.analysis.inhabitation.PolymorphicMembers
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
 import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
@@ -91,10 +92,25 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case recursive: RecType      => of(recursive.parent, parts)
       case refined: TermRefinement =>
         paths.polyFunction(refined, parts).getOrElse(uncovered(refined))
-      case app: AppliedType => paths.appliedWitness(app, parts, key)
+      case app: AppliedType => appliedWitness(app, parts)
       case other            => uncovered(other)
     }
   }
+
+  // A constructor witness (`PathTypes.existential`) applied: an uninterpreted application over its
+  // arguments, each read as the type it is (`key`).
+  private def appliedWitness(app: AppliedType, env: Env): Either[Unread, Shape] =
+    app.tycon match {
+      case ref: TypeParamRef =>
+        paths.witness(ref).flatMap {
+          case Shape.Constructor(id) => applied(app.args).flatMap(rigid(id, _, env))
+          case _                     => uncovered(app)
+        }
+      case _ => uncovered(app)
+    }
+
+  private def rigid(id: String, arguments: List[Type], env: Env): Either[Unread, Shape] =
+    Traversals.sequence(arguments.map(key(_, env))).map(Shape.rigid(id, _))
 
   // A match type is what the compiler reduces it to; one stuck on an unbounded type parameter under
   // a single tuple projection (`A match { case (f, s) => f }`), without a bound, is the projection's
@@ -551,7 +567,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       // A higher-kinded binder applied is an uninterpreted application over its arguments,
       // each read as the type it is (`key`), not as its values.
       case (Shape.Constructor(id), applied) =>
-        Traversals.sequence(applied.map(key(_, env))).map(Shape.rigid(id, _))
+        rigid(id, applied, env)
       case _ =>
         Left(
           Uncovered(s"an applied type parameter not read as a constructor: ${ref.showBasic}")
@@ -693,12 +709,6 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
 private[compiled] object Shapes {
 
-  /** A constructor parameter nothing at the site reads (`DeclaredClasses.unread`): one value, or
-    * none where its space is empty.
-    */
-  def unseen(space: Card): Either[Unread, Shape] =
-    Right(if (space.isZero) Shape.Sum(Nil) else Shape.Product(Nil))
-
   /** How the method side refuses a class it is reading again. */
   val Recursive = "recursive type not read: "
 
@@ -820,10 +830,8 @@ private[compiled] object Shapes {
   }
 
   // Whether the measured definition is inline.
-  private def inlineSite(site: Symbol): Boolean = site match {
-    case term: TermSymbol => term.isInline
-    case _                => false
-  }
+  private def inlineSite(site: Symbol): Boolean =
+    cond(site) { case term: TermSymbol => term.isInline }
 
   // Why a capability is not read yet; a given without a name is found by search alone.
   private def unreadMember(member: ValOrDefDef)(using Context): Either[String, Unit] =
@@ -887,10 +895,8 @@ private[compiled] object Shapes {
   private def projection(cases: List[MatchTypeCase])(using Context): Option[(Int, Int)] =
     cases match {
       case List(single) =>
-        def binder(tpe: Type) = tpe match {
-          case ref: TypeParamRef if ref.binder eq single => Some(ref.paramNum)
-          case _                                         => None
-        }
+        def binder(tpe: Type) =
+          condOpt(tpe) { case ref: TypeParamRef if ref.binder eq single => ref.paramNum }
         single.pattern match {
           case pattern: AppliedType
               if pattern.args.sizeIs >= 2 &&

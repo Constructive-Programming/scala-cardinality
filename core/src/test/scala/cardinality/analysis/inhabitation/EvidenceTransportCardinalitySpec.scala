@@ -36,13 +36,9 @@ class EvidenceTransportCardinalitySpec extends Specification {
   """
 
   private def count(code: String, name: String = "use"): Count =
-    cardinality.Compiled
-      .analyze(
-        List(cardinality.Compiled.Input("Evidence.scala", code))
-      )
-      .find(_.name == name)
-      .get
-      .count
+    cardinality.Compiled.counts(
+      List(cardinality.Compiled.Input("Evidence.scala", code))
+    )(name)
 
   private def unsupported(code: String, reason: String) =
     count(code) must beLike {

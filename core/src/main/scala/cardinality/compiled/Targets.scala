@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import scala.PartialFunction.condOpt
 import scala.collection.mutable
 
 import cardinality.capacity.Definition
@@ -415,10 +416,8 @@ private[compiled] object Targets {
     /** `new T { … }`: the anonymous class. */
     object Anonymous {
 
-      def unapply(tree: Tree): Option[ClassDef] = tree match {
-        case Block(List(c: ClassDef), _) if c.name.toString == "$anon" => Some(c)
-        case _                                                         => None
-      }
+      def unapply(tree: Tree): Option[ClassDef] =
+        condOpt(tree) { case Block(List(c: ClassDef), _) if c.name.toString == "$anon" => c }
 
     }
 

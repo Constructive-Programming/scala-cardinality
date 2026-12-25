@@ -21,15 +21,11 @@ class MethodTypePlaceholderSpec extends Specification {
   """
 
   private def count(code: String, name: String = "pick"): Count =
-    cardinality.Compiled
-      .analyze(
-        List(
-          cardinality.Compiled.Input("Placeholder.scala", code)
-        )
+    cardinality.Compiled.counts(
+      List(
+        cardinality.Compiled.Input("Placeholder.scala", code)
       )
-      .find(_.name == name)
-      .get
-      .count
+    )(name)
 
   private def unresolved(code: String, fragment: String) =
     count(code) must beLike {

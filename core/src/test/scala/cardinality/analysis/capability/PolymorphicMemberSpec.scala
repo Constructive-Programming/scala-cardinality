@@ -3,13 +3,12 @@ package cardinality.analysis.capability
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.execute.Result
 
 // Polymorphic members of supplied capabilities (design/capabilities.md C8, PB0–PB5). Every fixture
 // is valid Scala 3.9.0 (compiled with scalac: probes/b4/spec poly1–poly4, probes/b4fix/spec inl and
 // bounds, probes/b4fix2/spec aliases and paths). Each count is derived in the comment above its
 // check.
-class PolymorphicMemberSpec extends Specification {
+class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.Count
 
   def is = s2"""
@@ -50,15 +49,7 @@ class PolymorphicMemberSpec extends Specification {
   """
 
   private def counts(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Poly.scala", code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
-
-  private def refused(found: Count, fragment: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
-    }
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Poly.scala", code)))
 
   // `get[M](a: A): A` is `A ⇒ A` whatever M is (bounded or not): a free endomap — a, get(a), … — ω.
   def phantom = {

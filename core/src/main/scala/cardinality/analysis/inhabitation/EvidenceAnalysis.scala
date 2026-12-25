@@ -1,5 +1,6 @@
 package cardinality.analysis.inhabitation
 
+import scala.PartialFunction.cond
 import scala.annotation.tailrec
 
 import cardinality.analysis.*
@@ -46,7 +47,6 @@ private[cardinality] object EvidenceAnalysis {
   def closed(shape: Shape): Boolean =
     !holding(shape) && !Shape.exists(shape) {
       case _: Singleton | _: Evidence | _: Constructor => true
-      case _                                           => false
     }
 
   // Whether a shape's own data holds a sequence or a package.
@@ -57,10 +57,7 @@ private[cardinality] object EvidenceAnalysis {
   }
 
   /** A shape a proof may relate by identity: a free atom or a rigid application. */
-  def endpoint(shape: Shape): Boolean = shape match {
-    case _: Atom | _: Applied => true
-    case _                    => false
-  }
+  def endpoint(shape: Shape): Boolean = cond(shape) { case _: Atom | _: Applied => true }
 
   /** The proofs a goal's environment makes available: how they rewrite a goal and a value supplied
     * (refused where it may give a proof not available yet), whether a proof has none, the types a
@@ -177,10 +174,8 @@ private[cardinality] object EvidenceAnalysis {
       )
 
     // A structural side is a binder's bound: a subtype proof whose other side is the binder's atom.
-    private def bound(proof: Evidence): Boolean = proof match {
-      case Evidence(_: Atom, _, false) | Evidence(_, _: Atom, false) => true
-      case _                                                         => false
-    }
+    private def bound(proof: Evidence): Boolean =
+      cond(proof) { case Evidence(_: Atom, _, false) | Evidence(_, _: Atom, false) => true }
 
   }
 
@@ -327,9 +322,7 @@ private[cardinality] object EvidenceAnalysis {
           .map(equality.canonical)
           .toSet
           .intersect(viewed)
-      def cyclic(atom: Shape, path: Set[Shape]): Boolean =
-        path(atom) || holds(atom).exists(cyclic(_, path + atom))
-      viewed.exists(cyclic(_, Set.empty))
+      Graphs.cyclic(viewed.map(atom => atom -> holds(atom)).toMap).nonEmpty
     }
 
     /** A value's types: its own, each supertype the atomic proofs reach, and each structural upper
@@ -459,7 +452,6 @@ private[cardinality] object EvidenceAnalysis {
     private def producesViewed(shape: Shape, viewed: Set[Shape]): Boolean =
       Shape.exists(shape) {
         case Function(_, result) => mentions(result, viewed)
-        case _                   => false
       }
 
     // An application's arguments are keys, never values: `F[A]` is not viewed through A's bound.

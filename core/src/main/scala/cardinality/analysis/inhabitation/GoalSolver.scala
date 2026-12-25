@@ -1,5 +1,6 @@
 package cardinality.analysis.inhabitation
 
+import scala.PartialFunction.cond
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
@@ -147,7 +148,7 @@ final private[inhabitation] class GoalSolver(
         Option.when(
           target.nesting.exists((head, n) => n > largest.getOrElse(head, 0) + 1)
         )(DepthCut)
-    if (cut.exists(Estimates.fallback(_)(()).nonEmpty)) {
+    if (cut.exists(!Estimates.refuses(_))) {
       nodes += Nil
       cuts += nodes.size - 1
       nodes.size - 1
@@ -437,15 +438,7 @@ final private[inhabitation] class GoalSolver(
         List(Rule(List(goal(env ++ binders(parameters, id), result))))
       // A polymorphic goal is built for binders no one chooses: fresh rigid atoms (skolems).
       case Poly(bound, body) =>
-        val skolems = bound.zipWithIndex.map { (binder, index) =>
-          binder.id -> witnesses.getOrElseUpdate(
-            (List("skolem", id.toString), index),
-            freshWitness()
-          )
-        }.toMap
-        List(
-          Rule(List(goal(env, ExistentialInputs.mapAtoms(body)(a => skolems.getOrElse(a.id, a)))))
-        )
+        List(Rule(List(goal(env, opened(body, bound.map(_.id), List("skolem", id.toString))))))
       case _ =>
         // The values of the types next below are the target's, each type a goal of its own; a value
         // is read as the target itself only where those overlap.
@@ -570,23 +563,19 @@ final private[inhabitation] class GoalSolver(
     // literal's branch in the same environment, and a sequence result may be empty, so neither
     // proves the context absurd: no rule toward the empty goal.
     val idle = opaque.isEmpty && (eliminable || value.output != target)
-    val noAbsurdRule = target == Sum(Nil) && (value.output match {
-      case Ground(_, _) | Repeated(_) => true
-      case _                          => false
-    })
+    val noAbsurdRule = target == Sum(Nil) &&
+      cond(value.output) { case Ground(_, _) | Repeated(_) => true }
     if (idle || noAbsurdRule) Nil
     else {
       val certified = recorded.reads.certified
       val dependencies =
         value.parameters.filter(p => certified || !higherOrder(p)).map(goal(env, _))
-      List(Rule(dependencies, opaque.orElse(unsupported(value, certified))))
+      val higher = Option.when(!certified && value.parameters.exists(higherOrder))(
+        "Higher-order application is unsupported"
+      )
+      List(Rule(dependencies, opaque.orElse(higher)))
     }
   }
-
-  private def unsupported(value: Producer, certified: Boolean): Option[String] =
-    Option.when(!certified && value.parameters.exists(higherOrder))(
-      "Higher-order application is unsupported"
-    )
 
   // The instances PB5 reads a polymorphic path at; `None` where its binders are not so fixed, or
   // the set is open (the path keeps its reason).
@@ -614,7 +603,7 @@ final private[inhabitation] class GoalSolver(
 
   // Whether a reading past the state budget is estimated as `reason` says; refused where it is not.
   private def estimated(reason: String): Boolean =
-    Estimates.fallback(reason)(()).nonEmpty ||
+    !Estimates.refuses(reason) ||
       (throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates)))
 
   private def flatten(values: List[Value]): List[Value] =
@@ -622,12 +611,7 @@ final private[inhabitation] class GoalSolver(
       case spent @ Value(_, _, Reading.Spent)       => List(spent)
       case Value(path, Existential(bound, body), _) =>
         // Binder positions, not display names, keep identity stable under alpha-renaming.
-        val replacements = bound.zipWithIndex.map { (name, index) =>
-          name -> witnesses.getOrElseUpdate((path, index), freshWitness())
-        }.toMap
-        val opened =
-          ExistentialInputs.mapAtoms(body)(atom => replacements.getOrElse(atom.id, atom))
-        flatten(List(Value(path :+ "existential", opened)))
+        flatten(List(Value(path :+ "existential", opened(body, bound, path))))
       case Value(_, Singleton(id, Some(underlying)), _) =>
         flatten(List(Value(List("input", id), underlying)))
       case Value(_, Singleton(_, None), _) => Nil
@@ -685,6 +669,14 @@ final private[inhabitation] class GoalSolver(
     case _: Poly         => true
     case Product(fields) => fields.exists(holdsPoly)
     case _               => false
+  }
+
+  // `body` with each of `names` a rigid atom of its own, the same whenever `place` is opened.
+  private def opened(body: Shape, names: List[String], place: List[String]): Shape = {
+    val fresh = names.zipWithIndex.map { (name, index) =>
+      name -> witnesses.getOrElseUpdate((place, index), freshWitness())
+    }.toMap
+    ExistentialInputs.mapAtoms(body)(atom => fresh.getOrElse(atom.id, atom))
   }
 
   private def freshWitness(): Atom = {
@@ -796,15 +788,12 @@ private[inhabitation] object GoalSolver {
     )
 
   // A value saturation enumerates as a variable: neither a callable nor a polymorphic member.
-  private def higherOrderValue(shape: Shape): Boolean = shape match {
-    case _: Function | _: Poly => true
-    case _                     => false
-  }
+  private def higherOrderValue(shape: Shape): Boolean =
+    cond(shape) { case _: Function | _: Poly => true }
 
   def higherOrder(shape: Shape): Boolean =
     Shape.exists(shape) {
       case _: Function | _: Existential | _: Poly => true
-      case _                                      => false
     }
 
 }

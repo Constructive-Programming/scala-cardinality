@@ -151,11 +151,10 @@ final private[compiled] class Factories(world: World)(using Context) {
       open ++ nested ++ runs(elsewhere),
       open.map(m => m.symbol: Symbol).toSet ++ elsewhere
     )
-    val accessors = tree.symbol.declarations.collect {
-      case f: TermSymbol if f.isParamAccessor => f.name -> f
-    }.toMap
     Shapes.parameters(tree.rhs.constr).filter { p =>
-      outside && tree.symbol.isCaseClass || accessors.get(p.name).exists(fieldRead(_, site, names))
+      outside && tree.symbol.isCaseClass || World
+        .field(tree.symbol, p.name)
+        .exists(fieldRead(_, site, names))
     }
   }
 
@@ -204,17 +203,13 @@ final private[compiled] class Factories(world: World)(using Context) {
 
   // The symbols the module's code outside a class's body names: its companion's, another class's,
   // a default argument's, whether or not public code reaches the mention.
-  private def mentionedOutside(c: ClassSymbol): Set[Symbol] = mentions.getOrElseUpdate(
-    c, {
-      val inside = Factories.names(c.tree.filter(_ => world.ofModule(c)))
-      named.collect { case (s, count) if count > inside.getOrElse(s, 0) => s }.toSet
-    }
-  )
+  private val mentionedOutside = new Memo[ClassSymbol, Set[Symbol]]({ c =>
+    val inside = Factories.names(c.tree.filter(_ => world.ofModule(c)))
+    named.collect { case (s, count) if count > inside.getOrElse(s, 0) => s }.toSet
+  })
 
   // How often the module names each symbol.
   private lazy val named = Factories.names(world.module.filter(_.owner.isPackage).flatMap(_.tree))
-
-  private val mentions = scala.collection.mutable.Map.empty[ClassSymbol, Set[Symbol]]
 
   // Whether module code the site may reach reads a field, directly or through definitions the site
   // may not reach.
@@ -230,22 +225,17 @@ final private[compiled] class Factories(world: World)(using Context) {
   // member runs its overrides, so a reader of an overridden member is followed too (a parent's
   // member calling one the class implements), and a field implementing a parent's member is read
   // where that member is. One restating a member every value has observes nothing.
-  private def readers(field: TermSymbol): Set[TermSymbol] =
-    reading.getOrElseUpdate(
-      field, {
-        @annotation.tailrec
-        def up(frontier: Set[Symbol], found: Set[TermSymbol]): Set[TermSymbol] = {
-          val next = frontier
-            .flatMap(mentioning.getOrElse(_, Nil))
-            .filter(d => !found(d) && !World.restates(d))
-          if (next.isEmpty) found
-          else up(next.flatMap(d => d :: d.allOverriddenSymbols.toList), found ++ next)
-        }
-        up(field.allOverriddenSymbols.toSet + field, Set.empty)
-      }
-    )
-
-  private val reading = scala.collection.mutable.Map.empty[TermSymbol, Set[TermSymbol]]
+  private val readers = new Memo[TermSymbol, Set[TermSymbol]]({ field =>
+    @annotation.tailrec
+    def up(frontier: Set[Symbol], found: Set[TermSymbol]): Set[TermSymbol] = {
+      val next = frontier
+        .flatMap(mentioning.getOrElse(_, Nil))
+        .filter(d => !found(d) && !World.restates(d))
+      if (next.isEmpty) found
+      else up(next.flatMap(d => d :: d.allOverriddenSymbols.toList), found ++ next)
+    }
+    up(field.allOverriddenSymbols.toSet + field, Set.empty)
+  })
 
   // The definitions of the module naming each symbol.
   private lazy val mentioning: Map[Symbol, List[TermSymbol]] =
@@ -254,21 +244,17 @@ final private[compiled] class Factories(world: World)(using Context) {
       .groupMap(_._1)(_._2)
 
   // The definitions of the module that build `c`, each with how its body is read.
-  private def built(c: ClassSymbol): List[(ValOrDefDef, Read)] =
-    cache.getOrElseUpdate(
-      c,
-      definitions.flatMap { definition =>
-        World.rhs(definition) match {
-          case Some(body) if Factories.constructs(body, c, depth = 2) =>
-            Some(definition -> Read.Construction)
-          case body if World.classNamed(World.declared(definition)).contains(c) =>
-            Some(definition -> (if (body.nonEmpty) Read.Other else Read.Unsupplied))
-          case _ => None
-        }
+  private val built = new Memo[ClassSymbol, List[(ValOrDefDef, Read)]](c =>
+    definitions.flatMap { definition =>
+      World.rhs(definition) match {
+        case Some(body) if Factories.constructs(body, c, depth = 2) =>
+          Some(definition -> Read.Construction)
+        case body if World.classNamed(World.declared(definition)).contains(c) =>
+          Some(definition -> (if (body.nonEmpty) Read.Other else Read.Unsupplied))
+        case _ => None
       }
-    )
-
-  private val cache = scala.collection.mutable.Map.empty[ClassSymbol, List[(ValOrDefDef, Read)]]
+    }
+  )
 
   // Every method and `val` member of a template of the module that no method holds: constructors,
   // accessors and synthetic members aside.
@@ -376,10 +362,9 @@ private[compiled] object Factories {
   // Whether a body's result constructs `c`, through at most `depth` delegating calls.
   private def constructs(body: TermTree, c: ClassSymbol, depth: Int)(using Context): Boolean =
     results(body, Map.empty).exists { result =>
-      builds(result, c) || depth > 0 && callee(result).exists(_.tree.exists {
-        case d: DefDef => d.rhs.exists(constructs(_, c, depth - 1))
-        case _         => false
-      })
+      builds(result, c) || depth > 0 && callee(result)
+        .flatMap(World.body)
+        .exists(constructs(_, c, depth - 1))
     }
 
   // A direct construction: `new C(…)` (applied to types and clauses), or a case class's `apply`.

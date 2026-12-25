@@ -1,5 +1,6 @@
 package cardinality
 
+import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.capacity.Definition
 import cardinality.compiled.TastyFrontEnd
 import cardinality.reporting.Report
@@ -298,6 +299,10 @@ object Compiled {
 
   /** The method rows of a source set. */
   def analyze(inputs: List[Input]): List[Report.Entry] = read(inputs).methods
+
+  /** The count of each method row, by name; the last of the rows that share one. */
+  def counts(inputs: List[Input]): Map[String, Count] =
+    analyze(inputs).map(entry => entry.name -> entry.count).toMap
 
   // What every fixture is compiled with, beside its output and classpath. `-Xkind-projector` reads
   // the `F[A, *]` placeholder some fixtures spell, as the libraries that write it compile.

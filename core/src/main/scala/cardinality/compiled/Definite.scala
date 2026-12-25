@@ -8,6 +8,8 @@ import tastyquery.Symbols.*
 import tastyquery.Trees.*
 import tastyquery.Types.{ByNameType, MethodType, NoPrefix, TermRef, TermType, ThisType, TypeRef}
 
+import World.named as called
+
 /** The definite view of a member on the measured one (`Receivers` drops such a member; `Reentry`
   * reads whether one may re-enter otherwise).
   */
@@ -67,11 +69,7 @@ private[compiled] object Definite {
 
     // `top` for the member itself, every use of which applies a function it returns.
     def evaluates(m: TermSymbol, top: Boolean): Boolean =
-      seen.add(m) && !m.isAbstractMember && m.tree.exists {
-        case method: DefDef => method.rhs.exists(result(_, top))
-        case field: ValDef  => field.rhs.exists(result(_, top))
-        case _              => false
-      }
+      seen.add(m) && !m.isAbstractMember && World.body(m).exists(result(_, top))
 
     private def result(tree: Tree, top: Boolean): Boolean = tree match {
       case Block(List(literal: DefDef), Lambda(_, None)) if top =>
@@ -190,8 +188,5 @@ private[compiled] object Definite {
     val (head, clauses) = Reentry.unapplied(tree)
     called(head).filter(_.paramSymss.count(_.isLeft) == clauses.size)
   }
-
-  // The member a reference names; none where it does not resolve, which may be anything.
-  private def called(tree: Tree)(using Context): Option[TermSymbol] = World.named(tree)
 
 }

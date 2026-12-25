@@ -3,7 +3,8 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
-import cardinality.capacity.{FinitePart, Kleene, Size, Tier, Tiers, UnitSize}
+import cardinality.capacity.Tiers.{Algebra, Tiered}
+import cardinality.capacity.{FinitePart, Kleene, Size}
 import cardinality.types.Graphs
 
 import Inhabitation.Count
@@ -24,21 +25,14 @@ final private[inhabitation] case class Rule(
     quotient: Option[String] = None
 ) {
 
-  def count(values: Int => Card): Card = {
-    val product = children.distinct.foldLeft(Card.one) { (p, id) =>
-      p * (values(id) ^ Card.exact(children.count(_ == id)))
-    }
-    weight * (product ^ exponent)
-  }
-
-  /** The same count in the capacity algebra, whose coefficients round instead of outgrowing a
-    * literal.
+  /** Its count in the algebra `read` takes a card to: exactly in `Card`'s own, or in the capacity
+    * algebra, whose coefficients round instead of outgrowing a literal.
     */
-  def estimate(values: Int => Size): Size = {
-    val product = children.distinct.foldLeft(UnitSize) { (p, id) =>
-      p * values(id).pow(Size.finite(FinitePart.exact(children.count(_ == id))))
+  def count[V <: Tiered[C], C](values: Int => V)(read: Card => V)(using a: Algebra[V, C]): V = {
+    val product = children.distinct.foldLeft(a.one) { (p, id) =>
+      a.times(p, a.pow(values(id), read(Card.exact(children.count(_ == id)))))
     }
-    weight.size * product.pow(exponent.size)
+    a.times(read(weight), a.pow(product, read(exponent)))
   }
 
 }
@@ -69,7 +63,7 @@ final private[inhabitation] class Live(
     private[inhabitation] val maxDepth: Int,
     verdicts: Verdicts
 ) {
-  import Live.{Step, Walk}
+  import Live.Step
   import verdicts.{absurd, standing}
 
   private[inhabitation] val totals = mutable.Map.empty[Int, Card]
@@ -87,7 +81,7 @@ final private[inhabitation] class Live(
         .fallback(
           s"a lower bound, the constructions the solver does not vouch for left out: ${reasons.head}"
         )(
-          new Live(rules.map(_.filter(_.reason.isEmpty)), inspect, maxDepth, verdicts).result(root)
+          keeping(_.reason.isEmpty).result(root)
         )
         .getOrElse(Count.Unresolved(reasons))
     else if (cyclic(root)) throughCycle(root, quotients)
@@ -102,10 +96,10 @@ final private[inhabitation] class Live(
   private def throughCycle(root: Int, quotients: List[String]): Count =
     if (quotients.nonEmpty && !unbounded(root)) nested(quotients)(certain(root))
     else {
-      val read = Natural.attempt(unfolded[Card, Natural](root)(_.count(_)).map(Count.of)) match {
+      val read = Natural.attempt(unfolded[Card, Natural](root)(identity).map(Count.of)) match {
         case Right(count) => Right(count)
         case Left(_)      =>
-          Natural.attempt(unfolded[Size, FinitePart](root)(_.estimate(_)).map(Count.estimated))
+          Natural.attempt(unfolded[Size, FinitePart](root)(_.size).map(Count.estimated))
       }
       read match {
         case Left(reason) => Count.Unresolved(List(reason))
@@ -126,23 +120,21 @@ final private[inhabitation] class Live(
       )(Natural.attempt(least).fold(_ => Count.Finite(1), Count.of))
       .getOrElse(Count.Unresolved(quotients))
 
-  private lazy val unmerged = new Live(
-    rules.map(_.filter(_.quotient.isEmpty)),
-    inspect,
-    maxDepth,
-    verdicts
-  )
+  private def keeping(rule: Rule => Boolean) =
+    new Live(rules.map(_.filter(rule)), inspect, maxDepth, verdicts)
+
+  private lazy val unmerged = keeping(_.quotient.isEmpty)
 
   // At least so many terms of a goal are distinct: those with no such application, one where the
   // goal is built at all, and ω where it surely is (`unbounded`). A goal built one way alone has
   // as many as its parts give it: a record, its members' product.
   private def certain(id: Int): Card = rules(id) match {
     case _ if !standing(id).proved           => Card.zero
-    case List(rule) if rule.quotient.isEmpty => rule.count(certain)
+    case List(rule) if rule.quotient.isEmpty => rule.count(certain)(identity)
     case _                                   =>
       val sure =
         if (unmerged.cyclic(id))
-          unmerged.unfolded[Card, Natural](id)(_.count(_)).getOrElse(Card.zero)
+          unmerged.unfolded[Card, Natural](id)(identity).getOrElse(Card.zero)
         else Live.count((unmerged, id, 0))
       if (!sure.isFinite) sure
       else if (unbounded(id)) Card.Omega
@@ -159,48 +151,30 @@ final private[inhabitation] class Live(
 
   // The Kleene iteration of the goals the root reaches, each the sum of its rules' counts from
   // nothing; None when the budget ends before it settles.
-  private def unfolded[V, C](root: Int)(count: (Rule, Int => V) => V)(using
-      carrier: Kleene.Carrier[V, C]
+  private def unfolded[V <: Tiered[C], C](root: Int)(read: Card => V)(using
+      a: Algebra[V, C]
   ): Option[V] = {
-    val zero = carrier.of(Tier.rising.map(_ => carrier.coefficients.zero), Tiers.MinPower)
     val nodes = mutable.LinkedHashSet(root)
-    walk(root, Walk(Step.Cycle, rules))(nodes ++= _.children)
+    walk(root, Step.Cycle, rules)(nodes ++= _.children)
     val successors = nodes.iterator.map(id => id -> rules(id).flatMap(_.children).toSet).toMap
     val reaches =
       nodes.iterator.map(id => id -> Graphs.reachable(successors, successors(id))).toMap
-    val groups = new Kleene.Groups(nodes, reaches)
-    @annotation.tailrec
-    def step(
-        values: Map[Int, V],
-        grewLastRound: Set[Int],
-        tracks: Map[Set[Int], Kleene.Track[Int, V]],
-        widened: Set[Int],
-        budget: Int
-    ): Option[V] = {
-      val value = (id: Int) => values.getOrElse(id, zero)
-      val evaluated = nodes.iterator
-        .filterNot(widened)
-        .map { id =>
-          inspect("solver count")
-          id -> rules(id).foldLeft(zero)((sum, rule) => carrier.plus(sum, count(rule, value)))
-        }
-        .toMap
-      val grown = evaluated.keySet.filter { id =>
-        value(id) != evaluated(id) || carrier.degree(value(id)) != carrier.degree(evaluated(id))
-      }
-      if (grown.isEmpty) Some(value(root))
-      else if (budget <= 0) None
-      else {
-        val (next, limits) =
-          Kleene.round(
-            groups,
-            Kleene.Lap(grown, grewLastRound, value, n => evaluated.getOrElse(n, value(n))),
-            tracks
-          )
-        step(values ++ evaluated ++ limits, grown, next, widened ++ limits.keySet, budget - 1)
-      }
-    }
-    step(Map.empty, Set.empty, Map.empty, Set.empty, groups.budget)
+    def value(values: Map[Int, V], id: Int) = values.getOrElse(id, a.zero)
+    val end = Kleene.iterate(new Kleene.Groups(nodes, reaches), Map.empty[Int, V])(
+      value,
+      _ ++ _,
+      (values, limited) =>
+        nodes.iterator
+          .filterNot(limited)
+          .map { id =>
+            inspect("solver count")
+            id -> rules(id).foldLeft(a.zero)((sum, rule) =>
+              a.plus(sum, rule.count(value(values, _))(read))
+            )
+          }
+          .toMap
+    )
+    Option.when(end.grown.isEmpty)(value(end.state, root))
   }
 
   private def total(root: Int, quotients: List[String]): Count = {
@@ -214,7 +188,7 @@ final private[inhabitation] class Live(
   private def marks(root: Int): (List[String], List[String]) = {
     val reasons = mutable.LinkedHashSet.empty[String]
     val quotients = mutable.LinkedHashSet.empty[String]
-    walk(root, Walk(Step.Reasons, rules)) { rule =>
+    walk(root, Step.Reasons, rules) { rule =>
       reasons ++= rule.reason
       quotients ++= rule.quotient
       ()
@@ -224,9 +198,11 @@ final private[inhabitation] class Live(
 
   // A walk that revisits a goal has a productive cycle behind it: infinitely many constructions,
   // counted at the cycle's Kleene sup.
-  private def cyclic(root: Int): Boolean = {
+  private def cyclic(root: Int): Boolean = repeats(root, Step.Cycle, rules)
+
+  private def repeats(root: Int, step: Step, rulesOf: Int => List[Rule]): Boolean = {
     var found = false
-    walk(root, Walk(Step.Cycle, rules))(_ => (), _ => found = true)
+    walk(root, step, rulesOf)(_ => (), _ => found = true)
     found
   }
 
@@ -251,13 +227,7 @@ final private[inhabitation] class Live(
         rules(id).filter(r =>
           r.reason.isEmpty && r.quotient.isEmpty && r.children.forall(standing(_).proved)
         )
-    var found = false
-    if (standing(root).proved)
-      walk(root, Walk(Step.Saturation, vouched))(
-        _ => (),
-        _ => found = true
-      )
-    found
+    standing(root).proved && repeats(root, Step.Saturation, vouched)
   }
 
   /** One depth-budgeted walk of the rule graph from a root — the solver's traversal rule. Every
@@ -266,22 +236,23 @@ final private[inhabitation] class Live(
     * are met in the order a reader would meet them.
     *
     * Reaching a rule that is already on the path is a productive cycle behind the goal: `repeat`
-    * sees it, and the walk neither reads that rule nor descends into it. What the callers disagree
-    * on is the walk's `Walk` mode.
+    * sees it, and the walk neither reads that rule nor descends into it. Each goal is answered
+    * once: a second path to it would meet the same reasons and quotients again. `step` is what the
+    * budget names, and `rulesOf` the rules a goal is walked through.
     */
-  private def walk(root: Int, mode: Walk)(
+  private def walk(root: Int, step: Step, rulesOf: Int => List[Rule])(
       read: Rule => Unit,
       repeat: Int => Unit = _ => ()
   ): Unit = {
     val onPath = mutable.Set.empty[Int]
     val finished = mutable.Set.empty[Int]
     def visit(id: Int, depth: Int): Unit = {
-      inspect(mode.step.label)
+      inspect(step.label)
       if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.TraversalDepth)
       if (onPath(id)) repeat(id)
       else if (!finished(id)) {
         onPath += id
-        mode.rulesOf(id).foreach { rule =>
+        rulesOf(id).foreach { rule =>
           read(rule)
           rule.children.foreach(child => visit(child, depth + 1))
         }
@@ -295,23 +266,14 @@ final private[inhabitation] class Live(
 }
 
 private[inhabitation] object Live {
-
   val Unsettled = "a recursion whose count did not settle"
 
-  /** A walk's budget step. Every walk answers each goal once: a goal read once has met all its
-    * rules' reasons and quotients, and a second path to it would meet the same ones again, after
-    * the first (the reading walk keeps them in the order first met).
-    */
+  /** What a walk spends the budget as. */
   enum Step(val label: String) {
     case Reasons extends Step("solver reasons")
     case Cycle extends Step("solver cycle")
     case Saturation extends Step("solver saturation")
   }
-
-  /** A walk's step and the rules it walks a goal through (`unbounded`, which asks whether a cycle
-    * is surely at least ω, keeps the vouched ones).
-    */
-  final case class Walk(step: Step, rulesOf: Int => List[Rule])
 
   // With no cycle behind it the reachable graph is a DAG, so a memo-aware hylomorphism counts
   // each goal as the sum of its rules' counts, exactly.
@@ -329,7 +291,7 @@ private[inhabitation] object Live {
         live.totals.getOrElseUpdate(
           id, {
             val values = live.rules(id).flatMap(_.children).zip(kids).toMap
-            live.rules(id).foldLeft(Card.zero)((sum, rule) => sum + rule.count(values))
+            live.rules(id).foldLeft(Card.zero)((sum, rule) => sum + rule.count(values)(identity))
           }
         )
       }

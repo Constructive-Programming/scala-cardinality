@@ -4,6 +4,7 @@ import cardinality.Compiled
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.capacity.{BooleanSize, Definition, IntSize, TinySize, UnitSize}
 import cardinality.compiled.TastyFrontEndSpec.{subject, tag}
+import cardinality.reporting.Report
 import org.specs2.Specification
 
 /** The compiled front end's first slice (phase 4 of docs/plans/compiled-own-types.md). Every
@@ -435,7 +436,7 @@ class TastyFrontEndSpec extends Specification {
   private lazy val source = rows.sources.collect { case Right(source) => source }.head
 
   private def count(name: String): Count = {
-    val methods = rows.sources.flatMap(_.toOption.toList.flatMap(_.methods))
+    val methods = rows.methods
     methods.filter(_.name == name).head.count
   }
 
@@ -890,6 +891,13 @@ class TastyFrontEndSpec extends Specification {
           .and(two.methods.map(_.name) === List("a", "b"))
     }
   }
+
+}
+
+extension (rows: TastyFrontEnd.Rows) {
+
+  /** The method rows of every source read. */
+  def methods: List[Report.Entry] = rows.sources.flatMap(_.toOption.toList.flatMap(_.methods))
 
 }
 

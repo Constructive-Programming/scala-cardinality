@@ -20,11 +20,7 @@ class InheritedOverrideSpec extends Specification {
   """
 
   private def count(name: String, code: String): Count = {
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Overrides.scala" -> code))
-      .find(_.name == name)
-      .get
-      .count
+    cardinality.Compiled.counts(cardinality.Compiled.inputs("Overrides.scala" -> code))(name)
   }
 
   def tupleAccessor =

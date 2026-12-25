@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
+
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.resolution.TopTypes
@@ -8,7 +10,7 @@ import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
 import tastyquery.Trees.*
-import tastyquery.Types.{AppliedType, Type, TypeRef}
+import tastyquery.Types.{Type, TypeRef}
 
 /** What the compiled front end measures so far, read from symbols and types
   * (docs/plans/compiled-own-types.md, "Front end: design and status", lists the slices): a `Left`
@@ -59,7 +61,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         .flatten
         .reverse
       lazy val methods = enclosing(tree.symbol.owner, tree.symbol).fold(_ => Nil, _._1)
-      Either.cond(singleGoal(tree), Count.Finite(1) -> captures(tree, around, methods), why)
+      def at = Readings.Row(tree, around, methods)
+      Either.cond(singleGoal(tree), Count.Finite(1) -> captures(at), why)
     }
 
   // The fallback where `measured` leaves a row for any reason: a member whose goal has one value
@@ -104,6 +107,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       (methods, top) <- enclosing(owner, tree.symbol)
       scope <- scopes.local(tree, methods)
       around <- aroundOf(tree, owner, top)
+      at = Readings.Row(tree, around, methods, scope)
       count <-
         // A constructor builds its instance: its row reads its parameters only.
         if (
@@ -113,9 +117,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             (methods :+ tree).find(_.symbol.owner == top).getOrElse(tree).symbol,
             inlined = (tree :: methods).exists(of => inlines.inlineMethod(of.symbol))
           )
-        ) Readings.estimated(row(tree, around, Readings.Written(methods, scope)))
+        ) Readings.estimated(row(at))
         // No call of a member of a template that is never built returns: one implementation.
-        else Right(Count.Finite(1) -> captures(tree, around, methods))
+        else Right(Count.Finite(1) -> captures(at))
     } yield count
   }
 
@@ -132,16 +136,12 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
     else receivers.around(owner)
 
   // The count of a row whose templates are built, and its captures.
-  private def row(
-      tree: ValOrDefDef,
-      around: List[ClassDef],
-      written: Readings.Written
-  ): Either[String, (Count, List[String])] =
-    (tree match {
-      case constructor: DefDef if World.isConstructor(tree.symbol) =>
-        constructed(constructor, around, written)
-      case _ => bounded(counted(tree, around, written, _))
-    }).map(_ -> captures(tree, around, written.methods)).left.flatMap {
+  private def row(at: Readings.Row): Either[String, (Count, List[String])] =
+    (at.tree match {
+      case constructor: DefDef if World.isConstructor(constructor.symbol) =>
+        constructed(constructor, at)
+      case _ => bounded(counted(at, _))
+    }).map(_ -> captures(at)).left.flatMap {
       // A row the model refuses (`?`) lists no captures: it has no count to attribute
       // them to.
       case Unread.Refused(reason)       => Right(Count.Unresolved(List(reason)) -> Nil)
@@ -151,26 +151,22 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
 
   // A constructor's count. Its body is the class's, which another implementation need not share,
   // and no instance exists yet whose members or parents could offer a given.
-  private def constructed(
-      constructor: DefDef,
-      around: List[ClassDef],
-      written: Readings.Written
-  ): Either[Unread, Count] = {
-    val parameters = Shapes.parameters(constructor)
+  private def constructed(constructor: DefDef, at: Readings.Row): Either[Unread, Count] = {
+    import at.{around, methods, parameters, scope}
     val owner = constructor.symbol.owner.owner
     for {
       _ <- evidence.searched(parameters, parameters, Some(Nil))
       // A class written in a body captures the parameters of the methods around it; a
       // secondary constructor's self-invocation sees other scopes: not read yet.
       _ <- Either.cond(
-        written.methods.isEmpty || Readings.primary(constructor.symbol),
+        methods.isEmpty || Readings.primary(constructor.symbol),
         (),
         Uncovered(s"a secondary constructor of a class written in a body: ${owner.name}")
       )
-      _ <- Scopes.left(written.scope).map(Uncovered(_)).toLeft(())
-      env <- environment(constructor, around, written)
-      taken <- captured(written, env, parameters, Some(Nil))
-      count <- constructors.count(constructor, around, typeBinders(written.methods), taken)
+      _ <- Scopes.left(scope).map(Uncovered(_)).toLeft(())
+      env <- environment(at)
+      taken <- captured(at, env, Some(Nil))
+      count <- constructors.count(constructor, around, typeBinders(methods), taken)
     } yield count
   }
 
@@ -185,19 +181,14 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   // A goal with one value has one implementation whatever the environment holds (v1.md §2), so
   // the result is read next, before what an inline body does (a one-valued goal settles it);
   // else the count is the solver's over the parameters and what the receivers hold.
-  private def counted(
-      tree: ValOrDefDef,
-      around: List[ClassDef],
-      written: Readings.Written,
-      receivers: Receivers
-  ): Either[Unread, Count] = {
-    val parameters = valueParameters(tree)
+  private def counted(at: Readings.Row, receivers: Receivers): Either[Unread, Count] = {
+    import at.{around, parameters, tree}
     val declared = World.declared(tree)
     // The count over what the receivers `kept` hold.
     def solved(env: Shapes.Env, result: Shape, kept: List[ClassDef]) =
       for {
         // After the one-valued result: such a result needs nothing of the environment.
-        _ <- Scopes.left(written.scope).map(Uncovered(_)).toLeft(())
+        _ <- Scopes.left(at.scope).map(Uncovered(_)).toLeft(())
         _ <- inlines
           .refusal(tree.symbol, !Estimates.refuses(_))
           .filterNot(why => inlines.narrowed(tree.symbol).contains(why) && declaredBound(why))
@@ -205,12 +196,12 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
           .toLeft(())
         wrapping = evidence.binders(tree, declared)
         _ <- evidence.searched(parameters, parameters, wrapping)
-        found <- receiverEvidence(tree, around, parameters)
+        found <- receiverEvidence(at)
         held <- receivers.bindings(kept, tree.symbol, env, found)
-        taken <- captured(written, env, parameters, wrapping)
+        taken <- captured(at, env, wrapping)
         inputs <- Traversals.sequence(parameters.map { p =>
           // A proof that fixes a type parameter is the identity's, one value (`Reflexive`).
-          if (proofs(tree, written).proofs(p.symbol)) Right(Shape.Product(Nil))
+          if (proofs(at).proofs(p.symbol)) Right(Shape.Product(Nil))
           else shapes.of(p.tpt.toType, env)
         })
         // Under the proofs of the bounds of the parameters the result or a value mentions.
@@ -226,7 +217,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       // Estimate: the declared result, which holds every expansion's, an upper bound
       // (docs/plans/estimates.md).
       _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
-      plain <- environment(tree, around, written, ranged = false)
+      plain <- environment(at, ranged = false)
       one <- terminal(declared, plain)
       // A type bound a clause around adds is read, each way, only where the result is not one value.
       count <-
@@ -234,9 +225,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         else
           // A sum receiver not read is refused: its cases multiply a goal's choices
           // (omega-polynomials.md), so no bound on the rest stands for the whole.
-          environment(tree, around, written).flatMap(env =>
-            shapes.of(declared, env).flatMap(solved(env, _, around))
-          )
+          environment(at)
+            .flatMap(env => shapes.of(declared, env).flatMap(solved(env, _, around)))
     } yield count
   }
 
@@ -251,34 +241,29 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   // For a receiver's evidence, code between a local definition and its class (a method, a
   // value's initializer, a class-body statement) may declare givens or import, and a
   // context-function result's binders are not compared with it: not read yet.
-  private def receiverEvidence(
-      tree: ValOrDefDef,
-      around: List[ClassDef],
-      parameters: List[ValDef]
-  ): Either[Unread, Set[Symbol]] =
+  private def receiverEvidence(at: Readings.Row): Either[Unread, Set[Symbol]] =
     if (
-      !World.owners(tree.symbol.owner).takeWhile(!_.isClass).exists(_.isTerm) &&
-      !evidence.functionResult(World.declared(tree))
+      !World.owners(at.tree.symbol.owner).takeWhile(!_.isClass).exists(_.isTerm) &&
+      !evidence.functionResult(World.declared(at.tree))
     )
-      evidence.receiverSearch(around, tree.symbol, parameters)
+      evidence.receiverSearch(at.around, at.tree.symbol, at.parameters)
     else Right(Set.empty[Symbol])
 
   // The parameters of the methods a local definition is written in that it may name, as values of
   // its environment. Their anonymous ones compete with the contextual parameters of the methods
-  // inside them and the definition's own (`parameters`, under a result's `wrapping` binders);
+  // inside them and the definition's own (under a result's `wrapping` binders);
   // `Scopes.local` has read the scopes between. A function literal's `_` the source writes
   // (`(_: A) ?=> …`) is keyed by a literal the report names otherwise: not read yet.
   private def captured(
-      written: Readings.Written,
+      at: Readings.Row,
       env: Shapes.Env,
-      parameters: List[ValDef],
       wrapping: Option[List[Type]]
   ): Either[Unread, List[Binding]] =
     Traversals
-      .sequence(written.methods.tails.collect {
+      .sequence(at.methods.tails.collect {
         case method :: inner =>
-          val taken = Readings.taken(method).filterNot(p => written.scope.hidden(p.symbol))
-          val deeper = (method :: inner).flatMap(Shapes.parameters) ++ parameters
+          val taken = Readings.taken(method).filterNot(p => at.scope.hidden(p.symbol))
+          val deeper = (method :: inner).flatMap(Shapes.parameters) ++ at.parameters
           val spelled =
             if (!Readings.literal(method.symbol)) Nil
             else taken.filter(p => Readings.anonymous(p) && !p.pos.isZeroExtent)
@@ -295,7 +280,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
                 // A case class rule B reads by its builders is not read by its fields: where the
                 // clause takes all its values, it is the parameter's type; elsewhere it is not read.
                 val declared = parameter.tpt.toType
-                written.scope.narrowed.get(parameter.symbol) match {
+                at.scope.narrowed.get(parameter.symbol) match {
                   case Some(space) if spaces.fieldwise(space, before.site) =>
                     spaces.shape(space, shapes.of(_, before), Uncovered(Clauses))
                   case Some(space) if !spaces.whole(space, declared) => Left(Uncovered(Clauses))
@@ -306,12 +291,12 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             .map(taken.lazyZip(_).map(Readings.bound(method)))
       }.toList)
       .map(_.flatten)
-      .flatMap(values => clauseBinders(written, env).map(values ++ _))
+      .flatMap(values => clauseBinders(at.scope, env).map(values ++ _))
 
   // The binders of the case clauses around a local definition that are read as values beside
   // those they are taken from (`Scopes.Binders`).
-  private def clauseBinders(written: Readings.Written, env: Shapes.Env) =
-    Traversals.sequence(written.scope.binders.map { binder =>
+  private def clauseBinders(scope: Scopes.Local, env: Shapes.Env) =
+    Traversals.sequence(scope.binders.map { binder =>
       val id = s"${binder.owner.displayFullName}.<case>.${binder.name}"
       World
         .valued(binder.declaredType)
@@ -339,26 +324,16 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       case unread => Left(unread)
     }
 
-  // A member's value parameters.
-  private def valueParameters(tree: ValOrDefDef): List[ValDef] = tree match {
-    case _: ValDef => Nil
-    case d: DefDef => Shapes.parameters(d)
-  }
-
   // The type parameters of the measured method and of the methods around it (`Shapes.binder`),
   // beside its receivers', and the method as the site rule F reads an opaque type from.
   // A type parameter a case clause around equates with a type is that type; one it bounds is read
   // each way (`Scopes.Bounded`) where estimates are on, else refused (`Scopes.Local`).
-  private def environment(
-      tree: ValOrDefDef,
-      around: List[ClassDef],
-      written: Readings.Written,
-      ranged: Boolean = true
-  ): Either[Unread, Shapes.Env] = {
-    val scope = written.scope.refinements
+  private def environment(at: Readings.Row, ranged: Boolean = true): Either[Unread, Shapes.Env] = {
+    import at.{around, methods, tree}
+    val scope = at.scope.refinements
     for {
       receiving <- receivers.atoms(around)
-      env = Shapes.Env.of(receiving ++ typeBinders(written.methods :+ tree), tree.symbol)
+      env = Shapes.Env.of(receiving ++ typeBinders(methods :+ tree), tree.symbol)
       up <-
         if (!ranged || scope.lowered.isEmpty && scope.raised.isEmpty) Right(false)
         else
@@ -366,7 +341,7 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             .ranged(Scopes.Bounded, true, Scopes.Refined.estimate, false)
             .toRight(Uncovered(Scopes.Refined.refusal))
     } yield {
-      val read = (tpe: Type) => shapes.of(tpe, env.copy(tagged = tagged(tree, written, env)))
+      val read = (tpe: Type) => shapes.of(tpe, env.copy(tagged = tagged(at, env)))
       val bounded =
         if (!up) Map.empty
         else
@@ -374,10 +349,10 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
             b -> read(tpe).flatMap(t => env.binding(b).map(own => Shape.Sum(List(own, t))))
           ) ++
             scope.raised.map((b, tpe) => b -> read(tpe))
-      val proven = proofs(tree, written).equal
+      val proven = proofs(at).equal
       val fixed = (scope.equal ++ proven).map((b, tpe) => b -> read(tpe)) ++ bounded
       env.copy(
-        tagged = tagged(tree, written, env),
+        tagged = tagged(at, env),
         // A proof's parameter, as a type, is the type the proof gives it.
         written = env.written ++ proven.map((b, tpe) => b -> (tpe, env)),
         binders = env.binders ++ fixed.collect { case (b, Right(shape)) => b -> shape },
@@ -387,25 +362,18 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   }
 
   // The equality proofs on type parameters a definition takes (`Reflexive`).
-  private def proofs(tree: ValOrDefDef, written: Readings.Written): Reflexive.Proofs = {
-    val rigid = typeBinders(written.methods :+ tree).map(_._1).toSet[Symbol]
-    Reflexive.of(valueParameters(tree), rigid)
-  }
+  private def proofs(at: Readings.Row): Reflexive.Proofs =
+    Reflexive.of(at.parameters, typeBinders(at.methods :+ at.tree).map(_._1).toSet[Symbol])
 
   // The elements whose runtime class the definition holds: an array of one among its parameters or
   // its captures (`Shapes.standard`).
-  private def tagged(tree: ValOrDefDef, written: Readings.Written, env: Shapes.Env): Set[Shape] = {
-    val held = valueParameters(tree) ++ written.methods.flatMap(Readings.taken)
+  private def tagged(at: Readings.Row, env: Shapes.Env): Set[Shape] = {
+    val held = at.parameters ++ at.methods.flatMap(Readings.taken)
     // A type the classpath does not hold is no array: what reads it refuses on its own.
     held
       .flatMap(p => scala.util.Try(p.tpt.toType.dealias).toOption)
       .filter(t => scala.util.Try(World.classNamed(t)).isSuccess)
-      .collect {
-        case array: AppliedType
-            if World.classNamed(array).exists(_.displayFullName == "scala.Array") =>
-          array.args
-      }
-      .collect { case List(element: Type) => shapes.of(element, env) }
+      .collect { case World.Applied("scala.Array", List(element)) => shapes.of(element, env) }
       .collect { case Right(shape) => shape }
       .toSet
   }
@@ -462,12 +430,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   // of the methods a local definition is written in (one a nearer scope hides among them: the
   // report names what the code around it binds), and for an extension method the parameters of
   // its `extension` clause, written before the method.
-  private def captures(
-      tree: ValOrDefDef,
-      around: List[ClassDef],
-      methods: List[DefDef]
-  ): List[String] = {
-    val group = tree match {
+  private def captures(at: Readings.Row): List[String] = {
+    val group = at.tree match {
       case method: DefDef if method.symbol.isExtensionMethod && !method.pos.isUnknown =>
         Shapes
           .parameters(method)
@@ -475,8 +439,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
           .map(_.name.toString)
       case _ => Nil
     }
-    val taken = methods.flatMap(method => Readings.taken(method).map(captureName(method, _)))
-    (receivers.names(around, tree.symbol) ++ taken ++ group).distinct.sorted
+    val taken = at.methods.flatMap(method => Readings.taken(method).map(captureName(method, _)))
+    (receivers.names(at.around, at.tree.symbol) ++ taken ++ group).distinct.sorted
   }
 
   // A parameter of a method around a definition by the name the report gives it: an anonymous one
@@ -594,9 +558,22 @@ private[compiled] object Readings {
     case _                      => Count.Estimate(count, estimated)
   }
 
-  // The methods a local definition is written in, outermost first, and what their scopes leave
-  // of them (`Scopes.local`).
-  final private case class Written(methods: List[DefDef], scope: Scopes.Local)
+  // A definition read: the classes around it that hold its environment, the methods it is written
+  // in, outermost first, and what their scopes leave of them (`Scopes.local`).
+  final private case class Row(
+      tree: ValOrDefDef,
+      around: List[ClassDef],
+      methods: List[DefDef],
+      scope: Scopes.Local = Scopes.Local.Plain
+  ) {
+
+    // The definition's value parameters.
+    val parameters: List[ValDef] = tree match {
+      case _: ValDef => Nil
+      case d: DefDef => Shapes.parameters(d)
+    }
+
+  }
 
   // A value of the environment: a parameter of a definition, of the measured one or of a method it
   // is written in.
@@ -618,10 +595,8 @@ private[compiled] object Readings {
   }
 
   /** Whether a symbol is its class's primary constructor. */
-  def primary(symbol: Symbol): Boolean = symbol.owner match {
-    case c: ClassSymbol => c.tree.exists(_.rhs.constr.symbol == symbol)
-    case _              => false
-  }
+  def primary(symbol: Symbol): Boolean =
+    cond(symbol.owner) { case c: ClassSymbol => c.tree.exists(_.rhs.constr.symbol == symbol) }
 
   /** Whether a tree declares `symbol`, at any depth. */
   def declares(tree: Tree, symbol: Symbol): Boolean = Reentry.search(tree) {

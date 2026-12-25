@@ -1,12 +1,12 @@
 package cardinality.reporting
 
 import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 import cardinality.analysis.inhabitation.Inhabitation
 import cardinality.capacity.*
 import cardinality.compiled.TastyFrontEnd
 import cardinality.tasty.CompiledClasses
-import dev.constructive.eo.generics.{lens, prism}
 import java.io.IOException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
@@ -222,15 +222,14 @@ object Report {
   // any other path. A jar that cannot be opened is left to `read`, which reports it.
   private def compiledEntries(path: Path): Option[Boolean] =
     Option.when(Locations.jar(path))(path).flatMap { jar =>
-      try {
-        val archive = new ZipFile(jar.toFile)
-        try {
+      try
+        Using.resource(new ZipFile(jar.toFile)) { archive =>
           val names = archive.entries().asScala.map(_.getName).toList
           Option.when(names.exists(n => n.endsWith(".tasty") || n.endsWith(".class")))(
             names.exists(isScala)
           )
-        } finally archive.close()
-      } catch { case _: IOException => None }
+        }
+      catch { case _: IOException => None }
     }
 
   // The Scala sources one path holds: a directory is walked recursively, a jar is read as the
@@ -250,15 +249,13 @@ object Report {
         val message = Option(e.getMessage).filter(m => m.nonEmpty && m != path.toString)
         Left(Error(path.toString, e.getClass.getSimpleName + message.fold("")(m => s": $m")))
 
-  private def walk(directory: Path): List[Path] = {
-    val found = Files.walk(directory)
-    try found.iterator().asScala.filter(p => isScala(p.toString)).toList.sortBy(_.toString)
-    finally found.close()
-  }
+  private def walk(directory: Path): List[Path] =
+    Using.resource(Files.walk(directory))(
+      _.iterator().asScala.filter(p => isScala(p.toString)).toList.sortBy(_.toString)
+    )
 
-  private def entries(jar: Path): List[(String, String)] = {
-    val archive = new ZipFile(jar.toFile)
-    try
+  private def entries(jar: Path): List[(String, String)] =
+    Using.resource(new ZipFile(jar.toFile)) { archive =>
       archive
         .entries()
         .asScala
@@ -268,8 +265,7 @@ object Report {
         .map(entry =>
           (entry.getName, new String(archive.getInputStream(entry).readAllBytes(), UTF_8))
         )
-    finally archive.close()
-  }
+    }
 
   private def isScala(name: String): Boolean = name.endsWith(".scala")
 
@@ -299,9 +295,11 @@ object Report {
   private def plural(count: Int, noun: String): String =
     s"$count $noun${if (count == 1) "" else "s"}"
 
-  private val entryReasons =
-    lens[Entry](_.count)
-      .andThen(prism[Inhabitation.Count, Inhabitation.Count.Unresolved])
+  // Why a row has no number.
+  private def refusals(entry: Entry): List[String] = entry.count match {
+    case Inhabitation.Count.Unresolved(reasons) => reasons
+    case _                                      => Nil
+  }
 
   // What an estimated row's fallback readings were (docs/plans/estimates.md).
   private def estimateReasons(entry: Entry): List[String] = entry.count match {
@@ -335,7 +333,7 @@ object Report {
       val tiers = entries.flatMap(_.count.tier).groupMapReduce(identity)(_ => 1)(_ + _)
       val unresolved = entries.size - tiers.values.sum
       val blocking =
-        triage(entries, entryReasons.getOption(_).toList.flatMap(_.reasons), "unresolved") ++
+        triage(entries, refusals, "unresolved") ++
           triage(entries, estimateReasons, "estimated")
       val rows = models.flatMap {
         case (source, entry) =>
@@ -344,11 +342,7 @@ object Report {
           ) ++
             (if (entry.captures.isEmpty) Nil
              else List(s"    captures: ${entry.captures.mkString(", ")}")) ++
-            entryReasons
-              .getOption(entry)
-              .toList
-              .flatMap(_.reasons)
-              .map(reason => s"    unresolved: $reason") ++
+            refusals(entry).map(reason => s"    unresolved: $reason") ++
             estimateReasons(entry).map(reason => s"    estimated: $reason")
       }
       List(
@@ -369,15 +363,11 @@ object Report {
     val rows = definitions.sortBy(_.definition)(using order).map(row(_, location))
     if (rows.isEmpty) Nil
     else {
-      val widths = List(
-        rows.map(_._1.length).maxOption.getOrElse(0),
-        rows.map(_._2.length).maxOption.getOrElse(0),
-        rows.map(_._3.length).maxOption.getOrElse(0),
-      )
+      val widths = rows.map(r => List(r._1, r._2, r._3).map(_.length)).transpose.map(_.max)
       val table = rows.map {
         case (size, name, kind, where, reason) =>
           val line =
-            s"${padded(size, widths(0))}  ${padded(name, widths(1))}  ${padded(kind, widths(2))}  $where"
+            s"${size.padTo(widths(0), ' ')}  ${name.padTo(widths(1), ' ')}  ${kind.padTo(widths(2), ' ')}  $where"
           if (reason.isEmpty) line else s"$line  $reason"
       }
       List(
@@ -409,8 +399,6 @@ object Report {
         .filter(_.nonEmpty)
         .mkString("; "),
     )
-
-  private def padded(text: String, width: Int): String = text + " " * (width - text.length)
 
   // The order the report reads in: what the calculator could not bound first, then the bounded
   // sizes from the largest down — ε₀, then ωⁿ, then ω, then finite capacities and exact counts —

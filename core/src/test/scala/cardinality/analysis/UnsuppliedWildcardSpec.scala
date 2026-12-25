@@ -71,10 +71,7 @@ class UnsuppliedWildcardSpec extends Specification {
   )
 
   private def counts(sources: (String, String)*): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs((sources :+ unsupplied)*))
-      .map(e => e.name -> e.count)
-      .toMap
+    cardinality.Compiled.counts(cardinality.Compiled.inputs((sources :+ unsupplied)*))
 
   // `zzz.Base`, a parent no fixture supplies.
   private val base = cardinality.Compiled.withheld("package zzz\ntrait Base")

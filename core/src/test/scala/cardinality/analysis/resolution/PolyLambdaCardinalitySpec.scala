@@ -32,11 +32,7 @@ class PolyLambdaCardinalitySpec extends Specification {
   """
 
   private def count(code: String, name: String = "use"): Count =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Poly.scala" -> code))
-      .find(_.name == name)
-      .get
-      .count
+    cardinality.Compiled.counts(cardinality.Compiled.inputs("Poly.scala" -> code))(name)
 
   // `External`, a class the fixtures name and no source declares: they are compiled against it and
   // the analysis is not given it (`Compiled.withheld`).

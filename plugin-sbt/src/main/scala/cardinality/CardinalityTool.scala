@@ -91,12 +91,9 @@ private[cardinality] object CardinalityTool {
       "version" -> Calculator.version,
       "seed" -> "cardinalitySeedSkill"
     )
-    val changed =
+    log.info(
       try Skill.seed(output.toPath, "sbt-cardinality", "sbt", values)
       catch { case e: IllegalStateException => sys.error(e.getMessage) }
-    log.info(
-      if (changed) s"seeded the cardinality-reduction skill: $output"
-      else s"skill already up to date: $output"
     )
     output
   }

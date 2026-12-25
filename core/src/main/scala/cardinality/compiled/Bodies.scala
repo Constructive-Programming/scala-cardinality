@@ -1,7 +1,6 @@
 package cardinality.compiled
 
 import tastyquery.Contexts.*
-import tastyquery.Modifiers.TermSymbolKind
 import tastyquery.Trees.*
 
 /** What the counting model reads of a template's construction, over typed trees (register D26):
@@ -17,7 +16,9 @@ private[compiled] object Bodies {
     */
   def alwaysThrows(template: ClassDef, excluded: Option[Tree] = None)(using Context): Boolean = {
     val statement = excluded.toList.flatMap(statementOf(_, template))
-    (arguments(template) ++ evaluated(template, statement)).exists(throws)
+    arguments(template).exists(throws) || template.rhs.body
+      .filterNot(stat => statement.exists(_ eq stat))
+      .exists(Definite.statement(_)(throws))
   }
 
   // The values of the source statement a member is written in: itself, the other names of a
@@ -36,13 +37,6 @@ private[compiled] object Bodies {
       case _ => List(member)
     }
 
-  private def evaluated(template: ClassDef, excluded: List[Tree]): List[TermTree] =
-    template.rhs.body.filterNot(stat => excluded.exists(_ eq stat)).flatMap {
-      case v: ValDef if v.symbol.kind != TermSymbolKind.LazyVal => v.rhs.toList
-      case term: TermTree                                       => List(term)
-      case _                                                    => Nil
-    }
-
   // The arguments a template passes to its parents' constructors: named ones out of order are
   // values of a block around the call, one in order keeps its name, and repeated ones are a
   // sequence literal. A by-name argument is taken as evaluated.
@@ -56,11 +50,7 @@ private[compiled] object Bodies {
       }
       .flatMap(each)
 
-  /** The arguments of a constructor call, its clauses in order. */
-  def passed(call: Apply): List[TermTree] = call.fun match {
-    case inner: Apply => passed(inner) ++ call.args
-    case _            => call.args
-  }
+  private def passed(call: Apply): List[TermTree] = Reentry.unapplied(call)._2.flatten
 
   private def each(argument: TermTree): List[TermTree] = argument match {
     case NamedArg(_, value)             => each(value)

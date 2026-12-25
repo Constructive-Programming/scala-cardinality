@@ -107,8 +107,7 @@ class MatchTypesSpec extends Specification {
   }
 
   private def count(name: String): Count =
-    rows.sources
-      .flatMap(_.toOption.toList.flatMap(_.methods))
+    rows.methods
       .find(_.name == s"mt.$name")
       .get
       .count

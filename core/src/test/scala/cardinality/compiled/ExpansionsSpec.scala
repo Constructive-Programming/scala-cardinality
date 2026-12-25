@@ -19,10 +19,7 @@ class ExpansionsSpec extends Specification {
   """
 
   private def counts(code: String): Map[String, Count] =
-    Compiled
-      .analyze(List(Compiled.Input("E.scala", code)))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    Compiled.counts(List(Compiled.Input("E.scala", code)))
 
   // A recursive occurrence is one value (`EstimatesSpec.recursive`). Reading `a`, the `B` inside
   // holds `Option` of a cut `A`, 2 values, so `A` has 3; reading `b`, `B` has 3 likewise and not the

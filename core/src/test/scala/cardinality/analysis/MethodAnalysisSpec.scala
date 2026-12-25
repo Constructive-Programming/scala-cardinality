@@ -153,31 +153,19 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     // is no member nothing reads, one value (rule B). A `Hidden[A]` gives no A: `extract` has no
     // body, 0, as the reviewed `CanGet.get`. The front end refuses on the parameter that is no
     // public field.
-    cardinality.Compiled
-      .analyze(
-        inputs(
-          "Example.scala" ->
-            "case class Hidden[A]()(secret: A)\ndef extract[A](h: Hidden[A]): A = ???"
-        )
-      )
-      .find(_.name == "extract")
-      .get
-      .count === Count.Finite(0)
+    entry(
+      "case class Hidden[A]()(secret: A)\ndef extract[A](h: Hidden[A]): A = ???",
+      "extract"
+    ).count === Count.Finite(0)
 
   def privateConstructor =
     // The private constructor stays internal to the class, so an outside caller has no way to
     // build one: `make` has no construction available and must not claim a number (rule B: no
     // constructor or factory the site may call).
-    cardinality.Compiled
-      .analyze(
-        inputs(
-          "Example.scala" ->
-            "case class Secret[A] private (value: A)\ndef make[A](x: A): Secret[A] = ???"
-        )
-      )
-      .find(_.name == "make")
-      .get
-      .count === Count.Unresolved(
+    entry(
+      "case class Secret[A] private (value: A)\ndef make[A](x: A): Secret[A] = ???",
+      "make"
+    ).count === Count.Unresolved(
       List("a capability record with no constructor or factory the site may call: Secret")
     )
 
@@ -186,15 +174,12 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
   // of constructor fields (it has none) but the record of its abstract member: extract reads
   // h.value, its one A — 1.
   def abstractCase = {
-    val found = cardinality.Compiled
-      .analyze(
-        inputs(
-          "Example.scala" ->
-            "abstract case class Holder[A]() { val value: A }\ndef extract[A](h: Holder[A]): A = h.value"
-        )
+    val found = cardinality.Compiled.counts(
+      inputs(
+        "Example.scala" ->
+          "abstract case class Holder[A]() { val value: A }\ndef extract[A](h: Holder[A]): A = h.value"
       )
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    )
     (found("extract") === Count.Finite(1))
       .and(found("Holder.<init>") === Count.Finite(1))
       .and(found("Holder.value") === Count.Finite(0))
@@ -271,16 +256,12 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     // `import Types.Option` puts a different type behind the name: the binding resolves, and
     // the model never reads the builtin it shadows. Here the alias is `(A, A)`, so `pick`
     // counts its two projections — the answer the import, not the builtin, implies.
-    cardinality.Compiled
-      .analyze(
-        inputs(
-          "types.scala" -> "object Types { type Option[A] = (A, A) }",
-          "use.scala" -> "import Types.Option\ndef pick[A](x: Option[A]): A = x._1"
-        )
+    cardinality.Compiled.counts(
+      inputs(
+        "types.scala" -> "object Types { type Option[A] = (A, A) }",
+        "use.scala" -> "import Types.Option\ndef pick[A](x: Option[A]): A = x._1"
       )
-      .find(_.name == "pick")
-      .get
-      .count === Count.Finite(2)
+    )("pick") === Count.Finite(2)
 
   def nestedModule =
     entry(
@@ -289,24 +270,12 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     ).count === Count.Finite(1)
 
   def concreteProducers = {
-    val boolean = cardinality.Compiled
-      .analyze(
-        inputs(
-          "Example.scala" ->
-            "object Defaults { val flag: Boolean = true }\ndef pick(b: Boolean): Boolean = b"
-        )
-      )
-      .find(_.name == "pick")
-      .get
-    val generic = cardinality.Compiled
-      .analyze(
-        inputs(
-          "Example.scala" ->
-            "object Defaults { val flag: Boolean = true }\ndef pick[A](x: A, y: A): A = x"
-        )
-      )
-      .find(_.name == "pick")
-      .get
+    val boolean = entry(
+      "object Defaults { val flag: Boolean = true }\ndef pick(b: Boolean): Boolean = b",
+      "pick"
+    )
+    val generic =
+      entry("object Defaults { val flag: Boolean = true }\ndef pick[A](x: A, y: A): A = x", "pick")
     // `Defaults.flag` is one fixed Boolean, already among the four functions of `b`.
     (boolean.count === Count.Finite(4)).and(generic.count === Count.Finite(2))
   }
@@ -350,7 +319,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "b.scala" -> "package b\ntype Choice[A] = (A, A)",
       "m.scala" -> "package c\ndef select[A](x: b.Choice[A]): A = x._1"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "c.select").get.count === Count.Finite(2)
+    cardinality.Compiled.counts(source)("c.select") === Count.Finite(2)
   }
 
   def packagePrivateProduct = {
@@ -360,7 +329,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Wrapper.scala" -> "package example\nprivate[example] case class Wrapper[A](value: A)",
       "Use.scala" -> "package example\ndef unwrap[A](w: Wrapper[A]): A = w.value"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.unwrap").get.count === Count
+    cardinality.Compiled.counts(source)("example.unwrap") === Count
       .Finite(1)
   }
 
@@ -371,7 +340,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Wrapper.scala" -> "package example\nprivate[example] case class Wrapper[A](value: A)",
       "Sub.scala" -> "package example\npackage sub\ndef unwrap[A](w: Wrapper[A]): A = w.value"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.sub.unwrap").get.count === Count
+    cardinality.Compiled.counts(source)("example.sub.unwrap") === Count
       .Finite(
         1
       )
@@ -385,7 +354,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Focus.scala" -> "package example\nprivate[example] abstract class Focus[A] { def get: A }",
       "Use.scala" -> "package example\ndef loop[A](f: Focus[A]): A = loop(f)"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.loop").get.count === Count.Finite(
+    cardinality.Compiled.counts(source)("example.loop") === Count.Finite(
       1
     )
   }
@@ -397,7 +366,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Hidden.scala" -> "package example\nprivate case class Hidden[A](value: A)",
       "Use.scala" -> "package example\ndef peek[A](h: Hidden[A]): A = h.value"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.peek").get.count === Count
+    cardinality.Compiled.counts(source)("example.peek") === Count
       .Finite(1)
   }
 
@@ -474,7 +443,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Vec.scala" -> "package example.data\ncase class Vec[A](head: A, tail: A)",
       "Use.scala" -> "package example\nimport example.data.Vec\ndef half[A](v: Vec[A]): A = v.head"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.half").get.count === Count.Finite(
+    cardinality.Compiled.counts(source)("example.half") === Count.Finite(
       2
     )
   }
@@ -487,7 +456,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Vec.scala" -> "package example\npackage data\ncase class Vec[A](head: A, tail: A)",
       "Use.scala" -> "package example\nimport data.Vec\ndef half[A](v: Vec[A]): A = v.head"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.half").get.count === Count.Finite(
+    cardinality.Compiled.counts(source)("example.half") === Count.Finite(
       2
     )
   }
@@ -518,7 +487,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Vec.scala" -> "package example.data\ncase class Vec[A](head: A, tail: A)",
       "Use.scala" -> "package example\nimport example.data.*\ndef half[A](v: Vec[A]): A = v.head"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.half").get.count === Count.Finite(
+    cardinality.Compiled.counts(source)("example.half") === Count.Finite(
       2
     )
   }
@@ -532,7 +501,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       "Use.scala" ->
         "package other\nimport example.Optic.*\ndef id[A](l: Lens[A]): A = l.focus"
     )
-    cardinality.Compiled.analyze(source).find(_.name == "other.id").get.count === Count.Finite(1)
+    cardinality.Compiled.counts(source)("other.id") === Count.Finite(1)
   }
 
   def importedBuiltin = {
@@ -541,16 +510,12 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     // hold), so the model's own `Option` must not answer for it. Without the clause the
     // same result type reads as the builtin sum, inhabited by `None` alone.
     val plain = entry("def none[A]: Option[A] = ???", "none").count
-    val imported = cardinality.Compiled
-      .analyze(
-        inputs(
-          "Use.scala" -> ("package example\nimport io.circe.Option\ndef none[A]: Option[A] = ???" +
-            cardinality.Compiled.withheld("package io.circe\nclass Option[A]"))
-        )
+    val imported = cardinality.Compiled.counts(
+      inputs(
+        "Use.scala" -> ("package example\nimport io.circe.Option\ndef none[A]: Option[A] = ???" +
+          cardinality.Compiled.withheld("package io.circe\nclass Option[A]"))
       )
-      .find(_.name == "example.none")
-      .get
-      .count
+    )("example.none")
     (plain === Count.Finite(1)).and {
       imported must beLike {
         case Count.Unresolved(reasons) =>
@@ -572,7 +537,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
           "  type Pair2[A] = Vec[A]\n  def take[A](p: Pair2[A]): A = p.head"
       )
     )
-    cardinality.Compiled.analyze(source).find(_.name == "example.Schemes.take").get.count ===
+    cardinality.Compiled.counts(source)("example.Schemes.take") ===
       Count.Finite(2)
   }
 

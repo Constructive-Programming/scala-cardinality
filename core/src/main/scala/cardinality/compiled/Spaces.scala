@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import scala.PartialFunction.cond
+
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.analysis.inhabitation.{Card, Natural}
 import cardinality.types.Traversals
@@ -93,27 +95,18 @@ final private[compiled] class Spaces(world: World)(using Context) {
         met(at, expected, rigid) ++ equations(body, at, rigid)
       case Unapply(fun, _, patterns) =>
         extracted(fun).fold(Refinements.None) { (tpe, cls) =>
-          met(tpe, expected, rigid) ++ patterns
-            .zip(fieldTypes(tpe, cls))
-            .map(equations(_, _, rigid))
-            .foldLeft(Refinements.None)(_ ++ _)
+          met(tpe, expected, rigid) ++
+            Refinements.all(patterns.zip(fieldTypes(tpe, cls)).map(equations(_, _, rigid)))
         }
       case Alternative(trees) =>
-        trees.map(equations(_, expected, rigid)).foldLeft(Refinements.None)(_ ++ _)
+        Refinements.all(trees.map(equations(_, expected, rigid)))
       // An object's type, as an enum's value case's.
       case ExprPattern(ref) =>
         World
           .named(ref)
           .flatMap(Spaces.singular)
           .fold(Refinements.None)(t =>
-            met(
-              t.staticRef.widenTermRef match {
-                case tpe: Type => tpe
-                case _         => expected
-              },
-              expected,
-              rigid
-            )
+            met(World.valued(t.staticRef.widenTermRef).getOrElse(expected), expected, rigid)
           )
       case _ => Refinements.None
     }
@@ -138,15 +131,10 @@ final private[compiled] class Spaces(world: World)(using Context) {
                     Readings
                       .rigid(e)
                       .filter(rigid)
+                      // The pattern's type is below `expected`: an invariant argument is equal, a
+                      // covariant one below the parameter, a contravariant one above it.
                       .fold(Refinements.Unread)(binder =>
-                        // The pattern's type is below `expected`: an invariant argument is equal, a
-                        // covariant one below the parameter, a contravariant one above it.
-                        parameter.variance match {
-                          case Variance.Invariant => Refinements.None.copy(equal = Map(binder -> p))
-                          case Variance.Covariant =>
-                            Refinements.None.copy(lowered = Map(binder -> p))
-                          case _ => Refinements.None.copy(raised = Map(binder -> p))
-                        }
+                        Refinements(Map((binder, parameter.variance) -> p), unread = false)
                       )
                   // A wildcard argument is some type the pattern does not name: no relation.
                   case _ => Refinements.None
@@ -327,10 +315,8 @@ final private[compiled] class Spaces(world: World)(using Context) {
   }
 
   // A whole type covers a space whose type splits into parts each of which it covers.
-  private def splitCovers(big: Space, small: Space): Boolean = small match {
-    case Whole(tpe) => split(tpe).exists(parts => parts.forall(covers(big, _)))
-    case _          => false
-  }
+  private def splitCovers(big: Space, small: Space): Boolean =
+    cond(small) { case Whole(tpe) => split(tpe).exists(parts => parts.forall(covers(big, _))) }
 
   // Whether no value is in both; false where that is not known.
   private def disjoint(a: Space, b: Space): Boolean = (a, b) match {
@@ -503,32 +489,33 @@ private[compiled] object Spaces {
   * type, and whether one adds an equation or a bound that is not read (`Spaces.equations`).
   */
 final private[compiled] case class Refinements(
-    equal: Map[Symbol, Type],
-    unread: Boolean,
-    // The parameters a pattern bounds below (`A >: Boolean`) and above, by a type each.
-    lowered: Map[Symbol, Type] = Map.empty,
-    raised: Map[Symbol, Type] = Map.empty
+    // By a parameter and the variance of the argument that is one: the type the pattern has there.
+    types: Map[(Symbol, Variance), Type],
+    unread: Boolean
 ) {
 
-  /** Whether the pattern adds equations and they are all read, with no bound beside them. */
-  def exact: Boolean = equal.nonEmpty && !unread && lowered.isEmpty && raised.isEmpty
+  def equal: Map[Symbol, Type] = at(Variance.Invariant)
 
-  def ++(other: Refinements)(using Context): Refinements = {
-    // A parameter given two types that differ, by one relation, is not read.
-    def clash(mine: Map[Symbol, Type], theirs: Map[Symbol, Type]) =
-      mine.exists((s, t) => theirs.get(s).exists(!_.isSameType(t)))
-    Refinements(
-      equal ++ other.equal,
-      unread || other.unread || clash(equal, other.equal) || clash(lowered, other.lowered) ||
-        clash(raised, other.raised),
-      lowered ++ other.lowered,
-      raised ++ other.raised
-    )
-  }
+  /** The parameters a pattern bounds below (`A >: Boolean`), and those it bounds above. */
+  def lowered: Map[Symbol, Type] = at(Variance.Covariant)
+  def raised: Map[Symbol, Type] = at(Variance.Contravariant)
+
+  private def at(place: Variance) = types.collect { case ((s, `place`), t) => s -> t }
+
+  /** Whether the pattern adds equations and they are all read, with no bound beside them. */
+  def exact: Boolean = types.nonEmpty && !unread && types.keys.forall(_._2 == Variance.Invariant)
+
+  // A parameter given two types that differ, by one relation, is not read.
+  def ++(other: Refinements)(using Context): Refinements = Refinements(
+    types ++ other.types,
+    unread || other.unread || types.exists((k, t) => other.types.get(k).exists(!_.isSameType(t)))
+  )
 
 }
 
 private[compiled] object Refinements {
   val None: Refinements = Refinements(Map.empty, unread = false)
   val Unread: Refinements = Refinements(Map.empty, unread = true)
+
+  def all(parts: List[Refinements])(using Context): Refinements = parts.foldLeft(None)(_ ++ _)
 }

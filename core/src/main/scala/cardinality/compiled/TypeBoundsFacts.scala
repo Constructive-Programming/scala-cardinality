@@ -1,5 +1,7 @@
 package cardinality.compiled
 
+import scala.PartialFunction.{cond, condOpt}
+
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
 import tastyquery.Types.*
@@ -23,20 +25,16 @@ private[compiled] object TypeBoundsFacts {
   }
 
   /** Whether a type parameter declares a variance on a parameter of its own (`F[+_]`). */
-  def variant(parameter: Symbol): Boolean = parameter match {
-    case declared: TypeParamSymbol => tastyquery.Variances.variant(declared)
-    case _                         => false
-  }
+  def variant(parameter: Symbol): Boolean =
+    cond(parameter) { case declared: TypeParamSymbol => tastyquery.Variances.variant(declared) }
 
   // The bounds of a proper type parameter: no type lambda above or below.
   def proper(bounds: TypeBounds): Boolean =
     !bounds.high.isInstanceOf[TypeLambda] && !bounds.low.isInstanceOf[TypeLambda]
 
   /** The bounds of an abstract type member; none for any other. */
-  def bounds(member: TypeMemberSymbol): Option[TypeBounds] = member.typeDef match {
-    case TypeMemberDefinition.AbstractType(bounds) => Some(bounds)
-    case _                                         => None
-  }
+  def bounds(member: TypeMemberSymbol): Option[TypeBounds] =
+    condOpt(member.typeDef) { case TypeMemberDefinition.AbstractType(bounds) => bounds }
 
   /** Whether an abstract type member is bounded (its bound is a proof, `Bounds`). */
   def bounded(member: TypeMemberSymbol)(using Context): Boolean =

@@ -1,5 +1,7 @@
 package cardinality.analysis.resolution
 
+import scala.PartialFunction.condOpt
+
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 
 /** Literal types (`1`, `"a"`, `true`, `'c'`): each has one value, the constant it spells, never
@@ -33,10 +35,8 @@ private[cardinality] object LiteralTypes {
   /** The key of a literal type's singleton, when a binder was instantiated with one. */
   object Keyed {
 
-    def unapply(shape: Shape): Option[Shape] = shape match {
-      case Shape.Singleton(id, None) if literal(id) => Some(nominal(id))
-      case _                                        => None
-    }
+    def unapply(shape: Shape): Option[Shape] =
+      condOpt(shape) { case Shape.Singleton(id, None) if literal(id) => nominal(id) }
 
   }
 

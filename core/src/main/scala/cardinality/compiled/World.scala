@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import scala.PartialFunction.{cond, condOpt}
 import scala.collection.mutable
 
 import cardinality.types.Traversals
@@ -7,7 +8,7 @@ import cats.syntax.traverse.toTraverseOps
 import tastyquery.Contexts.*
 import tastyquery.Modifiers
 import tastyquery.Modifiers.Visibility
-import tastyquery.Names.{nme, termName}
+import tastyquery.Names.{nme, termName, Name}
 import tastyquery.Symbols.*
 import tastyquery.Traversers.TreeTraverser
 import tastyquery.Trees.*
@@ -19,31 +20,25 @@ import tastyquery.Types.*
   * TASTy is, `DependencyClasses`'.
   */
 final private[compiled] class World(
-    own: Set[ClassSymbol],
+    val module: Set[ClassSymbol],
     closed: ClosedProgram,
     dependencies: DependencyClasses
 )(using Context) {
 
-  /** The module's top-level classes. */
-  def module: Set[ClassSymbol] = own
-
   /** Whether a symbol is the module's: one of its top-level classes, or inside one. */
-  def ofModule(symbol: Symbol): Boolean = symbol != null && inModule.getOrElseUpdate(
-    symbol,
-    symbol match {
-      case c: ClassSymbol if own(c) => true
-      case _                        => ofModule(symbol.owner)
-    }
-  )
+  def ofModule(symbol: Symbol): Boolean = symbol != null && inModule(symbol)
 
-  private val inModule = mutable.Map.empty[Symbol, Boolean]
+  private val inModule: Symbol => Boolean = new Memo({
+    case c: ClassSymbol if module(c) => true
+    case symbol                      => ofModule(symbol.owner)
+  })
 
   /** The fully qualified name of a top-level class of the standard library or the JDK
     * (`World.standard`) that the module does not compile itself: the only names the standard model
     * and the base types are asked.
     */
   def library(c: ClassSymbol): Option[String] =
-    Option.when(c.owner.isPackage && !own(c) && World.standard(c))(c.displayFullName)
+    Option.when(c.owner.isPackage && !module(c) && World.standard(c))(c.displayFullName)
 
   /** Whether a template is never built (register D26): it, or a template of the module it extends,
     * evaluates something that always throws. The measured member's own initializer, `site`'s, is
@@ -103,10 +98,7 @@ final private[compiled] class World(
   private val idleness = mutable.Map.empty[(ClassSymbol, Symbol), Boolean]
 
   /** Whether a class of the program that extends `c` is never built, its own initializers read. */
-  def unbuiltBelow(c: ClassSymbol): Boolean =
-    unbuiltBelowOf.getOrElseUpdate(c, below(c).exists(_.exists(unbuilt(_))))
-
-  private val unbuiltBelowOf = mutable.Map.empty[ClassSymbol, Boolean]
+  val unbuiltBelow = new Memo[ClassSymbol, Boolean](below(_).exists(_.exists(unbuilt(_))))
 
   /** The classes of the program that extend `c`, where they are all known and read. */
   def below(c: ClassSymbol): Option[List[ClassSymbol]] = {
@@ -131,15 +123,8 @@ final private[compiled] class World(
   def withoutTasty(c: ClassSymbol): Either[String, DependencyClasses.Declared] =
     dependencies.of(c)
 
-  /** What may override `member` in the instances of `c`'s subclasses (`ClosedProgram`). */
-  def overriders(c: ClassSymbol, member: TermSymbol): List[Option[TermSymbol]] =
-    closed.overriders(c, member)
-
-  /** Whether no instance of `c` is of a subclass (the closed world's final). */
-  def finalClass(c: ClassSymbol): Boolean = closed.finalClass(c)
-
-  /** Whether an instance may be of both classes (`ClosedProgram.mixes`). */
-  def mixes(left: ClassSymbol, right: ClassSymbol): Boolean = closed.mixes(left, right)
+  /** What extends a class, overrides a member or shares an instance (`ClosedProgram`). */
+  export closed.{finalClass, mixes, overriders, overriding}
 
   /** The values of an intersection, each part one no other lies below (AGENTS.md, the closed
     * world). Where some part is closed (final or sealed, as is every class below it, all of them
@@ -226,10 +211,6 @@ final private[compiled] class World(
         .toRight(s"an intersection whose instances' types are not proven below every part: $shown")
   }
 
-  /** How a class extending `owner` may override `member`, one `owner` declares or inherits. */
-  def overriding(owner: ClassSymbol, member: TermOrTypeSymbol): ClosedProgram.Overriding =
-    closed.overriding(owner, member)
-
 }
 
 private[compiled] object World {
@@ -258,12 +239,7 @@ private[compiled] object World {
     parts.zip(classes).combinations(2).exists { pair =>
       val List((l, lc), (r, rc)) = pair: @unchecked
       lc.linearization.filter(rc.linearization.contains).filterNot(universal).exists { k =>
-        scala.util
-          .Try((l.baseType(k), r.baseType(k)) match {
-            case (Some(left), Some(right)) => !left.isSameType(right)
-            case _                         => true
-          })
-          .getOrElse(true)
+        !scala.util.Try(l.baseType(k).zip(r.baseType(k)).exists(_.isSameType(_))).getOrElse(false)
       }
     }
 
@@ -392,10 +368,7 @@ private[compiled] object World {
     */
   def callable(symbol: TermOrTypeSymbol, site: Symbol)(using Context): Boolean = {
     val around = owners(site).toSet
-    def companion = symbol.owner match {
-      case k: ClassSymbol => k.companionClass.exists(around)
-      case _              => false
-    }
+    def companion = cond(symbol.owner) { case k: ClassSymbol => k.companionClass.exists(around) }
     symbol.visibility match {
       case Visibility.Public                 => true
       case Visibility.Private                => around(symbol.owner) || companion
@@ -455,13 +428,23 @@ private[compiled] object World {
     case v: ValDef => v.rhs
   }
 
+  /** A term's body, where its tree holds one (a pattern's variable has none). */
+  def body(term: TermSymbol): Option[TermTree] =
+    term.tree.collect { case definition: ValOrDefDef => definition }.flatMap(rhs)
+
+  /** The field of `c` that a constructor parameter of that name is, if any. */
+  def field(c: ClassSymbol, name: Name)(using Context): Option[TermSymbol] =
+    c.declarations.collectFirst {
+      case field: TermSymbol if field.isParamAccessor && field.name == name => field
+    }
+
   /** A method's or a `val`'s declared result. */
   def declared(definition: ValOrDefDef): Type = definition match {
     case d: DefDef => d.resultTpt.toType
     case v: ValDef => v.tpt.toType
   }
 
-  /** The term a reference names; none where it does not resolve. */
+  /** The term a reference names; none where it does not resolve, which may be anything. */
   def named(tree: Tree)(using Context): Option[TermSymbol] = tree match {
     case reference: TermReferenceTree =>
       scala.util.Try(reference.symbol).toOption.collect { case t: TermSymbol => t }
@@ -507,10 +490,8 @@ private[compiled] object World {
   }
 
   /** Whether a symbol is an opaque type alias. */
-  def opaque(symbol: Symbol): Boolean = symbol match {
-    case alias: TypeMemberSymbol => alias.isOpaqueTypeAlias
-    case _                       => false
-  }
+  def opaque(symbol: Symbol): Boolean =
+    cond(symbol) { case alias: TypeMemberSymbol => alias.isOpaqueTypeAlias }
 
   /** Whether a method is a constructor, primary or secondary. */
   def isConstructor(symbol: Symbol): Boolean = symbol.name == nme.Constructor
@@ -597,10 +578,7 @@ private[compiled] object World {
     def unapply(tpe: Type): Option[(TypeRef, List[TypeOrWildcard])] = tpe match {
       case ref: TypeRef         => Some(ref -> Nil)
       case applied: AppliedType =>
-        applied.tycon match {
-          case ref: TypeRef => Some(ref -> applied.args)
-          case _            => None
-        }
+        condOpt(applied.tycon) { case ref: TypeRef => ref -> applied.args }
       case _ => None
     }
 

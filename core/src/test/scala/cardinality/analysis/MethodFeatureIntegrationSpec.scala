@@ -84,22 +84,16 @@ class MethodFeatureIntegrationSpec extends Specification {
       """object Owner { private object Hidden; type Leak = Hidden.type }
         |def consume[A](xs: Owner.Leak*): Boolean = true
         |""".stripMargin
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Integration.scala", source)))
-      .find(_.name == "consume")
-      .get
-      .count must beLike {
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Integration.scala", source)))(
+      "consume"
+    ) must beLike {
       case Count.Unresolved(reasons) =>
         reasons.exists(_.contains("singleton")) must beTrue
     }
   }
 
   private def methodCount(code: String): Count = {
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Binders.scala", code)))
-      .find(_.name == "f")
-      .get
-      .count
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Binders.scala", code)))("f")
   }
 
   def polyAliasShadowing =

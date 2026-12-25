@@ -28,10 +28,7 @@ class TransparentInlineSpec extends Specification {
   """
 
   private def rows(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Top.scala" -> code))
-      .map(e => e.name -> e.count)
-      .toMap
+    cardinality.Compiled.counts(cardinality.Compiled.inputs("Top.scala" -> code))
 
   // `ext.Schema`, which no fixture supplies: compiled against, then withheld (`Compiled.withheld`).
   private val schema = cardinality.Compiled.withheld("package ext\nclass Schema")

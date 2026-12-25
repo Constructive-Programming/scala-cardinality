@@ -319,16 +319,15 @@ private[compiled] object Constructors {
         )
       case Shape.Sum(List(alone))  => split(name, alone, optional)
       case Shape.Sum(alternatives) =>
-        Estimates
-          .fallback(s"an upper bound, a sum read as the product of its alternatives: $name")(())
-          .fold(Right(mixing))(_ =>
-            Traversals
-              .sequence(
-                alternatives.zipWithIndex
-                  .map((alternative, i) => split(s"$name|${i + 1}", alternative, optional = true))
-              )
-              .map(Parts(_))
-          )
+        val product = s"an upper bound, a sum read as the product of its alternatives: $name"
+        if (Estimates.refuses(product)) Right(mixing)
+        else
+          Traversals
+            .sequence(
+              alternatives.zipWithIndex
+                .map((alternative, i) => split(s"$name|${i + 1}", alternative, optional = true))
+            )
+            .map(Parts(_))
       case _ => Right(mixing)
     }
   }
@@ -375,7 +374,6 @@ private[compiled] object Constructors {
   // A part holding what the caller supplies: a type parameter, or a constructor applied.
   private def supplied(part: Shape): Boolean = Shape.exists(part) {
     case _: (Shape.Atom | Shape.Applied | Shape.Constructor) => true
-    case _                                                   => false
   }
 
   // A closed position's value space, against the estimate's `size` where it gave one. A

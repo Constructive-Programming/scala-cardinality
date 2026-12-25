@@ -3,14 +3,13 @@ package cardinality.analysis
 import cardinality.Pending
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.execute.Result
 
 /** The binders a context-function result puts around a body (docs/research/syntax-features.md):
   * where Scala wraps, and what a search inside the wrapped body reaches. Fixtures are Scala 3.9.0
   * programs of the review round (a5-fix1 r1–r8, w1–w4), run where a value decides the count; each
   * expected number is derived beside it.
   */
-class ContextBindersSpec extends Specification {
+class ContextBindersSpec extends Specification with Refusals {
   import Inhabitation.Count
 
   def is = s2"""
@@ -47,15 +46,7 @@ class ContextBindersSpec extends Specification {
   """
 
   private def rows(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Binders.scala", code)))
-      .map(e => e.name -> e.count)
-      .toMap
-
-  private def refused(found: Count, fragment: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
-    }
+    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Binders.scala", code)))
 
   // f.g: the binder alone (1). mixed: ga reads the A binder, gb the B one, of two clauses (1 each).
   def reachable = {

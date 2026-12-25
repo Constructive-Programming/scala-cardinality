@@ -7,12 +7,11 @@ import cardinality.analysis.*
 import cardinality.analysis.inhabitation.*
 import cardinality.analysis.inhabitation.NaturalSyntax.pow
 import org.specs2.Specification
-import org.specs2.execute.Result
 
 // The boundary of the type-member reading (design/members.md, review of B2): which `this` a path
 // names, which members are free, which refinements describe a value. Every fixture is valid Scala
 // 3.9.0; the compiler facts the refusals rest on are pinned against `memberfixture`.
-class TypeMemberBoundarySpec extends Specification {
+class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.Count
 
   def is = s2"""
@@ -52,19 +51,11 @@ class TypeMemberBoundarySpec extends Specification {
   """
 
   private def entries(sources: (String, String)*): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(
-        sources.toList.map((name, code) => cardinality.Compiled.Input(name, code))
-      )
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(
+      sources.toList.map((name, code) => cardinality.Compiled.Input(name, code))
+    )
 
   private def entries(code: String): Map[String, Count] = entries("Members.scala" -> code)
-
-  private def refused(found: Count, reason: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(reason)) must beTrue
-    }
 
   // `O.this.X` and `outer.X` in P name the enclosing O's member, never the receiver C's, though C
   // extends O (scalac: Found O.this.X, Required C.this.X): only y has C.this.X — 1 (reading P's

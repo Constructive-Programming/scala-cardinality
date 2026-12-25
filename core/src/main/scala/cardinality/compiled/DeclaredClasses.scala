@@ -1,6 +1,5 @@
 package cardinality.compiled
 
-import cardinality.analysis.inhabitation.Card
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.types.Traversals
 import tastyquery.Contexts.{defn, Context}
@@ -195,7 +194,7 @@ final private[compiled] class DeclaredClasses(
     !Shapes.parameters(template.rhs.constr).forall { p =>
       fieldNames(p.name) || world
         .closedClass(c) && observers.exposed(template, p.symbol, site, read) ||
-      quiet.get(p.name.toString).exists(_.nonEmpty)
+      quiet.contains(p.name.toString)
     } && Fallbacks.noField(c.displayFullName)
   }
 
@@ -208,8 +207,8 @@ final private[compiled] class DeclaredClasses(
     }.toSet
 
   /** The constructor parameters of a class that nothing at the site reads (`Factories.observed`),
-    * by name, each with its space where that is closed: values that differ only there are not told
-    * apart, so each is one value, whichever constructor builds the class, and one of an empty type
+    * by name, each whose space is closed: values that differ only there are not told apart, so each
+    * is one value, whichever constructor builds the class, and one of an empty type is none, which
     * leaves the class no value (owner ruling 2026-12-21). A case class's first clause is none of
     * them: its public `_1`, `_2`, … and its extractor read it wherever the class is. Nor is one
     * passed to a parent's constructor, whose members may show it. Nor is any where the site is in
@@ -217,7 +216,7 @@ final private[compiled] class DeclaredClasses(
     * explicit `private[this]` one, and a new body there may still select it on another value
     * (`World.selectable`).
     */
-  def unread(template: ClassDef, site: Symbol, read: Env): Map[String, Option[Card]] = {
+  def unread(template: ClassDef, site: Symbol, read: Env): Map[String, Shape] = {
     val c = template.symbol
     val around = World.owners(site).toSet
     if (around(c) || c.companionClass.exists(around)) Map.empty
@@ -225,10 +224,12 @@ final private[compiled] class DeclaredClasses(
       val seen = (cased(template) ++ factories.observed(template, site)).map(_.symbol).toSet
       Shapes
         .parameters(template.rhs.constr)
-        .collect {
-          case p if !seen(p.symbol) && !factories.passed(template)(p) =>
-            p.name.toString -> of(p.tpt.toType, read).toOption.flatMap(_.space)
-        }
+        .filter(p => !seen(p.symbol) && !factories.passed(template)(p))
+        .flatMap(p =>
+          of(p.tpt.toType, read).toOption.flatMap(_.space).map { space =>
+            p.name.toString -> (if (space.isZero) Shape.Sum(Nil) else Shape.Product(Nil))
+          }
+        )
         .toMap
     }
   }
@@ -246,7 +247,7 @@ final private[compiled] class DeclaredClasses(
     val quiet = unread(tree, env.site, inside)
     Traversals.sequence(Shapes.parameters(tree.rhs.constr).map { p =>
       // A parameter nothing at the site reads is one value, or none (`unread`).
-      quiet.get(p.name.toString).flatten.fold(of(p.tpt.toType, inside))(Shapes.unseen)
+      quiet.get(p.name.toString).fold(of(p.tpt.toType, inside))(Right(_))
     })
   }
 

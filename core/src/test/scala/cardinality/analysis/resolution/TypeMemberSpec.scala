@@ -6,11 +6,10 @@ import cardinality.Pending
 import cardinality.analysis.*
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
-import org.specs2.execute.Result
 
 // Members M0–M5, MT1′–MT3 and gate G1 (design/members.md). Every fixture is valid Scala 3.9.0
 // unless marked; the compiler facts the readings rest on are pinned against `memberfixture`.
-class TypeMemberSpec extends Specification {
+class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   import Inhabitation.Count
 
   def is = s2"""
@@ -49,17 +48,9 @@ class TypeMemberSpec extends Specification {
   """
 
   private def entries(code: String): Map[String, Count] =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Members.scala" -> code))
-      .map(entry => entry.name -> entry.count)
-      .toMap
+    cardinality.Compiled.counts(cardinality.Compiled.inputs("Members.scala" -> code))
 
   private def count(code: String, name: String): Count = entries(code)(name)
-
-  private def refused(found: Count, reason: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(reason)) must beTrue
-    }
 
   private val mono = """
     trait Mono[S, A]:

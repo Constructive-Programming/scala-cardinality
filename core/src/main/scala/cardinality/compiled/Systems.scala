@@ -100,16 +100,12 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
 
   // The fixed points solved, each with what it logs: many rows reach one system. Its classes and
   // how each is read settle it, whichever row reaches it.
-  private val fixpoints = scala.collection.mutable.Map.empty[
-    (
-        Set[Instance],
-        Boolean,
-        Option[Symbol],
-        Set[(Instance, Instance)],
-        Option[Estimates.Direction]
-    ),
-    (Either[String, (Values, List[Held])], List[Estimates.Entry])
-  ]
+  private val fixpoints = scala.collection.mutable.Map.empty[Key, Solved]
+
+  private type Key =
+    (Set[Instance], Boolean, Option[Symbol], Set[(Instance, Instance)], Option[Estimates.Direction])
+
+  private type Solved = (Either[String, (Values, List[Held])], List[Estimates.Entry])
 
   // The least fixed point of a system, and each of its equations read over it.
   private def fixpoint(

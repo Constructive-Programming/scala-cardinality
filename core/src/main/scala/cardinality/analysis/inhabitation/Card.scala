@@ -1,6 +1,8 @@
 package cardinality.analysis.inhabitation
 
-import cardinality.capacity.{FinitePart, Kleene, Size, Tier, Tiers}
+import scala.PartialFunction.condOpt
+
+import cardinality.capacity.{FinitePart, Size, Tier, Tiers}
 
 /** A count the solver carries: `a·ε₀ + b·ωⁿ + c·ω + n` with exact `Natural` coefficients
   * (docs/plans/omega-polynomials.md). The tiers multiply as `Tiers` says, bilinearly, and a finite
@@ -10,39 +12,22 @@ import cardinality.capacity.{FinitePart, Kleene, Size, Tier, Tiers}
   */
 final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: Natural)(
     val powerDegree: Int = Tiers.MinPower
-) {
-
-  import Card.given
-
-  def isZero: Boolean = this == Card.zero
-
-  def isOne: Boolean = this == Card.one
+) extends Tiers.Tiered[Natural] {
 
   /** No contribution at an infinite tier. */
-  def isFinite: Boolean = omega == Natural.Zero && power == Natural.Zero && epsilon == Natural.Zero
-
-  /** The coordinates and the `ωⁿ` degree, as `Tiers` reads them. */
-  def poly: Tiers.Poly[Natural] = Tiers.Poly(coordinates, powerDegree)
-
-  /** The coordinates, finite first (`Tiers` indexes them). */
-  def coordinates: IndexedSeq[Natural] = IndexedSeq(finite, omega, power, epsilon)
+  def isFinite: Boolean = !hasInfinite
 
   /** The size a word-sized literal card stands for; an infinite or symbolic value has none. */
-  def literalSize: Option[Size] = this match {
-    case Card.Exact(Natural.Lit(value)) => Some(Size.finite(FinitePart.exact(value)))
-    case _                              => None
-  }
+  def literalSize: Option[Size] =
+    condOpt(this) { case Card.Exact(Natural.Lit(value)) => Size.finite(FinitePart.exact(value)) }
 
-  /** The most factors of ω in any term (`Tiers.degree`). */
-  def degree: Int = Tiers.degree(coordinates, powerDegree)
-
-  def +(other: Card): Card = Card.of(Tiers.added(poly, other.poly))
+  def +(other: Card): Card = Card.of(Tiers.added(this, other))
 
   def *(other: Card): Card =
     if (isZero || other.isZero) Card.zero
     else if (isOne) other
     else if (other.isOne) this
-    else Card.of(Tiers.multiplied(poly, other.poly))
+    else Card.of(Tiers.multiplied(this, other))
 
   /** `this ^ exponent`: a finite base over an infinite exponent is `Tiers.overInfinite`'s tier
     * times the base to the exponent's finite part, an infinite base over one is ε₀, and an infinite
@@ -56,7 +41,7 @@ final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: 
     else if (isFinite) Card.Exact(finite ^ exponent.finite)
     else
       exponent.finite match {
-        case Natural.Lit(k) => Card.of(Tiers.raised(poly, k))
+        case Natural.Lit(k) => Card.of(Tiers.raised(this, k))
         case _              => throw new Natural.Exceeded(Natural.Breach.Literal)
       }
 
@@ -96,38 +81,15 @@ final case class Card(epsilon: Natural, power: Natural, omega: Natural, finite: 
     powerDegree
   )
 
-  /** The tier this count reaches at most: `Tiers.top` of its coordinates. */
-  def top: Tier = Tiers.top(coordinates)
-
 }
 
-object Card {
+object Card extends Tiers.Algebra[Card, Natural] {
 
-  given Tiers.Coefficients[Natural] with {
-    def zero: Natural = Natural.Zero
-    def one: Natural = Natural.One
-    def add(a: Natural, b: Natural): Natural = a + b
-    def mul(a: Natural, b: Natural): Natural = a * b
-    def isZero(a: Natural): Boolean = a == Natural.Zero
-    def isOne(a: Natural): Boolean = a == Natural.One
-  }
+  given Tiers.Algebra[Card, Natural] = Card
 
-  given Kleene.Carrier[Card, Natural] with {
-    def degree(v: Card): Int = v.degree
-    def powerDegree(v: Card): Int = v.powerDegree
-    def coordinates(v: Card): IndexedSeq[Natural] = v.coordinates
-
-    def of(coordinates: IndexedSeq[Natural], powerDegree: Int): Card =
-      Card.of(coordinates, powerDegree)
-
-    def epsilon: Card = Card.Epsilon
-    def plus(a: Card, b: Card): Card = a + b
-    def coefficients: Tiers.Coefficients[Natural] = Card.given_Coefficients_Natural
-  }
-
-  /** A count from its coordinates, finite first, its `ωⁿ` term of degree `powerDegree`. */
-  def of(coordinates: IndexedSeq[Natural], powerDegree: Int = Tiers.MinPower): Card =
-    of(Tiers.Poly(coordinates, powerDegree))
+  def plus(a: Card, b: Card): Card = a + b
+  def times(a: Card, b: Card): Card = a * b
+  def pow(base: Card, exponent: Card): Card = base ^ exponent
 
   /** A count from its tier polynomial. */
   def of(p: Tiers.Poly[Natural]): Card = Card(p.epsilon, p.power, p.omega, p.finite)(p.held)
@@ -166,13 +128,6 @@ object Card {
     def apply(value: Natural): Card = Card(Natural.Zero, Natural.Zero, Natural.Zero, value)()
     def unapply(card: Card): Option[Natural] = Option.when(card.isFinite)(card.finite)
   }
-
-  /** One unit of a tier; at `ωⁿ`, of the given degree. */
-  def unit(tier: Tier, powerDegree: Int = Tiers.MinPower): Card =
-    of(Tiers.unit(tier), powerDegree)
-
-  val zero: Card = Exact(Natural.Zero)
-  val one: Card = Exact(Natural.One)
 
   /** One unit of the ω tier: countably many. */
   val Omega: Card = unit(Tier.Omega)

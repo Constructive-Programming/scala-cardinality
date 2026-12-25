@@ -48,11 +48,7 @@ class AliasOverrideIdentitySpec extends Specification {
   """
 
   private def count(code: String, name: String = "Instance.get"): Count =
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Aliases.scala" -> code))
-      .find(_.name == name)
-      .get
-      .count
+    cardinality.Compiled.counts(cardinality.Compiled.inputs("Aliases.scala" -> code))(name)
 
   private def unresolved(code: String) =
     count(code) must beLike {
@@ -251,21 +247,17 @@ class AliasOverrideIdentitySpec extends Specification {
   }
 
   def nearerImport =
-    cardinality.Compiled
-      .analyze(
-        cardinality.Compiled.inputs(
-          "Import.scala" -> """
+    cardinality.Compiled.counts(
+      cardinality.Compiled.inputs(
+        "Import.scala" -> """
           class Outer[T] {
             object Library { import external.T; type Alias = T }
             trait Base { def get(a: Library.Alias): T }
             abstract class Instance extends Base { def get(a: T): T = a }
           }
         """
-        )
       )
-      .find(_.name == "Outer.Instance.get")
-      .get
-      .count must beLike {
+    )("Outer.Instance.get") must beLike {
       case Count.Unresolved(reasons) =>
         reasons.exists(_.contains("inherited override identity")) must beTrue
     }

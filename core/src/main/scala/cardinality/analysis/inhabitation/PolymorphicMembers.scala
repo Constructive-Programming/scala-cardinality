@@ -1,5 +1,6 @@
 package cardinality.analysis.inhabitation
 
+import scala.PartialFunction.cond
 import scala.collection.mutable
 
 import cardinality.analysis.resolution.TopTypes
@@ -81,19 +82,14 @@ private[cardinality] object PolymorphicMembers {
     * (`constructs`): the caller chooses G (`r.m[Option](None)`), so the parameter is not
     * unfillable.
     */
-  private def appliesResult(shape: Shape, binder: Binder): Boolean = {
-    val (_, result) = Shape.uncurried.get(shape)
-    applies(result, binder.id)
-  }
-
-  private def applies(shape: Shape, id: String): Boolean = shape match {
-    case Applied(Head.Rigid(`id`), _) => true
-    case other                        => Shape.children(other).exists(applies(_, id))
-  }
+  private def appliesResult(shape: Shape, binder: Binder): Boolean =
+    Shape.exists(Shape.uncurried.get(shape)._2) {
+      case Applied(Head.Rigid(binder.id), _) => true
+      case _                                 => false
+    }
 
   private def constructs(shape: Shape, id: String): Boolean = Shape.exists(shape) {
     case Applied(Head.Rigid(`id`), _) | Constructor(`id`) => true
-    case _                                                => false
   }
 
   def occurs(shape: Shape, binder: Binder): Boolean = mentions(shape, binder.id)
@@ -306,12 +302,10 @@ private[cardinality] object PolymorphicMembers {
   private def chooses(output: Shape, own: Set[String], heads: Set[Head]): Boolean = {
     def headed(shape: Shape) = Shape.exists(shape) {
       case Applied(head, _) => heads(head)
-      case _                => false
     }
     Shape.exists(output) {
       case applied: Applied   => headed(applied) && !free(applied, own)
       case Existential(_, in) => headed(in)
-      case _                  => false
     }
   }
 
@@ -394,7 +388,6 @@ private[cardinality] object PolymorphicMembers {
   // Whether a proof or an intersection takes the binder as a type.
   private def typed(shape: Shape, id: String): Boolean = Shape.exists(shape) {
     case part @ (_: Evidence | Applied(Shape.Meet, _)) => mentions(part, id)
-    case _                                             => false
   }
 
   // A shape at an instantiation of its binders: each is its type in an application's arguments, and
@@ -421,10 +414,8 @@ private[cardinality] object PolymorphicMembers {
   // arguments: nothing in the context takes a value of that constructor, so it may be the type
   // whose constructors are the context's producers of it, each keeping its arguments. Then no free
   // theorem merges two applications.
-  private def generates(producer: Producer, env: List[Shape]): Boolean = producer.output match {
-    case Applied(Head.Rigid(id), _) => !env.exists(consumes(_, id))
-    case _                          => false
-  }
+  private def generates(producer: Producer, env: List[Shape]): Boolean =
+    cond(producer.output) { case Applied(Head.Rigid(id), _) => !env.exists(consumes(_, id)) }
 
   private def consumes(shape: Shape, id: String): Boolean = shape match {
     case Function(parameters, result) =>
