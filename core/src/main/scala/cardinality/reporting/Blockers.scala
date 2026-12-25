@@ -52,11 +52,6 @@ object Blockers {
 
   }
 
-  /** A word of a category as written and as scanned, the bracket depth before it, and whether it
-    * starts the reason.
-    */
-  final private case class Word(text: String, masked: String, depth: Int, first: Boolean)
-
   // The category and its detail, cut at the first separator: a `: ` outside brackets and literals
   // whose colon ends no operator name.
   private def split(reason: Scanned): (String, String) = {
@@ -87,19 +82,17 @@ object Blockers {
     }
     val words = found.lazyZip(masks).lazyZip(depths).toList.zipWithIndex.map {
       case ((m, masked, depth), index) =>
-        Word(head.text.substring(m.start, m.end), masked, depth, first = index == 0)
+        val word = head.text.substring(m.start, m.end)
+        (depth > 0 || literal(masked) || code(word, first = index == 0), word)
     }
-    val runs = words.foldLeft(List.empty[(Boolean, List[Word])]) { (acc, word) =>
-      val isCode = word.depth > 0 || literal(word) || code(word)
-      acc match {
-        case (true, run) :: rest if isCode => (true, word :: run) :: rest
-        case _                             => (isCode, List(word)) :: acc
-      }
+    val runs = words.foldLeft(List.empty[(Boolean, List[String])]) {
+      case ((true, run) :: rest, (true, word)) => (true, word :: run) :: rest
+      case (acc, (isCode, word))               => (isCode, List(word)) :: acc
     }
     runs.reverse
       .map {
         case (true, run) => placeholder(run.reverse)
-        case (_, run)    => run.map(_.text).mkString(" ")
+        case (_, run)    => run.mkString(" ")
       }
       .mkString(" ")
   }
@@ -110,13 +103,12 @@ object Blockers {
 
   private val Closing = "]}"
 
-  private def literal(word: Word): Boolean =
-    word.masked.contains('"') || word.masked.contains(Blank)
+  private def literal(masked: String): Boolean = masked.contains('"') || masked.contains(Blank)
 
   // A run of code keeps the punctuation of the prose around it: a parenthesis it closes or opens
   // without its partner, and a comma after it.
-  private def placeholder(run: List[Word]): String = {
-    val written = run.map(_.text).mkString(" ")
+  private def placeholder(run: List[String]): String = {
+    val written = run.mkString(" ")
     val comma = if (written.endsWith(",")) "," else ""
     val body = written.stripSuffix(",")
     val balance = body.count(_ == '(') - body.count(_ == ')')
@@ -127,20 +119,19 @@ object Blockers {
 
   // A word of code: a name, path, type or operator. Inside a category, an upper-case letter marks
   // a name except at the start of the reason, where it begins the sentence.
-  private def code(word: Word): Boolean = {
+  private def code(word: String, first: Boolean): Boolean = {
     val written = core(word)
-    written.nonEmpty && (written.exists(c => c.isDigit || CodeMarks.contains(c)) || named(word))
+    written.nonEmpty && (written
+      .exists(c => c.isDigit || CodeMarks.contains(c)) || named(written, first))
   }
 
   // Whether a word with a core is capitalized as a name.
-  private def named(word: Word): Boolean = {
-    val written = core(word)
-    written.drop(1).exists(_.isUpper) || (!word.first && written.head.isUpper)
-  }
+  private def named(core: String, first: Boolean): Boolean =
+    core.drop(1).exists(_.isUpper) || (!first && core.head.isUpper)
 
   // A word without the parentheses around it and a comma after it.
-  private def core(word: Word): String =
-    word.text.dropWhile(_ == '(').reverse.dropWhile(c => c == ')' || c == ',').reverse
+  private def core(word: String): String =
+    word.dropWhile(_ == '(').reverse.dropWhile(c => c == ')' || c == ',').reverse
 
   private val CodeMarks = "[]{}()|&#.=<>*$_`^?:"
 

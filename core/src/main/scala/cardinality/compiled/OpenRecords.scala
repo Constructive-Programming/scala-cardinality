@@ -28,14 +28,8 @@ import tastyquery.Types.*
   * members of all of them, a member they share counted once (`merged`). What keeps one from being
   * read keeps the intersection from being read, for the same reason.
   */
-private[compiled] object OpenRecords {
-
-  /** An open template and the type that names it: the part of an intersection written, or `this`.
-    */
-  type Part = (Type, ClassSymbol)
-
-  /** Varying members of a part: those no earlier part holds, and those one does. */
-  type Split = (List[Member], List[Member])
+final private[compiled] class OpenRecords(world: World)(using Context) {
+  import OpenRecords.*
 
   /** What a value of the parts holds, one class or the open templates of an intersection: the
     * product of their varying members, each once (`merged`), each read by `read` where it is
@@ -43,9 +37,9 @@ private[compiled] object OpenRecords {
     * bound, a method as its result raised to its parameters. What the reading does not take yet is
     * a reason.
     */
-  def held(world: World, parts: List[Part], fixed: Map[String, Held] = Map.empty)(
+  def held(parts: List[Part], fixed: Map[String, Held] = Map.empty)(
       read: (Type, Symbol, Map[Symbol, Held]) => Either[String, Held]
-  )(using Context): Either[String, Held] = {
+  ): Either[String, Held] = {
     val bound: Map[Symbol, Held] = parts
       .flatMap((_, c) => c :: World.ancestors(c))
       .flatMap(_.declarations)
@@ -53,7 +47,7 @@ private[compiled] object OpenRecords {
         case t: TypeMemberSymbol if fixed.contains(t.name.toString) => t -> fixed(t.name.toString)
       }
       .toMap
-    merged(world, parts, fixed.keySet).flatMap(monomorphic(parts, _)) match {
+    merged(parts, fixed.keySet).flatMap(monomorphic(parts, _)) match {
       case Left(why) =>
         Right(Held(EffectiveOmega, List(Unbound.Refusal(s"${TastyFrontEnd.Uncovered}: $why"))))
       case Right(varied) =>
@@ -82,20 +76,16 @@ private[compiled] object OpenRecords {
     * `Left` is what keeps a part or the merge from being read (`merged`), never the model's
     * refusal.
     */
-  def shared(world: World, parts: List[Part])(using
-      Context
-  ): Either[String, List[Split]] =
-    merged(world, parts, Set.empty).map { read =>
+  def shared(parts: List[Part]): Either[String, List[Split]] =
+    merged(parts, Set.empty).map { read =>
       val names = read.flatMap(_._2).map(_.name).toSet
       read.map((own, again) => (own.filter(m => names(m.name)), again))
     }
 
   // The varying members of each part: those no earlier part holds, and those the value holds
   // elsewhere, in an earlier part or as code (`meet`). Any two parts are compared.
-  private def merged(world: World, parts: List[Part], fixed: Set[String])(using
-      Context
-  ): Either[String, List[Split]] =
-    Traversals.sequence(parts.map(members(world, _, fixed))).flatMap { views =>
+  private def merged(parts: List[Part], fixed: Set[String]): Either[String, List[Split]] =
+    Traversals.sequence(parts.map(members(_, fixed))).flatMap { views =>
       val pairs = views.zipWithIndex.combinations(2).toList.flatMap { pair =>
         val List((left, i), (right, j)) = pair: @unchecked
         val named = right.seen.groupBy(_.name)
@@ -117,74 +107,66 @@ private[compiled] object OpenRecords {
 
   private enum Side { case Left, Right }
 
-  // How two members of one name in two parts are related in a value of both: two overloads, or one
-  // member, which is the one of any side of `as`.
-  private enum Relation {
-    case Overloads
-    case One(as: Set[Side])
-  }
-
   // The side of two members of one name that holds nothing of its own in a value of both, if any: a
   // member that varies on one side is held where the other side's is the value's. One that nothing
   // overrides on that other side is the same code in every value, so it varies nowhere. A `Left`
   // where a value of both would have to override code, or where the two are not told.
-  private def meet(a: Seen, b: Seen)(using Context): Either[String, Option[Side]] =
-    (relation(a, b) match {
-      case Some(Relation.One(as)) if a.varies || b.varies =>
-        if (b.varies && as(Side.Left)) Some(Some(Side.Right))
-        else Option.when(a.varies && as(Side.Right))(Some(Side.Left))
-      case Some(Relation.One(as)) if as.isEmpty => None
-      case found                                => found.map(_ => None)
-    }).toRight(s"an intersection whose parts declare a member apart: ${a.m.name}")
+  private def meet(a: Seen, b: Seen): Either[String, Option[Side]] =
+    one(a, b) match {
+      case Some(as) if b.varies && as(Side.Left)                 => Right(Some(Side.Right))
+      case Some(as) if a.varies && as(Side.Right)                => Right(Some(Side.Left))
+      case Some(as) if as.isEmpty || List(a, b).exists(_.varies) =>
+        Left(s"an intersection whose parts declare a member apart: ${a.m.name}")
+      case _ => Right(None)
+    }
 
-  private def relation(a: Seen, b: Seen)(using Context): Option[Relation] =
-    if (a.m == b.m || a.settles(b)) Some(Relation.One(Side.values.toSet))
+  // The sides whose member two of one name are in a value of both, where they are one member: none
+  // where that is not told. `None` where they are two overloads.
+  private def one(a: Seen, b: Seen): Option[Set[Side]] =
+    if (a.m == b.m || a.settles(b)) Some(Side.values.toSet)
     else
-      for {
-        x <- a.signature
-        y <- b.signature.map(over(_, x))
-        found <-
-          if (sameInputs(x, y))
-            Option.when(x.parameters.isEmpty == y.parameters.isEmpty)(
-              Relation.One(
-                Set(Side.Left).filter(_ => a.standsFor(b) && x.result.isSubType(y.result)) ++
-                  Set(Side.Right).filter(_ => b.standsFor(a) && y.result.isSubType(x.result))
-              )
-            )
-          else Option.when(a.m.signedName != b.m.signedName)(Relation.Overloads)
-      } yield found
+      a.signature.zip(b.signature).map((x, y) => x -> over(y, x)) match {
+        case Some((x, y)) if !sameInputs(x, y) =>
+          Option.when(a.m.signedName == b.m.signedName)(Set.empty)
+        case Some((x, y)) if x.parameters.isEmpty == y.parameters.isEmpty =>
+          Some(
+            Set(Side.Left).filter(_ => a.standsFor(b) && x.result.isSubType(y.result)) ++
+              Set(Side.Right).filter(_ => b.standsFor(a) && y.result.isSubType(x.result))
+          )
+        case _ => Some(Set.empty)
+      }
 
   // A member of a part, as an intersection meets it with another part's.
   final private case class Seen(view: View, m: TermSymbol) {
     def varies: Boolean = view.varying.exists(_.symbol == m)
 
-    def signature(using Context): Option[Signature] =
-      OpenRecords.signature(view.part._2, m, view.part._1).toOption
+    def signature: Option[Signature] =
+      OpenRecords.this.signature(view.part._2, m, view.part._1).toOption
 
     // Whether neither varies and one overrides the other: code, whatever they take.
-    def settles(other: Seen)(using Context): Boolean =
+    def settles(other: Seen): Boolean =
       !varies && !other.varies && (extending(other) || other.extending(this))
 
     // Whether a value with both members may have this one for the other: it overrides or implements
     // it, or some class of the program overrides each.
-    def standsFor(other: Seen)(using Context): Boolean =
+    def standsFor(other: Seen): Boolean =
       Receivers.abstractLike(other.m) || extending(other) || varies && other.varies
 
-    private def extending(other: Seen)(using Context): Boolean =
+    private def extending(other: Seen): Boolean =
       m.owner.asClass.isSubClass(other.m.owner.asClass)
 
   }
 
   // Whether two members, the second over the type parameters of the first, take the same: type
   // parameters of the same bounds, and the same parameters.
-  private def sameInputs(a: Signature, b: Signature)(using Context): Boolean =
+  private def sameInputs(a: Signature, b: Signature): Boolean =
     bounds(a, a).size == bounds(b, a).size && a.inputs.sizeIs == b.inputs.size &&
       bounds(a, a).lazyZip(bounds(b, a)).forall { (x, y) =>
         x.low.isSameType(y.low) && x.high.isSameType(y.high)
       } && a.inputs.lazyZip(b.inputs).forall(_.isSameType(_))
 
   // The bounds a signature's type parameters declare, over those of `a` where it has as many.
-  private def bounds(s: Signature, a: Signature)(using Context): List[TypeBounds] =
+  private def bounds(s: Signature, a: Signature): List[TypeBounds] =
     s.binders.toList.flatMap { q =>
       a.binders
         .filter(_.paramNames.sizeIs == q.paramNames.size)
@@ -192,7 +174,7 @@ private[compiled] object OpenRecords {
     }
 
   // A signature over the type parameters of another that has as many.
-  private def over(b: Signature, a: Signature)(using Context): Signature =
+  private def over(b: Signature, a: Signature): Signature =
     a.binders
       .zip(b.binders)
       .filter((p, q) => p.paramNames.sizeIs == q.paramNames.size)
@@ -212,13 +194,14 @@ private[compiled] object OpenRecords {
     * type (`Optic[…] { type X = Xo }`): a class of the module, or one of a dependency read by its
     * declaration outside a value row, as `Stored` reads a class reference.
     */
-  def refined(world: World, refined: RefinedType, value: Boolean)(using
-      Context
+  def refined(
+      refined: RefinedType,
+      value: Boolean
   ): Option[(ClassSymbol, List[TypeOrWildcard], Map[String, Type])] =
     chain(refined, Map.empty) match {
       case (World.Named(ref, arguments), fixed) if fixed.nonEmpty =>
         ref.optSymbol.collect {
-          case c: ClassSymbol if readable(world, c, arguments.size, value) => (c, arguments, fixed)
+          case c: ClassSymbol if readable(c, arguments.size, value) => (c, arguments, fixed)
         }
       case _ => None
     }
@@ -233,32 +216,16 @@ private[compiled] object OpenRecords {
     case other          => (other, fixed)
   }
 
-  private def readable(world: World, c: ClassSymbol, arity: Int, value: Boolean): Boolean =
+  private def readable(c: ClassSymbol, arity: Int, value: Boolean): Boolean =
     c.isAbstractClass && !c.isEnum && !Shapes.isFamily(c) && c.typeParams.sizeIs == arity &&
       world.library(c).isEmpty && (world.ofModule(c) || world.readByDeclaration(c) && !value)
-
-  /** A member's parameters (none for a value) and its result, over type parameters of its own. */
-  final case class Signature(
-      parameters: Option[List[Type]],
-      result: Type,
-      binders: Option[PolyType] = None
-  ) {
-    def inputs: List[Type] = parameters.toList.flatten
-  }
-
-  /** A member that varies, as its class sees it and as the part written does. */
-  final case class Member(symbol: TermSymbol, inside: Signature, written: Signature) {
-    def name: String = symbol.name.toString
-  }
 
   // A part, its members that observe a value, and those of them that vary, read.
   final private case class View(part: Part, seen: List[TermSymbol], varying: List[Member])
 
   // The members of a class that observe a value, and those of them that vary, read.
-  private def members(world: World, part: Part, fixed: Set[String])(using
-      Context
-  ): Either[String, View] = {
-    val (as, c) = part
+  private def members(part: Part, fixed: Set[String]): Either[String, View] = {
+    val c = part._2
     val line = c :: World.ancestors(c)
     def refused(left: Boolean, what: => String) =
       Either.cond(!left, (), s"open class $what: ${c.displayFullName}")
@@ -281,25 +248,20 @@ private[compiled] object OpenRecords {
         .map(name => s"open class with an abstract type member: ${c.name}.$name")
         .toLeft(())
       seen = terms(line, c)
-      varying <- Traversals.sequence(seen.map(varies(world, c, _)))
+      varying <- Traversals.sequence(seen.map(varies(c, _)))
       read <- Traversals.sequence(varying.flatten.map { m =>
-        for {
-          inside <- signature(c, m, c.thisType)
-          written <- signature(c, m, as)
-        } yield Member(m, inside, written)
+        signature(c, m, c.thisType).map(Member(m, _))
       })
     } yield View(part, seen, read)
   }
 
   // The public field a constructor parameter of a class is, if it is one.
-  private def field(c: ClassSymbol, name: TermName)(using Context): Option[TermSymbol] =
+  private def field(c: ClassSymbol, name: TermName): Option[TermSymbol] =
     c.getDecl(name).collect { case f: TermSymbol if f.isParamAccessor && f.isPublic => f }
 
   // A member a subclass supplies: an abstract one, a public field of the constructor it calls, or a
   // concrete one a supplied template overrides.
-  private def varies(world: World, c: ClassSymbol, m: TermSymbol)(using
-      Context
-  ): Either[String, Option[TermSymbol]] =
+  private def varies(c: ClassSymbol, m: TermSymbol): Either[String, Option[TermSymbol]] =
     world.overriding(c, m) match {
       case _ if m.isAbstractMember || Receivers.deferred(m) => Right(Some(m))
       case _ if m.owner == c && m.isParamAccessor           => Right(Some(m))
@@ -312,7 +274,7 @@ private[compiled] object OpenRecords {
   // The term members of the class and its ancestors as the class sees them, each once, that
   // observe a value: no constructor, synthetic member, setter (a `var` is read as a `val`), `super`
   // accessor, object or member every value has.
-  private def terms(line: List[ClassSymbol], c: ClassSymbol)(using Context): List[TermSymbol] =
+  private def terms(line: List[ClassSymbol], c: ClassSymbol): List[TermSymbol] =
     line
       .flatMap(_.declarations)
       .collect { case m: TermSymbol => Receivers.resolved(m, c) }
@@ -324,7 +286,7 @@ private[compiled] object OpenRecords {
       }
 
   // A type member no alias in the class's line fixes.
-  private def abstractType(c: ClassSymbol, t: TypeMemberSymbol)(using Context): Boolean =
+  private def abstractType(c: ClassSymbol, t: TypeMemberSymbol): Boolean =
     Receivers.resolved(t, c) match {
       case seen: TypeMemberSymbol =>
         seen.typeDef.isInstanceOf[TypeMemberDefinition.AbstractType]
@@ -332,9 +294,7 @@ private[compiled] object OpenRecords {
     }
 
   // A member's signature as `as`, the class's own type or one that names it, sees it.
-  private def signature(c: ClassSymbol, m: TermSymbol, as: Type)(using
-      Context
-  ): Either[String, Signature] = {
+  private def signature(c: ClassSymbol, m: TermSymbol, as: Type): Either[String, Signature] = {
     val name = s"${c.name}.${m.name}"
     if (!m.isPublic) Left(s"open class with a member hidden at a use site: $name")
     else if (m.isInline) Left(s"open class with an inline member: $name")
@@ -350,6 +310,31 @@ private[compiled] object OpenRecords {
     case method: MethodType => clauses(method.resultType, read ++ method.paramTypes)
     case _: PolyType        => None
     case result: Type       => Some(Signature(Some(read), result))
+  }
+
+}
+
+private[compiled] object OpenRecords {
+
+  /** An open template and the type that names it: the part of an intersection written, or `this`.
+    */
+  type Part = (Type, ClassSymbol)
+
+  /** Varying members of a part: those no earlier part holds, and those one does. */
+  type Split = (List[Member], List[Member])
+
+  /** A member's parameters (none for a value) and its result, over type parameters of its own. */
+  final case class Signature(
+      parameters: Option[List[Type]],
+      result: Type,
+      binders: Option[PolyType] = None
+  ) {
+    def inputs: List[Type] = parameters.toList.flatten
+  }
+
+  /** A member that varies, as its class sees it. */
+  final case class Member(symbol: TermSymbol, inside: Signature) {
+    def name: String = symbol.name.toString
   }
 
 }

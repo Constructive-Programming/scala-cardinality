@@ -22,7 +22,7 @@ import tastyquery.Types.*
   * Each class and type is read by `stored`.
   */
 final private[compiled] class Systems(stored: Stored)(using Context) {
-  import Equations.{given, *}
+  import Equations.*
   import Stored.Env
   import stored.{built, cases, each, expand, fields, of}
 
@@ -44,7 +44,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
       reading: Env => Either[String, Held],
       cut: Set[(Instance, Instance)] = Set.empty
   ): Either[String, Held] = {
-    val like = env.copy(system = Some(Values(cut = cut)))
+    val like = env.copy(system = Some(Solving(cut = cut)))
     for {
       root <- reading(like)
       found <- discover(like, root)
@@ -86,17 +86,19 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
       reading: Env => Either[String, Held],
       reached: Reached
   ): Either[String, Held] = {
-    val key = (reached.found.keySet, env.isValue, env.observer, blank(env).cut, Estimates.mode)
+    val key = (reached.found.keySet, env.isValue, env.observer, solving(env).cut, Estimates.mode)
     val (fixed, entries) = fixpoints
       .getOrElseUpdate(key, Estimates.recording(fixpoint(env, reached)))
     Estimates.replay(entries)
     for {
       (values, all) <- fixed
-      read <- reading(env.copy(system = Some(values)))
+      read <- reading(env.copy(system = Some(solving(env).copy(values = values))))
     } yield read
       .copy(size = self.filter(reached.found.contains).fold(read.size)(values.value))
       .joined(all)
   }
+
+  private type Values = Fixpoint.Values[Instance]
 
   // The fixed points solved, each with what it logs: many rows reach one system. Its classes and
   // how each is read settle it, whichever row reaches it.
@@ -118,7 +120,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
       eqs = keys.map(k =>
         k -> ((values: Values) => settled(equation(env)(values)(k), NothingSize)(_.size))
       )
-      values = Fixpoint.solve(eqs, blank(env), nu, reached.reaches)
+      values = Fixpoint.solve(eqs, nu, reached.reaches)
       _ <- keys
         .collectFirst {
           case k if values.blocked.contains(k) => values.blocked(k).about(k.cls.displayFullName)
@@ -135,15 +137,14 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
     } yield values -> all.map(_._2)
   }
 
-  // A system's empty values, as every reading of it starts.
-  private def blank(like: Env): Values = Values(cut = like.system.fold(Set.empty)(_.cut))
+  private def solving(env: Env): Solving = env.system.getOrElse(Solving())
 
   type Found = Either[String, Map[Instance, Held]]
 
   // A class's equation, read as the system's reading (`like`) is: for a value row (`isValue`) or a
   // definition's, for an observer or not.
   private def equation(like: Env)(values: Values)(k: Instance): Either[String, Held] = {
-    val own = Some(values.copy(reader = Some(k)))
+    val own = Some(solving(like).copy(values = values, reader = Some(k)))
     expand(
       k.cls,
       k.arguments,
@@ -163,7 +164,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
     else if (found.keys.count(_.cls == k.cls) >= Equations.Instantiations)
       Left(s"a class a system reads with ever new type arguments: ${k.cls.displayFullName}")
     else
-      equation(like)(blank(like))(k)
+      equation(like)(Fixpoint.Values())(k)
         .flatMap(held => discover(like, held, found.updated(k, held)))
 
   // What the ν completion reads of a system (`Fixpoint.Lazy`): each concrete class's and enum's
@@ -171,14 +172,14 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   private def lazily(
       found: Map[Instance, Held],
       like: Env
-  ): Either[String, Fixpoint.Lazy[Instance, Values]] =
+  ): Either[String, Fixpoint.Lazy[Instance]] =
     Traversals.sequence(found.keys.toList.map(k => constructors(k, like).map(k -> _))).map {
       owned =>
         val arms = owned.collect { case (k, Some(arms)) => k -> arms }.toMap
         Fixpoint.Lazy(
           // A class its equation reads as one value continues no cycle there.
           arms = arms.map((k, fields) =>
-            k -> fields.map(arm(found.keySet.filterNot(to => blank(like).cut(k -> to))))
+            k -> fields.map(arm(found.keySet.filterNot(to => solving(like).cut(k -> to))))
           ),
           parents = found.collect { case (k, held) if !arms.contains(k) => k -> held.refs.toList }
         )
@@ -195,7 +196,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
         k.cls.typeParams.zip(k.arguments).toMap,
         k.cls,
         observer = like.observer,
-        system = Some(blank(like).copy(reader = Some(k)))
+        system = Some(solving(like).copy(reader = Some(k)))
       )
       if (World.isEnumClass(k.cls))
         cases(tree, inside).map(found => Some(found.map(_.fold(Nil -> inside)(fields.tupled))))
@@ -207,7 +208,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   private def arm(keys: Set[Instance])(
       types: List[Type],
       env: Env
-  ): Fixpoint.Arm[Instance, Values] = {
+  ): Fixpoint.Arm[Instance] = {
     val classified = types.map(tpe => tpe -> continuation(tpe, env, keys))
     val rest = classified.collect { case (tpe, None) => tpe }
     val (names, deferred) = Fixpoint.joined(rest.map(mentions(_, env)))
@@ -245,7 +246,7 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
       tpe: Type,
       env: Env,
       keys: Set[Instance]
-  ): Option[Fixpoint.Continuation[Instance, Values]] = {
+  ): Option[Fixpoint.Continuation[Instance]] = {
     import Fixpoint.Continuation.Kind
     def instance(t: Type) = t match {
       case World.Named(ref, Nil) =>
@@ -272,8 +273,8 @@ final private[compiled] class Systems(stored: Stored)(using Context) {
   }
 
   private def sized(types: List[Type], env: Env)(values: Values): Size = {
-    val own = values.copy(reader = env.system.flatMap(_.reader))
-    settled(each(types, env.copy(system = Some(own))), NothingSize)(Algebra.product(_).size)
+    val own = env.copy(system = Some(solving(env).copy(values = values)))
+    settled(each(types, own), NothingSize)(Algebra.product(_).size)
   }
 
   private def names(tpe: Type, env: Env): Set[Instance] =

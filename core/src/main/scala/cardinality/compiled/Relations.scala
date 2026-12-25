@@ -23,6 +23,8 @@ final private[compiled] class Relations(
   import Shapes.Env
   import Unread.{Refused, Uncovered}
 
+  private val records = new OpenRecords(world)
+
   // A union read as the tagged sum of its alternatives, where one exists (sums,
   // docs/site/arithmetic/counting-methods.md). Type equalities first, by the compiler's subtyping: an
   // alternative below another is that one (one class spelled twice, `Null` below a reference type),
@@ -120,7 +122,7 @@ final private[compiled] class Relations(
       read: List[Shape],
       env: Env
   ): Either[Unread, Shape] =
-    OpenRecords.shared(world, parts).left.map(Uncovered(_)).flatMap { shared =>
+    records.shared(parts).left.map(Uncovered(_)).flatMap { shared =>
       Traversals
         .sequence(read.lazyZip(parts).lazyZip(shared).map {
           case (record, (tpe, c), (own, again)) =>

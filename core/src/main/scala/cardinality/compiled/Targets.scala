@@ -113,7 +113,7 @@ final private class Targets(source: Source, trees: List[ClassDef])(using Context
     else if (symbol.isModuleClass) template(c, path :+ segment(c, isGiven(c), name))
     else if (!entryClass(c)) {
       val inside = path :+ segment(c, isGiven(c), name)
-      if (constructed(c)) methods += Method(inside :+ Init, c, c.rhs.constr, "constructor")
+      if (constructed(c)) methods += Method(inside :+ Init, c)
       template(c, inside)
     }
   }
@@ -178,7 +178,7 @@ final private class Targets(source: Source, trees: List[ClassDef])(using Context
   private def valDef(v: ValDef, path: List[String], local: Boolean): Unit =
     if (member(v)) {
       val inside = path :+ segment(v, v.symbol.isGivenOrUsing, v.name.toString)
-      methods += Method(inside, v, v, if (v.rhs.isEmpty) "declaration" else "method")
+      methods += Method(inside, v)
       v.rhs.foreach(body(_, inside))
     } else if (local || !written(v)) v.rhs.foreach(walk(_, path))
 
@@ -194,7 +194,7 @@ final private class Targets(source: Source, trees: List[ClassDef])(using Context
     if (d.name == nme.Constructor) secondary(d, path)
     else {
       val inside = path ++ extensionGroup(d) :+ segment(d, d.symbol.isGivenOrUsing, d.name.toString)
-      methods += Method(inside, d, d, if (d.rhs.isEmpty) "declaration" else "method")
+      methods += Method(inside, d)
       // The compiler ascribes an inline method's body with its declared type.
       d.rhs.foreach {
         case Typed(ascribed, _) if d.symbol.isInline => body(ascribed, inside)
@@ -205,7 +205,7 @@ final private class Targets(source: Source, trees: List[ClassDef])(using Context
   // A secondary constructor: a row named like the class's own, its body's definitions under
   // `<init#k>`.
   private def secondary(d: DefDef, path: List[String]): Unit = {
-    methods += Method(path :+ Init, d, d, "method")
+    methods += Method(path :+ Init, d)
     d.rhs.foreach(body(_, path :+ opened(path, "init")))
   }
 
@@ -355,16 +355,22 @@ private[compiled] object Targets {
 
   val Init = "<init>"
 
-  /** A method row: its owners' path, the tree its line and signature are read from, and the
-    * definition measured (a class's row measures its primary constructor).
-    */
-  final case class Method(
-      path: List[String],
-      shown: ValOrDefDef | ClassDef,
-      measured: ValOrDefDef,
-      kind: String
-  ) {
+  /** A method row: its owners' path, and the tree its line and signature are read from. */
+  final case class Method(path: List[String], shown: ValOrDefDef | ClassDef) {
     def name: String = path.mkString(".")
+
+    /** The definition measured, a class's row its primary constructor, and what the row calls it.
+      */
+    def measured: ValOrDefDef = shown match {
+      case c: ClassDef    => c.rhs.constr
+      case d: ValOrDefDef => d
+    }
+
+    def kind: String = shown match {
+      case _: ClassDef    => "constructor"
+      case d: ValOrDefDef => if (World.rhs(d).isEmpty) "declaration" else "method"
+    }
+
   }
 
   /** A definition row: its name, kind and type parameters, and its tree. */

@@ -55,10 +55,11 @@ import tastyquery.Types.*
   * class of a dependency or of an enum with parameters and a value case.
   */
 final private[compiled] class Stored(world: World)(using Context) {
-  import Equations.{variable, Instance, Values}
+  import Equations.{variable, Instance, Solving}
   import Stored.{Env, Row}
 
   private val systems = new Systems(this)
+  private val records = new OpenRecords(world)
   import systems.solved
 
   /** The row of a definition. A size it shows that is only an upper bound of its count
@@ -196,8 +197,8 @@ final private[compiled] class Stored(world: World)(using Context) {
 
   /** Whether a position of a class's constructor reaches the class again, through every field. */
   def recursive(tree: ClassDef, tpe: Type): Boolean = {
-    val env = positionEnv(tree)
-    of(tpe, env.copy(system = Some(Values()))).toOption
+    val env = positionEnv(tree).copy(system = Some(Solving()))
+    of(tpe, env).toOption
       .exists(root => systems.discover(env, root).exists(_.keySet.exists(_.cls == tree.symbol)))
   }
 
@@ -522,8 +523,8 @@ final private[compiled] class Stored(world: World)(using Context) {
       Left(s"a function type refined by its apply: ${refined.showBasic}")
     // Read once, outside a system, with those members bound.
     case _ =>
-      OpenRecords
-        .refined(world, refined, env.isValue)
+      records
+        .refined(refined, env.isValue)
         .filter((c, _, _) => env.system.isEmpty && !env.visiting(c))
         .fold(of(refined.parent, env).map(_.copy(undecided = true))) { (c, arguments, fixed) =>
           for {
@@ -570,7 +571,7 @@ final private[compiled] class Stored(world: World)(using Context) {
       inside: Env,
       fixed: Map[String, Held] = Map.empty
   ) =
-    OpenRecords.held(world, parts, fixed)((tpe, owner, members) =>
+    records.held(parts, fixed)((tpe, owner, members) =>
       of(tpe, inside.copy(binders = inside.binders ++ members, site = owner))
     )
 
@@ -736,9 +737,9 @@ final private[compiled] class Stored(world: World)(using Context) {
 
   private def concrete(c: ClassSymbol, arguments: List[Held], env: Env): Either[String, Held] =
     for {
-      held <- env.system.fold(expand(c, arguments, env))(values =>
+      held <- env.system.fold(expand(c, arguments, env))(system =>
         if (inPlace(c, arguments, env)) expand(c, arguments, env)
-        else variable(c, arguments)(values)
+        else variable(c, arguments)(system)
       )
       thrown <- if (env.isValue) undecided(c) else Right(false)
     } yield held.copy(undecided = held.undecided || thrown)
@@ -806,7 +807,7 @@ private[compiled] object Stored {
       isValue: Boolean = false,
       input: Boolean = false,
       observer: Option[Symbol] = None,
-      system: Option[Equations.Values] = None,
+      system: Option[Equations.Solving] = None,
       written: Map[Symbol, (Type, Env)] = Map.empty
   )
 

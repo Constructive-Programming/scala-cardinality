@@ -13,22 +13,7 @@ class FixpointSpec extends Specification {
     a parent's children past a byte are counted, not wrapped  $wide
   """
 
-  final private case class Values(sizes: Map[String, Size], blocked: Set[String])
-
-  private given Store[String, Values] with {
-
-    extension (values: Values) {
-      def value(name: String): Size = values.sizes.getOrElse(name, NothingSize)
-
-      def withValues(more: Iterable[(String, Size)]): Values =
-        values.copy(sizes = values.sizes ++ more)
-
-      def withBlocked(more: Iterable[(String, Blocked)]): Values =
-        values.copy(blocked = values.blocked ++ more.map(_._1))
-
-    }
-
-  }
+  private type Values = Fixpoint.Values[String]
 
   // `sealed trait P` with `n` children `final class Ci(t: => P) extends P`: P = Σ Ci, and each Ci
   // holds a `P` by name, so it demands nothing (its equation reads P, μ 0 from the empty type).
@@ -36,7 +21,7 @@ class FixpointSpec extends Specification {
     val children = List.tabulate(n)(i => s"C$i")
     val eqs = ("P" -> ((v: Values) => children.map(v.value).foldLeft(NothingSize)(_ + _))) ::
       children.map(c => c -> ((v: Values) => v.value("P")))
-    val edge = Fixpoint.Continuation[String, Values](
+    val edge = Fixpoint.Continuation[String](
       "P",
       Fixpoint.Continuation.Kind.Deterministic,
       _.value("P"),
@@ -48,7 +33,7 @@ class FixpointSpec extends Specification {
       parents = Map("P" -> children)
     )
     val deps = Map("P" -> children.toSet) ++ children.map(_ -> Set("P"))
-    Fixpoint.solve(eqs, Values(Map.empty, Set.empty), nu, Fixpoint.reaches(deps))
+    Fixpoint.solve(eqs, nu, Fixpoint.reaches(deps))
   }
 
   // Each lap picks one of the n children, and a child's one hole holds no label of its own: the
@@ -59,7 +44,7 @@ class FixpointSpec extends Specification {
   private def wide =
     List(2, 127, 128, 256).map { n =>
       val solved = family(n)
-      (solved.value("P").render, solved.value(s"C${n - 1}").render, solved.blocked)
+      (solved.value("P").render, solved.value(s"C${n - 1}").render, solved.blocked.keySet)
     } === List.fill(4)(("ω", "ω", Set.empty[String]))
 
 }

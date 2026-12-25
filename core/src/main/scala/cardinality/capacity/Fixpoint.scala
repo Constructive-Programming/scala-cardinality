@@ -6,31 +6,31 @@ import cardinality.types.Graphs
 
 // The fixed point a system of stored-size equations is solved by: Kleene iteration with widening,
 // and the coinductive completion of lazy cycles (docs/site/arithmetic/counting-data.md §8). It knows definitions
-// only as keys `K` and their values only through a store `S`; what a definition is, and how its
-// fields are classified, is `compiled.Stored`'s (its recursion) over the compiled trees.
-
-/** Where a system's values are kept: read, written, and the definitions marked blocked. */
-private[cardinality] trait Store[K, S] {
-
-  extension (store: S) {
-    def value(name: K): Size
-    def withValues(values: Iterable[(K, Size)]): S
-    def withBlocked(blocked: Iterable[(K, Blocked)]): S
-  }
-
-}
-
+// only as keys `K`; what a definition is, and how its fields are classified, is `compiled.Stored`'s
+// (its recursion) over the compiled trees.
 private[cardinality] object Fixpoint {
+
+  /** A system's values so far, 0 where there is none yet, and the definitions left blocked. */
+  final case class Values[K](
+      sizes: Map[K, Size] = Map.empty[K, Size],
+      blocked: Map[K, Blocked] = Map.empty[K, Blocked]
+  ) {
+    def value(name: K): Size = sizes.getOrElse(name, NothingSize)
+
+    def withValues(more: Iterable[(K, Size)]): Values[K] = copy(sizes = sizes ++ more)
+
+    def withBlocked(more: Iterable[(K, Blocked)]): Values[K] = copy(blocked = blocked ++ more)
+  }
 
   /** A field a constructor never demands on the way to building its value, naming a definition of
     * the system (`target`): its size at given values of the definitions (off the cycle, or held
     * beside another hole), and its function domain.
     */
-  final case class Continuation[K, S](
+  final case class Continuation[K](
       target: K,
       kind: Continuation.Kind,
-      size: S => Size,
-      domain: S => Size
+      size: Values[K] => Size,
+      domain: Values[K] => Size
   )
 
   object Continuation {
@@ -47,9 +47,9 @@ private[cardinality] object Fixpoint {
     * definitions they name where the constructor demands them (`names`) and those they name only
     * under a by-name type or a function's result (`deferred`: `p: (Boolean, () => X)`).
     */
-  final case class Arm[K, S](
-      continuations: List[Continuation[K, S]],
-      rest: S => Size,
+  final case class Arm[K](
+      continuations: List[Continuation[K]],
+      rest: Values[K] => Size,
       names: Set[K],
       deferred: Set[K]
   )
@@ -61,24 +61,26 @@ private[cardinality] object Fixpoint {
   /** What the ν completion reads: each definition's constructors, and the sealed parents with their
     * children.
     */
-  final case class Lazy[K, S](arms: Map[K, List[Arm[K, S]]], parents: Map[K, List[K]])
+  final case class Lazy[K](arms: Map[K, List[Arm[K]]], parents: Map[K, List[K]])
 
-  /** Solves a system of equations whose dependency graph is read (`reaches`), from the store
-    * `empty`: the least fixed point, then the ν completion of the lazy cycles; the definitions left
-    * on a lazy cycle it did not complete are blocked.
+  /** Solves a system of equations whose dependency graph is read (`reaches`): the least fixed
+    * point, then the ν completion of the lazy cycles; the definitions left on a lazy cycle it did
+    * not complete are blocked.
     */
-  def solve[K, S](eqs: List[(K, S => Size)], empty: S, nu: Lazy[K, S], reaches: Map[K, Set[K]])(
-      using Store[K, S]
-  ): S = {
+  def solve[K](
+      eqs: List[(K, Values[K] => Size)],
+      nu: Lazy[K],
+      reaches: Map[K, Set[K]]
+  ): Values[K] = {
     val groups = new Kleene.Groups(eqs.map(_._1), (k: K) => reaches.getOrElse(k, Set.empty))
-    val mu = iterate(eqs, groups, empty, frozen = Set.empty)
+    val mu = iterate(eqs, groups, Values(), frozen = Set.empty)
     // A definition between the cycle's nodes (one that reaches a node without being one) is read
     // again from the values a lap reads the nodes at.
     val nodes = nu.arms.keySet ++ nu.parents.keySet
     val between = eqs.map(_._1).filter { k =>
       !nodes(k) && reaches.getOrElse(k, Set.empty).exists(nodes)
     }
-    val read = iterate(eqs, groups, _: S, eqs.map(_._1).toSet -- between)
+    val read = iterate(eqs, groups, _: Values[K], eqs.map(_._1).toSet -- between)
     val (cycles, closed, readable) = cycleGroups(nu, mu, read)
     val completed = cycles.flatten.toSet
     // What each definition names where its constructor does not demand it (a strict `Option[X]`
@@ -97,7 +99,7 @@ private[cardinality] object Fixpoint {
     // all the way down.
     // `around(group)` keeps the other completed cycles and re-derives the rest, the group's own
     // nodes from the empty type.
-    val around = (group: Set[K]) => iterate(eqs, groups, _: S, completed -- group)
+    val around = (group: Set[K]) => iterate(eqs, groups, _: Values[K], completed -- group)
     val settled =
       if (cycles.isEmpty) mu
       else around(Set.empty)(greatestFixpoint(readable, cycles, mu, read, around))
@@ -116,12 +118,12 @@ private[cardinality] object Fixpoint {
   // around a settled cycle. A name still growing after the budget is on a cycle neither the graph
   // nor positivity saw, or one whose growth did not settle: blocked, so every read of it is a
   // reason, never the number.
-  private def iterate[K, S](
-      eqs: List[(K, S => Size)],
+  private def iterate[K](
+      eqs: List[(K, Values[K] => Size)],
       groups: Kleene.Groups[K],
-      base: S,
+      base: Values[K],
       frozen: Set[K]
-  )(using Store[K, S]): S = {
+  ): Values[K] = {
     val seeded =
       base.withValues(eqs.collect {
         case (name, _) if !frozen(name) => name -> (NothingSize: Size)
@@ -182,19 +184,19 @@ private[cardinality] object Fixpoint {
   // consume another cycle's ν, even through a sum's arm or a definition outside both (`Pt = Pa +
   // Pb` with `Pb` an endless stream: μ 0, ν ω), so the environment is refined until stable,
   // within a budget that only guards the loop.
-  private def greatestFixpoint[K, S](
-      nu: Lazy[K, S],
+  private def greatestFixpoint[K](
+      nu: Lazy[K],
       groups: List[Set[K]],
-      mu: S,
-      read: S => S,
-      around: Set[K] => S => S
-  )(using Store[K, S]): S = {
+      mu: Values[K],
+      read: Values[K] => Values[K],
+      around: Set[K] => Values[K] => Values[K]
+  ): Values[K] = {
     // Cycles consume each other without a loop (a loop would join them), so a round settles at
     // least one more level of that order: the budget is a guard, not a semantic.
     val budget = groups.size * 4 + 8
 
     @tailrec
-    def refine(env: S, rounds: Int): S = {
+    def refine(env: Values[K], rounds: Int): Values[K] = {
       val next = groups.flatMap { group =>
         val scope = around(group)(env)
         val infinite = infiniteOf(nu, read, group, scope)
@@ -217,13 +219,13 @@ private[cardinality] object Fixpoint {
   }
 
   // A node's strict edges: the names its arms demand, or a sealed parent's children.
-  private def strictEdges[K, S](ctx: Lazy[K, S], name: K): Set[K] =
+  private def strictEdges[K](ctx: Lazy[K], name: K): Set[K] =
     ctx.parents.get(name).fold(named(ctx, name)(_.names))(_.toSet)
 
-  private def named[K, S](ctx: Lazy[K, S], name: K)(targets: Arm[K, S] => Set[K]): Set[K] =
+  private def named[K](ctx: Lazy[K], name: K)(targets: Arm[K] => Set[K]): Set[K] =
     ctx.arms.getOrElse(name, Nil).flatMap(targets).toSet
 
-  private def lazyTargets[K, S](arm: Arm[K, S]): Set[K] =
+  private def lazyTargets[K](arm: Arm[K]): Set[K] =
     arm.continuations.map(_.target).toSet ++ arm.deferred
 
   // The completed cycles, the nodes no lazy cycle leaves open (a completed one's, one on no lazy
@@ -233,9 +235,11 @@ private[cardinality] object Fixpoint {
   // the graph of every edge between the nodes that hold a value, with a lazy edge. A node read as
   // empty only because an arm names one of the nodes both strictly and lazily may hold one: a group
   // through it is not completed.
-  private def cycleGroups[K, S](nu: Lazy[K, S], mu: S, read: S => S)(using
-      Store[K, S]
-  ): (List[Set[K]], Set[K], Lazy[K, S]) = {
+  private def cycleGroups[K](
+      nu: Lazy[K],
+      mu: Values[K],
+      read: Values[K] => Values[K]
+  ): (List[Set[K]], Set[K], Lazy[K]) = {
     val nodes = nu.arms.keySet ++ nu.parents.keySet
     // Without a lazy edge nothing is completed, and no reading of the nodes is needed.
     val alive =
@@ -246,7 +250,7 @@ private[cardinality] object Fixpoint {
     // above every constant (a sum rounds to its widest summand: `Either[Int, Option[X]]`) and at ε₀
     // (an infinite factor absorbs a finite change). Under an empty factor nothing changes; a name all
     // three miss sits beside an infinite term of the fields at one, where the lap is infinite anyway.
-    def holds(arm: Arm[K, S])(n: K) = alive(n) && {
+    def holds(arm: Arm[K])(n: K) = alive(n) && {
       def at(size: Size) = arm.rest(read(held.withValues(List(n -> size))))
       val wide = (BigInt(1) << 40).max(arm.rest(held).finite.bits * 4)
       List(UnitSize, FiniteSize(wide), EffectiveEpsilon0).exists(at(_) != at(NothingSize))
@@ -282,8 +286,11 @@ private[cardinality] object Fixpoint {
   // The nodes that hold a value: one built in finitely many strict steps, each lazy edge tied to a
   // node that may hold one (a least fixed point of construction inside a greatest one of the
   // knots), or one with a finite value (μ).
-  private def inhabited[K, S](ctx: Lazy[K, S], nodes: Set[K], mu: S, read: S => S)(using
-      Store[K, S]
+  private def inhabited[K](
+      ctx: Lazy[K],
+      nodes: Set[K],
+      mu: Values[K],
+      read: Values[K] => Values[K]
   ): Set[K] = {
     def at(holds: K => Boolean) =
       read(mu.withValues(nodes.map(k => k -> (if (holds(k)) UnitSize else NothingSize))))
@@ -323,18 +330,21 @@ private[cardinality] object Fixpoint {
   // ε₀). The node's values grow with the infinite part, so the two are read together until they
   // settle. Holes alone are no choice: `Tt(l: => Tt, r: => Tt)` and `Nf(f: Int => Nf)` hold one
   // value, νX.X·X = 1.
-  private def infiniteOf[K, S](ctx: Lazy[K, S], read: S => S, group: Set[K], scope: S)(using
-      Store[K, S]
+  private def infiniteOf[K](
+      ctx: Lazy[K],
+      read: Values[K] => Values[K],
+      group: Set[K],
+      scope: Values[K]
   ): Size = {
     def at(value: K => Size) = read(scope.withValues(group.map(k => k -> value(k))))
     val one = at(_ => UnitSize)
-    def label(held: S, manyHoles: Boolean, arm: Arm[K, S]): Size = {
+    def label(held: Values[K], manyHoles: Boolean, arm: Arm[K]): Size = {
       val in = if (manyHoles) held else one
       arm.continuations.foldLeft(arm.rest(in)) { (s, edge) =>
         s * (if (group(edge.target) && !manyHoles) edge.domain(in) else edge.size(in))
       }
     }
-    def lap(held: S): Size =
+    def lap(held: Values[K]): Size =
       group.toList
         .map { name =>
           ctx.parents.get(name) match {
@@ -364,11 +374,11 @@ private[cardinality] object Fixpoint {
   // width grows with the cycle's at two widths far above its constants: by that width once per
   // hole (`(Int, () => X)`: one; `Option[() => X]`: one; `(() => X, () => X)`: two), and past the
   // finite tier for an exponent (`String => X`).
-  private def manyHoles[K, S](
-      arm: Arm[K, S],
+  private def manyHoles[K](
+      arm: Arm[K],
       group: Set[K],
-      at: (K => Size) => S,
-      one: S
+      at: (K => Size) => Values[K],
+      one: Values[K]
   ): Boolean = {
     val edges = arm.continuations
       .filter(c => group(c.target))
