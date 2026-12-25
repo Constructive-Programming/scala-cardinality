@@ -92,8 +92,8 @@ Entry shape:
   `Definition.instantiationDependent` matched `Unbound` cases and `Definition.open` used
   `isInstanceOf[Unbound.Open]`; both moved onto `Unbound`, and the object helpers delegate
   (`unbound.forall(_.instantiationDependent)`). Pass 3: `Count.atLeast(n)` replaces
-  `SequenceElimination.atLeastTwo` and the `DeferredInline` match; `Card.literalSize` replaces
-  `Count.sizeOf` and the `ClosedSpaces.ground` match; `Kinds.proper` replaces
+  `SequenceElimination.atLeastTwo` and the `DeferredInline` match; `Card.literalSize` (since
+  inlined) replaces `Count.sizeOf` and the `ClosedSpaces.ground` match; `Kinds.proper` replaces
   `Kinds.of(_) == Kind.Proper` at three sites. Pass 4: `Count.isZero` replaces the
   `Count.Finite(n) if n == 0` guards in `ViewSandwich` and `SequenceElimination`.
 
@@ -221,8 +221,18 @@ Entry shape:
 - Signal (M): rows turn `?` with "a callable produces a value its bound views as a structural type"
   after two classes start to share one generic algebra.
 - Cause: `V <: Trait[C]` beside a function that returns a `V`: the solver does not read it.
-- Boundary: the rows are lost to the measurement, not worse code. Say so in the baseline note.
-- Evidence: 2026-12-25, `Tiers.Algebra[V <: Tiered[C], C]`, 13 → 33 rows `?`.
+- Fix: one class over the parameter (`Tiered[C]`) and no bounded parameter, where the classes that
+  share the algebra differ in nothing else (S9). Otherwise the rows are lost to the measurement, not
+  worse code: say so in the baseline note.
+- Evidence: 2026-12-25, `Tiers.Algebra[V <: Tiered[C], C]`, 13 → 33 rows `?`; 2026-12-26, one class
+  instead, 33 → 14.
+
+### M14 A root `scalafixAll` or `scripted` publishes the snapshot — confirmed
+- Signal (M): a build that resolves `0.3.0-SNAPSHOT` measures with another checkout's analyzer.
+- Cause: mill-plugin's tests depend on `core/publishLocal`, and `~/.ivy2/local` is one per machine.
+- Fix: in a copy of the repository run `core/scalafixAll`; run `core/publishLocal` in the main
+  checkout after a gate.
+- Evidence: 2026-12-26, two audits in copies replaced the snapshot.
 
 ## Source shape (stage 4)
 
@@ -283,10 +293,22 @@ Entry shape:
 ### S9 One algebra written twice over two coefficients — confirmed
 - Signal (source): two case classes with the same fields and the same operations (`Size`, `Card`), one
   rounding and one exact.
-- Fix: a trait for the value (`Tiers.Tiered[C]`) and one for its companion (`Tiers.Algebra[V, C]`),
-  over a type class of the coefficient.
-- Boundary: keep both classes: they differ in equality and in what they refuse. See M13.
-- Evidence: 2026-12-25, `capacity/` and `analysis/inhabitation/` lose 145 lines.
+- Fix: one class over its coefficient (`Tiered[C]`), what differs in a type class of the coefficient
+  (`Coefficients[C]`), and an alias for each use (`type Size = Tiered[FinitePart]`).
+- Boundary: a trait for the value and one for its companion is the half step: it costs a bounded
+  parameter (M13) and a bridge. Compare both algebras on random values before the merge.
+- Evidence: 2026-12-25, traits, 145 lines less; 2026-12-26, one class, 137 less again.
+
+### S10 Expected counts chained with `.and` — confirmed
+- Signal (source): `(count("A") === Finite(2)).and(refused(count("B"), "…"))` in a spec.
+- Fix: a table, `counted(rows)(2 -> "A", "…" -> "B")` (`Tables`), each failure naming its row.
+- Boundary: keep a chain whose rows each carry a derivation in a comment.
+- Evidence: 2026-12-26, 75 specs, about 2,000 lines less; examples and expectations the same.
+
+### S11 A type class with one instance in the sources — confirmed
+- Signal (source): a trait taken as `using` whose second instance is a test's.
+- Fix: the plain data it reads and writes (`Fixpoint.Values`).
+- Evidence: 2026-12-26, `Fixpoint.Store`.
 
 ## CPD (C)
 
