@@ -217,6 +217,13 @@ Entry shape:
   number.
 - Fix: long digits are read by their logarithm; formula rows are counted beside the `?` rows.
 
+### M13 A type parameter bounded by a trait of several members reads `?` — confirmed
+- Signal (M): rows turn `?` with "a callable produces a value its bound views as a structural type"
+  after two classes start to share one generic algebra.
+- Cause: `V <: Trait[C]` beside a function that returns a `V`: the solver does not read it.
+- Boundary: the rows are lost to the measurement, not worse code. Say so in the baseline note.
+- Evidence: 2026-12-25, `Tiers.Algebra[V <: Tiered[C], C]`, 13 → 33 rows `?`.
+
 ## Source shape (stage 4)
 
 ### S1 Hand-rolled short-circuiting Option fold — confirmed
@@ -259,6 +266,28 @@ Entry shape:
 ### S3 `mapAccumulate` for a counter-threading fold — rejected
 - Boundary: the two `.swap` calls read worse than the fold.
 
+### S7 Hand-written memo table — confirmed
+- Signal (source): `mutable.Map.empty` beside a `def` that calls `getOrElseUpdate(key, …)` on it.
+- Fix: `val f = new Memo[K, V](read)` (`compiled/Memo.scala`).
+- Boundary: a key of several parts, an entry kept only sometimes, one that replays a log, or a value
+  that depends on a cycle (`Fixed`) keeps its own table.
+- Evidence: 2026-12-25, eleven tables, 27 lines less.
+
+### S8 Match of one case beside `false` or `None` — confirmed
+- Signal (source): `case p => test` / `case _ => false`, or `Some(x)` / `None`, and nothing else.
+- Fix: `cond(x) { case p => test }`, `condOpt(x) { case p => y }` (`scala.PartialFunction`). A
+  predicate every caller writes so takes a `PartialFunction` itself (`Shape.exists`).
+- Boundary: three cases or more, or a body that no longer fits its line.
+- Evidence: 2026-12-25, over 40 sites, about 60 lines less.
+
+### S9 One algebra written twice over two coefficients — confirmed
+- Signal (source): two case classes with the same fields and the same operations (`Size`, `Card`), one
+  rounding and one exact.
+- Fix: a trait for the value (`Tiers.Tiered[C]`) and one for its companion (`Tiers.Algebra[V, C]`),
+  over a type class of the coefficient.
+- Boundary: keep both classes: they differ in equality and in what they refuse. See M13.
+- Evidence: 2026-12-25, `capacity/` and `analysis/inhabitation/` lose 145 lines.
+
 ## CPD (C)
 
 ### C1 Over-gate duplicate — confirmed
@@ -280,11 +309,14 @@ Entry shape:
 - Evidence: `TemplateDefn`, `ClassDefn`, `MethodDefn`; at pass 4 each union is spelled once, in
   its alias.
 
-### C3 Repeated parameter group — proposed
+### C3 Repeated parameter group — confirmed
 - Signal (C): the same parameters in many signatures: `tpe, context, resolver` (16),
   `name, frame, at` (6).
 - Fix: stage 2. A case class naming the group; methods move onto it.
 - Expect: a new definitions row. Record how the affected signature rows move.
+- Boundary: a pair with no name of its own in the domain (`(tree: ClassDef, env: Env)`) stays.
+- Evidence: 2026-12-25, `Readings.Row(tree, around, methods, scope)` in eleven methods, 20 lines less;
+  `Receivers.Asked` in place of three parameters that said one thing, 13 less.
 
 ### C4 Bare tuple with a fixed meaning — confirmed
 - Signal (C/grep): `Option[(String, Int)]` as (source, offset): 35 uses in 9 files.
