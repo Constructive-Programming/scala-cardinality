@@ -31,13 +31,9 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
       a member is a final class's, with the enclosing captures        $anonymousMembers
       each anonymous class of a body is a row of its own              $anonymousOrdinals
       an inherited concrete member is no capability of it             $anonymousFinal
-      hidden parent state a body may not reach is refused             ${Pending.knownLoss(
-      hiddenState
-    )}
+      hidden parent state a body may not reach is refused ${Pending.knownLoss(hiddenState)}
       a level passing the argument on is followed                     $passedLevels
-      a body import beside a captured argument                        ${Pending.knownLoss(
-      importedLevel
-    )}
+      a body import beside a captured argument ${Pending.knownLoss(importedLevel)}
       a value's or a given's context binders reach its members        $valueBinders
       an untyped value takes an overridden declaration's binders      $overriddenBinders
       a context-function literal binds its own clause once            $contextLiterals
@@ -52,14 +48,10 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
       an enum case is typed where its enum is declared                $enumScope
       a case with a parent keeps the enum's binders                   $enumParents
       abstract classes, traits and conditional givens have one        $templateConstructors
-      a bound's evidence position is named by its evidence           ${Pending.knownLoss(
-      evidencePosition
-    )}
+      a bound's evidence position is named by its evidence ${Pending.knownLoss(evidencePosition)}
       a secondary constructor chooses the primary's arguments         $secondaryConstructor
       a secondary constructor of an open class reads no record        $secondaryOpen
-      a secondary constructor's body sees the class's members         ${Pending.knownLoss(
-      secondaryBody
-    )}
+      a secondary constructor's body sees the class's members ${Pending.knownLoss(secondaryBody)}
       the primary's arguments: by-name, repeated, none, evidence      $primaryArguments
   """
 
@@ -76,10 +68,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     // Boolean: 2. Option[Unit]: None or Some(()), 2 (the anonymous given is named by its line, the
     // fifth: `getter` and the blank line come first).
     // Getter[A, A] is A => A with g: g.get iterated, ω. (A, A) from a alone: 1.
-    (found("Givens.named") === "2")
-      .and(found("Givens.<given@5>") === "2")
-      .and(found("Givens.cond") === "ω")
-      .and(found("Givens.pair") === "1")
+    table(found)("2" -> "Givens.named Givens.<given@5>", "ω" -> "Givens.cond", "1" -> "Givens.pair")
   }
 
   def abstractGivens = {
@@ -90,7 +79,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     )
     // The declaration has no A to delegate to: 0. The alias implements it in an open class, so
     // the inherited declaration is the alias itself, not a slot: only a, 1 (2 if it counted itself).
-    (found("Pick.pick") === "0").and(found("Picked.pick") === "1")
+    table(found)("0" -> "Pick.pick", "1" -> "Picked.pick")
   }
 
   // An inline given alias is a row read like an inline method (register D27): its body uses no
@@ -106,9 +95,10 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
          |  inline given k[A](using a: A): A = summonInline[A]
          |}""".stripMargin
     val found = rows(code)
-    (found("G.g").render === "2")
-      .and(found("G.h").render === "4")
-      .and(refused(found("G.k"), "inline method: uses scala.compiletime.summonInline"))
+    table(found(_).render)(
+      "2" -> "G.g",
+      "4" -> "G.h"
+    ).and(refused(found("G.k"), "inline method: uses scala.compiletime.summonInline"))
   }
 
   def localGiven = {
@@ -125,9 +115,11 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     // A nullary alias is a lazy given value (3.9.0), a step of `local` like a local value: no row,
     // but its anonymous class's member is one, a Boolean from flag: 4. The alias with a clause is a
     // method: a Boolean from flag and u, 4 (g is concrete code).
-    (found.contains("Local.local.g") must beFalse)
-      .and(found("Local.local.<new#1>.get") === "4")
-      .and(found("Local.local.h") === "4")
+    (found.contains("Local.local.g") must beFalse).and(
+      table(found)(
+        "4" -> "Local.local.<new#1>.get Local.local.h"
+      )
+    )
   }
 
   // A given with clauses implementing an inherited one in an open class (D extends it, without
@@ -145,8 +137,8 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
   // in D a parent's parameterless def, in the open O the parent's declaration again — never a slot
   // of the given's own row: a or b, 2; a alone, 1 (3, 2 and 3 if the declaration were one more A).
   // In the final E, given_A is concrete code over a, so `other` chooses among a and b: 2, never 3.
-  def anonymousGivens = {
-    val found = rendered(
+  def anonymousGivens = table(
+    rendered(
       """|trait T[A] { given given_A: A }
          |final class C[A](a: A, b: A) extends T[A] { given A = a }
          |trait U[A] { def given_A: A }
@@ -158,11 +150,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
          |class O[A](a: A, b: A) extends T[A] { given A = a }
          |""".stripMargin
     )
-    (found("C.<given@2>") === "2")
-      .and(found("D.<given@4>") === "1")
-      .and(found("E.other") === "2")
-      .and(found("O.<given@9>") === "2")
-  }
+  )("2" -> "C.<given@2> E.other O.<given@9>", "1" -> "D.<given@4>")
 
   def memberValues = {
     val found = rendered(
@@ -179,19 +167,17 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     // literal type 3, one value (a constant value definition); a `final var` is no constant value
     // definition: 3.9.0 types it Int (E007 against `def useX: 3 = x`), 2^32; a `var` reads as the
     // value it holds.
-    (found("Vals.b") === "2")
-      .and(found("Vals.inferred") === "2^32")
-      .and(found("Vals.pinned") === "1")
-      .and(found("Vals.later") === "1")
-      .and(found("Vals.moving") === "2^32")
-      .and(found("Vals.flag") === "2")
+    table(found)(
+      "2" -> "Vals.b Vals.flag",
+      "2^32" -> "Vals.inferred Vals.moving",
+      "1" -> "Vals.pinned Vals.later"
+    )
   }
 
   def patternValues = {
     val found = rows("object Vals { val (left, right) = (true, false) }")
     // Each name's type is a part of the right-hand side's, which scalac infers: a Boolean each (2).
-    (found("Vals.left") === inhabitation.Inhabitation.Count.Finite(2))
-      .and(found("Vals.right") === inhabitation.Inhabitation.Count.Finite(2))
+    counted(found)(inhabitation.Inhabitation.Count.Finite(2) -> "Vals.left Vals.right")
   }
 
   def localValues =
@@ -200,7 +186,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
   def siblingDeclarations = {
     val found = rendered("trait Decls[A] { val one: A; val two, three: A }")
     // Each name has the other two as slots of A: 2.
-    (found("Decls.one") === "2").and(found("Decls.two") === "2").and(found("Decls.three") === "2")
+    table(found)("2" -> "Decls.one Decls.two Decls.three")
   }
 
   def ownSlot = {
@@ -215,10 +201,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     )
     // Each open class's value implements the inherited declaration: a alone, 1. Of two names of
     // one definition, the other is an open member (TwinsO overrides both): a or m2, 2.
-    (found("Default.default") === "1")
-      .and(found("Seeded.seed") === "1")
-      .and(found("Twins.m1") === "2")
-      .and(found("Twins.m2") === "2")
+    table(found)("1" -> "Default.default Seeded.seed", "2" -> "Twins.m1 Twins.m2")
   }
 
   // The declaration's own name is no slot; nothing else of Boolean is in scope: 2.
@@ -240,15 +223,16 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     val found = rendered(anonymous)
     // f(s): 1, not 2 (the implemented Getter.get is no slot). Int => Int: 2^(32·2^32) = 2^(2^37).
     // An anonymous class whose only member is a value is a scope too: a alone, 1.
-    (found("Anon.mk.<new#1>.get") === "1")
-      .and(found("Anon.first.<new#1>.get") === "2^(2^37)")
-      .and(found("Anon.held.<new#1>.plate") === "1")
+    table(found)(
+      "1" -> "Anon.mk.<new#1>.get Anon.held.<new#1>.plate",
+      "2^(2^37)" -> "Anon.first.<new#1>.get"
+    )
   }
 
   def anonymousOrdinals = {
     val found = rendered(anonymous)
     // f(s) or g(s) in each: 2.
-    (found("Anon.two.<new#1>.get") === "2").and(found("Anon.two.<new#2>.get") === "2")
+    table(found)("2" -> "Anon.two.<new#1>.get Anon.two.<new#2>.get")
   }
 
   // `other` is concrete in Base and no subclass of the anonymous class replaces it: its default
@@ -273,16 +257,11 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
   // shadowed's seed and a are the outer a (peek) or b, 2, never 1; named's Impl the same, 2;
   // applied's seed is f(true) alone (the member f hides the outer f), 1, never 0. Where nothing
   // hides it, `peek` is `a`: a or b, 2.
-  def hiddenState = {
-    val found = rows(hidden)
-    List(
-      "Hidden.shadowed.<new#1>.seed" -> "2",
-      "Hidden.shadowed.<new#1>.a" -> "2",
-      "Hidden.named.Impl.seed" -> "2",
-      "Hidden.applied.<new#1>.seed" -> "1",
-      "Hidden.plain.<new#1>.seed" -> "2"
-    ).map((row, count) => found(row).render === count).reduce(_ and _)
-  }
+  def hiddenState = table(rendered(hidden))(
+    "2" -> "Hidden.shadowed.<new#1>.seed Hidden.shadowed.<new#1>.a Hidden.named.Impl.seed",
+    "2" -> "Hidden.plain.<new#1>.seed",
+    "1" -> "Hidden.applied.<new#1>.seed"
+  )
 
   private lazy val passed = rows(
     """|abstract class Hide[A](h: A) { def peek: A = h; def seed: A }
@@ -315,9 +294,10 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
         |}""".stripMargin
     )
     // The context binder is a Boolean the member reads: Boolean => Boolean, 4; without one, 2.
-    (found("Ctx.lifted.<new#1>.get") === "4")
-      .and(found("Ctx.held.<new#1>.get") === "4")
-      .and(found("Ctx.plain.<new#1>.get") === "2")
+    table(found)(
+      "4" -> "Ctx.lifted.<new#1>.get Ctx.held.<new#1>.get",
+      "2" -> "Ctx.plain.<new#1>.get"
+    )
   }
 
   def overriddenBinders = {
@@ -330,7 +310,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     )
     // The expected type is the declaration's: its binder is in scope, 4; the value's type is that
     // declaration's, 4 too.
-    (found("Untyped.held.<new#1>.get") === "4").and(found("Untyped.held") === "4")
+    table(found)("4" -> "Untyped.held.<new#1>.get Untyped.held")
   }
 
   private val literals = getter + """
@@ -350,27 +330,24 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
   // A right-hand side that already is a context-function literal is not wrapped again (Scala 3
   // reference, context functions): its parameters are the clause's binders, once — givens in its
   // body, named or not. One A: 1; x or y: 2; one Boolean: Boolean => Boolean, 4.
-  def contextLiterals = {
-    val found = rows(literals)
-    (found("Literal.one.<lambda#1>.<new#1>.get").render === "1")
-      .and(found("Literal.local.<lambda#1>.g").render === "1")
-      .and(found("Literal.named2.<lambda#1>.<new#1>.get").render === "2")
-      .and(found("Literal.held.<lambda#1>.<new#1>.get").render === "4")
-      .and(found("Literal.lifted.<lambda#1>.<new#1>.get").render === "4")
-  }
+  def contextLiterals = table(rows(literals)(_).render)(
+    "1" -> "Literal.one.<lambda#1>.<new#1>.get Literal.local.<lambda#1>.g",
+    "2" -> "Literal.named2.<lambda#1>.<new#1>.get",
+    "4" -> "Literal.held.<lambda#1>.<new#1>.get Literal.lifted.<lambda#1>.<new#1>.get"
+  )
 
   // The anonymous binder is the one A `summon` finds: 1, as for `one`.
   def anonymousLiteral = rows(literals)("Literal.anon.<lambda#1>.<new#1>.get").render === "1"
 
   // Two anonymous binders of one type are ambiguous for `summon`, to scalac as to the reading.
-  def ambiguousLiterals = {
-    val two = rows(getter + """
+  def ambiguousLiterals = refused(
+    rows(getter + """
       |object Literal {
       |  def two[A]: (A, A) ?=> Getter[Unit, A] =
       |    (_: A, _: A) ?=> new Getter[Unit, A] { def get(s: Unit): A = summon[A] }
-      |}""".stripMargin)
-    refused(two("Literal.two.<lambda#1>.<new#1>.get"), "ambiguous anonymous evidence")
-  }
+      |}""".stripMargin)("Literal.two.<lambda#1>.<new#1>.get"),
+    "ambiguous anonymous evidence"
+  )
 
   def enumCases = {
     val found = rendered(
@@ -382,9 +359,10 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     )
     // The cases take the enum's binder: value alone, 1; (N, N) from left and right, 2·2 = 4. A
     // singleton case is a value, with no constructor.
-    (found("Tree.Leaf.<init>") === "1")
-      .and(found("Tree.Node.<init>") === "4")
-      .and(found.contains("Tree.Empty.<init>") must beFalse)
+    table(found)(
+      "1" -> "Tree.Leaf.<init>",
+      "4" -> "Tree.Node.<init>"
+    ).and(found.contains("Tree.Empty.<init>") must beFalse)
   }
 
   // 3.9.0 reads `T` here as the outer Boolean (neither the enum's nor its companion's members are
@@ -396,8 +374,8 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
   // 3.9.0 gives a case with a parent of its own and no type parameters the enum's binders
   // (`case class D[A](y: A) extends E[Int]`): y's slot from y alone, 1, never the outer Boolean's
   // 2; two slots from y and z, 4 (never an unresolved A). A case's own binders stand.
-  def enumParents = {
-    val found = rendered(
+  def enumParents = table(
+    rendered(
       """|object S {
          |  type A = Boolean
          |  enum E[A] {
@@ -409,11 +387,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
          |enum Own[A] { case F[B](b: B) extends Own[B] }
          |""".stripMargin
     )
-    (found("S.E.C.<init>") === "1")
-      .and(found("S.E.D.<init>") === "1")
-      .and(found("Two.K.<init>") === "4")
-      .and(found("Own.F.<init>") === "1")
-  }
+  )("1" -> "S.E.C.<init> S.E.D.<init> Own.F.<init>", "4" -> "Two.K.<init>")
 
   def templateConstructors = {
     val found = rendered(
@@ -429,9 +403,7 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
     // Each type-parameter slot from its own parameter: 1; a class with no parameter builds one
     // value: 1. A trait without a parameter clause and an unconditional given (an object) have no
     // constructor.
-    (found("Base.<init>") === "1")
-      .and(found("Param.<init>") === "1")
-      .and(found("Instances.listMonoid.<init>") === "1")
+    table(found)("1" -> "Base.<init> Param.<init> Instances.listMonoid.<init>")
       .and(found.contains("Plain.<init>") must beFalse)
       .and(found.contains("Instances.unitMonoid.<init>") must beFalse)
   }
@@ -486,9 +458,10 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
   // The body after the self-invocation is typed as a function body of the class ([30] Constructor
   // Definitions): `pick` reads the member m, `pick2` the class parameter a — a Boolean of a (m is
   // concrete code of a final class): 4 each, as `under` is under `if (a)`.
-  def secondaryBody = {
-    val found = rows(
-      """|final class K(a: Boolean) {
+  def secondaryBody =
+    table(
+      rendered(
+        """|final class K(a: Boolean) {
          |  val m: Boolean = !a
          |  def this(x: Unit) = {
          |    this(true)
@@ -497,11 +470,8 @@ class DefinitionInventorySpec extends Specification with InventoryFixtures {
          |    if (a) { def under(y: Unit): Boolean = true; () }
          |  }
          |}""".stripMargin
-    )
-    (found("K.<init#1>.pick").render === "4")
-      .and(found("K.<init#1>.pick2").render === "4")
-      .and(found("K.<init#1>.<block#1>.under").render === "4")
-  }
+      )
+    )("4" -> "K.<init#1>.pick K.<init#1>.pick2 K.<init#1>.<block#1>.under")
 
   // The primary's arguments as one type: (Boolean, Seq[Boolean]) for a by-name and a repeated
   // parameter, from u: Booleans and countably many sequences, 2 · ω = 2ω; none: Unit, 1; a context bound's

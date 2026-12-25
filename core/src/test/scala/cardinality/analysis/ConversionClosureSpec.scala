@@ -53,7 +53,7 @@ class ConversionClosureSpec extends Specification with InventoryFixtures {
 
   def unrelated = {
     val found = counts(lib, app("", "inline def first(t: (Int, Int)): Int = t._1"))
-    (found("app.C.first") === found("app.C.firstD")).and(found("app.C.first") === twin)
+    table(found)(found("app.C.firstD") -> "app.C.first", twin -> "app.C.first")
   }
 
   def written = skips("", "inline def first(t: (Int, Int), f: lib.Far): Int = t._1")
@@ -100,17 +100,19 @@ class ConversionClosureSpec extends Specification with InventoryFixtures {
 
   def extensionUnrelated = {
     val found = counts(extLib, extApp("", ""))
-    (found("app.E.firstE") === found("app.E.firstD"))
-      .and(found("app.E.firstE") === Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))))
+    counted(found)(
+      found("app.E.firstD") -> "app.E.firstE",
+      Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))) -> "app.E.firstE"
+    )
   }
 
   // `Far` is in the signature, so its companion's extension is in reach; but scalac types the
   // local n an Int, whose own `+(Int)` applies to `n + y`, and an extension is tried only where no
   // member applies: firstE is firstD, every Int => Int (2^(2^37)).
-  def extensionWritten = {
-    val found = counts(extLib, extApp("", ", f: lib.Far"))
-    found("app.E.firstE") === Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37)))
-  }
+  def extensionWritten =
+    counts(extLib, extApp("", ", f: lib.Far"))("app.E.firstE") === Count.Symbolic(
+      NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))
+    )
 
   // In lexical scope, but as in extensionWritten the compiled `n + y` is Int's own `+`: no
   // extension is applied (D2), so firstE is every Int => Int (2^(2^37)).

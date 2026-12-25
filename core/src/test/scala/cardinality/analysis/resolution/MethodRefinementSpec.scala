@@ -15,25 +15,17 @@ class MethodRefinementSpec extends Specification {
       resolve exact lower and upper bounds                         $exactBounds
       resolve a bottom upper bound                                 $bottomBound
       preserve non-exact Tuple bounds as diagnostics                ${Pending.knownLoss(tupleBound)}
-      reject recursive member equations                            ${Pending.rejectedFixture(
-      recursive
-    )}
-      do not erase refinements on a known product                   ${Pending.knownLoss(
-      noProductErasure
-    )}
+      reject recursive member equations ${Pending.rejectedFixture(recursive)}
+      do not erase refinements on a known product ${Pending.knownLoss(noProductErasure)}
       a refined trait with no term member is one value              $noTraitProduct
       retain structural term constraints                           $noTermErasure
       resolve projected fields for constructor analysis             $constructor
       preserve qualification through a forward alias               $qualifiedAlias
-      reject hidden member equalities                              ${Pending.rejectedFixture(
-      hiddenEquality
-    )}
+      reject hidden member equalities ${Pending.rejectedFixture(hiddenEquality)}
       do not resolve shadowed type binders through source aliases   ${Pending.rejectedFixture(
       shadowedBinder
     )}
-      do not assume a shadowed Nothing name denotes bottom          ${Pending.knownLoss(
-      shadowedBottom
-    )}
+      do not assume a shadowed Nothing name denotes bottom ${Pending.knownLoss(shadowedBottom)}
   """
 
   private def input(code: String) =

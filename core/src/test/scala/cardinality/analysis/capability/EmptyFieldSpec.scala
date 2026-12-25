@@ -12,9 +12,7 @@ class EmptyFieldSpec extends Specification {
   def is = s2"""
     A field of an empty type
       empties its class, though nothing reads it                   $unwitnessed
-      empties an open class whose subclass is never built (X6)     ${Pending.knownLoss(
-      unwitnessedOpen
-    )}
+      empties an open class whose subclass is never built (X6) ${Pending.knownLoss(unwitnessedOpen)}
   """
 
   private def nothing(more: String): Option[Count] =

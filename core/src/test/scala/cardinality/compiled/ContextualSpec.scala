@@ -7,7 +7,7 @@ import org.specs2.Specification
   * is counted, not searched, so what is contextual counts as the plain definition it is, where
   * implicit search has nothing to choose. Every expected count is derived in its example's comment.
   */
-class ContextualSpec extends Specification {
+class ContextualSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   Contextual definitions count as the definitions they are
@@ -137,19 +137,14 @@ class ContextualSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Contextual.scala" -> text)
 
   private def count(name: String): Count =
-    rows.methods
-      .find(_.name.endsWith(name))
-      .get
-      .count
+    rows.methods.find(_.name.endsWith(name)).get.count
 
   // `pick` returns `x` or, where `o` holds one, its A: an `Option[A]` is `None` or `Some`, and the
   // choice is free only at `Some`: 1 × 2 = 2. `imp` is a Boolean computed from two Booleans:
   // 2^(2 × 2) = 16. A constructor's named `using` parameter is held like any other: `Held.get` is
   // 16 too.
   private def parameters =
-    (count("Params.pick") === Count.Finite(2))
-      .and(count("Params.imp") === Count.Finite(16))
-      .and(count("Held.get") === Count.Finite(16))
+    counted(count)(2 -> "Params.pick", 16 -> "Params.imp Held.get")
 
   // A given alias is a value or method of its type: `named` is one of 2 Booleans, `pair` builds
   // the one pair of `a` with itself, `flag` is one of 2, and `conv` returns `Unit`, one value. A
@@ -158,14 +153,12 @@ class ContextualSpec extends Specification {
   // function is a function: `ctxRes` returns `a` or the A it is given, 2, and `ctxIn` returns
   // `a`, `f(a)`, `f(f(a))`, …: ω.
   private def givens =
-    (count("Givens.named") === Count.Finite(2))
-      .and(count("Givens.pair") === Count.Finite(1))
-      .and(count("Givens.flag") === Count.Finite(2))
-      .and(count("Givens.conv") === Count.Finite(1))
-      .and(count("Givens.other") === Count.Finite(2))
-      .and(count("shown.show") === Count.Finite(4))
-      .and(count("Params.ctxRes") === Count.Finite(2))
-      .and(count("Params.ctxIn") === Count.Countable)
+    counted(count)(
+      2 -> "Givens.named Givens.flag Givens.other Params.ctxRes",
+      1 -> "Givens.pair Givens.conv",
+      4 -> "shown.show",
+      Count.Countable -> "Params.ctxIn"
+    )
 
   // Each class extending `Later` gives its own `g`, so `other` is a Boolean computed from one:
   // 2^2. `g` itself is one of 2.
@@ -176,11 +169,13 @@ class ContextualSpec extends Specification {
   // (The old front end read `feed` as a Boolean and said 2^2 = 4, though it read the same
   // member written `implicit def` as the function: a correction.)
   private def deferred =
-    (count("Later.other") === Count.Finite(4))
-      .and(count("Later.g") === Count.Finite(2))
-      .and(count("Shared.s.<init>") === Count.Finite(1))
-      .and(count("Two.k") === Count.Finite(9))
-      .and(count("Fed.get") === Count.Finite(16))
+    counted(count)(
+      4 -> "Later.other",
+      2 -> "Later.g",
+      1 -> "Shared.s.<init>",
+      9 -> "Two.k",
+      16 -> "Fed.get"
+    )
 
   // An extension method is a method of all its clauses: `flip` is one of the 2^2 functions, `or`
   // returns `x` or `y`, and `choose` returns `x` or the A its `Option[A]` may hold, 2. A class's
@@ -188,10 +183,7 @@ class ContextualSpec extends Specification {
   // any Boolean: `Exts.get` is a Boolean computed from `tag`, one of the 2^2 functions, 2^4 = 16.
   // (The old front end left `tag` out and said 2: a correction.)
   private def extensions =
-    (count(".flip") === Count.Finite(4))
-      .and(count(".or") === Count.Finite(2))
-      .and(count(".choose") === Count.Finite(2))
-      .and(count("Exts.get") === Count.Finite(16))
+    counted(count)(4 -> ".flip", 2 -> ".or .choose", 16 -> "Exts.get")
 
   // An anonymous parameter no other candidate competes with is the value search finds: `anon`
   // returns `x` or what its `Option[A]` may hold, 2, as the named `pick`; `bound`'s `List[A]` holds any
@@ -341,7 +333,6 @@ class ContextualSpec extends Specification {
   // `using`: `m` is a `Boolean => Boolean`, 4 values of `r`, and a Boolean of `r` 2^4 = 16, whether
   // the record declares `m` or inherits it.
   private def capabilityAnonymous =
-    (count("UseCap.decl") === Count.Finite(16))
-      .and(count("UseCap.inh") === Count.Finite(16))
+    counted(count)(16 -> "UseCap.decl UseCap.inh")
 
 }

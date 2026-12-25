@@ -32,10 +32,7 @@ class NamesSpec extends Specification {
 
   // The last row of a name: an overload taking parameters is written after the member.
   private def count(name: String): Count =
-    rows.methods
-      .filter(_.name.endsWith(name))
-      .last
-      .count
+    rows.methods.filter(_.name.endsWith(name)).last.count
 
   // `Use` is an object no class extends: a `Get` is never it, and `g` is one of 2 Booleans, so
   // `Use.get` is one of 2^2 functions. `Holder` is final and no `Take`: `t` is one of the 2^2

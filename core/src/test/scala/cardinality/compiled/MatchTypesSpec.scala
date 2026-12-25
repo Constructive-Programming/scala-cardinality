@@ -9,7 +9,7 @@ import org.specs2.Specification
   * parameter (`StuckProjections`, members MT3). Every expected count is derived in its example's
   * comment.
   */
-class MatchTypesSpec extends Specification {
+class MatchTypesSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A match type is read as the compiler reduces it
@@ -107,10 +107,7 @@ class MatchTypesSpec extends Specification {
   }
 
   private def count(name: String): Count =
-    rows.methods
-      .find(_.name == s"mt.$name")
-      .get
-      .count
+    rows.methods.find(_.name == s"mt.$name").get.count
 
   // `Fst[(Boolean, Int)]` is `Boolean`: the identity's argument, 2 results of 2 inputs, 4 functions
   // (`pair` is one of them). `IsInt[String]` is `Unit`, since `String` is provably not an `Int`:

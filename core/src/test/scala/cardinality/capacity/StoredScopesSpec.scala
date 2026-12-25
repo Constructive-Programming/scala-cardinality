@@ -11,7 +11,7 @@ import org.specs2.execute.Result
 // representation only where that is visible (what a value row holds: `ValueRowsSpec`). Each
 // number is derived beside it; fixtures checked with scalac 3.9.0 (the integrated review's probes
 // and z1b/fx).
-class StoredScopesSpec extends Specification {
+class StoredScopesSpec extends Specification with cardinality.Tables {
 
   import Rows.*
   import Definition.Kind.*
@@ -53,8 +53,7 @@ class StoredScopesSpec extends Specification {
   // it, 2^33. The sealed `S` is `L` and `M`, 2^32 + 1. `E.X` stays the companion's own alias (2).
   def enumCompanion = {
     val found = rowsOf(
-      "en/a.scala" ->
-        """|package en
+      "en/a.scala" -> """|package en
            |enum E { case A(i: Int); case B }
            |object E { type X = Boolean; final case class W(a: A) }
            |object Sel { import E.A; final case class U1(a: A) }
@@ -71,11 +70,14 @@ class StoredScopesSpec extends Specification {
       "en/b.scala" -> "package en\ntype A = Unit"
     )
     (List("en.Sel.U1", "en.Qual.U2", "en.Wild.L", "en.E.W", "en.Exp.V")
-      .map(name => found((name, Class))) === List.fill(5)("≤2^32"))
-      .and(found(("en.Wild.U3", Class)) === "≤2^33")
-      .and(found(("en.Wild.S", Abstract)) === "≤2^33")
-      .and(found(("en.E.X", Alias)) === "2")
-      .and(found(("en.A", Alias)) === "1")
+      .map(name => found((name, Class))) === List.fill(5)("≤2^32")).and(
+      stored(found)(
+        "≤2^33" -> Class -> "en.Wild.U3",
+        "≤2^33" -> Abstract -> "en.Wild.S",
+        "2" -> Alias -> "en.E.X",
+        "1" -> Alias -> "en.A"
+      )
+    )
   }
 
   // `case Boolean` is a value: `import G.*` binds no type `Boolean`, so `Ug(b: Boolean)` is the
@@ -83,10 +85,9 @@ class StoredScopesSpec extends Specification {
   // `Rgb(r: Byte, g: Byte)` is read (≤2^16) and `P(c: Rgb, f: Flag)` is 2^16·2 = ≤2^17 under its
   // wildcard. Without an explicit companion, `import H.*` still binds the case class `H.Boolean`,
   // which holds an Int: 2^32.
-  def enumTerms = {
-    val found = rowsOf(
-      "g/a.scala" ->
-        """|package g
+  def enumTerms = stored(
+    rowsOf(
+      "g/a.scala" -> """|package g
            |enum G { case Boolean; case C(i: Int) }
            |object G
            |object UseG { import G.*; final case class Ug(b: Boolean) }
@@ -97,10 +98,7 @@ class StoredScopesSpec extends Specification {
            |""".stripMargin,
       "g/b.scala" -> "package g\ntype Rgb = Boolean"
     )
-    (found(("g.UseG.Ug", Class)) === "2")
-      .and(found(("g.UseC.P", Class)) === "≤2^17")
-      .and(found(("g.UseH.Uh", Class)) === "≤2^32")
-  }
+  )("2" -> Class -> "g.UseG.Ug", "≤2^17" -> Class -> "g.UseC.P", "≤2^32" -> Class -> "g.UseH.Uh")
 
   // A constructor's slot of type `E.A` holds an Int, as the case class's own constructor does: 2^32
   // each (they were 1 when the wildcard missed the case and read another file's `A`).
@@ -124,8 +122,7 @@ class StoredScopesSpec extends Specification {
   // `B(a: Boolean)`, 2^32 + 2 = ≤2^33. `E.C.<init>` is 2 on the method side (was 1).
   def enumCases = {
     val files = List(
-      "ec/a.scala" ->
-        """|package ec
+      "ec/a.scala" -> """|package ec
            |enum E { case A(b: Boolean); case C(a: A); type W = Option[A]; final case class In(a: A) }
            |object E
            |enum E2 { case A(b: Boolean); case C(a: A) }
@@ -147,8 +144,7 @@ class StoredScopesSpec extends Specification {
       "ec.E#In" -> Class
     )
     (read.map(found(_)) === List("4", "4", "4", "3", "2"))
-      .and(found(("ec.G", Enum)) === "3")
-      .and(found(("ec.HI", Alias)) === "≤2^33")
+      .and(stored(found)("3" -> Enum -> "ec.G", "≤2^33" -> Alias -> "ec.HI"))
       .and(constructor("ec.E.C.<init>", files*) === Count.Finite(2))
   }
 
@@ -159,8 +155,8 @@ class StoredScopesSpec extends Specification {
   // name is `Int`, ≤2^32 — never the builtin's 2. A wildcard over `lib` from outside reads the
   // same. A package object's own alias is a member it defines: `U(b: Int, s: scala.Boolean)` is
   // 2^32·2 = ≤2^33.
-  def packageParents = {
-    val found = rowsOf(
+  def packageParents = stored(
+    rowsOf(
       base,
       "lib/package.scala" -> "package object lib extends basep.Base",
       "lib/U.scala" -> "package lib\nfinal case class U(b: Boolean)",
@@ -168,35 +164,29 @@ class StoredScopesSpec extends Specification {
       "rlib/package.scala" -> "package object rlib { type Boolean = Int }",
       "rlib/U.scala" -> "package rlib\nfinal case class U(b: Boolean, s: scala.Boolean)",
     )
-    (found(("lib.U", Class)) === "≤2^32")
-      .and(found(("use.V", Class)) === "≤2^32")
-      .and(found(("rlib.U", Class)) === "≤2^33")
-  }
+  )("≤2^32" -> Class -> "lib.U use.V", "≤2^33" -> Class -> "rlib.U")
 
   // `export Src.*` in one file of `lib3` defines `lib3.Boolean = Src.Boolean = Int` for the others:
   // `W(b: Boolean)` is ≤2^32 (it read the builtin's 2). A renamed selector exports `Flag` only:
   // `W2(b: Boolean, f: Flag)` is 2·2^32 = ≤2^33 (scalac accepts `W2(true, 3)`). The exporting
   // file's own class reads its export as before: ≤2^32.
-  def packageExports = {
-    val found = rowsOf(
+  def packageExports = stored(
+    rowsOf(
       "lib3/Exp.scala" ->
         "package lib3\nobject Src { type Boolean = Int }\nexport Src.*\nfinal case class Same(b: Boolean)",
       "lib3/W.scala" -> "package lib3\nfinal case class W(b: Boolean)",
       "lib4/Exp.scala" -> "package lib4\nobject Src { type Boolean = Int }\nexport Src.{Boolean as Flag}",
       "lib4/W.scala" -> "package lib4\nfinal case class W2(b: Boolean, f: Flag)",
     )
-    (found(("lib3.W", Class)) === "≤2^32")
-      .and(found(("lib3.Same", Class)) === "≤2^32")
-      .and(found(("lib4.W2", Class)) === "≤2^33")
-  }
+  )("≤2^32" -> Class -> "lib3.W lib3.Same", "≤2^33" -> Class -> "lib4.W2")
 
   // The compiler resolves each export. One written after an import defines `Boolean = Int` and
   // `q.X = Int`: ≤2^32 each, a path's first name too. A private member is not exported: `lib6.W`
   // reads the builtin, 2. An exported object's own parents pass their members on (`Src extends B`
   // exports `B`'s `Boolean = Int`: scalac reads `W(5)`): ≤2^32. An export over a value, in the
   // empty package, defines `q` = `Src.q`: ≤2^32.
-  def packageRefusals = {
-    val found = rowsOf(
+  def packageRefusals = stored(
+    rowsOf(
       "lib5/Exp.scala" ->
         "package lib5\nimport scala.collection.immutable.*\nobject Src { type Boolean = Int; object q { type X = Int } }\nexport Src.*",
       "lib5/W.scala" -> "package lib5\nfinal case class W(b: Boolean)\nfinal case class R(x: q.X)",
@@ -207,12 +197,7 @@ class StoredScopesSpec extends Specification {
       "Exp.scala" -> "object Src { object q { type X = Int } }\nval s = Src\nexport s.*",
       "U.scala" -> "final case class U(x: q.X)",
     )
-    (found(("lib5.W", Class)) === "≤2^32")
-      .and(found(("lib5.R", Class)) === "≤2^32")
-      .and(found(("lib6.W", Class)) === "2")
-      .and(found(("l7.W", Class)) === "≤2^32")
-      .and(found(("U", Class)) === "≤2^32")
-  }
+  )("≤2^32" -> Class -> "lib5.W lib5.R l7.W U", "2" -> Class -> "lib6.W")
 
   // A path's first name the package's files do not define is read through a followed export like
   // a type: `Src` exports no term `scala`, so `scala.Boolean` and `scala.Byte` are the root
@@ -228,10 +213,11 @@ class StoredScopesSpec extends Specification {
       "U.scala" -> "final case class U(x: q.X)",
     )
     val found = rowsOf(files*)
-    (found(("lib9.Q", Class)) === "≤2^9")
-      .and(found(("lib9.R", Class)) === "≤2^16")
-      .and(found(("U", Class)) === "≤2^32")
-      .and(constructor("lib9.Q.<init>", files*) === Count.Finite(BigInt(2).pow(9)))
+    stored(found)(
+      "≤2^9" -> Class -> "lib9.Q",
+      "≤2^16" -> Class -> "lib9.R",
+      "≤2^32" -> Class -> "U"
+    ).and(constructor("lib9.Q.<init>", files*) === Count.Finite(BigInt(2).pow(9)))
   }
 
   // Inside `O extends Base`, `Boolean` is `Base`'s `Int` and `Unit` its `Long` (scalac: `O.U(42).b:
@@ -239,8 +225,8 @@ class StoredScopesSpec extends Specification {
   // Short` (an inherited member outranks a package member): U ≤2^32, V ≤2^64, `W = Option[Boolean]`
   // 1 + 2^32 = ≤2^33. A class body inherits alike: K#U ≤2^32. `C` has no parent: CU 2. `D =
   // O.Pair[scala.Boolean]` with `Pair[A](a: A, u: Unit)`: 2·2^64 = ≤2^65.
-  def inheritedAliases = {
-    val found = rows(
+  def inheritedAliases = stored(
+    rows(
       """|package inh
          |type Boolean = Short
          |trait Base { type Boolean = Int; type Unit = Long }
@@ -255,20 +241,20 @@ class StoredScopesSpec extends Specification {
          |type D = O.Pair[scala.Boolean]
          |""".stripMargin
     )
-    (found(("inh.O.U", Class)) === "≤2^32")
-      .and(found(("inh.O.V", Class)) === "≤2^64")
-      .and(found(("inh.O.W", Alias)) === "≤2^33")
-      .and(found(("inh.K#U", Class)) === "≤2^32")
-      .and(found(("inh.C.CU", Class)) === "2")
-      .and(found(("inh.D", Alias)) === "≤2^65")
-  }
+  )(
+    "≤2^32" -> Class -> "inh.O.U inh.K#U",
+    "≤2^64" -> Class -> "inh.O.V",
+    "≤2^33" -> Alias -> "inh.O.W",
+    "2" -> Class -> "inh.C.CU",
+    "≤2^65" -> Alias -> "inh.D"
+  )
 
   // `B2 extends B1` passes on `B1`'s `Boolean = Int`: ≤2^32. A self type's members are members of
   // `this`: T#U ≤2^32. A nested object's own `Boolean = Short` is nearer than what `O2` inherits
   // (≤2^16), and a nested object without one reads the inherited `Int` (≤2^32) — scalac reads
   // `O2.In.U(3.toShort).b: Short` and `O2.Out.U(5).b: Int`.
-  def inheritedScopes = {
-    val found = rows(
+  def inheritedScopes = stored(
+    rows(
       """|package sc
          |trait B1 { type Boolean = Int }
          |trait B2 extends B1
@@ -280,11 +266,7 @@ class StoredScopesSpec extends Specification {
          |}
          |""".stripMargin
     )
-    (found(("sc.O1.U", Class)) === "≤2^32")
-      .and(found(("sc.T#U", Class)) === "≤2^32")
-      .and(found(("sc.O2.In.U", Class)) === "≤2^16")
-      .and(found(("sc.O2.Out.U", Class)) === "≤2^32")
-  }
+  )("≤2^32" -> Class -> "sc.O1.U sc.T#U sc.O2.Out.U", "≤2^16" -> Class -> "sc.O2.In.U")
 
   // An inherited `val p: H.type` is the path `H` inside `O`, over the package's `object p` (scalac:
   // `O.U(42).x: Int`): `p.X` is `H.X`, ≤2^32 (it read `p.X = Unit`, 1). An inherited object is the
@@ -295,8 +277,7 @@ class StoredScopesSpec extends Specification {
   // where the method side counts `Int` exactly: 2^32.
   def inheritedTerms = {
     val files = List(
-      "vp.scala" ->
-        """|package vp
+      "vp.scala" -> """|package vp
            |object p { type X = Unit }
            |object H { type X = Int }
            |class BP(val p: H.type)
@@ -320,12 +301,13 @@ class StoredScopesSpec extends Specification {
          |""".stripMargin
     )
     val parameters = rowsOf(files*)
-    (found(("it.O.U", Class)) === "≤2^64")
-      .and(found(("it.K2", Class)) === "2")
-      .and(parameters(("vp.OP.UP", Class)) === "≤2^32")
-      .and(parameters(("vp.OK.UK", Class)) === "≤2^32")
-      .and(parameters(("vp.OC.UC", Class)) === "1")
-      .and(parameters(("vp.OR.UR", Class)) === "1")
+    stored(found)("≤2^64" -> Class -> "it.O.U", "2" -> Class -> "it.K2")
+      .and(
+        stored(parameters)(
+          "≤2^32" -> Class -> "vp.OP.UP vp.OK.UK",
+          "1" -> Class -> "vp.OC.UC vp.OR.UR"
+        )
+      )
       .and(constructor("vp.OP.UP.<init>", files*) === Count.Finite(BigInt(2).pow(32)))
       .and(constructor("vp.OC.UC.<init>", files*) === Count.Finite(1))
   }
@@ -338,8 +320,7 @@ class StoredScopesSpec extends Specification {
   // name the exported object lacks is no export: `Int` in `OW.UI` stays the builtin's, ≤2^32.
   def inheritedExports = {
     val files = List(
-      "ex.scala" ->
-        """|package ex
+      "ex.scala" -> """|package ex
            |object Src { type Boolean = Int; object q { type X = Int }; type Flag = Long }
            |object q { type X = Unit }
            |type Flag = Unit
@@ -354,12 +335,10 @@ class StoredScopesSpec extends Specification {
            |""".stripMargin
     )
     val found = rowsOf(files*)
-    (found(("ex.O.U", Class)) === "≤2^32")
-      .and(found(("ex.OQ.UQ", Class)) === "≤2^32")
-      .and(found(("ex.OW.UW", Class)) === "≤2^64")
-      .and(found(("ex.T#US", Class)) === "≤2^32")
-      .and(found(("ex.OW.UI", Class)) === "≤2^32")
-      .and(constructor("ex.O.U.<init>", files*) === Count.Finite(BigInt(2).pow(32)))
+    stored(found)(
+      "≤2^32" -> Class -> "ex.O.U ex.OQ.UQ ex.T#US ex.OW.UI",
+      "≤2^64" -> Class -> "ex.OW.UW"
+    ).and(constructor("ex.O.U.<init>", files*) === Count.Finite(BigInt(2).pow(32)))
       .and(constructor("ex.OQ.UQ.<init>", files*) === Count.Finite(BigInt(2).pow(32)))
   }
 
@@ -367,8 +346,8 @@ class StoredScopesSpec extends Specification {
   // builtin inside `O4` at any depth (2), and `p.X` the package's `Unit` (1). A parent the stdlib
   // model knows declares no type member (`Serializable`, `RuntimeException`) passes nothing on: 2,
   // under a wildcard over an unsupplied namespace too.
-  def unsuppliedParents = {
-    val found = rows(
+  def unsuppliedParents = stored(
+    rows(
       """|package un
          |object p { type X = Unit }
          |object O4 extends zz.Base {
@@ -384,19 +363,13 @@ class StoredScopesSpec extends Specification {
           "package zz { trait Base }\npackage foo { object Unsupplied }"
         )
     )
-    (found(("un.O4.U", Class)) === "2")
-      .and(found(("un.O4.In.V", Class)) === "2")
-      .and(found(("un.O4.Q", Class)) === "1")
-      .and(found(("un.M.U", Class)) === "2")
-      .and(found(("un.E2#U", Class)) === "2")
-      .and(found(("un.W.M2.U", Class)) === "2")
-  }
+  )("2" -> Class -> "un.O4.U un.O4.In.V un.M.U un.E2#U un.W.M2.U", "1" -> Class -> "un.O4.Q")
 
   // A parent spelled through an alias, or through a value (`h.B`, with `h: H.type`), is the class
   // the compiler resolved: `Boolean` is its `Int` in both (as scalac reads it), ≤2^32. The stub
   // `zz.Base` and its `Inner` declare nothing: `scala.Boolean` and `Boolean` are the builtin's, 2.
-  def unreadParents = {
-    val found = rows(
+  def unreadParents = stored(
+    rows(
       """|package ir
          |object H { trait B { type Boolean = Int } }
          |object O { val h: H.type = H; object In2 extends h.B { final case class U(b: Boolean) } }
@@ -406,11 +379,7 @@ class StoredScopesSpec extends Specification {
          |object O5 extends zz.Base { object In extends Inner { final case class U(b: Boolean) } }
          |""".stripMargin + cardinality.Compiled.withheld("package zz\ntrait Base { trait Inner }")
     )
-    (found(("ir.O.In2.U", Class)) === "≤2^32")
-      .and(found(("ir.P.In.U", Class)) === "≤2^32")
-      .and(found(("ir.O4.V", Class)) === "2")
-      .and(found(("ir.O5.In.U", Class)) === "2")
-  }
+  )("≤2^32" -> Class -> "ir.O.In2.U ir.P.In.U", "2" -> Class -> "ir.O4.V ir.O5.In.U")
 
   // `private[qp]` members are inherited: Scala binds the name to them from anywhere and rejects an
   // access from outside `qp` (E173), so in a valid program the binding stands. `U(b: Boolean)` reads
@@ -420,8 +389,7 @@ class StoredScopesSpec extends Specification {
   // is the builtin's 2^8 (scalac: `O.B(1.toByte)`).
   def qualifiedPrivate = {
     val files = List(
-      "a.scala" ->
-        """|package qp
+      "a.scala" -> """|package qp
            |object H { type X = Int }
            |object p { type X = Unit }
            |trait Base { private[qp] type Boolean = Int; private type Byte = Int; private[qp] val p: H.type = H }
@@ -429,9 +397,7 @@ class StoredScopesSpec extends Specification {
            |""".stripMargin
     )
     val found = rowsOf(files*)
-    (found(("qp.O.U", Class)) === "≤2^32")
-      .and(found(("qp.O.V", Class)) === "≤2^32")
-      .and(found(("qp.O.B", Class)) === "≤2^8")
+    stored(found)("≤2^32" -> Class -> "qp.O.U qp.O.V", "≤2^8" -> Class -> "qp.O.B")
       .and(constructor("qp.O.U.<init>", files*) === Count.Finite(BigInt(2).pow(32)))
       .and(constructor("qp.O.V.<init>", files*) === Count.Finite(BigInt(2).pow(32)))
   }
@@ -440,8 +406,8 @@ class StoredScopesSpec extends Specification {
   // own); an inherited opaque alias is outside the template that declares it (scalac rejects `o:
   // Int` in `UsesOp`), so it is one value (rule F); a parent applied to type arguments is read
   // under them: `BaseP[Int]`'s `Boolean` is `Int`, ≤2^32.
-  def unreadMembers = {
-    val found = rows(
+  def unreadMembers = stored(
+    rows(
       """|package um
          |trait Abs { type T }
          |trait Sub extends Abs { final case class U(t: T) }
@@ -451,18 +417,18 @@ class StoredScopesSpec extends Specification {
          |object Applied extends BaseP[Int] { final case class U(b: Boolean) }
          |""".stripMargin
     )
-    (found(("um.Sub#U", Class)) === "instantiation[member T]")
-      .and(found(("um.UsesOp.U", Class)) === "1")
-      .and(found(("um.Applied.U", Class)) === "≤2^32")
-  }
+  )(
+    "instantiation[member T]" -> Class -> "um.Sub#U",
+    "1" -> Class -> "um.UsesOp.U",
+    "≤2^32" -> Class -> "um.Applied.U"
+  )
 
   // The method side reads `Base`'s `Int` too, so the slot stands: `P(x: Int)` is 2^64 with `Int =
   // Long` (the estimate's builtin 2^32 used to disagree). The inherited path `p.X` is `H.X = Int`,
   // 2^32. The stub parent `zz.Base` declares no `Boolean`: the builtin's 2.
   def inheritedLending = {
     val files = List(
-      "a.scala" ->
-        """|package il
+      "a.scala" -> """|package il
            |object p { type X = Unit }
            |object H { type X = Int }
            |trait Base { type Int = Long; val p: H.type = H }
@@ -479,8 +445,8 @@ class StoredScopesSpec extends Specification {
   // `Id`'s representation is visible in `Ids`: `Inside(id: Id)` ≤2^32. Outside, an opaque type is
   // one value (rule F): `U(id: Ids.Id)` is 1. `Box.B[Boolean] = Option[Boolean]` is 3 inside `Box`,
   // 1 outside. The opaque rows read the representation.
-  def opaqueMembers = {
-    val found = rows(
+  def opaqueMembers = stored(
+    rows(
       """|package op
          |object Ids { opaque type Id = Int; final case class Inside(id: Id) }
          |final case class U(id: Ids.Id)
@@ -488,12 +454,12 @@ class StoredScopesSpec extends Specification {
          |final case class UB(b: Box.B[Boolean])
          |""".stripMargin
     )
-    (found(("op.Ids.Inside", Class)) === "≤2^32")
-      .and(found(("op.U", Class)) === "1")
-      .and(found(("op.Box.In", Class)) === "3")
-      .and(found(("op.UB", Class)) === "1")
-      .and(found(("op.Ids.Id", Opaque)) === "≤2^32")
-  }
+  )(
+    "≤2^32" -> Class -> "op.Ids.Inside",
+    "≤2^32" -> Opaque -> "op.Ids.Id",
+    "1" -> Class -> "op.U op.UB",
+    "3" -> Class -> "op.Box.In"
+  )
 
   // Owner ruling 2026-12-23: `Nec.Type` is defined nowhere, so it is one value inside `Nec` (`In`)
   // and outside (`U`); `Option` of it is 2, a Boolean beside it 2. `Heir.X` is inherited and
@@ -521,10 +487,9 @@ class StoredScopesSpec extends Specification {
   // R(f: Flag)`, and in `implicit object IO`): R, R#In and IO.In are 2 — not a top-level class,
   // another object, or another file of the package (scalac rejects `asBool: Boolean = f` in `V`,
   // and `Boolean` where `Flag` is expected in `object W`), where `Flag` is one value (rule F).
-  def opaqueTopLevel = {
-    val found = rowsOf(
-      "f/a.scala" ->
-        """|package f
+  def opaqueTopLevel = stored(
+    rowsOf(
+      "f/a.scala" -> """|package f
            |opaque type Flag = Boolean
            |type Same = Flag
            |object Flag { final case class In(f: Flag) }
@@ -537,16 +502,11 @@ class StoredScopesSpec extends Specification {
            |""".stripMargin,
       "f/b.scala" -> "package f\nfinal case class V3(f: Flag)"
     )
-    (found(("f.Same", Alias)) === "2")
-      .and(found(("f.Flag.In", Class)) === "2")
-      .and(found(("f.Al.In2", Class)) === "2")
-      .and(found(("f.R", Class)) === "2")
-      .and(found(("f.R#In", Class)) === "2")
-      .and(found(("f.IO.In", Class)) === "2")
-      .and(found(("f.V", Class)) === "1")
-      .and(found(("f.W.V2", Class)) === "1")
-      .and(found(("f.V3", Class)) === "1")
-  }
+  )(
+    "2" -> Alias -> "f.Same",
+    "2" -> Class -> "f.Flag.In f.Al.In2 f.R f.R#In f.IO.In",
+    "1" -> Class -> "f.V f.W.V2 f.V3"
+  )
 
   // Outside its scope, both sides read the opaque type as one value (rule F): `U(id: Ids.Id)` is 1,
   // and `h(f: Flag): Boolean` is 2^1. Inside, both read 2^32.
@@ -561,8 +521,7 @@ class StoredScopesSpec extends Specification {
         "package ol\nobject Ids { opaque type Id = Int; final case class Inside(id: Id) }\nfinal case class U(id: Ids.Id)",
       "b.scala" ->
         "package ic\nopaque type Flag = Boolean\nimplicit class R(f: Flag) { def b: Boolean = f; final case class In(x: Flag) }",
-      "c.scala" ->
-        """|package gw
+      "c.scala" -> """|package gw
            |opaque type Flag = Boolean
            |trait Show[A] { def show(a: A): Boolean }
            |given Show[Int] with { def show(a: Int): Boolean = true; def g(f: Flag): Boolean = f }

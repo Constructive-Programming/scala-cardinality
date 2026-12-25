@@ -16,22 +16,12 @@ class NestedScopesSpec extends Specification with InventoryFixtures {
     Nested scopes
       definitions of two branches are two rows                        $branchRows
       control flow leaves the typing context as it is                 $branchContext
-      a case pattern or guard leaves the typing context as it is      ${Pending.knownLoss(
-      casePatterns
-    )}
+      a case pattern or guard leaves the typing context as it is ${Pending.knownLoss(casePatterns)}
       every control-flow form is read alike                           $flowForms
-      a pattern that may refine a type refuses every count            ${Pending.knownLoss(
-      typeRefinement
-    )}
-      a case clause's binder is refused, never counted                ${Pending.knownLoss(
-      caseBinders
-    )}
-      a given binder of a case clause is refused                      ${Pending.knownLoss(
-      givenBinders
-    )}
-      a comprehension's binder is a lambda parameter                  ${Pending.knownLoss(
-      comprehensionBinders
-    )}
+      a pattern that may refine a type refuses every count ${Pending.knownLoss(typeRefinement)}
+      a case clause's binder is refused, never counted ${Pending.knownLoss(caseBinders)}
+      a given binder of a case clause is refused ${Pending.knownLoss(givenBinders)}
+      a comprehension's binder is a lambda parameter ${Pending.knownLoss(comprehensionBinders)}
       a function literal's parameter is a parameter                   $lambdaParameters
       a polymorphic function literal binds its type parameters        $polyLambda
       an untyped function literal parameter has the compiler's type   $untypedLambda
@@ -72,21 +62,17 @@ class NestedScopesSpec extends Specification with InventoryFixtures {
     |  }
     |}""".stripMargin
 
-  def branchRows = {
-    val found = rendered(nested)
-    (found("Nested.f.<block#1>.loop") === "1").and(found("Nested.f.<block#2>.loop") === "1")
-  }
+  def branchRows = table(rendered(nested))("1" -> "Nested.f.<block#1>.loop Nested.f.<block#2>.loop")
 
   // A nested definition is counted in its typing context, as the method lambda lifting makes of it:
   // the branch around it narrows nothing. `pick` is a, d or z for each c: 3^2 = 9; `only` a alone,
   // 1; `both` a or d, 2; `q` a Boolean function of c and d, 16.
-  def branchContext = {
-    val found = rendered(nested)
-    (found("Nested.g.<block#1>.pick") === "9")
-      .and(found("Nested.one.<block#1>.only") === "1")
-      .and(found("Nested.always.<block#1>.both") === "2")
-      .and(found("Nested.both.<block#1>.q") === "16")
-  }
+  def branchContext = table(rendered(nested))(
+    "9" -> "Nested.g.<block#1>.pick",
+    "1" -> "Nested.one.<block#1>.only",
+    "2" -> "Nested.always.<block#1>.both",
+    "16" -> "Nested.both.<block#1>.q"
+  )
 
   private val patterns = """
     |object Arms {
@@ -123,26 +109,23 @@ class NestedScopesSpec extends Specification with InventoryFixtures {
   // under `case true`, a later arm or a first `_`; of b and c, 16, under a guard. `Some(_)` cannot
   // pin A (Some's parent is Option of its own parameter), but the reading does not read the
   // pattern's class: with A in scope, `r` is refused (a or d, 2).
-  def casePatterns = {
-    val found = rows(patterns)
-    (found("Arms.literal.<case#1>.g").render === "4")
-      .and(found("Arms.later.<case#1>.g").render === "4")
-      .and(found("Arms.guarded.<case#1>.g").render === "16")
-      .and(found("Arms.first.<case#1>.g").render === "4")
-      .and(
-        refused(
-          found("Arms.partial.<case#1>.r"),
-          "pattern of an enclosing case clause may refine a type: case Some(_)"
-        )
+  def casePatterns =
+    table(rendered(patterns))(
+      "4" -> "Arms.literal.<case#1>.g Arms.later.<case#1>.g Arms.first.<case#1>.g",
+      "16" -> "Arms.guarded.<case#1>.g"
+    ).and(
+      refused(
+        rows(patterns)("Arms.partial.<case#1>.r"),
+        "pattern of an enclosing case clause may refine a type: case Some(_)"
       )
-  }
+    )
 
   // While, `||`, a dotted `&&`, a match spelled `b.match`, a dead branch, a by-name argument, a
   // comprehension's guard and a default the callee may never evaluate all leave the context as it
   // is: a Boolean function of one Boolean, 4; of two, 16; of an Option[Boolean]'s 3 values, 2^3.
   // Rows are named by the compiled tree: the comprehension's yield is a lambda's case.
-  def flowForms = {
-    val found = rendered(
+  def flowForms = table(
+    rendered(
       """|object Flow {
          |  def w(c: Boolean): Unit = while (c) { def g: Boolean = c; () }
          |  def o(c: Boolean, d: Boolean): Boolean = c || { def q: Boolean = d; q }
@@ -156,15 +139,12 @@ class NestedScopesSpec extends Specification with InventoryFixtures {
          |  def lazily(o: Option[Boolean]): Boolean = o.getOrElse { def g: Boolean = o.isDefined; g }
          |}""".stripMargin
     )
-    (found("Flow.w.<block#1>.g") === "4")
-      .and(found("Flow.o.<block#1>.q") === "16")
-      .and(found("Flow.dot.<block#1>.g") === "4")
-      .and(found("Flow.s.<case#1>.g") === "4")
-      .and(found("Flow.dead.<block#1>.g") === "4")
-      .and(found("Flow.byName.<block#1>.g") === "4")
-      .and(found("Flow.guard.<lambda#1>.<case#1>.g") === "4")
-      .and(found("Flow.lazily.<block#1>.g") === "8")
-  }
+  )(
+    "4" -> "Flow.w.<block#1>.g Flow.dot.<block#1>.g Flow.s.<case#1>.g Flow.dead.<block#1>.g",
+    "4" -> "Flow.byName.<block#1>.g Flow.guard.<lambda#1>.<case#1>.g",
+    "16" -> "Flow.o.<block#1>.q",
+    "8" -> "Flow.lazily.<block#1>.g"
+  )
 
   private val refinements = """
     |sealed trait Ty[A]
@@ -214,18 +194,16 @@ class NestedScopesSpec extends Specification with InventoryFixtures {
   def typeRefinement = {
     val found = rows(refinements)
     val reason = "pattern of an enclosing case clause may refine a type: "
-    refused(found("Refine.zero.<case#1>.h"), reason + "case TInt()")
-      .and(refused(found("Refine.anon.<case#1>.<new#1>.get"), reason + "case TInt()"))
-      .and(found("Refine.unit.<case#1>.u").render === "1")
-      .and(refused(found("Refine.typed.<case#1>.h"), reason + "case _: TInt"))
-      .and(
-        refused(
-          found("Refine.generator.<for#1>.<block#1>.h"),
-          "pattern of an enclosing for-comprehension may refine a type: TInt()"
-        )
+    counted(found)(
+      (reason + "case TInt()") -> "Refine.zero.<case#1>.h Refine.anon.<case#1>.<new#1>.get",
+      (reason + "case _: TInt") -> "Refine.typed.<case#1>.h",
+      "pattern of an enclosing for-comprehension may refine a type: TInt()" -> "Refine.generator.<for#1>.<block#1>.h"
+    ).and(
+      table(found(_).render)(
+        "1" -> "Refine.unit.<case#1>.u Refine.literal.<case#1>.h",
+        "8" -> "Refine.mono.<case#1>.g"
       )
-      .and(found("Refine.mono.<case#1>.g").render === "8")
-      .and(found("Refine.literal.<case#1>.h").render === "1")
+    )
   }
 
   // `a` is the scrutinee's part: reading it as an input of its own would count one value twice.
@@ -253,8 +231,10 @@ class NestedScopesSpec extends Specification with InventoryFixtures {
          |}""".stripMargin
     )
     val reason = "binder of an enclosing case clause not read: given "
-    refused(found("Givens.pf.<case#1>.g"), reason + "A")
-      .and(refused(found("Givens.pfBool.<case#1>.g"), reason + "Boolean"))
+    counted(found)(
+      (reason + "A") -> "Givens.pf.<case#1>.g",
+      (reason + "Boolean") -> "Givens.pfBool.<case#1>.g"
+    )
   }
 
   // The comprehension is `xs.foreach(x => …)`: x is a lambda parameter, as in `lambdaParameters`. g

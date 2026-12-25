@@ -11,7 +11,7 @@ import org.specs2.Specification
   * abstract or extensible template inherits (`Receivers`). Each fixture is compiled by scalac, and
   * each count is derived in the comment beside it.
   */
-class ProgramRowsSpec extends Specification {
+class ProgramRowsSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
     A dependency's class is read by its declaration or its symbols
@@ -206,9 +206,8 @@ class ProgramRowsSpec extends Specification {
       |}
       |package out { object Use { def f(v: fx.V): Boolean = ???; def k(w: fx.W): Boolean = ??? } }
       |""".stripMargin)
-    (found("fx.Use.g") === Count.Finite(32))
+    counted(found)(32 -> "fx.Use.g", 2 -> "out.Use.k")
       .and(uncovered(found("out.Use.f"), "a restricted constructor"))
-      .and(found("out.Use.k") === Count.Finite(2))
       .and(uncovered(found("fx.Own.h"), "a restricted field"))
   }
 
@@ -234,9 +233,8 @@ class ProgramRowsSpec extends Specification {
       |  def n(o: Q): Boolean = ???
       |}
       |""".stripMargin)
-    (found("P.k") === Count.Finite(16))
+    counted(found)(16 -> "P.k Q.n")
       .and(uncovered(found("P.m"), "a parameter that is no public field"))
-      .and(found("Q.n") === Count.Finite(16))
       .and(uncovered(found("N.m"), "a parameter that is no public field"))
   }
 
@@ -675,9 +673,7 @@ class ProgramRowsSpec extends Specification {
       |class Lazy(b: Boolean) { def get: Boolean = b; def m: Boolean = { lazy val r = get; b } }
       |class Lazy2 extends Lazy(true) { override def m: Boolean = true }
       |""".stripMargin)
-    (found("Loop.get") === Count.Finite(4))
-      .and(found("Wrap.get") === Count.Finite(4))
-      .and(reenters(found("Lazy.get")))
+    counted(found)(4 -> "Loop.get Wrap.get").and(reenters(found("Lazy.get")))
   }
 
   // An overridden member that evaluates the measured one whenever it is evaluated, with the
@@ -745,11 +741,8 @@ class ProgramRowsSpec extends Specification {
       |object WO extends Out { override def k: Boolean = false }
       |""".stripMargin
     )
-    (found("OpenGet.m") === Count.Finite(16))
-      .and(found("C2.h") === Count.Finite(16))
-      .and(found("Rec.m.h") === Count.Finite(1 << 16))
+    counted(found)(16 -> "OpenGet.m C2.h", (1 << 16) -> "Rec.m.h", 0 -> "Z.target")
       .and(reenters(found("Init.x")))
-      .and(found("Z.target") === Count.Finite(0))
       .and(
         List("Arg.target", "Un.target", "Outer.Inner.target", "PQ.cmp", "ArgF.target", "Out.C.m")
           .++(
@@ -789,8 +782,8 @@ class ProgramRowsSpec extends Specification {
   // `StringBuilder` is not read), it supplies nothing: `to` and `from` have no S or A to start
   // from, 0. `H`'s constructor takes no parameters: one value, though `m`
   // builds an `H` that calls `target`.
-  def suppliedOrNot = {
-    val found = rows("""trait T { extension (b: Boolean) { def flip: Boolean; def choose(x: Boolean): Boolean } }
+  def suppliedOrNot =
+    counted(rows("""trait T { extension (b: Boolean) { def flip: Boolean; def choose(x: Boolean): Boolean } }
       |trait MF[S, A] {
       |  def to(s: S): A
       |  def from(a: A): S
@@ -802,13 +795,12 @@ class ProgramRowsSpec extends Specification {
       |}
       |trait TH { def target(b: Boolean): Boolean; class H { def run: Boolean = target(true) }; def m: Boolean = new H().run }
       |trait TH2 extends TH { override def m: Boolean = false }
-      |""".stripMargin)
-    (found("T.<extension@1>.flip") === Count.Finite(1L << 32))
-      .and(found("T.<extension@1>.choose") === Count.Finite(1 << 16))
-      .and(found("MF.to") === Count.Finite(0))
-      .and(found("MF.from") === Count.Finite(0))
-      .and(found("TH.H.<init>") === Count.Finite(1))
-  }
+      |""".stripMargin))(
+      BigInt(2).pow(32) -> "T.<extension@1>.flip",
+      (1 << 16) -> "T.<extension@1>.choose",
+      0 -> "MF.to MF.from",
+      1 -> "TH.H.<init>"
+    )
 
   // A class written in a method captures its parameters, a type parameter's values among them,
   // and may branch on the captured b. `Box`'s x is x or a at each b, 2^2 = 4; `Two`'s x and y each
@@ -912,9 +904,7 @@ class ProgramRowsSpec extends Specification {
       |class Q(val q: Boolean) { private val z = q; def zz: Boolean = z }
       |trait T extends Q { override val q: Boolean = true; def m: Boolean = zz }
       |""".stripMargin)
-    (found("Abs.x") === Count.Finite(4))
-      .and(found("Abs.more") === Count.Finite(16))
-      .and(found("Free.f") === Count.Finite(4))
+    counted(found)(4 -> "Abs.x Free.f", 16 -> "Abs.more")
       .and(uncovered(found("Hid.g"), "a parent with constructor parameters or in a class"))
       .and(uncovered(found("R.target"), "a constructor field something overrides"))
       .and(uncovered(found("T.m"), "a parent with constructor parameters or in a class"))
@@ -932,13 +922,14 @@ class ProgramRowsSpec extends Specification {
       |trait Var { type F[+X]; def f: F[Int]; def g: F[Int] = f }
       |trait O { type T >: Boolean; class I(val x: T) }
       |""".stripMargin)
-    (found("Lo.get") === Count.Unresolved(
-      List(
-        "unsupported subtype evidence interaction: a callable produces a value its bound views as a structural type"
-      )
-    ))
-      .and(found("Ref.pick") === Count.Finite(1))
-      .and(uncovered(found("Var.g"), "variant"))
+    counted(found)(
+      Count.Unresolved(
+        List(
+          "unsupported subtype evidence interaction: a callable produces a value its bound views as a structural type"
+        )
+      ) -> "Lo.get",
+      1 -> "Ref.pick"
+    ).and(uncovered(found("Var.g"), "variant"))
       .and(uncovered(found("O.I.<init>"), "a bounded abstract type member around a constructor"))
   }
 

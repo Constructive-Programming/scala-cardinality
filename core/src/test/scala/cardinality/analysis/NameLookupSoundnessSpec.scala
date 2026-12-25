@@ -82,41 +82,34 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
   // `D` is opaque in `d.data`; from `u` its representation `(A, A)` is hidden, so a `_root_` import
   // that binds it must reach the declaration, where it is one value (rule F): `f` is 1 — not some
   // other `D` or a builtin.
-  def rootOpaque = {
-    val found = counts(
-      "a.scala" -> "package d.data\nopaque type D[A] = (A, A)",
-      "b.scala" -> "package u\nimport _root_.d.data.D\nobject U { def f[A](x: D[A]): D[A] = ??? }"
-    )
-    found("u.U.f") === Count.Finite(1)
-  }
+  def rootOpaque = counts(
+    "a.scala" -> "package d.data\nopaque type D[A] = (A, A)",
+    "b.scala" -> "package u\nimport _root_.d.data.D\nobject U { def f[A](x: D[A]): D[A] = ??? }"
+  )("u.U.f") === Count.Finite(1)
 
   // The type path `_root_.p.Opt.Option[A]` in `q` is the top-level one: `Option(())` — 1, while
   // `p.Opt.Option[A]` there is `q.p`'s: 2.
-  def rootPath = {
-    val found = counts(
+  def rootPath = counted(
+    counts(
       options :+ ("c.scala" -> """package q
         |object U { def f[A](x: A, y: A): _root_.p.Opt.Option[A] = ??? }
         |object V { def f[A](x: A, y: A): p.Opt.Option[A] = ??? }""".stripMargin)*
     )
-    (found("q.U.f") === Count.Finite(1)).and(found("q.V.f") === Count.Finite(2))
-  }
+  )(1 -> "q.U.f", 2 -> "q.V.f")
 
   // `import p.q; import q.X`: the second prefix is the `p.q` the first import binds (an explicit
   // import outranks a package of another file), so X is `p.q.X = Boolean` (3.9.0 accepts `= true`),
   // not the root `q.X = Unit`: true, false — 2 (it read 1).
-  def importedPrefix = {
-    val found = counts(
-      "pq.scala" -> "package p.q\ntype X = Boolean",
-      "q.scala" -> "package q\ntype X = Unit",
-      "z.scala" -> "package z\nimport p.q\nimport q.X\nobject U { def f(): X = ??? }"
-    )
-    found("z.U.f") === Count.Finite(2)
-  }
+  def importedPrefix = counts(
+    "pq.scala" -> "package p.q\ntype X = Boolean",
+    "q.scala" -> "package q\ntype X = Unit",
+    "z.scala" -> "package z\nimport p.q\nimport q.X\nobject U { def f(): X = ??? }"
+  )("z.U.f") === Count.Finite(2)
 
   // `import p.Obj` binds `Obj` before the package's own `z.Obj` of another file, for a later import
   // prefix and for a type path alike: `Obj.X = Boolean` — 2 each (both read `z.Obj.X = Unit`, 1).
-  def importedObjectPath = {
-    val found = counts(
+  def importedObjectPath = counted(
+    counts(
       "p.scala" -> "package p\nobject Obj { type X = Boolean }",
       "zobj.scala" -> "package z\nobject Obj { type X = Unit }",
       "z.scala" -> """package z
@@ -125,8 +118,7 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
         |object U { def f(): X = ??? }
         |object V { def g(): Obj.X = ??? }""".stripMargin
     )
-    (found("z.U.f") === Count.Finite(2)).and(found("z.V.g") === Count.Finite(2))
-  }
+  )(2 -> "z.U.f z.V.g")
 
   // Scala ranks a wildcard import above a package member of another compilation unit (an outer
   // wildcard against an inner package member, or a same-file member, is E049): `X` is `lib.X =
@@ -156,17 +148,14 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
   // Inside a template extending `HasC`, `c` is the inherited member object, before the package's
   // `p.c` of another file: `c.X`, `import c.X` and `import c.*` all reach `Boolean` — 2 each
   // (3.9.0 accepts `= true`; all three read 1).
-  def inheritedObjectPath = {
-    val found = counts(
+  def inheritedObjectPath = counted(
+    counts(
       members :+ ("in.scala" -> """package p
         |object In extends HasC { def f(): c.X = ??? }
         |object In2 extends HasC { import c.X; def g(): X = ??? }
         |object In3 extends HasC { import c.*; def h(): X = ??? }""".stripMargin)*
     )
-    (found("p.In.f") === Count.Finite(2))
-      .and(found("p.In2.g") === Count.Finite(2))
-      .and(found("p.In3.h") === Count.Finite(2))
-  }
+  )(2 -> "p.In.f p.In2.g p.In3.h")
 
   // `lib.Base` is not supplied and may declare an `object c` (3.9.0: with `trait Base { object c {
   // type X = Boolean } }`, `def g(): c.X = true` compiles beside `w.c.X = Unit`). The compiler
@@ -186,8 +175,8 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
   // with `p.T = Unit` in another file, 3.9.0 types `T` in `C` (and in `D`'s companion, and
   // `Inner.T` in `E`) as the package's, so `def m(t: T): Boolean = t` is a type mismatch there.
   // Each `m` is `Unit => Unit`: 1. The 2026-11-14 eo ledger recorded 4 from the source front end.
-  def companionMember = {
-    val found = counts(
+  def companionMember = counted(
+    counts(
       "a.scala" -> """package p
         |class C { def m(t: T): T = ???; def proof: T = () }
         |object C { type T = Boolean }
@@ -197,32 +186,26 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
         |object E { object Inner { type T = Boolean } }""".stripMargin,
       "t.scala" -> "package p\ntype T = Unit\nobject Inner { type T = Unit }"
     )
-    (found("p.C.m") === Count.Finite(1))
-      .and(found("p.D.m") === Count.Finite(1))
-      .and(found("p.E.m") === Count.Finite(1))
-  }
+  )(1 -> "p.C.m p.D.m p.E.m")
 
   // In `trait A { self: B => ... }` a name `B` declares is a member of `A.this`, ahead of the
   // package's `p.T = Unit` of another file (3.9.0: `def isBoolean(t: T): Boolean = t` compiles in
   // `A`). `m` is `Boolean => Boolean`: 4. The 2026-11-14 eo ledger recorded 1.
-  def selfTypeMember = {
-    val found = counts(
-      "a.scala" -> """package p
+  def selfTypeMember = counts(
+    "a.scala" -> """package p
         |trait B { type T = Boolean }
         |trait A { self: B => def m(t: T): T = ???; def proof: T = true }
         |final class K extends A with B""".stripMargin,
-      "t.scala" -> "package p\ntype T = Unit"
-    )
-    found("p.A.m") === Count.Finite(4)
-  }
+    "t.scala" -> "package p\ntype T = Unit"
+  )("p.A.m") === Count.Finite(4)
 
   // `export Holder.Inner` binds `Inner` in `User` before the top-level `Inner` (3.9.0: `val w:
   // Inner.T = ()` there is a type mismatch, required `User.Inner.T`). `g` is `Boolean => Boolean`,
   // 4; `t` a `Boolean`, 2 (its `= true` compiles only so). The 2026-11-14 eo ledger recorded 1
   // for both. `t` must not throw: an object a strict `val` throws in is never built, and its
   // members read 1 (pure-code.md §2).
-  def exportedPathHead = {
-    val found = counts(
+  def exportedPathHead = counted(
+    counts(
       "a.scala" -> """package p
         |object Holder { object Inner { type T = Boolean } }
         |object Inner { type T = Unit }
@@ -232,7 +215,6 @@ class NameLookupSoundnessSpec extends Specification with InventoryFixtures {
         |  val t: Inner.T = true
         |}""".stripMargin
     )
-    (found("p.User.g") === Count.Finite(4)).and(found("p.User.t") === Count.Finite(2))
-  }
+  )(4 -> "p.User.g", 2 -> "p.User.t")
 
 }

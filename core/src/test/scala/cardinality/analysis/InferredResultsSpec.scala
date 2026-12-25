@@ -33,9 +33,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       callBindings
     )}
       a creator application reads the case class it creates          $creatorApplications
-      a companion apply or a nearer term is the callee               ${Pending.knownLoss(
-      creatorRefusals
-    )}
+      a companion apply or a nearer term is the callee ${Pending.knownLoss(creatorRefusals)}
       a singleton ascription, written or aliased, is widened         $singletonAscriptions
       a call's singleton result is widened                           $singletonCalls
       an instance of a class outside the sources is read as written  $outsideCreation
@@ -44,23 +42,16 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
 
   // `true` is a scala.Boolean even where `Boolean` names Int (2); `()` is Unit (1); `3` an Int;
   // `null` a `Null`, which reads as no value, as a written `Null` result does (0).
-  def literals = {
-    val found = rows("""object I { def lit = true; def unit() = (); def int = 3; def nul = null }
+  def literals = counted(
+    rows("""object I { def lit = true; def unit() = (); def int = 3; def nul = null }
       |object Sh { type Boolean = Int; def lit = false }""".stripMargin)
-    (found("I.lit") === Count.Finite(2))
-      .and(found("I.unit") === Count.Finite(1))
-      .and(found("I.int") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("Sh.lit") === Count.Finite(2))
-      .and(found("I.nul") === Count.Finite(0))
-  }
+  )(2 -> "I.lit Sh.lit", 1 -> "I.unit", BigInt(2).pow(32) -> "I.int", 0 -> "I.nul")
 
   // `(x: A)` is an A: x (1). A union ascription is kept by the compiler: `Int | String`, an output
   // with a `String` side, is the sum ω + 2^32.
-  def ascriptions = {
-    val found = rows("object I { def asc[A](x: A) = (x: A); def u = (1: Int | String) }")
-    (found("I.asc") === Count.Finite(1))
-      .and(found("I.u") === Count.Infinite(Card.Omega + Card.exact(BigInt(2).pow(32))))
-  }
+  def ascriptions = counted(
+    rows("object I { def asc[A](x: A) = (x: A); def u = (1: Int | String) }")
+  )(1 -> "I.asc", Count.Infinite(Card.Omega + Card.exact(BigInt(2).pow(32))) -> "I.u")
 
   // Scala 3.9.0 types an overriding member by the member it overrides (fixtures: `Some(1)`
   // overriding `Option[Int]` is an `Option[Int]`). eitherAccessor.getOption: Left gives None (1),
@@ -74,40 +65,38 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       |trait P { def f: Any; def k: Option[Int] }
       |object O extends P { def f = true; def k = None }""".stripMargin
     )
-    (found("eitherAccessor.getOption") === Count.Finite(2))
-      .and(found("O.k") === Count.Finite(BigInt(2).pow(32) + 1))
-      .and(found("O.f").render === "ω")
+    counted(found)(
+      2 -> "eitherAccessor.getOption",
+      (BigInt(2).pow(32) + 1) -> "O.k"
+    ).and(found("O.f").render === "ω")
   }
 
   // Scala matches parameter types too: `D.g(Boolean)` overloads `Q.g(Int)` and is a Boolean =>
   // Boolean (4); `C.f(String)` overloads `P.f(Int)`: Boolean predicates on a String (ω). A
   // private member is not inherited: `E.h` is a Boolean (2). scalac types each by its body.
-  def overloads = {
-    val found = rows("""trait P { def f(x: Int): Any = 1 }
+  def overloads = counted(rows("""trait P { def f(x: Int): Any = 1 }
       |final class C extends P { def f(x: String) = true }
       |trait Q { def g(x: Int): Any }
       |final class D extends Q { def g(x: Int): Any = 1; def g(x: Boolean) = true }
       |class PP { private def h: Any = 1 }
-      |final class E extends PP { def h = true }""".stripMargin)
-    (found("C.f") === Count.Countable)
-      .and(found("D.g") === Count.Finite(4))
-      .and(found("E.h") === Count.Finite(2))
-  }
+      |final class E extends PP { def h = true }""".stripMargin))(
+    Count.Countable -> "C.f",
+    4 -> "D.g",
+    2 -> "E.h"
+  )
 
   // The overridden `T` is read as seen from the subclass: `O.T = Boolean` (2), not `P`'s abstract
   // `T` (0). A class parameter instantiated by the chain is still read: `C2.f` is an Option[Boolean]
   // (None, Some(true), Some(false): 3).
-  def overriddenMember = {
-    val found = rows("""trait P { type T; def f: T }
+  def overriddenMember = counted(rows("""trait P { type T; def f: T }
       |object O extends P { type T = Boolean; def f = true }
       |final class C extends P { type T = Boolean; def f = true }
       |trait P2[A] { def f: A }
       |trait Q2[B] extends P2[Option[B]]
-      |final class C2 extends Q2[Boolean] { def f = None }""".stripMargin)
-    (found("O.f") === Count.Finite(2))
-      .and(found("C.f") === Count.Finite(2))
-      .and(found("C2.f") === Count.Finite(3))
-  }
+      |final class C2 extends Q2[Boolean] { def f = None }""".stripMargin))(
+    2 -> "O.f C.f",
+    3 -> "C2.f"
+  )
 
   // An abstract `var` declares a getter and a setter `f_=(x: Any): Unit`, and a given a method; a
   // member implementing one is typed by it (3.9.0 fixtures: `def f = true` there is an `Any`, `def
@@ -119,27 +108,23 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       |final class C extends P { def f = true; def f_=(x: Any) = true }
       |trait G { given f: Any; given h(using x: Int): Any }
       |final class D extends G { def f = true; def h(using x: Int) = true }""".stripMargin)
-    (found("C.f_=") === Count.Finite(1))
-      .and(List("C.f", "D.f").map(found(_).render === "ω").reduce(_ and _))
-      .and(found("D.h") === Count.Power)
+    counted(found)(1 -> "C.f_=", Count.Power -> "D.h").and(table(found(_).render)("ω" -> "C.f D.f"))
   }
 
   // Every template extends `Any` and `Object`; a case class or object `Product` and `Equals`, an enum
   // `scala.reflect.Enum` with both: scalac types `productElement` as `Any`, `clone` as `Object` and
   // `toString` as `String` (outputs: ω each, an Any of an Int ω^(2^32), the ωⁿ tier), `canEqual` as
   // `Boolean` (2) — never by the body.
-  def implicitParents = {
-    val found = rows("""final case class G(a: Int) { def productElement(n: Int) = true }
+  def implicitParents =
+    counted(rows("""final case class G(a: Int) { def productElement(n: Int) = true }
       |case object CO { def productElement(n: Int) = true }
       |final class K { override def clone() = new K }
       |enum E { case A; def canEqual(x: Any) = true }
-      |object R { override def toString = "r" }""".stripMargin)
-    (found("G.productElement") === Count.Power)
-      .and(found("CO.productElement") === Count.Power)
-      .and(found("K.clone") === Count.Countable)
-      .and(found("E.canEqual") === Count.Finite(2))
-      .and(found("R.toString") === Count.Countable)
-  }
+      |object R { override def toString = "r" }""".stripMargin))(
+      Count.Power -> "G.productElement CO.productElement",
+      Count.Countable -> "K.clone R.toString",
+      2 -> "E.canEqual"
+    )
 
   // scalac types `OD.f` by the dependent `x.type`: x (1); `O`'s extension `f` by `P`'s `Any`, an
   // output of an Int: ω^(2^32), the ωⁿ tier (as `D.h` above; the old pin ω left out the receiver).
@@ -147,22 +132,16 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
   // (`compare(x, x)` is any Int), so it is at least ω^(2^32), never ω; its exact count needs
   // `scala.math.Ordering`'s members, a class of a dependency the front end does not read yet
   // (v1.md §1, required work): `?` under the not-read-yet prefix.
-  def overrideRefusals = {
-    val found = rows("""trait PD { def f(x: Any): x.type }
+  def overrideRefusals = counted(rows("""trait PD { def f(x: Any): x.type }
       |object OD extends PD { def f(x: Any) = x }
       |trait P { extension (x: Int) def f: Any }
       |object O extends P { extension (x: Int) def f = true }
       |trait PB { def g[A: Ordering](x: A): Any }
-      |object OB extends PB { def g[A: Ordering](x: A) = true }""".stripMargin)
-    (found("OD.f") === Count.Finite(1))
-      .and(
-        refused(
-          found("OB.g"),
-          "not read from compiled classes yet: a class of a dependency: scala.math.Ordering"
-        )
-      )
-      .and(found("O.<extension@4>.f") === Count.Power)
-  }
+      |object OB extends PB { def g[A: Ordering](x: A) = true }""".stripMargin))(
+    1 -> "OD.f",
+    "not read from compiled classes yet: a class of a dependency: scala.math.Ordering" -> "OB.g",
+    Count.Power -> "O.<extension@4>.f"
+  )
 
   def unsuppliedOverride = {
     val found = rows("""object Q extends Ext { def f = 3 }
@@ -177,44 +156,35 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
     // counts 2^(2^32) and 2, which only the intersection gives).
     val reason =
       "inferred result type not resolved: written without a type, in a source not compiled"
-    refused(found("Q.f"), reason)
-      .and(refused(found("F.apply"), reason))
-      .and(refused(found("G.getAsBoolean"), reason))
+    counted(found)(reason -> "Q.f F.apply G.getAsBoolean")
   }
 
   // The callee's declared result under the explicit arguments: id[A](x) is an A (1), opt[A](x) an
   // Option[A] (None or Some(x): 2), curried[A](x)(x) an A (1), a member call inside a class reads
   // the class's binder (1).
-  def calls = {
-    val found = rows("""def id[A](x: A): A = x
+  def calls = counted(rows("""def id[A](x: A): A = x
       |def opt[A](x: A): Option[A] = Some(x)
       |def curried[A](x: A)(y: A): A = x
       |def call2[A](x: A) = id[A](x)
       |def call3[A](x: A) = opt[A](x)
       |def call6[A](x: A) = curried[A](x)(x)
-      |class Wrap[A](a: A) { def same = id[A](a) }""".stripMargin)
-    (found("call2") === Count.Finite(1))
-      .and(found("call3") === Count.Finite(2))
-      .and(found("call6") === Count.Finite(1))
-      .and(found("Wrap.same") === Count.Finite(1))
-  }
+      |class Wrap[A](a: A) { def same = id[A](a) }""".stripMargin))(
+    1 -> "call2 call6 Wrap.same",
+    2 -> "call3"
+  )
 
   // scalac infers each: `id(x)` an A (x: 1); `curried[A](x)` an `A => A` (y => x or y => y: 2);
   // `Ov.h` the `Int` overload; `C.h` the inherited `Base.g`'s `Int`, which outranks the package's
   // `g` of another file (2^32 each).
-  def callInference = {
-    val found = counts(
+  def callInference = counted(
+    counts(
       "a.scala" -> ("package p\ndef id[A](x: A): A = x\ndef curried[A](x: A)(y: A): A = x\n" +
         "def call[A](x: A) = id(x)\ndef call5[A](x: A) = curried[A](x)\n" +
         "object Ov { def g(x: Int): Int = x; def g(x: String): String = x; def h = g(1) }\n" +
         "def g(x: Int): Option[Int] = None"),
       "b.scala" -> "package p\ntrait Base { def g(x: Int): Int = x }\nclass C extends Base { def h = g(1) }"
     )
-    (found("p.call") === Count.Finite(1))
-      .and(found("p.call5") === Count.Finite(2))
-      .and(found("p.Ov.h") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("p.C.h") === Count.Finite(BigInt(2).pow(32)))
-  }
+  )(1 -> "p.call", 2 -> "p.call5", BigInt(2).pow(32) -> "p.Ov.h p.C.h")
 
   // `nowhere` is no name the sources declare, so the source does not compile: every member written
   // without a type refuses, whatever the callee (the inherited overload, an import, an export, an
@@ -246,16 +216,12 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
 
   // `CBox[A](a)` and `new CBox[A](a)` are a `CBox[A]`: its one field holds `a` (1). `Box[A](a)` and
   // `new Box[A](a)` are a `Box[A]`, the final record of its public `val a` (capabilities C4): `a` (1).
-  def creatorApplications = {
-    val found = rows("""final case class CBox[A](a: A)
+  def creatorApplications = counted(rows("""final case class CBox[A](a: A)
       |object CJ { def mk[A](a: A) = CBox[A](a); def mk2[A](a: A) = new CBox[A](a) }
       |final class Box[A](val a: A)
-      |object J { def mk[A](a: A) = Box[A](a); def mk2[A](a: A) = new Box[A](a) }""".stripMargin)
-    (found("CJ.mk") === Count.Finite(1))
-      .and(found("CJ.mk2") === Count.Finite(1))
-      .and(found("J.mk") === Count.Finite(1))
-      .and(found("J.mk2") === Count.Finite(1))
-  }
+      |object J { def mk[A](a: A) = Box[A](a); def mk2[A](a: A) = new Box[A](a) }""".stripMargin))(
+    1 -> "CJ.mk CJ.mk2 J.mk J.mk2"
+  )
 
   // A companion `apply` or a nearer term `Box` is the callee: `UseF.mk` is the `Fact[A]` the companion
   // builds and `UseC.mk` a `Box[A]`, whose field no public member observes: refused, as with the
@@ -268,29 +234,23 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       |object UseB { object Box { def apply[A](a: A): Option[A] = Some(a) }; def mk[A](a: A) = Box[A](a) }
       |object UseC { def mk[A](a: A) = new Box(a) }""".stripMargin)
     val hidden = "final class field not observable injectively"
-    refused(found("UseF.mk"), s"$hidden: Fact.a")
-      .and(found("UseB.mk") === Count.Finite(2))
-      .and(refused(found("UseC.mk"), s"$hidden: Box.a"))
+    counted(found)(s"$hidden: Fact.a" -> "UseF.mk", 2 -> "UseB.mk", s"$hidden: Box.a" -> "UseC.mk")
   }
 
   // Scala widens a singleton in an inferred result (scalac rejects `val y: 2 = O.f`): `(1: One)` and
   // `(1: 1)` are an Int (2^32), `(v: V)` a Boolean (2); `v`, a final `true`, adds nothing.
-  def singletonAscriptions = {
-    val found = rows(
+  def singletonAscriptions = counted(
+    rows(
       """type One = 1
       |object O { val v: Boolean = true; type V = v.type; def f = (1: One); def g = (v: V); def h = (1: 1) }""".stripMargin
     )
-    (found("O.f") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("O.g") === Count.Finite(2))
-      .and(found("O.h") === Count.Finite(BigInt(2).pow(32)))
-  }
+  )(BigInt(2).pow(32) -> "O.f O.h", 2 -> "O.g")
 
   // Scala widens a call's singleton result: `one: 1`, the alias `One` and `1 | 2` give an Int
   // (2^32); `this.type` a `C`, two values (a Boolean field) split over the captured `a`: 2^2 = 4;
   // an enum case's type its enum (A or B: 2); an object's singleton stays itself (1); a union of
   // classes is kept (Int | String: ω).
-  def singletonCalls = {
-    val found = rows("""enum E { case A, B }
+  def singletonCalls = counted(rows("""enum E { case A, B }
       |object M
       |final class C(val a: Boolean) { def self: this.type = this; def g = self }
       |object O {
@@ -301,15 +261,13 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       |  def a: E.A.type = E.A; def ga = a
       |  def m: M.type = M; def gm = m
       |  def keep: Int | String = 1; def kk = keep
-      |}""".stripMargin)
-    (found("O.h") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("C.g") === Count.Finite(4))
-      .and(found("O.k") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("O.u2") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("O.ga") === Count.Finite(2))
-      .and(found("O.gm") === Count.Finite(1))
-      .and(found("O.kk") === Count.Infinite(Card.Omega + Card.exact(BigInt(2).pow(32))))
-  }
+      |}""".stripMargin))(
+    BigInt(2).pow(32) -> "O.h O.k O.u2",
+    4 -> "C.g",
+    2 -> "O.ga",
+    1 -> "O.gm",
+    Count.Infinite(Card.Omega + Card.exact(BigInt(2).pow(32))) -> "O.kk"
+  )
 
   // `new Object` is an Object (a top in an output: ω, v1.md §2); `new Some(1)` a `Some[Int]`
   // (2^32). `new StringBuilder` is a `scala.collection.mutable.StringBuilder`, on the classpath:
@@ -319,15 +277,13 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
   def outsideCreation = {
     val found =
       rows("object O { def f = new Object; def g = new StringBuilder; def h = new Some(1) }")
-    (found("O.f").render === "ω")
-      .and(
-        refused(
-          found("O.g"),
-          "not read from compiled classes yet: a class of a dependency: " +
-            "scala.collection.mutable.StringBuilder"
-        )
+    (found("O.f").render === "ω").and(
+      counted(found)(
+        ("not read from compiled classes yet: a class of a dependency: " +
+          "scala.collection.mutable.StringBuilder") -> "O.g",
+        BigInt(2).pow(32) -> "O.h"
       )
-      .and(found("O.h") === Count.Finite(BigInt(2).pow(32)))
+    )
   }
 
   // Rule X: the call site types the expansion, so the compiler's Boolean is only an upper bound.

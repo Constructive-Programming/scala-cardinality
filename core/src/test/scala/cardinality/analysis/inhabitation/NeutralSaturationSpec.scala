@@ -1,5 +1,7 @@
 package cardinality.analysis.inhabitation
 
+import cardinality.Exactly
+import cardinality.analysis.InventoryFixtures
 import org.specs2.Specification
 import org.specs2.execute.Result
 
@@ -8,7 +10,7 @@ import org.specs2.execute.Result
 // fixture is valid Scala 3.9.0 (compiled with scalac: probes/b4/spec sums1, c11, probes/b4fix/spec
 // sat, low and keys, probes/b4fix2/spec c11 and named; the c11 fixture extends research/xprobe/c11).
 // Each count is derived in the comment above its check.
-class NeutralSaturationSpec extends Specification with cardinality.analysis.Refusals {
+class NeutralSaturationSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -43,13 +45,9 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
       an empty sibling empties the product                          $siblingEmpty
   """
 
-  private def counts(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Sums.scala", code)))
+  override protected def path = "Sums.scala"
 
-  private def refusedExactly(found: Count, reason: String): Result =
-    found must beLike { case Count.Unresolved(reasons) => reasons must contain(reason) }
-
-  private lazy val sums = counts("""package sums1
+  private lazy val sums = rows("""package sums1
     |final class FF[S, T, A, B](read: S => Either[T, A], write: (S, B) => T)
     |object U {
     |  def compose[S, A, B](outer: S => Option[A], inner: A => Option[B]): S => Option[B] =
@@ -80,7 +78,7 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
   // modify: Left(t) gives t; Right(a) gives mend(f(a)) — 1. replace: Left(t) gives t or mend(b) (2),
   // Right gives mend(b) (1) — 2.
   def prism =
-    (sums("sums1.U.modify") === Count.Finite(1)).and(sums("sums1.U.replace") === Count.Finite(2))
+    counted(sums)(1 -> "sums1.U.modify", 2 -> "sums1.U.replace")
 
   // The S values are s and mend(b), so pick(s) and pick(mend(b)) are both cased on: each of the four
   // case combinations answers s or mend(b) — 2^4 = 16.
@@ -88,7 +86,7 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
 
   // choose: a or b for each of the four values of (p(a), p(b)) — 16. flag: true, false, p(a), !p(a).
   def ground =
-    (sums("sums1.U.choose") === Count.Finite(16)).and(sums("sums1.U.flag") === Count.Finite(4))
+    counted(sums)(16 -> "sums1.U.choose", 4 -> "sums1.U.flag")
 
   // p(a) is Left(_: Nothing), absurd (1), or Right(b), answered by b (1) — 1.
   def absurdCase = sums("sums1.U.right") === Count.Finite(1)
@@ -125,12 +123,12 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
       s"def odd[A](q: (A, A) => Boolean, a: A, `a,input/$scope:b`: A, c: A, " +
       s"`b,input/$scope:c`: A): Boolean = true\n" +
       "  def plain[A](q: (A, A) => Boolean, a: A, x: A, c: A, y: A): Boolean = true\n}\n"
-    val found = cardinality.Compiled.counts(List(cardinality.Compiled.Input("Keys.scala", code)))
+    val found = counts("Keys.scala" -> code)
     (found("keys.U.odd") === found("keys.U.plain"))
       .and(found("keys.U.plain").render === "2^(2^16)")
   }
 
-  private lazy val sat = counts("""package sat
+  private lazy val sat = rows("""package sat
     |trait Wrap[F[_]] { def wrap[M](m: M): F[M] }
     |trait Lift[F[_]] { def lift[M](m: M): F[M] }
     |final class Picker[S, A](val pick: S => Option[A], val mend: A => S)
@@ -150,10 +148,9 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
 
   // B's values are built through its lower bound (None, Some(a); (a, a)): 16 and 4 in truth.
   def lowerBoundArgument =
-    refused(sat("sat.U.lowOption"), "sum elimination over an argument space not enumerated: p")
-      .and(
-        refused(sat("sat.U.lowPair"), "sum elimination over an argument space not enumerated: p")
-      )
+    counted(sat)(
+      "sum elimination over an argument space not enumerated: p" -> "sat.U.lowOption sat.U.lowPair"
+    )
 
   // wrap at M := A builds an F[A], p(wrap(a)): 4 in truth, but an instantiation is no neutral this
   // enumerates.
@@ -165,7 +162,7 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
   def recordField =
     refused(sat("sat.U.field"), "sum elimination over an unbounded argument space: inner#0")
 
-  private lazy val named = counts("""package named
+  private lazy val named = rows("""package named
     |object U {
     |  def first[S, A](s: S, step: S => S, `te:st`: S => Option[A]): Option[A] = None
     |  def lit[A](`g:h`: A => Int, h: Int => A, a: A): Int = 0
@@ -175,16 +172,10 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
   // As `unbounded` and `literals`: the reason names the eliminated callable as its source spells
   // it, never a piece of its binding's identity (which `g:h`'s colon once split, naming `h`).
   def sourceNames =
-    refusedExactly(
-      named("named.U.first"),
-      "sum elimination over an unbounded argument space: te:st"
+    counted(named)(
+      Exactly("sum elimination over an unbounded argument space: te:st") -> "named.U.first",
+      Exactly("sum elimination over an argument space not enumerated: g:h") -> "named.U.lit"
     )
-      .and(
-        refusedExactly(
-          named("named.U.lit"),
-          "sum elimination over an argument space not enumerated: g:h"
-        )
-      )
 
   // lift(a), lift(g(lift(a))), … is a cycle through an instantiation of lift at M := A, which free
   // theorems may merge: the cycle is not vouched for, so ω is never claimed (true count ω).
@@ -194,7 +185,7 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
       "polymorphic capability binder: M (free-theorem quotient not modelled for sat.Lift.lift)"
     )
 
-  private lazy val c11 = counts("""package c11
+  private lazy val c11 = rows("""package c11
     |object T {
     |  def branchAbsurd[A, B, C](y: Either[(A => Nothing, B, B => B), B], u: (C => C) => A): B = ???
     |  def branchAbsurdPlain[A, B, C](y: Either[(A => Nothing, B, B => B), B], u: C => A, c: C): B = ???
@@ -239,8 +230,10 @@ class NeutralSaturationSpec extends Specification with cardinality.analysis.Refu
   // ≥ 1) and through a product (the B field cycles, the C field is c) with h's reasoned rule at
   // every B goal: refused both, as above.
   def vouchedBelow =
-    refused(c11("c11.T.branchCycleReasoned"), "Higher-order application is unsupported")
-      .and(refused(c11("c11.T.pairCycleReasoned"), "Higher-order application is unsupported"))
+    counted(c11)(
+      "Higher-order application is unsupported" -> "c11.T.branchCycleReasoned",
+      "Higher-order application is unsupported" -> "c11.T.pairCycleReasoned"
+    )
 
   // k(h(step)) may make the context absurd (true count 1), and only a reasoned rule says so.
   def reasonedAbsurd =

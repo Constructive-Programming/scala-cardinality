@@ -5,7 +5,7 @@ import org.specs2.Specification
 /** Unions and intersections of open templates as stored values (v1.md §2, closed world; register
   * D44). Each number is derived beside it.
   */
-class OpenTemplatesSpec extends Specification {
+class OpenTemplatesSpec extends Specification with cardinality.Tables {
 
   import Rows.*
   import Definition.Kind.*
@@ -34,8 +34,8 @@ class OpenTemplatesSpec extends Specification {
   // `h`, 8. `UAC`: no class extends two unrelated abstract classes, 0.
   // `UCA`: nothing overrides `C1.c`, so it is `true` in every `C1`, and implements `C2.c`: 1. `UO`:
   // two overloads are two members, 2^2 · 2^4 = 64.
-  def intersections = {
-    val found = rows(
+  def intersections = stored(
+    rows(
       """|trait V
          |trait W
          |trait V2
@@ -80,20 +80,14 @@ class OpenTemplatesSpec extends Specification {
          |final case class UO(x: O1 & O2)
          |""".stripMargin
     )
-    (found(("UVW", Class)) === "1")
-      .and(found(("UAB", Class)) === "4")
-      .and(found(("UX", Class)) === "1")
-      .and(found(("UX3", Class)) === "2")
-      .and(found(("UB", Class)) === "4")
-      .and(found(("US", Class)) === "2")
-      .and(found(("UAT", Class)) === "4")
-      .and(found(("UPQ", Class)) === "2")
-      .and(found(("UPR", Class)) === "4")
-      .and(found(("UGH", Class)) === "8")
-      .and(found(("UAC", Class)) === "0")
-      .and(found(("UCA", Class)) === "1")
-      .and(found(("UO", Class)) === "64")
-  }
+  )(
+    "1" -> Class -> "UVW UX UCA",
+    "4" -> Class -> "UAB UB UAT UPR",
+    "2" -> Class -> "UX3 US UPQ",
+    "8" -> Class -> "UGH",
+    "0" -> Class -> "UAC",
+    "64" -> Class -> "UO"
+  )
 
   // A member a parent declares again or implements is one member of what extends that parent, the
   // nearest one: `UB` and `UC` hold `m: Boolean`, 2 (`UC` read 4, each declaration of `m` a member).
@@ -192,13 +186,12 @@ class OpenTemplatesSpec extends Specification {
   // Owner ruling 2026-12-22 (register D44): each value counts under one alternative, and a new
   // class implementing both is not counted. `V` and `W` hold one value each, 1 + 1 = 2; `A` and
   // `Bb` two each, 2 + 2 = 4.
-  def unions = {
-    val found = rows(
+  def unions = stored(
+    rows(
       "trait V\ntrait W\ntrait A { def a: Boolean }\ntrait Bb { def b: Boolean }\n" +
         "final case class OVW(x: V | W)\nfinal case class OAB(x: A | Bb)"
     )
-    (found(("OVW", Class)) === "2").and(found(("OAB", Class)) === "4")
-  }
+  )("2" -> Class -> "OVW", "4" -> Class -> "OAB")
 
   // An alternative below another adds no value, in either order: `S` holds `A` and `B`, 2, and
   // `S | A.type` is `S`. `V <: P`, so `P | V` is `P`, which declares nothing: 1. `Any` is ω with or

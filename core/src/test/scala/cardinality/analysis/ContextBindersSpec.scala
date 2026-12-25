@@ -9,70 +9,46 @@ import org.specs2.Specification
   * programs of the review round (a5-fix1 r1–r8, w1–w4), run where a value decides the count; each
   * expected number is derived beside it.
   */
-class ContextBindersSpec extends Specification with Refusals {
+class ContextBindersSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
     An enclosing method's binders are anonymous evidence
       a local definition reads a binder nothing hides                $reachable
-      a deeper binder of the same type hides the outer one           ${Pending.knownLoss(
-      deeperBinder
-    )}
+      a deeper binder of the same type hides the outer one ${Pending.knownLoss(deeperBinder)}
       binders of one clause are ambiguous                            $oneClause
-      a nested using, given or own binder hides the outer one        ${Pending.knownLoss(
-      deeperCandidate
-    )}
+      a nested using, given or own binder hides the outer one ${Pending.knownLoss(deeperCandidate)}
       a deeper candidate of an unrelated type hides nothing          $unrelated
     The chain is followed only where Scala wraps
       an infix alias and an applied type lambda wrap                 ${Pending.knownLoss(lambdas)}
       a constructor argument of an alias wraps                       $constructorArgument
       an alias applied twice reduces its lambda                      ${Pending.knownLoss(curried)}
-      a projection or a refinement declaring apply wraps             ${Pending.knownLoss(
-      projection
-    )}
+      a projection or a refinement declaring apply wraps ${Pending.knownLoss(projection)}
       a union or an intersection is never wrapped                    $plain
-      a chain past the reading's budget or arity is refused          ${Pending.rejectedFixture(
-      limits
-    )}
+      a chain past the reading's budget or arity is refused ${Pending.rejectedFixture(limits)}
     An overridden result is the one the subclass sees
-      the subclass's alias of an abstract member wraps               ${Pending.knownLoss(
-      memberAlias
-    )}
-      a parameter an extends clause substitutes is the compiler's     ${Pending.knownLoss(
-      substituted
-    )}
+      the subclass's alias of an abstract member wraps ${Pending.knownLoss(memberAlias)}
+      a parameter an extends clause substitutes is the compiler's ${Pending.knownLoss(substituted)}
       an inferred member reads its overridden context function       $overriddenLocal
       several overridden declarations: the compiler settles one      $severalOverridden
   """
 
-  private def rows(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Binders.scala", code)))
+  override protected def path = "Binders.scala"
 
   // f.g: the binder alone (1). mixed: ga reads the A binder, gb the B one, of two clauses (1 each).
-  def reachable = {
-    val found = rows("""object B {
+  def reachable = counted(rows("""object B {
       |  def f[A]: A ?=> A = { def g: A = summon[A]; g }
       |  def mixed[A, B]: A ?=> B ?=> A = { def ga: A = summon[A]; def gb: B = summon[B]; ga }
-      |}""".stripMargin)
-    (found("B.f.g") === Count.Finite(1))
-      .and(found("B.mixed.ga") === Count.Finite(1))
-      .and(found("B.mixed.gb") === Count.Finite(1))
-  }
+      |}""".stripMargin))(1 -> "B.f.g B.mixed.ga B.mixed.gb")
 
   // Fixture r1: `two(using 1)(using 2)` prints 2, the inner binder. Both binders are anonymous, so
   // only a search reaches one, and it selects the inner: g has 1 implementation, never the 2 of
   // both binders. three.g3 likewise (1, never 3). The methods themselves name their binders in
   // literals: two is `A ⇒ A ⇒ A` (2), three 3. The front end refuses g and g3 today.
-  def deeperBinder = {
-    val found = rows("""object B {
+  def deeperBinder = counted(rows("""object B {
       |  def two[A]: A ?=> A ?=> A = { def g: A = summon[A]; g }
       |  def three[A]: A ?=> A ?=> A ?=> A = { def g3: A = summon[A]; g3 }
-      |}""".stripMargin)
-    (found("B.two.g") === Count.Finite(1))
-      .and(found("B.three.g3") === Count.Finite(1))
-      .and(found("B.two") === Count.Finite(2))
-      .and(found("B.three") === Count.Finite(3))
-  }
+      |}""".stripMargin))(1 -> "B.two.g B.three.g3", 2 -> "B.two", 3 -> "B.three")
 
   // `(A, A) ?=> A`: a search for A inside is ambiguous (E172), so gp reads a alone (1), never 3.
   // The two binders are one type, A, which the refusal names: refused, never counted.
@@ -86,18 +62,12 @@ class ContextBindersSpec extends Specification with Refusals {
   // outerX's binder from every search. u: the captured a or its own evidence, 2; w: the given is a,
   // 1; k: a or its own binder, 2; mid.g2: a or mid's binder, 2. Never 3, 2, 3, 3 with the hidden
   // binder. The front end refuses all four today.
-  def deeperCandidate = {
-    val found = rows("""object B {
+  def deeperCandidate = counted(rows("""object B {
       |  def outerU[A](a: A): A ?=> A = { def u(using A): A = summon[A]; u(using a) }
       |  def outerG[A](a: A): A ?=> A = { given A = a; def w: A = summon[A]; w }
       |  def outerF[A](a: A): A ?=> A = { def k: A ?=> A = summon[A]; k(using a) }
       |  def show[A](a: A): A ?=> A = { def mid: A ?=> A = { def g2: A = summon[A]; g2 }; mid(using a) }
-      |}""".stripMargin)
-    (found("B.outerU.u") === Count.Finite(2))
-      .and(found("B.outerG.w") === Count.Finite(1))
-      .and(found("B.outerF.k") === Count.Finite(2))
-      .and(found("B.show.mid.g2") === Count.Finite(2))
-  }
+      |}""".stripMargin))(2 -> "B.outerU.u B.outerF.k B.show.mid.g2", 1 -> "B.outerG.w")
 
   // Fixture r1 prints 3: v's using B answers no `summon[A]`, so the binder of A is v's one A (1).
   def unrelated =
@@ -108,8 +78,7 @@ class ContextBindersSpec extends Specification with Refusals {
   // Fixture r4 prints (1,3,…): the binder wins through `A ~> A` and through every lambda, so gi,
   // g1, g2 and g3 reach only the binder (1, never 2 with the outer evidence; the front end refuses
   // them today); fi.l, hk.lh, hk2.li and partial.lp read the binder (1, where the reading gave 0).
-  def lambdas = {
-    val found = rows("""infix type ~>[A, B] = A ?=> B
+  def lambdas = counted(rows("""infix type ~>[A, B] = A ?=> B
       |type K[F[_], A] = F[A]
       |type Id[X] = X ?=> X
       |type P[A, B] = A ?=> B
@@ -122,68 +91,45 @@ class ContextBindersSpec extends Specification with Refusals {
       |  def hk[A]: K[[X] =>> X ?=> X, A] = { def lh: A = summon[A]; lh }
       |  def hk2[A]: K[Id, A] = { def li: A = summon[A]; li }
       |  def partial[A]: ([B] =>> P[A, B])[A] = { def lp: A = summon[A]; lp }
-      |}""".stripMargin)
-    List("S.gi", "S.g1", "S.g2", "S.g3")
-      .map(name => found(name) === Count.Finite(1))
-      .reduce(_ and _)
-      .and(found("S.fi.l") === Count.Finite(1))
-      .and(found("S.hk.lh") === Count.Finite(1))
-      .and(found("S.hk2.li") === Count.Finite(1))
-      .and(found("S.partial.lp") === Count.Finite(1))
-  }
+      |}""".stripMargin))(1 -> "S.gi S.g1 S.g2 S.g3 S.fi.l S.hk.lh S.hk2.li S.partial.lp")
 
   // An alias argument applied in another alias's body: `L[A]` is `B` with B := A ?=> A, written in
   // `nested`'s scope (fixture p6 prints the binder's 5).
-  def constructorArgument = {
-    val found = rows("""type L[B] = B
+  def constructorArgument = rows("""type L[B] = B
       |type K[A] = L[A]
-      |object S { def nested[A]: K[A ?=> A] = { def ln: A = summon[A]; ln } }""".stripMargin)
-    found("S.nested.ln") === Count.Finite(1)
-  }
+      |object S { def nested[A]: K[A ?=> A] = { def ln: A = summon[A]; ln } }""".stripMargin)(
+    "S.nested.ln"
+  ) === Count.Finite(1)
 
   // Fixture r8: `CF[Option][X, A]` is `X ?=> Option[A]`, so the binder hides f's evidence, and no
   // X answers an A: f is None or Some(a), 2, as h is (not the old comment's 1); the front end
   // refuses f today. h is `X ⇒ Option[A]` (None or Some(a), 2) and h.lx reads its binder (1).
   // `Fg[Option][X, A]` wraps nothing: g is None, Some(a) or the evidence in Some (3).
-  def curried = {
-    val found = rows("""type CF[F[_]] = [X, A] =>> X ?=> F[A]
+  def curried = counted(rows("""type CF[F[_]] = [X, A] =>> X ?=> F[A]
       |type Fg[F[_]] = [X, A] =>> F[A]
       |object C {
       |  def f[X, A](a: A)(using X): CF[Option][X, A] = Some(a)
       |  def g[X, A](a: A)(using A): Fg[Option][X, A] = Some(a)
       |  def h[X, A](a: A): CF[Option][X, A] = { def lx: X = summon[X]; Some(a) }
-      |}""".stripMargin)
-    (found("C.f") === Count.Finite(2))
-      .and(found("C.g") === Count.Finite(3))
-      .and(found("C.h") === Count.Finite(2))
-      .and(found("C.h.lx") === Count.Finite(1))
-  }
+      |}""".stripMargin))(2 -> "C.f C.h", 3 -> "C.g", 1 -> "C.h.lx")
 
   // Fixtures w1 and r4: a projection and a refinement declaring `apply` wrap (`proj(using 6)`
   // prints 6), while a refinement of a type member does not. gp reaches only the binder, as gi
   // does in `lambdas` (1; the front end refuses it today); fp.l reads the binder (1); lr reads the
   // captured a or the binder (2).
-  def projection = {
-    val found = rows("""trait H[A] { type T = A ?=> A }
+  def projection = counted(rows("""trait H[A] { type T = A ?=> A }
       |object S {
       |  def gp[A](using A): H[A]#T = summon[A]
       |  def fp[A]: H[A]#T = { def l: A = summon[A]; l }
       |  def refined[A](a: A): (A ?=> A) { def apply(using x: A): A } = { def lr: A = a; lr }
-      |}""".stripMargin)
-    (found("S.gp") === Count.Finite(1))
-      .and(found("S.fp.l") === Count.Finite(1))
-      .and(found("S.refined.lr") === Count.Finite(2))
-  }
+      |}""".stripMargin))(1 -> "S.gp S.fp.l", 2 -> "S.refined.lr")
 
   // Fixture w2: `K | K`, `K & K` and `(Int ?=> Int) | Nothing` are not wrapped (type mismatch), so
   // the local definitions read a alone (1), never a binder too (2).
-  def plain = {
-    val found = rows("""object S {
+  def plain = counted(rows("""object S {
       |  def un[A](a: A): (A ?=> A) | Unit = { def lu: A = a; () }
       |  def meet[A](a: A): (A ?=> A) & (A ?=> A) = { def lm: A = a; ??? }
-      |}""".stripMargin)
-    (found("S.un.lu") === Count.Finite(1)).and(found("S.meet.lm") === Count.Finite(1))
-  }
+      |}""".stripMargin))(1 -> "S.un.lu S.meet.lm")
 
   // Seventy aliases deep the chain stops on its budget; an alias applied to fewer arguments than it
   // takes (not Scala, but a reading must not guess) is refused. A match type reducing to a type
@@ -202,20 +148,12 @@ class ContextBindersSpec extends Specification with Refusals {
       |  def leftOver(using Boolean): M[Int][Boolean] = { def lo(b: Boolean): Boolean = b; ??? }
       |  def curriedParam[G <: [X] =>> [Y] =>> Any](using Int): G[Int][Boolean] = ???
       |}""".stripMargin)
-    refused(found("O.deep.l"), "context function chain budget exhausted")
-      .and(refused(found("O.part.lp"), "context function behind an alias applied partially"))
-      .and(
-        refused(
-          found("O.leftOver"),
-          "context function behind an applied type not read: M[Int][Boolean]"
-        )
-      )
-      .and(
-        refused(
-          found("O.curriedParam"),
-          "context function behind an applied type parameter not read: G[Int][Boolean]"
-        )
-      )
+    counted(found)(
+      "context function chain budget exhausted" -> "O.deep.l",
+      "context function behind an alias applied partially" -> "O.part.lp",
+      "context function behind an applied type not read: M[Int][Boolean]" -> "O.leftOver",
+      "context function behind an applied type parameter not read: G[Int][Boolean]" -> "O.curriedParam"
+    )
   }
 
   // Fixture r2: `F[Int]().run(using 4)` prints 4. F's `run` has no result type; Scala types it by
@@ -223,17 +161,12 @@ class ContextBindersSpec extends Specification with Refusals {
   // `F6.run`'s binder hides F6's evidence (prints 2 with a given 1): 1, never 2; the front end
   // refuses it today. A member
   // inherited as an alias is the member as seen from the subclass (C.h.lk: 1).
-  def memberAlias = {
-    val found = rows("""trait P[X] { type R; def run: R }
+  def memberAlias = counted(rows("""trait P[X] { type R; def run: R }
       |final class F[X] extends P[X] { type R = X ?=> X; def run = { def gf: X = summon[X]; gf } }
       |final class F6[X](using X) extends P[X] { type R = X ?=> X; def run = summon[X] }
       |trait Q[X] { type KK = X ?=> X }
       |final class C[Y] extends Q[Y] { def h: KK = { def lk: Y = summon[Y]; lk } }
-      |""".stripMargin)
-    (found("F.run.gf") === Count.Finite(1))
-      .and(found("F6.run") === Count.Finite(1))
-      .and(found("C.h.lk") === Count.Finite(1))
-  }
+      |""".stripMargin))(1 -> "F.run.gf F6.run C.h.lk")
 
   // Fixture r2: `F5[Int]().run3(using 2)` prints 2 under a given 1, so F5.run3 is 1, never 2; the
   // `extends` argument `X ?=> X` is the compiler's: F3's local gf3 reads the binder (1, the reading
@@ -247,21 +180,16 @@ class ContextBindersSpec extends Specification with Refusals {
     // scalac types each `run3` by the substituted `(X) ?=> X`: F3's gf3 reads the binder (1); in
     // F5's body the binder hides the class's evidence from every search: 1, never 2. The front end
     // refuses F5.run3 today.
-    (found("F5.run3") === Count.Finite(1))
-      .and(found("F3.run3.gf3") === Count.Finite(1))
-      .and(found("G3.run3.g") === Count.Finite(1))
+    counted(found)(1 -> "F5.run3 F3.run3.gf3 G3.run3.g")
   }
 
   // Fixture r2 prints 7: Impl's `g` is typed `A ?=> A` by Base, so l reads the binder (1); Impl3's
   // overridden `g: A` wraps nothing, and l3 has no A (0).
-  def overriddenLocal = {
-    val found = rows("""trait Base[A] { def g: A ?=> A }
+  def overriddenLocal = counted(rows("""trait Base[A] { def g: A ?=> A }
       |final class Impl[A] extends Base[A] { def g = { def l: A = summon[A]; l } }
       |trait Base3[A] { def g: A }
       |final class Impl3[A] extends Base3[A] { def g = { def l3: A = ???; l3 } }
-      |""".stripMargin)
-    (found("Impl.g.l") === Count.Finite(1)).and(found("Impl3.g.l3") === Count.Finite(0))
-  }
+      |""".stripMargin))(1 -> "Impl.g.l", 0 -> "Impl3.g.l3")
 
   // Both declarations match `g`: scalac settles `g: A ?=> A`, so lb reads the field a or the binder
   // (2).

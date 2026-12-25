@@ -7,7 +7,7 @@ import org.specs2.Specification
 /** Reduced relevant scopes from the pinned EO archive. These tests check the ledger's derivations,
   * not just report snapshots.
   */
-class EoCaseLedgerSpec extends Specification {
+class EoCaseLedgerSpec extends Specification with cardinality.Tables {
   import Inhabitation.Count
 
   def is = s2"""
@@ -43,9 +43,10 @@ class EoCaseLedgerSpec extends Specification {
         def place(b: B): T => T
         def transfer[C](f: C => B): T => C => T = t => c => place(f(c))(t)
     """)
-    (measured("CanPlace.place").count === Count.Finite(1))
-      .and(measured("CanPlace.transfer").count === Count.Countable)
-      .and(measured("CanPlace.transfer").captures === List("place"))
+    counted(measured(_).count)(
+      1 -> "CanPlace.place",
+      Count.Countable -> "CanPlace.transfer"
+    ).and(measured("CanPlace.transfer").captures === List("place"))
   }
 
   def replace =

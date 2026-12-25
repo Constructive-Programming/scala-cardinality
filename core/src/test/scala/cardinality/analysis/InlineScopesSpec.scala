@@ -18,13 +18,9 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       a local method's using clause, context bound and default         $localClauses
       a local method or given read like a supplied one                  $localPassing
       this in an anonymous class, a local class, a local given          $nestedThis
-      a qualified this names its own template                           ${Pending.knownLoss(
-      qualifiedThis
-    )}
+      a qualified this names its own template ${Pending.knownLoss(qualifiedThis)}
       a local object's members are its own                              $localObject
-      a local class has no companion to select from                     ${Pending.rejectedFixture(
-      localClass
-    )}
+      a local class has no companion to select from ${Pending.rejectedFixture(localClass)}
       a local type that hides an outer one is the local one            $localTypes
     Applications are read to their last clause
       a clause a callee does not take applies its result's apply        $furtherClauses
@@ -63,8 +59,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
   // resolves each given where the inline body is written, so each refusal names the inline callee
   // it reaches, its summonFrom an inline match in the compiled tree: the anonymous givens by their
   // lines (`Gs.<given@4>`, `Hs.<given@10>`) and `Gs.fromGiven`.
-  def localClauses = {
-    val found = rows(flagGiven + """object Hs {
+  def localClauses = counted(rows(flagGiven + """object Hs {
       |  inline given Has[Boolean] = summonFrom {
       |    case x: Boolean => new Has[Boolean] { def get: Boolean = x }
       |    case _          => new Has[Boolean] { def get: Boolean = true }
@@ -88,18 +83,17 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |    def read(using f: Flag): Boolean = f.b
       |    read
       |  }
-      |}""".stripMargin)
-    refused(found("U.pick"), "calls inline method Gs.<given@4>, which uses inline match")
-      .and(refused(found("U.bound"), "calls inline method Hs.<given@10>, which uses inline match"))
-      .and(refused(found("U.viaDefault"), "calls inline method Gs.fromGiven, which uses"))
-      .and(refused(found("U.viaDefault.h"), "definition inside an inline method: viaDefault"))
-      .and(found("U.pickD") === Count.Finite(4))
-  }
+      |}""".stripMargin))(
+    "calls inline method Gs.<given@4>, which uses inline match" -> "U.pick",
+    "calls inline method Hs.<given@10>, which uses inline match" -> "U.bound",
+    "calls inline method Gs.fromGiven, which uses" -> "U.viaDefault",
+    "definition inside an inline method: viaDefault" -> "U.viaDefault.h",
+    4 -> "U.pickD"
+  )
 
   // Fixture locals: plain(1) = 2 and localGiven(false) = false at both sites. plain is every
   // Int => Int, 2^(2^37); localGiven every Boolean => Boolean, 4.
-  def localPassing = {
-    val found = rows(flagGiven + """object U {
+  def localPassing = counted(rows(flagGiven + """object U {
       |  inline def plain(x: Int): Int = {
       |    def h(y: Int, z: Int = 1): Int = y + z
       |    h(x)
@@ -109,9 +103,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |    def read(using f: Flag): Boolean = f.b
       |    read(using flag)
       |  }
-      |}""".stripMargin)
-    (found("U.plain") === pow2(37)).and(found("U.localGiven") === Count.Finite(4))
-  }
+      |}""".stripMargin))(pow2(37) -> "U.plain", 4 -> "U.localGiven")
 
   private val mid = """import scala.compiletime.summonFrom
     |abstract class Mid {
@@ -141,17 +133,13 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  inline def plainAnon(x: Int): Int = runPlain(new Plain { def k: Int = this.base + x })
       |}""".stripMargin)
     val expands = "calls inline method Mid.h, which uses inline match"
-    refused(found("U.anon"), expands)
-      .and(refused(found("U.local"), expands))
-      .and(refused(found("U.viaGiven"), expands))
-      .and(found("U.plainAnon") === pow2(37))
+    counted(found)(expands -> "U.anon U.local U.viaGiven", pow2(37) -> "U.plainAnon")
   }
 
   // Fixture templates: outer prints 5, then 9 — `Outer.this.f` is re-selected on the call site's
   // SubOuter, whose f is inline; In's own f is not the one named. A final Shut has no subclass:
   // every Int => Int.
-  def qualifiedThis = {
-    val found = rows("""import scala.compiletime.summonFrom
+  def qualifiedThis = counted(rows("""import scala.compiletime.summonFrom
       |class Outer {
       |  def f(x: Int): Int = x
       |  final class In {
@@ -165,12 +153,10 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |final class Shut {
       |  def f(x: Int): Int = x
       |  final class In { inline def g(x: Int): Int = Shut.this.f(x) }
-      |}""".stripMargin)
-    refused(
-      found("Outer.In.g"),
-      "selects f on Outer.this, which a call site may type as a subclass of Outer that overrides f"
-    ).and(found("Shut.In.g") === pow2(37))
-  }
+      |}""".stripMargin))(
+    "selects f on Outer.this, which a call site may type as a subclass of Outer that overrides f" -> "Outer.In.g",
+    pow2(37) -> "Shut.In.g"
+  )
 
   // Fixture templates: localObject(4) = 4 at both sites. The local object's g is read like a
   // supplied object's member, so f counts as its def twin (review-A6 q localobj named it "a library
@@ -180,7 +166,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  inline def f(x: Int): Int = { object O { def g(y: Int): Int = y }; O.g(x) }
       |  def fD(x: Int): Int = { object O { def g(y: Int): Int = y }; O.g(x) }
       |}""".stripMargin)
-    (found("Use.f") === pow2(37)).and(found("Use.f") === found("Use.fD"))
+    counted(found)(pow2(37) -> "Use.f", found("Use.fD") -> "Use.f")
   }
 
   // `K.g` selects from a companion the local class does not have: no Scala program, read as written.
@@ -193,14 +179,11 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
   // The compiled body names the local class, never the outer `Fn`: `(new Fn)(x)` is the local
   // apply, the identity, and neither body uses a compile-time operation, so each counts as its
   // `def` twin (every Int => Int, 2^(2^37)).
-  def localTypes = {
-    val found = rows("""final class Fn { def apply(x: Int): Int = x }
+  def localTypes = counted(rows("""final class Fn { def apply(x: Int): Int = x }
       |object U {
       |  inline def hidden(x: Int): Int = { final class Fn { def apply(y: Int): Int = y }; (new Fn)(x) }
       |  inline def fresh(x: Int): Int = { final class Gn { def apply(y: Int): Int = y }; (new Gn)(x) }
-      |}""".stripMargin)
-    (found("U.hidden") === pow2(37)).and(found("U.fresh") === pow2(37))
-  }
+      |}""".stripMargin))(pow2(37) -> "U.hidden U.fresh")
 
   private val fn = """import scala.compiletime.summonFrom
     |final class Fn {
@@ -228,10 +211,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  }
       |}""".stripMargin)
     val expands = "calls inline method Fn.apply, which uses inline match"
-    refused(found("U.viaDef"), expands)
-      .and(refused(found("U.viaCurried"), expands))
-      .and(refused(found("U.viaVal"), expands))
-      .and(refused(found("U.viaLocal"), expands))
+    counted(found)(expands -> "U.viaDef U.viaCurried U.viaVal U.viaLocal")
   }
 
   // Fixture clauses: viaGet, viaOrElse and viaIdentity print 5, then 9. The compiled tree types each
@@ -243,9 +223,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  inline def viaIdentity(x: Int): Int = identity(new Fn)(x)
       |}""".stripMargin)
     val expands = "calls inline method Fn.apply, which uses inline match"
-    refused(found("U.viaGet"), expands)
-      .and(refused(found("U.viaOrElse"), expands))
-      .and(refused(found("U.viaIdentity"), expands))
+    counted(found)(expands -> "U.viaGet U.viaOrElse U.viaIdentity")
   }
 
   // A function result's apply is Function1's, both clauses of a curried method are its own, and
@@ -257,9 +235,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  inline def viaFold(o: Option[Int]): Int = o.fold(0)((n: Int) => n + 1)
       |  def viaFoldD(o: Option[Int]): Int = o.fold(0)((n: Int) => n + 1)
       |}""".stripMargin)
-    (found("U.viaFunction") === pow2(37))
-      .and(found("U.viaAdd") === pow2(37))
-      .and(found("U.viaFold") === found("U.viaFoldD"))
+    counted(found)(pow2(37) -> "U.viaFunction U.viaAdd", found("U.viaFoldD") -> "U.viaFold")
   }
 
   // Fixture reified: intArr[Int] is true and intArr[String] false, sameArr(1) true and
@@ -276,10 +252,7 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |}""".stripMargin)
     // Type reification refuses (v1.md §2, inline methods): each expansion's `A` is another class.
     val reifies = "reifies the class of Array[A] at run time, which each expansion instantiates"
-    refused(found("C.intArr"), reifies)
-      .and(refused(found("C.sameArr"), reifies))
-      .and(found("C.fixedArr") === Count.Finite(2))
-      .and(found("C.listOf") === Count.Finite(2))
+    counted(found)(reifies -> "C.intArr C.sameArr", 2 -> "C.fixedArr C.listOf")
   }
 
   // Fixture aliases: f(1) prints "none", then "abcd" under a call-site given String — nine aliases
@@ -325,47 +298,39 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
   // alone): it binds `Varargs` over another file's object of the name, and leaves `ExprMap` the
   // package's (probes/a7fix1/listed, valid Scala 3.9.0). `scala.quoted.Varargs` is part of the
   // quotes API, a compile-time operation: `?`.
-  def listedTerms = {
-    val found = counts(
+  def listedTerms = counted(
+    counts(
       "p/defs.scala" ->
         "package p\nobject Varargs { val tag: Boolean = true }\nobject ExprMap { val tag: Boolean = true }",
-      "p/u.scala" ->
-        """|package p
+      "p/u.scala" -> """|package p
            |import scala.quoted.*
            |object U {
            |  inline def viaVarargs(x: Boolean): Boolean = { val v = Varargs; x }
            |  inline def viaExprMap(x: Boolean): Boolean = { val v = ExprMap; x }
            |}""".stripMargin
     )
-    refused(found("p.U.viaVarargs"), "uses scala.quoted.Varargs")
-      .and(found("p.U.viaExprMap") === Count.Finite(4))
-  }
+  )("uses scala.quoted.Varargs" -> "p.U.viaVarargs", 4 -> "p.U.viaExprMap")
 
   // Fixture a6-land dip: g(new A) prints true and g(new B) false — each expansion calls the static
   // type's implementation of the deferred f, and g at a T does not compile. An abstract inline
   // member counts as an abstract `def` does: a capability of an inline body, so g is t.f, !t.f,
   // true or false — 4 (it was refused), and h the functions of (t.f, b) — 16; its def twin d,
   // where f is no term, is b's — 4.
-  def deferredMembers = {
-    val found = rows("""trait T { inline def f: Boolean }
+  def deferredMembers = counted(rows("""trait T { inline def f: Boolean }
       |final class A extends T { inline def f: Boolean = true }
       |object Use {
       |  inline def g(t: T): Boolean = t.f
       |  inline def h(t: T, b: Boolean): Boolean = b
       |  def d(t: T, b: Boolean): Boolean = b
-      |}""".stripMargin)
-    (found("Use.g") === Count.Finite(4))
-      .and(found("Use.h") === Count.Finite(16))
-      .and(found("Use.d") === Count.Finite(4))
-  }
+      |}""".stripMargin))(4 -> "Use.g Use.d", 16 -> "Use.h")
 
   // Fixture a6-land sums (eo's MendTearPrism, PickMendPrism and PickFold shapes): a passing body
   // reaches the solver's sum elimination (register D25) exactly as its def twin. getOption is None
   // or tear(s).toOption, 2; MT.replace is mend(b) or t on a Left, 2; PM.replace picks s or mend(b)
   // for each pair (pick(s) defined, pick(mend(b)) defined), 2^4 = 16; andThen is new PF(_ => None)
   // or the flatMap, 2.
-  def solverTwins = {
-    val found = rows("""final class MT[S, T, A, B](val tear: S => Either[T, A], val mend: B => T) {
+  def solverTwins =
+    counted(rows("""final class MT[S, T, A, B](val tear: S => Either[T, A], val mend: B => T) {
       |  inline def getOption(s: S): Option[A] = tear(s).toOption
       |  inline def replace(b: B): S => T = s => tear(s) match { case Right(_) => mend(b); case Left(t) => t }
       |  def replaceD(b: B): S => T = s => tear(s) match { case Right(_) => mend(b); case Left(t) => t }
@@ -377,15 +342,10 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |final class PF[S, A](val pick: S => Option[A]) {
       |  inline def andThen[C](inner: PF[A, C]): PF[S, C] = new PF(s => pick(s).flatMap(inner.pick))
       |  def andThenD[C](inner: PF[A, C]): PF[S, C] = new PF(s => pick(s).flatMap(inner.pick))
-      |}""".stripMargin)
-    (found("MT.getOption") === Count.Finite(2))
-      .and(found("MT.replace") === Count.Finite(2))
-      .and(found("MT.replaceD") === Count.Finite(2))
-      .and(found("PM.replace") === Count.Finite(16))
-      .and(found("PM.replaceD") === Count.Finite(16))
-      .and(found("PF.andThen") === Count.Finite(2))
-      .and(found("PF.andThenD") === Count.Finite(2))
-  }
+      |}""".stripMargin))(
+      2 -> "MT.getOption MT.replace MT.replaceD PF.andThen PF.andThenD",
+      16 -> "PM.replace PM.replaceD"
+    )
 
   // Scala never inserts an inaccessible implicit: conv, `private[lib]`, is no candidate in `app`
   // even under a wildcard import of R, so first counts as its `def` twin (every (Int, Int) => Int,
@@ -404,9 +364,10 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  def firstD(t: (Int, Int)): Int = t._1
       |}""".stripMargin
     val hidden = counts(lib("private[lib] "), app)
-    (hidden("app.C.first") === hidden("app.C.firstD"))
-      .and(hidden("app.C.first") === pow2(69))
-      .and(counts(lib(""), app)("app.C.first") === pow2(69))
+    counted(hidden)(
+      hidden("app.C.firstD") -> "app.C.first",
+      pow2(69) -> "app.C.first"
+    ).and(counts(lib(""), app)("app.C.first") === pow2(69))
   }
 
   // A qualifier is converted, or answered by an extension, only from the scopes around the body or
@@ -432,11 +393,10 @@ class InlineScopesSpec extends Specification with InventoryFixtures {
       |  inline def hOnT(t: lib.T, x: Int): Int = t.h(x)
       |}""".stripMargin
     val found = counts(lib, app)
-    (found("app.C.onU") === found("app.C.onUD"))
-      .and(found("app.C.hOnU") === found("app.C.onUD"))
-      .and(found("app.C.onU") === pow2(37))
-      .and(found("app.C.onT") === pow2(37))
-      .and(found("app.C.hOnT") === pow2(37))
+    counted(found)(
+      found("app.C.onUD") -> "app.C.onU app.C.hOnU",
+      pow2(37) -> "app.C.onU app.C.onT app.C.hOnT"
+    )
   }
 
   // An expansion selects f on b's class at the call site: Sub overrides f, but not inline, and

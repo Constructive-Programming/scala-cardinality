@@ -7,7 +7,7 @@ import org.specs2.Specification
 // declared type, read as inhabitation: a nonzero capacity read with no reason is a value, and a
 // zero or an overcount (an intersection, an unbuilt class) leaves the row undecided. Fixtures
 // checked with scalac 3.9.0 (the integrated review's probes, z1b/fx and z1bfix2/fx).
-class ValueRowsSpec extends Specification {
+class ValueRowsSpec extends Specification with cardinality.Tables {
 
   import Rows.*
   import Definition.Kind.*
@@ -30,8 +30,7 @@ class ValueRowsSpec extends Specification {
   def valueReasons = {
     val files = List(
       cardinality.Compiled.withheldFile("package vr\nclass Foo"),
-      "vr/a.scala" ->
-        """|package vr
+      "vr/a.scala" -> """|package vr
            |val y: Int = 3
            |val u: Unit = ()
            |val ok: Either[Nothing, Boolean] = Right(true)
@@ -44,8 +43,7 @@ class ValueRowsSpec extends Specification {
            |val vint: Int & String = ???
            |type I = Int & String
            |""".stripMargin,
-      "vb/b.scala" ->
-        """|package vb
+      "vb/b.scala" -> """|package vb
            |import vr.*
            |val p: P = ???
            |val i: I = ???
@@ -54,49 +52,25 @@ class ValueRowsSpec extends Specification {
     )
     val found = rowsOf(files*)
     val unheld = "not read from compiled classes yet: a member the classpath does not hold"
-    (found(("vr.y", Value)) === "1")
-      .and(found(("vr.u", Value)) === "1")
-      .and(found(("vr.ok", Value)) === "1")
-      .and(found(("vr.n", Value)) === "1")
-      .and(constructor("vr.f", files*) === Count.Finite(1))
-      .and(
-        found(
-          ("vr.p", Value)
-        ) === "unresolved[value not decided: vr.P]"
-      )
-      .and(found(("vr.q", Value)) === s"unresolved[$unheld: Foo]")
-      .and(found(("vr.h", Value)) === s"unresolved[$unheld: Foo]")
-      .and(
-        found(("vr.vint", Value)) ===
-          "unresolved[value not decided: Int & String]"
-      )
-      .and(
-        found(("vb.p", Value)) ===
-          "unresolved[value not decided: vr.P]"
-      )
-      .and(
-        found(("vb.i", Value)) ===
-          "unresolved[value not decided: vr.I]"
-      )
-      .and(
-        found(("vb.p2", Value)) ===
-          "unresolved[value not decided: vr.P]"
-      )
+    stored(found)(
+      "1" -> Value -> "vr.y vr.u vr.ok vr.n",
+      "unresolved[value not decided: vr.P]" -> Value -> "vr.p vb.p vb.p2",
+      s"unresolved[$unheld: Foo]" -> Value -> "vr.q vr.h",
+      "unresolved[value not decided: Int & String]" -> Value -> "vr.vint",
+      "unresolved[value not decided: vr.I]" -> Value -> "vb.i"
+    ).and(constructor("vr.f", files*) === Count.Finite(1))
   }
 
   // A sum drops the summands that provably build nothing: S1's parent's constructor throws, so a
   // value of S is S2's alone - 1, not the refusal any unread summand gave (follow-up 25).
-  def sumDropsEmptySummand = {
-    val found = rows(
-      """|package uf
+  def sumDropsEmptySummand = rows(
+    """|package uf
          |abstract class Base(n: Int)
          |sealed trait S
          |case class S1(i: Int) extends Base(???)
          |case object S2 extends S
          |val s: S = ???
          |""".stripMargin
-    )
-    found(("uf.s", Value)) === "1"
-  }
+  )(("uf.s", Value)) === "1"
 
 }

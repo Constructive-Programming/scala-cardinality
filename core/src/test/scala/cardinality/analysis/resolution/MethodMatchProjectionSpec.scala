@@ -1,11 +1,12 @@
 package cardinality.analysis.resolution
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import cardinality.reporting.Report
 import org.specs2.Specification
 
-class MethodMatchProjectionSpec extends Specification {
+class MethodMatchProjectionSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -21,27 +22,16 @@ class MethodMatchProjectionSpec extends Specification {
       report a nonmatching tuple                                   ${Pending.knownLoss(nonmatching)}
       do not confuse a case-class product with a tuple              ${Pending.knownLoss(nominal)}
       do not guess fixed-pattern identity or skip an unknown case   ${Pending.knownLoss(fixed)}
-      do not skip a nested pattern on an abstract component         ${Pending.knownLoss(
-      nestedInert
-    )}
+      do not skip a nested pattern on an abstract component ${Pending.knownLoss(nestedInert)}
   """
+
+  override protected def path = "MatchProjection.scala"
+
+  private def entry(code: String): Report.Entry = entry(code, "pick")
 
   private val projections =
     "type Fst[T] = T match { case (f, s) => f }\n" +
       "type Snd[T] = T match { case (f, s) => s }\n"
-
-  private def entry(code: String, name: String = "pick"): Report.Entry =
-    cardinality.Compiled
-      .analyze(
-        List(cardinality.Compiled.Input("MatchProjection.scala", code))
-      )
-      .find(_.name == name)
-      .get
-
-  private def unresolved(code: String, reason: String) =
-    entry(code).count must beLike {
-      case Count.Unresolved(reasons) if reasons.exists(_.contains(reason)) => ok
-    }
 
   def concrete = {
     val first = entry(projections + "def pick(): Fst[(Boolean, Unit)] = true")
@@ -89,7 +79,10 @@ class MethodMatchProjectionSpec extends Specification {
     entry(projections + "def pick[T](x: T): Fst[T] = ???").count === Count.Finite(0)
 
   def nonmatching =
-    unresolved(projections + "def pick[A, B, C](x: A): Fst[(A, B, C)] = ???", "nonmatching tuple")
+    refused(
+      entry(projections + "def pick[A, B, C](x: A): Fst[(A, B, C)] = ???").count,
+      "nonmatching tuple"
+    )
 
   // `Pair` is no tuple and both are classes: `Fst[Pair[A, B]]` matches no case and never reduces
   // (scalac 3.10.1: "matches none of the cases"), a rigid atom no term builds from x — 0, as
@@ -101,16 +94,20 @@ class MethodMatchProjectionSpec extends Specification {
     ).count === Count.Finite(0)
 
   def fixed =
-    unresolved(
-      "type Pick[T] = T match {\ncase (Boolean, s) => Boolean\ncase (f, s) => f\n}\n" +
-        "def pick[A](x: A): Pick[(A, Unit)] = ???",
+    refused(
+      entry(
+        "type Pick[T] = T match {\ncase (Boolean, s) => Boolean\ncase (f, s) => f\n}\n" +
+          "def pick[A](x: A): Pick[(A, Unit)] = ???"
+      ).count,
       "type-identity/disjointness proof"
     )
 
   def nestedInert =
-    unresolved(
-      "type Pick[T] = T match {\ncase ((f, s), t) => f\ncase (f, s) => f\n}\n" +
-        "def pick[A](x: A): Pick[(A, Unit)] = ???",
+    refused(
+      entry(
+        "type Pick[T] = T match {\ncase ((f, s), t) => f\ncase (f, s) => f\n}\n" +
+          "def pick[A](x: A): Pick[(A, Unit)] = ???"
+      ).count,
       "nested scrutinee is not a proven tuple"
     )
 

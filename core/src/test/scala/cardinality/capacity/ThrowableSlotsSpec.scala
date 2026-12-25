@@ -9,7 +9,7 @@ import org.specs2.Specification
 // its implementations rather than invent a size. Fixtures checked with scalac 3.9.0
 // (`scala.IllegalStateException` excepted: the `scala` package does not alias it, which is the
 // point).
-class ThrowableSlotsSpec extends Specification {
+class ThrowableSlotsSpec extends Specification with cardinality.Tables {
 
   import Rows.*
   import Definition.Kind.*
@@ -29,19 +29,19 @@ class ThrowableSlotsSpec extends Specification {
       "final class FailureException(val failure: Failure) extends RuntimeException(\"f\")"
 
   // Each read `unresolved[…]` before.
-  def openSlots = {
-    val found = rowsOf(
+  def openSlots = stored(
+    rowsOf(
       "a/A.scala" -> ("package a\nfinal case class K1(e: Throwable)\n" +
         "final case class K2(e: Exception, i: IllegalArgumentException)\n" +
         "type K4 = Either[Throwable, Int]"),
       "f/F.scala" -> failing
     )
-    (found(("a.K1", Class)) === "open[Throwable]")
-      .and(found(("a.K2", Class)) === "open[Exception, IllegalArgumentException]")
-      .and(found(("a.K4", Alias)) === "open[Throwable]")
-      .and(found(("f.Failure", Enum)) === "open[Throwable]")
-      .and(found(("f.FailureException", Class)) === "open[Throwable]")
-  }
+  )(
+    "open[Throwable]" -> Class -> "a.K1 f.FailureException",
+    "open[Throwable]" -> Alias -> "a.K4",
+    "open[Throwable]" -> Enum -> "f.Failure",
+    "open[Exception, IllegalArgumentException]" -> Class -> "a.K2"
+  )
 
   // Each spelling is the class the compiler resolved, named as `openSlots` names it.
   def spellings =

@@ -1,9 +1,9 @@
 package cardinality.analysis.inhabitation
 
-import cardinality.reporting.Report
+import cardinality.analysis.InventoryFixtures
 import org.specs2.Specification
 
-class RepeatedParameterFragmentSpec extends Specification {
+class RepeatedParameterFragmentSpec extends Specification with InventoryFixtures {
   import Inhabitation.{Binding, Count, Shape}
   import Shape.*
 
@@ -25,16 +25,10 @@ class RepeatedParameterFragmentSpec extends Specification {
       retain unsupported element-type diagnostics                 $unknownElement
   """
 
+  override protected def path = "Repeated.scala"
   private val a = Atom("A")
   private val unit = Product(Nil)
   private val nothing = Sum(Nil)
-
-  private def entry(code: String, name: String): Report.Entry = {
-    cardinality.Compiled
-      .analyze(cardinality.Compiled.inputs("Repeated.scala" -> code))
-      .find(_.name == name)
-      .get
-  }
 
   private def unsupported(count: Count) =
     count must beLike {

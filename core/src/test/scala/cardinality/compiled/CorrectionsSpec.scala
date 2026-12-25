@@ -8,7 +8,7 @@ import org.specs2.Specification
 /** Wrong numbers found in both front ends and corrected (docs/plans/compiled-own-types.md, group
   * h7). Every expected count is derived in its example's comment.
   */
-class CorrectionsSpec extends Specification {
+class CorrectionsSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A count earlier readings got wrong
@@ -156,8 +156,10 @@ class CorrectionsSpec extends Specification {
   // (`PT`'s may not, `PV`'s may). Rule B keeps a field `?` where the site is in its class or its
   // companion (v1.md §2): `PT.m` and `PV.m` are refused, on the parameter that is no public field.
   private def local =
-    (next("fix.PT.m") === Count.Unresolved(List(s"$Record: fix.PT")))
-      .and(next("fix.PV.m") === Count.Unresolved(List(s"$Record: fix.PV")))
+    counted(next)(
+      Count.Unresolved(List(s"$Record: fix.PT")) -> "fix.PT.m",
+      Count.Unresolved(List(s"$Record: fix.PV")) -> "fix.PV.m"
+    )
 
   private val Record =
     "not read from compiled classes yet: a capability record with a parameter that is no " +
@@ -172,12 +174,9 @@ class CorrectionsSpec extends Specification {
   // returning one has no body (0), and the stored side's rows are 0 too. `Arg2`'s value cases are
   // built together by its companion, and `One`'s clause throws: no case is built, 0.
   private def thrown =
-    (next("fix.Here.boom") === Count.Finite(0))
-      .and(next("fix.Here.boomC") === Count.Finite(0))
-      .and(next("fix.Here.arg2") === Count.Finite(0))
-      .and(
-        List("fix.Boom", "fix.BoomC", "fix.Arg2").map(size) === List.fill(3)(Some(TinySize(0)))
-      )
+    counted(next)(0 -> "fix.Here.boom fix.Here.boomC fix.Here.arg2").and(
+      List("fix.Boom", "fix.BoomC", "fix.Arg2").map(size) === List.fill(3)(Some(TinySize(0)))
+    )
 
   // A class whose initializer always throws is never built (D26, decision D5): `Dead` stores no
   // value (it was 1), and neither does `Dead#Leaf`, whose every instance needs a `Dead` around it
@@ -214,8 +213,7 @@ class CorrectionsSpec extends Specification {
   // end counted with `m` varying, 2^(2 × 2)). `LLX` is built but for `LL.x`'s initializer, which is
   // the choice being counted: `m` varies, and `x` is an Int computed from it, (2^32)^(2^2) = 2^128.
   private def dormant =
-    (next("fix.DR.g") === Count.Finite(4))
-      .and(next("fix.DM.g") === Count.Finite(16))
+    counted(next)(4 -> "fix.DR.g", 16 -> "fix.DM.g")
       .and(counts("fix.LL.x", Count.Finite(BigInt(2).pow(128))))
       .and(unread(next("fix.Here.dt"), "a class something extends that is never built"))
       .and(unread(next("fix.Here.da"), "a class something extends that is never built"))

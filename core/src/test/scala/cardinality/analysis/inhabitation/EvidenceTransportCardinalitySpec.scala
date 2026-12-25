@@ -1,8 +1,9 @@
 package cardinality.analysis.inhabitation
 
+import cardinality.analysis.InventoryFixtures
 import org.specs2.Specification
 
-class EvidenceTransportCardinalitySpec extends Specification {
+class EvidenceTransportCardinalitySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -35,45 +36,44 @@ class EvidenceTransportCardinalitySpec extends Specification {
       do not turn a callable returning evidence into an assumption       $callableProof
   """
 
-  private def count(code: String, name: String = "use"): Count =
-    cardinality.Compiled.counts(
-      List(cardinality.Compiled.Input("Evidence.scala", code))
-    )(name)
+  override protected def path = "Evidence.scala"
 
-  private def unsupported(code: String, reason: String) =
-    count(code) must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains(reason)) must beTrue
-    }
+  private def count(code: String): Count = count(code, "use")
 
   def reflexive =
-    (count("def use[A]: A =:= A = summon[A =:= A]") === Count.Finite(1))
-      .and(count("def use[A]: A <:< A = summon[A <:< A]") === Count.Finite(1))
+    bySource(count)(
+      1 -> "def use[A]: A =:= A = summon[A =:= A]",
+      1 -> "def use[A]: A <:< A = summon[A <:< A]"
+    )
 
   def identity =
     count("def use[A](x: A, ev: A =:= A, sub: A <:< A): A = ev(sub(x))") === Count.Finite(1)
 
   def transport =
-    (count("def use[A, B](x: A)(using ev: A =:= B): B = ev(x)") === Count.Finite(1))
-      .and(count("def use[A, B](x: B)(using ev: A =:= B): A = ev.flip(x)") === Count.Finite(1))
+    bySource(count)(
+      1 -> "def use[A, B](x: A)(using ev: A =:= B): B = ev(x)",
+      1 -> "def use[A, B](x: B)(using ev: A =:= B): A = ev.flip(x)"
+    )
 
   def provenance =
     count("def use[A, B](x: A, y: B, ev: A =:= B, again: A =:= B): B = ev(x)") === Count
       .Finite(2)
 
   def structuralTransport =
-    (count("def use[A, B](x: (A, A))(using ev: A =:= B): (B, B) = ???") === Count.Finite(4))
-      .and(
-        count("def use[A, B](using ev: A =:= B): A => B = a => ev(a)") === Count.Finite(1)
-      )
+    bySource(count)(
+      4 -> "def use[A, B](x: (A, A))(using ev: A =:= B): (B, B) = ???",
+      1 -> "def use[A, B](using ev: A =:= B): A => B = a => ev(a)"
+    )
 
   def constructor =
     count("class Carrier[A, B](x: A, y: B, ev: A =:= B)", "Carrier.<init>") === Count.Finite(4)
 
   def subtyping =
-    (count("def use[A, B](x: A, ev: A <:< B): B = ev(x)") === Count.Finite(1))
-      .and(count("def use[A, B](x: B, ev: A <:< B): A = ???") === Count.Finite(0))
-      .and(count("def use[A, B](x: A, y: B, ev: A <:< B): B = y") === Count.Finite(2))
+    bySource(count)(
+      1 -> "def use[A, B](x: A, ev: A <:< B): B = ev(x)",
+      0 -> "def use[A, B](x: B, ev: A <:< B): A = ???",
+      2 -> "def use[A, B](x: A, y: B, ev: A <:< B): B = y"
+    )
 
   def subtypePaths =
     count(
@@ -96,9 +96,10 @@ class EvidenceTransportCardinalitySpec extends Specification {
       |def boxed[F[_], S, A](b: F[S], xs: S)(using ev: S =:= List[A]): Option[A] = ???
       |def boxedDirect[F[_], A](b: F[List[A]], xs: List[A]): Option[A] = ???""".stripMargin
     (count(code) === count(code, "direct"))
-      .and(count(code, "flip") === count(code, "direct"))
+      .and(
+        table(rows(code))(count(code, "direct") -> "flip", count(code, "boxedDirect") -> "boxed")
+      )
       .and(count(code, "self") must beLike { case Count.Unresolved(_) => ok })
-      .and(count(code, "boxed") === count(code, "boxedDirect"))
       .and(count(code, "boxed") must not(beLike { case Count.Unresolved(_) => ok }))
   }
 
@@ -119,11 +120,12 @@ class EvidenceTransportCardinalitySpec extends Specification {
   // an `Option[B]`, 2; one application; `t` or a `Tag` of either Boolean, 2^2; two equal proofs are
   // one. `Err.catches` is `pure(a)` or `raise` of a `Tag` built as an `E`: 1 + 2.
   def declaredBound =
-    (declaring("def use[A](x: A, ev: A <:< Tag): Boolean") === Count.Finite(4))
-      .and(declaring("def use[A, B](x: A, ev: A <:< Option[B]): Option[B]") === Count.Finite(2))
-      .and(declaring("def use[A, B, C](x: A, b: B, ev: A <:< (B => C)): C") === Count.Finite(1))
-      .and(declaring("def use[E](t: Tag, ev: Tag <:< E, ev2: Tag <:< E): E") === Count.Finite(4))
-      .and(count(declared, "Err.catches") === Count.Finite(3))
+    bySource(declaring)(
+      4 -> "def use[A](x: A, ev: A <:< Tag): Boolean",
+      2 -> "def use[A, B](x: A, ev: A <:< Option[B]): Option[B]",
+      1 -> "def use[A, B, C](x: A, b: B, ev: A <:< (B => C)): C",
+      4 -> "def use[E](t: Tag, ev: Tag <:< E, ev2: Tag <:< E): E"
+    ).and(count(declared, "Err.catches") === Count.Finite(3))
 
   // Nothing makes a `Tag <:< E` for an E the body does not choose: none is built (0) and `f` and
   // `catches` are never called, which leaves the constants (2), `g` alone (2^4), and `pure(())` or
@@ -167,14 +169,16 @@ class EvidenceTransportCardinalitySpec extends Specification {
   // `Tag`, per `t.on`: 4^2. An `Err` is its three members: `pure(a)`, `raise(e)`, and `catches` as
   // `pure(a)`, `catches(a)(ev)` or `raise` of either `Tag`: 1 · 1 · 4.
   def handed =
-    (declaring("def use[E](x: Boolean): (Tag <:< E) => E") === Count.Finite(4))
-      .and(declaring(records + "def use[E](x: Boolean): Up[E]") === Count.Finite(16))
-      .and(declaring(records + "def use[E](x: Boolean): Pick[E]") === Count.Finite(16))
-      .and(declaring(records + "def use[E](u: Up[E]): Up[E]") === Count.Finite(16))
-      .and(declaring("def use[F[_], E](F: Err[F, E]): Err[F, E]") === Count.Finite(4))
-      .and(declaring("def use[A, B](a: A): (A =:= B) => B") === Count.Finite(1))
-      .and(declaring("def use[A, B, C](a: A): (A =:= B) => C") === Count.Finite(0))
-      .and(declaring("def use[A](x: Boolean): [B] => (A =:= B) => A => B") === Count.Finite(1))
+    bySource(declaring)(
+      4 -> "def use[E](x: Boolean): (Tag <:< E) => E",
+      16 -> (records + "def use[E](x: Boolean): Up[E]"),
+      16 -> (records + "def use[E](x: Boolean): Pick[E]"),
+      16 -> (records + "def use[E](u: Up[E]): Up[E]"),
+      4 -> "def use[F[_], E](F: Err[F, E]): Err[F, E]",
+      1 -> "def use[A, B](a: A): (A =:= B) => B",
+      0 -> "def use[A, B, C](a: A): (A =:= B) => C",
+      1 -> "def use[A](x: Boolean): [B] => (A =:= B) => A => B"
+    )
 
   // `ee` alone, and the constants: `EE <: E` puts no `Tag` below E. A proof composes (1) and does
   // not turn round (0). `B =:= A` makes either A a B (2). Refused: that a B below `A & C` is below
@@ -184,18 +188,14 @@ class EvidenceTransportCardinalitySpec extends Specification {
     def refused(signature: String) = declaring(signature) must beLike {
       case Count.Unresolved(reasons) => reasons.exists(_.contains("no available proof")) must beTrue
     }
-    (declaring("def use[EE <: E, E](ee: EE, f: (Tag <:< E) => E): E") === Count.Finite(1))
-      .and(
-        declaring("def use[EE <: E, E](ee: EE, f: (Tag <:< E) => Boolean): Boolean") ===
-          Count.Finite(2)
-      )
-      .and(declaring("def use[A, B](x: A, f: (A =:= B) => B): B") === Count.Finite(0))
-      .and(
-        declaring("def use[A, B, C](ab: A <:< B, bc: B <:< C): A <:< C") === Count.Finite(1)
-      )
-      .and(declaring("def use[A, B](ab: A <:< B): B <:< A") === Count.Finite(0))
-      .and(declaring("def use[A, C, B <: A & C](a: A): A => (B =:= A) => B") === Count.Finite(2))
-      .and(refused("def use[A, C, B <: A & C]: B <:< A"))
+    bySource(declaring)(
+      1 -> "def use[EE <: E, E](ee: EE, f: (Tag <:< E) => E): E",
+      2 -> "def use[EE <: E, E](ee: EE, f: (Tag <:< E) => Boolean): Boolean",
+      0 -> "def use[A, B](x: A, f: (A =:= B) => B): B",
+      1 -> "def use[A, B, C](ab: A <:< B, bc: B <:< C): A <:< C",
+      0 -> "def use[A, B](ab: A <:< B): B <:< A",
+      2 -> "def use[A, C, B <: A & C](a: A): A => (B =:= A) => B"
+    ).and(refused("def use[A, C, B <: A & C]: B <:< A"))
       .and(refused("def use[E](ev: Other <:< E, f: (Tag <:< E) => Boolean): Boolean"))
       .and(refused("def use[A, C](a: A <:< Tag, c: Tag <:< C): A <:< C"))
       .and(refused("def use[A, B, R](x: A, f: ((A =:= B) => R) => R): R"))
@@ -214,8 +214,8 @@ class EvidenceTransportCardinalitySpec extends Specification {
     ) === Count.Finite(0)
 
   def structuralEvidence =
-    unsupported(
-      "def use[A, B](x: A, ev: (A, A) =:= (B, B)): B = ???",
+    refused(
+      count("def use[A, B](x: A, ev: (A, A) =:= (B, B)): B = ???"),
       "free-atom or rigid-application endpoints"
     )
 
@@ -233,15 +233,12 @@ class EvidenceTransportCardinalitySpec extends Specification {
     count("def use[A, B](ev: A <:< B): A => B = a => ev(a)") === Count.Finite(1)
 
   def appliedSubtype =
-    unsupported(
-      "def use[F[_], A, B](f: Unit => F[A], ev: F[A] <:< B): B = ev(f(()))",
+    refused(
+      count("def use[F[_], A, B](f: Unit => F[A], ev: F[A] <:< B): B = ev(f(()))"),
       "a type application below another type"
     )
 
   def callableProof =
-    unsupported(
-      "def use[A, B](x: A, proof: Unit => (A =:= B)): B = ???",
-      "no available proof"
-    )
+    refused(count("def use[A, B](x: A, proof: Unit => (A =:= B)): B = ???"), "no available proof")
 
 }

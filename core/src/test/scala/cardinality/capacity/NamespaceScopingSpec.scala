@@ -9,7 +9,7 @@ import org.specs2.Specification
 // anything; a qualifier's first name is every term binding Scala has; a match type's case body is
 // read where the match type is written; and a constructor slot the estimate refuses has no number.
 // Every expected number is derived in the comment above it (fixtures checked with scalac 3.9.0).
-class NamespaceScopingSpec extends Specification {
+class NamespaceScopingSpec extends Specification with cardinality.Tables {
 
   import Rows.*
   import Definition.Kind.*
@@ -59,11 +59,12 @@ class NamespaceScopingSpec extends Specification {
       "r/R.scala" -> "package r\ntype R1 = p.UseBare\ntype R2 = p.After",
     )
     val found = rowsOf(files*)
-    (found(("p.UseBare", Class)) === "1")
-      .and(found(("p.After", Class)) === "2")
-      .and(found(("r.R1", Alias)) === "1")
-      .and(found(("r.R2", Alias)) === "2")
-      .and(constructor("p.UseBare.<init>", files*) === Count.Finite(1))
+    stored(found)(
+      "1" -> Class -> "p.UseBare",
+      "1" -> Alias -> "r.R1",
+      "2" -> Class -> "p.After",
+      "2" -> Alias -> "r.R2"
+    ).and(constructor("p.UseBare.<init>", files*) === Count.Finite(1))
       .and(constructor("p.After.<init>", files*) === Count.Finite(2))
   }
 
@@ -78,12 +79,10 @@ class NamespaceScopingSpec extends Specification {
       "r/R.scala" -> "package r\ntype RY = p.Y\ntype RU = p.UseBare\nfinal case class HoldsU(u: p.UseBare)",
     )
     val found = rowsOf(files*)
-    (found(("p.Y", Alias)) === "1")
-      .and(found(("p.UseBare", Class)) === "1")
-      .and(found(("r.RY", Alias)) === "1")
-      .and(found(("r.RU", Alias)) === "1")
-      .and(found(("r.HoldsU", Class)) === "1")
-      .and(constructor("r.HoldsU.<init>", files*) === Count.Finite(1))
+    stored(found)(
+      "1" -> Alias -> "p.Y r.RY r.RU",
+      "1" -> Class -> "p.UseBare r.HoldsU"
+    ).and(constructor("r.HoldsU.<init>", files*) === Count.Finite(1))
   }
 
   // `import Scanner.*` names the object of another file: its `Span(b: Boolean)` (2) outranks the
@@ -122,15 +121,15 @@ class NamespaceScopingSpec extends Specification {
     )
     val found = rowsOf(files*)
     val builder = "scala.collection.mutable.StringBuilder"
-    (found(("px.UseSB", Class)) ===
-      s"unresolved[not read from compiled classes yet: a class the algebra does not model: $builder]")
-      .and(found(("px.N", Class)) === "≤2^32")
-      .and(found(("px.UseOwn", Class)) === "1")
-      .and(
-        constructor("px.UseSB.<init>", files*) === Count.Unresolved(
-          List(s"not read from compiled classes yet: a class of a dependency: $builder")
-        )
+    stored(found)(
+      s"unresolved[not read from compiled classes yet: a class the algebra does not model: $builder]" -> Class -> "px.UseSB",
+      "≤2^32" -> Class -> "px.N",
+      "1" -> Class -> "px.UseOwn"
+    ).and(
+      constructor("px.UseSB.<init>", files*) === Count.Unresolved(
+        List(s"not read from compiled classes yet: a class of a dependency: $builder")
       )
+    )
   }
 
   // `export x.Obj` makes `Obj` a member of `O`: inside `O` it is the export's, followed to
@@ -168,10 +167,8 @@ class NamespaceScopingSpec extends Specification {
     val source = rows(
       "trait List[A]\nfinal case class UsesL(xs: List[Boolean])\nsealed trait Option[+A]\nfinal case class Some[+A](a: A, b: A) extends Option[A]\ncase object None extends Option[Nothing]\nfinal case class UsesO(o: Option[Boolean])"
     )
-    (imported(("UsesO", Class)) === s"unresolved[${Missing}zz]")
-      .and(imported(("J", Class)) === "1")
-      .and(source(("UsesL", Class)) === "1")
-      .and(source(("UsesO", Class)) === "5")
+    stored(imported)(s"unresolved[${Missing}zz]" -> Class -> "UsesO", "1" -> Class -> "J")
+      .and(stored(source)("1" -> Class -> "UsesL", "5" -> Class -> "UsesO"))
       .and(rows("final case class Plain(o: Option[Boolean])")(("Plain", Class)) === "3")
   }
 
@@ -195,19 +192,17 @@ class NamespaceScopingSpec extends Specification {
     (rowsOf(pkg*)(("a.b.Y", Alias)) === "2")
       .and(rowsOf(pkg*)(("a.b.UsesT", Class)) === "2")
       .and(constructor("a.b.UsesT.<init>", pkg*) === Count.Finite(2))
-      .and(local(("H#Y", Alias)) === "2")
-      .and(local(("T#Y", Alias)) === "2")
+      .and(stored(local)("2" -> Alias -> "H#Y T#Y"))
   }
 
   // `p: Prism` reads `p.X` through whatever `Prism` binds where `p` is: `O`'s alias `Prism =
   // Other`, or `Holder2`'s type parameter `Prism <: Other`, whose `X` is Other's concrete alias (no
   // subtype may override it) — never the package's class `Prism` (`X = Unit`, 1). Boolean, 2, both.
-  def ownerShadowing = {
-    val found = rows(
+  def ownerShadowing = stored(
+    rows(
       "final class Prism { type X = Unit }\nclass Other { type X = Boolean }\nobject O { type Prism = Other; final class Holder(val p: Prism) { type Y = p.X } }\nfinal class Holder2[Prism <: Other](val p: Prism) { type Y = p.X }"
     )
-    (found(("O.Holder#Y", Alias)) === "2").and(found(("Holder2#Y", Alias)) === "2")
-  }
+  )("2" -> Alias -> "O.Holder#Y Holder2#Y")
 
   // `U(w: W)` inside `Holder` holds `Holder`'s abstract `W` — `this.W`, which each instance
   // chooses (`Impl` puts Ints in it): a function of that choice, as of a parameter, never the outer
@@ -225,11 +220,10 @@ class NamespaceScopingSpec extends Specification {
   private val constructors =
     "object O { final case class Pair2[A](a: A, b: A); final case class One[A](u: Unit) }\ntype Qual = O.Pair2\ntype Qual1 = O.One\nfinal case class Pair3[A](a: A, b: A)\ntype Bare = Pair3"
 
-  def typeConstructor = {
-    val found = rows(constructors)
-    (found(("Qual", Alias)) === "unresolved[type constructor: Pair2]")
-      .and(found(("Qual1", Alias)) === "unresolved[type constructor: One]")
-  }
+  def typeConstructor = stored(rows(constructors))(
+    "unresolved[type constructor: Pair2]" -> Alias -> "Qual",
+    "unresolved[type constructor: One]" -> Alias -> "Qual1"
+  )
 
   // `Bare = Pair3` is written as its eta-expansion (`[A] =>> Pair3[A]`), the constructor itself.
   def bareConstructor =
@@ -242,10 +236,10 @@ class NamespaceScopingSpec extends Specification {
     val code =
       "final case class Span(u: Unit)\nobject O { final case class Span(b: Boolean); type M[X] = X match { case Int => Span } }\ntype Y = O.M[Int]\nfinal case class UsesY(y: O.M[Int])\nobject P { final case class Span(b: Boolean); type M[X] = X match { case Int => Span }; final class Inner[Span](val s: Span) { type Z = M[Int] } }"
     val found = rows(code)
-    (found(("Y", Alias)) === "2")
-      .and(found(("UsesY", Class)) === "2")
-      .and(found(("P.Inner#Z", Alias)) === "2")
-      .and(constructor("UsesY.<init>", "M.scala" -> code) === Count.Finite(2))
+    stored(found)(
+      "2" -> Alias -> "Y P.Inner#Z",
+      "2" -> Class -> "UsesY"
+    ).and(constructor("UsesY.<init>", "M.scala" -> code) === Count.Finite(2))
   }
 
   // `P`'s subtypes are `D` (1) and the companion's `C(b: Boolean)` (2): 3, summed across the
@@ -257,11 +251,11 @@ class NamespaceScopingSpec extends Specification {
       "sealed trait P\ncase object D extends P\nobject P { final case class C(b: Boolean) extends P }\nfinal case class UsesP(p: P)\nsealed trait A\ncase object X extends A\nsealed trait B extends A\nfinal case class C(b: Boolean) extends B\nfinal case class UsesA(a: A)\nsealed trait Q\ncase object Q1 extends Q\nobject Make { val q: Q = new Q {} }\nfinal case class UsesQ(q: Q)"
     val found = rows(code)
     val anonymous = "not read from compiled classes yet: a family with an anonymous instance: Q"
-    (found(("P", Abstract)) === "3")
-      .and(found(("UsesP", Class)) === "3")
-      .and(found(("UsesA", Class)) === "3")
-      .and(found(("UsesQ", Class)) === s"unresolved[$anonymous]")
-      .and(constructor("UsesP.<init>", "S.scala" -> code) === Count.Finite(3))
+    stored(found)(
+      "3" -> Abstract -> "P",
+      "3" -> Class -> "UsesP UsesA",
+      s"unresolved[$anonymous]" -> Class -> "UsesQ"
+    ).and(constructor("UsesP.<init>", "S.scala" -> code) === Count.Finite(3))
       .and(
         constructor("UsesQ.<init>", "S.scala" -> code) === Count.Unresolved(
           List(
@@ -276,16 +270,11 @@ class NamespaceScopingSpec extends Specification {
   // cycle through the strict `s: S`, tied by `lazy val c: Cell = Cell(new S(true, () => c))`: per
   // lap 2 × 1, 2^ω = ω, the alias read again at the lap's values. `Pair(p: (Boolean, Next))` holds
   // the alias inside a tuple: Pair = νX. 2·X = ω. So is `Node(b: Boolean, next: Next)`.
-  def lazyAlias = {
-    val found = rows(
+  def lazyAlias = stored(
+    rows(
       "type Thunk = () => Cell\nfinal class S(val head: Boolean, val tail: Thunk)\nfinal case class Cell(s: S)\nfinal case class UsesCell(c: Cell)\ntype Next = () => Node\nfinal case class Node(b: Boolean, next: Next)\ntype Later = () => Pair\nfinal case class Pair(p: (Boolean, Later))"
     )
-    (found(("Cell", Class)) === "ω")
-      .and(found(("S", Class)) === "ω")
-      .and(found(("UsesCell", Class)) === "ω")
-      .and(found(("Pair", Class)) === "ω")
-      .and(found(("Node", Class)) === "ω")
-  }
+  )("ω" -> Class -> "Cell S UsesCell Pair Node")
 
   // A chain of seven packages, each class holding the next, ends in `C7(b: Boolean)`: 2 all the
   // way up, however long the chain (before: four rounds, so `p1.C1` named `p6.C6`). Two packages

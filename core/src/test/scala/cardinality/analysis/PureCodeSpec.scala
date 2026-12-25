@@ -23,16 +23,12 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       var fields of a sealed family or case class are its product   $varProducts
       a private case field is read through its `_1`                 $privateVarProduct
       a plain parameter of a sealed leaf is no field                $plainLeafParameter
-      a var is no stable path, by Scala's typing rule               ${Pending.rejectedFixture(
-      varPath
-    )}
+      a var is no stable path, by Scala's typing rule ${Pending.rejectedFixture(varPath)}
     A throw supplies nothing
       a right-hand side that only throws is a Nothing               $inferredNothing
       a throwing branch joins nothing to the other branch           $throwingBranch
       a rebound ??? or sys is no throw                              $reboundNames
-      a ??? an unsupplied import may rebind is not typed            ${Pending.rejectedFixture(
-      blockedImport
-    )}
+      a ??? an unsupplied import may rebind is not typed ${Pending.rejectedFixture(blockedImport)}
       a module helper that only throws inhabits no type             $throwingHelper
       an open member that only throws stays an open capability      $throwingOpenMember
       one of an empty type reads as its abstract twin: vacuous      $unimplementable
@@ -60,36 +56,25 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       a supplied throwable is transparent data                      $throwableInputs
       a throwable irrelevant to the goal changes nothing            $irrelevantThrowable
       Throwable is its own rigid-constructor key                    $throwableKeys
-      an open subclass's overridable members are reasons            ${Pending.knownLoss(
-      openSubclass
-    )}
+      an open subclass's overridable members are reasons ${Pending.knownLoss(openSubclass)}
       a final subclass is the record of its parameters              $finalSubclass
       a source class named Throwable shadows the model              $shadowedThrowable
       an unsupplied wildcard import rebinds no builtin name         $wildcardThrowable
       a union with Exception is a sum of disjoint classes           $exceptionUnion
   """
 
-  private def each(found: Map[String, Count], expected: Count)(names: String*) =
-    names.map(name => found(name) === expected).reduce(_ and _)
-
   // A Boolean input observed through one Boolean field: x, !x, true, false — 4; built from b, a
   // field is any function of b — 4. A public `var` parameter is a field holding its argument, as a
   // `val` one is (it read "open class with hidden constructor state" / "final class field not
   // observable injectively").
-  def varFields = {
-    val found = rows("""class RVP(var x: Boolean)
+  def varFields = counted(rows("""class RVP(var x: Boolean)
       |final class FVP(var x: Boolean)
       |object Use {
       |  def open(v: RVP): Boolean = ???
       |  def openGoal(b: Boolean): RVP = ???
       |  def fixed(v: FVP): Boolean = ???
       |  def fixedGoal(b: Boolean): FVP = ???
-      |}""".stripMargin)
-    (found("Use.open") === Count.Finite(4))
-      .and(found("Use.openGoal") === Count.Finite(4))
-      .and(found("Use.fixed") === Count.Finite(4))
-      .and(found("Use.fixedGoal") === Count.Finite(4))
-  }
+      |}""".stripMargin))(4 -> "Use.open Use.openGoal Use.fixed Use.fixedGoal")
 
   // Privacy, not mutation, hides the field, and nothing `Use` may call reads it: values differing
   // only in x are not told apart there, so RVH is one value (owner ruling 2026-12-21) and f is
@@ -104,24 +89,18 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // anonymous `new RAV { var y = … }` realizes any choice; it read "capability record with a
   // mutable member not read"). RCV's concrete `var z` can never be overridden (E164), so it is
   // derived, not a free Boolean: the record is (w) — 4, not 16.
-  def varMembers = {
-    val found = rows("""trait RAV { var y: Boolean }
+  def varMembers = counted(rows("""trait RAV { var y: Boolean }
       |trait RCV { var z: Boolean = true; def w: Boolean }
       |object Use {
       |  def abstractVar(v: RAV): Boolean = ???
       |  def abstractGoal(b: Boolean): RAV = ???
       |  def concreteVar(v: RCV): Boolean = ???
-      |}""".stripMargin)
-    (found("Use.abstractVar") === Count.Finite(4))
-      .and(found("Use.abstractGoal") === Count.Finite(4))
-      .and(found("Use.concreteVar") === Count.Finite(4))
-  }
+      |}""".stripMargin))(4 -> "Use.abstractVar Use.abstractGoal Use.concreteVar")
 
   // |S| = |S1| + |S2| + |S3| = 2 + 2 + 1 = 5, so S => Boolean has 2^5 = 32 (it read "sealed subtype
   // hides a parameter: S1"); CC(var x) is the product (x): 4 each way (it read "abstract type or
   // method-valued representation").
-  def varProducts = {
-    val found = rows("""sealed trait S
+  def varProducts = counted(rows("""sealed trait S
       |final case class S1(var x: Boolean) extends S
       |final class S2(var y: Boolean) extends S
       |case object S3 extends S
@@ -130,11 +109,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def family(s: S): Boolean = ???
       |  def caseVar(c: CC): Boolean = ???
       |  def caseGoal(b: Boolean): CC = ???
-      |}""".stripMargin)
-    (found("Use.family") === Count.Finite(32))
-      .and(found("Use.caseVar") === Count.Finite(4))
-      .and(found("Use.caseGoal") === Count.Finite(4))
-  }
+      |}""".stripMargin))(32 -> "Use.family", 4 -> "Use.caseVar Use.caseGoal")
 
   // The compiler gives a case class a public `_1` for its first field, whatever the field's own
   // modifier, and the extractor selects it: `Use.read` and `Use.matched` compile outside H1, so the
@@ -149,32 +124,30 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // H2's `code` is no member (E173: only H2's own code reads it) and no member reads it: new
   // H2(true) and new H2(false) are one value at U (owner ruling 2026-12-21), so S = H2 + H3 = 2 and
   // f = 2^2 = 4. A `var` parameter is a field: T = J2(code) + J3, 3 values, g = 2^3 = 8.
-  def plainLeafParameter = {
-    val found = rows("""sealed trait S
+  def plainLeafParameter = counted(rows("""sealed trait S
       |final class H2(code: Boolean) extends S
       |case object H3 extends S
       |sealed trait T
       |final class J2(var code: Boolean) extends T
       |case object J3 extends T
-      |object U { def f(s: S): Boolean = ???; def g(t: T): Boolean = ??? }""".stripMargin)
-    (found("U.f") === Count.Finite(4)).and(found("U.g") === Count.Finite(8))
-  }
+      |object U { def f(s: S): Boolean = ???; def g(t: T): Boolean = ??? }""".stripMargin))(
+    4 -> "U.f",
+    8 -> "U.g"
+  )
 
   // Not valid Scala (E083, "not an immutable path"): the refusal names the typing rule.
-  def varPath = {
-    val found = rows(
+  def varPath = counted(
+    rows(
       "class P(var p: String) { def t: p.type = ??? }\n" +
         "object Q { var q: String = \"\"; def t: q.type = ??? }"
     )
-    refused(found("P.t"), "not a stable path: p is a var")
-      .and(refused(found("Q.t"), "not a stable path: q is a var"))
-  }
+  )("not a stable path: p is a var" -> "P.t", "not a stable path: q is a var" -> "Q.t")
 
   // Scala types `throw e`, `???` and `sys.error(…)` as Nothing, and a block, match or conditional
   // whose every result throws as well: no implementation of Nothing exists — 0 (each read "inferred
   // result type not resolved").
-  def inferredNothing = {
-    val found = rows("""object Inferred {
+  def inferredNothing =
+    counted(rows("""object Inferred {
       |  def boom = throw new Exception("x")
       |  def q = ???
       |  def s = sys.error("x")
@@ -184,11 +157,10 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def predef = Predef.???
       |  def scalaPredef = scala.Predef.???
       |  def rooted = _root_.scala.sys.error("x")
-      |}""".stripMargin)
-    List("boom", "q", "s", "full", "block", "matched", "predef", "scalaPredef", "rooted")
-      .map(name => found(s"Inferred.$name") === Count.Finite(0))
-      .reduce(_ and _)
-  }
+      |}""".stripMargin))(
+      0 -> "Inferred.boom Inferred.q Inferred.s Inferred.full Inferred.block Inferred.matched",
+      0 -> "Inferred.predef Inferred.scalaPredef Inferred.rooted"
+    )
 
   // `if (c) throw … else true` is a Boolean: Boolean => Boolean, 4; `if (c) 1 else throw …` an Int:
   // (2^32)^2 = 2^64 (both read "conditional").
@@ -203,15 +175,11 @@ class PureCodeSpec extends Specification with InventoryFixtures {
 
   // A source `???`, a source `sys`'s `error` and a `???` the block defines before its result are the
   // methods called: scalac types each `f` an Int, 2^32 — never 0.
-  def reboundNames = {
-    val found = rows("""object Shadowed { def ??? : Int = 3; def f = ??? }
+  def reboundNames =
+    table(rendered("""object Shadowed { def ??? : Int = 3; def f = ??? }
       |object Rebound { object sys { def error(s: String): Int = 1 }; def f = sys.error("e") }
       |object Local { def f = { def ??? : Int = 1; ??? } }
-      |""".stripMargin)
-    List("Shadowed.f", "Rebound.f", "Local.f")
-      .map(found(_).render === "2^32")
-      .reduce(_ and _)
-  }
+      |""".stripMargin))("2^32" -> "Shadowed.f Rebound.f Local.f")
 
   // A wildcard import of `foo`, which is not supplied, keeps the source from compiling: its `f`,
   // written without a type, has none and refuses, never 0.
@@ -223,29 +191,25 @@ class PureCodeSpec extends Specification with InventoryFixtures {
 
   // `any[A]` has no pure total implementation; read as a producer it would inhabit every B. It is
   // concrete code that only throws: f[B]: B has none — 0, imported or not, never 1.
-  def throwingHelper = {
-    val found = rows("""object Helpers { def any[A]: A = throw new Exception("x") }
+  def throwingHelper = counted(rows("""object Helpers { def any[A]: A = throw new Exception("x") }
       |object UseAny { def f[B]: B = ??? }
-      |object UseImported { import Helpers.*; def f[B]: B = ??? }""".stripMargin)
-    (found("UseAny.f") === Count.Finite(0)).and(found("UseImported.f") === Count.Finite(0))
-  }
+      |object UseImported { import Helpers.*; def f[B]: B = ??? }""".stripMargin))(
+    0 -> "UseAny.f UseImported.f"
+  )
 
   // A subclass may override `get` with any Boolean: m ranges over functions of (b, get), 2^4 = 16,
   // as for the abstract twin — reading the throwing default as absent would give 4. Without the
   // overrider (`rows`) OpenGet is final, get supplies nothing, m is b's functions — 4.
-  def throwingOpenMember = {
-    val found = openRows(
+  def throwingOpenMember = counted(
+    openRows(
       """class OpenGet { def get: Boolean = ???; def m(b: Boolean): Boolean = ??? }
       |abstract class AbsGet { def get: Boolean; def m(b: Boolean): Boolean }""".stripMargin
     )
-    (found("OpenGet.m") === Count.Finite(16))
-      .and(found("AbsGet.m") === Count.Finite(16))
-      .and(
-        rows("class OpenGet { def get: Boolean = ???; def m(b: Boolean): Boolean = ??? }")(
-          "OpenGet.m"
-        ) === Count.Finite(4)
-      )
-  }
+  )(16 -> "OpenGet.m AbsGet.m").and(
+    rows("class OpenGet { def get: Boolean = ???; def m(b: Boolean): Boolean = ??? }")(
+      "OpenGet.m"
+    ) === Count.Finite(4)
+  )
 
   // A default that only throws is no behavior, so the member reads as its abstract twin: every
   // instance, `new OpenBoom` included, must give `boom: Nothing` a behavior, and no pure code can —
@@ -269,21 +233,15 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |abstract class AbsFail { def fail[A](msg: String): A; def m(b: Boolean): Boolean }
       |""".stripMargin)
     // scalac types `OpenBoomInferred.boom` by its `sys.error`: a Nothing, as `OpenBoom`'s is written.
-    each(found, Count.Finite(1))(
-      "OpenBoom.m",
-      "OpenBoomInferred.m",
-      "K1.m",
-      "OpenFail.m",
-      "AbsFail.m"
-    )
+    counted(found)(1 -> "OpenBoom.m OpenBoomInferred.m K1.m OpenFail.m AbsFail.m")
   }
 
   // K2[Int] is K1 after A := Int, and K4 extends it: their k is Int => Nothing, vacuous — 1 like
   // K1, never 4 for one and 1 for the other. With a: A, K5's and v3's A => Nothing is empty: 1.
   // Gen[Boolean] is Mono: no value (0 as a goal, 1 as an input); a Boolean-observing Mono has none
   // either.
-  def appliedTwins = {
-    val found = openRows(
+  def appliedTwins = counted(
+    openRows(
       """class K1 { def k(x: Int): Nothing = ???; def m(b: Boolean): Boolean = ??? }
       |class K2[A] { def k(x: A): Nothing = ??? }
       |class K4 extends K2[Int] { def m(b: Boolean): Boolean = ??? }
@@ -303,34 +261,21 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def useGen(g: Gen[Boolean], b: Boolean): Boolean = ???
       |}""".stripMargin
     )
-    each(found, Count.Finite(1))(
-      "K1.m",
-      "K4.m",
-      "K5.m",
-      "Gen.m",
-      "V.v1",
-      "V.v2",
-      "V.v3",
-      "V.v4",
-      "V.v5",
-      "V.useMono",
-      "V.useGen"
-    ).and(each(found, Count.Finite(0))("V.mkMono", "V.mkGen"))
-  }
+  )(
+    1 -> "K1.m K4.m K5.m Gen.m V.v1 V.v2 V.v3 V.v4 V.v5 V.useMono V.useGen",
+    0 -> "V.mkMono V.mkGen"
+  )
 
   // Every Q is a P. Q's throwing k reads as P's abstract one, so neither has an instance: 1 each,
   // never 1 for P and 4 for Q. K3's throwing default reads as K3a's abstract k: both are the same
   // polymorphic capability ∀A. A => Nothing, empty at A = Unit (register D24), so neither has an
   // instance: 1 for both, never 2^(2^33) for K3.
-  def subclassTwins = {
-    val found = openRows("""abstract class P { def k(x: Int): Nothing }
+  def subclassTwins = counted(openRows("""abstract class P { def k(x: Int): Nothing }
       |class Q extends P { def k(x: Int): Nothing = ??? }
       |class K3 { def k[A](x: A): Nothing = ???; def use(a: Int, b: Boolean): Boolean = ??? }
       |abstract class K3a { def k[A](x: A): Nothing; def use(a: Int, b: Boolean): Boolean }
       |object U { def viaP(p: P, b: Boolean): Boolean = ???; def viaQ(q: Q, b: Boolean): Boolean = ??? }
-      |""".stripMargin)
-    each(found, Count.Finite(1))("U.viaP", "U.viaQ", "K3.use", "K3a.use")
-  }
+      |""".stripMargin))(1 -> "U.viaP U.viaQ K3.use K3a.use")
 
   // `zero[A >: Int]` has an override (`1`), and `unit[A: Ordering]` is `unit[A](using Ordering[A])`,
   // whose evidence is `scala.math.Ordering`, a class of a dependency the front end does not read
@@ -341,8 +286,8 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // reason — never 4. `fail[A](a: A): A` is ∀A. A => A, the identity (register D24): kept, never
   // dropped as empty, and it builds no Boolean, so Mention.m is the 4 functions of b, as its abstract
   // twin AMention.m — never 1.
-  def boundedBinder = {
-    val found = openRows(
+  def boundedBinder = counted(
+    openRows(
       """class Lower { def zero[A >: Int]: A = ???; def m(b: Boolean): Boolean = ??? }
       |class Evidence { def unit[A: Ordering]: A = ???; def m(b: Boolean): Boolean = ??? }
       |class Pick { def pick[A, B <: A](x: B, y: B): A = ??? }
@@ -357,26 +302,18 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def eqb(p: EqB, a: Boolean): Boolean = ???
       |}""".stripMargin
     )
-    refused(found("Lower.m"), "polymorphic capability binder")
-      .and(
-        refused(
-          found("Evidence.m"),
-          "not read from compiled classes yet: a class of a dependency: scala.math.Ordering"
-        )
-      )
-      .and(refused(found("Use.g"), "polymorphic capability binder: B"))
-      .and(refused(found("Use.h"), "polymorphic capability binder: B"))
-      .and(refused(found("Use.eqb"), "polymorphic capability binder: B"))
-      .and(refused(found("RecvPick.m"), "polymorphic capability binder: B"))
-      .and(each(found, Count.Finite(4))("Mention.m", "AMention.m"))
-  }
+  )(
+    "polymorphic capability binder" -> "Lower.m",
+    "not read from compiled classes yet: a class of a dependency: scala.math.Ordering" -> "Evidence.m",
+    "polymorphic capability binder: B" -> "Use.g Use.h Use.eqb RecvPick.m",
+    4 -> "Mention.m AMention.m"
+  )
 
   // Scala gives `def get = ???` overriding `get: Boolean` the type Boolean (a 3.9.0 run overrides
   // it with true and with false), so an override may implement it: f, ft and ic are 4 (the open
   // `get` is a Boolean capability, 2^2) and Recv.m 16 ((2 · 2)^2), never the 2 and 4 of a dropped
   // member.
-  def overridingResult = {
-    val found = openRows("""abstract class Base { def get: Boolean }
+  def overridingResult = counted(openRows("""abstract class Base { def get: Boolean }
       |class Impl extends Base { def get = ??? }
       |trait TBase { def get: Boolean }
       |class TImpl extends TBase { def get = sys.error("no") }
@@ -391,10 +328,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def f(i: Impl): Boolean = ???
       |  def ft(i: TImpl): Boolean = ???
       |  def ic(p: IC): Boolean = ???
-      |}""".stripMargin)
-    each(found, Count.Finite(4))("Use.f", "Use.ft", "Use.ic")
-      .and(found("Recv.m") === Count.Finite(16))
-  }
+      |}""".stripMargin))(4 -> "Use.f Use.ft Use.ic", 16 -> "Recv.m")
 
   // Int => Nothing, (Nothing, Int) and Either[Nothing, Nothing] have no value: as abstract twins
   // they leave no instance, so m and u1, u3 are vacuous — 1. Nothing => Nothing has the identity:
@@ -402,8 +336,8 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // (`AH1`, `AH5`, `AH6`, `AH7`) count the same. Register D24 reads the polymorphic ones:
   // ∀A. Int => (A, Int) is Int => (Nothing, Int), empty, so H5.m is vacuous — 1; ∀A. Option[A] is
   // None alone, which builds no Boolean, so H6.m is the 4 functions of b.
-  def emptyTypes = {
-    val found = openRows(
+  def emptyTypes = counted(
+    openRows(
       """class H1 { def handler: Int => Nothing = ???; def m(b: Boolean): Boolean = ??? }
       |class H2 { def pair: (Nothing, Int) = ???; def m(b: Boolean): Boolean = ??? }
       |class H3 { def e: Either[Nothing, Nothing] = ???; def m(b: Boolean): Boolean = ??? }
@@ -417,18 +351,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |object Use { def u1(h: H1, b: Boolean): Boolean = ???; def u3(h: H3, b: Boolean): Boolean = ??? }
       |""".stripMargin
     )
-    each(found, Count.Finite(1))(
-      "H1.m",
-      "H2.m",
-      "H3.m",
-      "H5.m",
-      "AH1.m",
-      "AH5.m",
-      "Use.u1",
-      "Use.u3"
-    )
-      .and(each(found, Count.Finite(4))("H6.m", "AH6.m", "H7.m", "AH7.m"))
-  }
+  )(1 -> "H1.m H2.m H3.m H5.m AH1.m AH5.m Use.u1 Use.u3", 4 -> "H6.m AH6.m H7.m AH7.m")
 
   // A parent is the class the compiler resolved: S's Base is the package's own trait, which a
   // wildcard import's alias of that name does not shadow, so S is S1 alone either way — s is 2^1.
@@ -480,20 +403,13 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def tk(k: TK): Boolean = ???
       |  def iv(k: IV): Boolean = ???
       |}""".stripMargin)
-    List("Use.ok2", "Use.ok1", "Use.fk3", "Use.tk", "Use.iv")
-      .map(name => found(name) === Count.Finite(1))
-      .reduce(_ and _)
-      .and(found("Use.lk2") === Count.Finite(16))
-      .and(found("Use.dk2") === Count.Finite(16))
-      .and(found("Use.fk3g") === Count.Finite(0))
-      .and(found("FK3.<init>") === Count.Finite(2))
-      .and(
-        List("OK2.m", "OK1.m", "CA.m", "V0.m", "Stmt.m")
-          .map(name => found(name) === Count.Finite(1))
-          .reduce(_ and _)
-      )
-      .and(found("St.m") === Count.Finite(4))
-      .and(found("Mem.m").render === "2^(2^65)")
+    counted(found)(
+      1 -> "Use.ok2 Use.ok1 Use.fk3 Use.tk Use.iv OK2.m OK1.m CA.m V0.m Stmt.m",
+      16 -> "Use.lk2 Use.dk2",
+      0 -> "Use.fk3g",
+      2 -> "FK3.<init>",
+      4 -> "St.m"
+    ).and(found("Mem.m").render === "2^(2^65)")
   }
 
   // A member nothing overrides is concrete code (D19): a throw there supplies nothing, so an object
@@ -501,8 +417,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // the 4 functions of b. That holds where it implements a declaration of an empty type too (OQ,
   // FQ: 4), while their parent P, read through its contract, has no instance (1): the two readings
   // part only for code no pure program contains (owner question, notes C4).
-  def fixedThrowing = {
-    val found = rows("""abstract class P { def k(x: Int): Nothing }
+  def fixedThrowing = counted(rows("""abstract class P { def k(x: Int): Nothing }
       |object OQ extends P { def k(x: Int): Nothing = ???; def f(b: Boolean): Boolean = ??? }
       |final class FQ extends P { def k(x: Int): Nothing = ???; def f(b: Boolean): Boolean = ??? }
       |abstract class P2[A] { def k(x: A): Nothing }
@@ -510,17 +425,14 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |object O { def fail(msg: String): Nothing = throw new Exception(msg); def f(b: Boolean): Boolean = ??? }
       |final class FK { def k(x: Int): Nothing = ???; def f(b: Boolean): Boolean = ??? }
       |object U { def viaP(p: P, b: Boolean): Boolean = ???; def viaFQ(q: FQ, b: Boolean): Boolean = ??? }
-      |""".stripMargin)
-    each(found, Count.Finite(4))("O.f", "FK.f", "FQ2.f", "OQ.f", "FQ.f", "U.viaFQ")
-      .and(found("U.viaP") === Count.Finite(1))
-  }
+      |""".stripMargin))(4 -> "O.f FK.f FQ2.f OQ.f FQ.f U.viaFQ", 1 -> "U.viaP")
 
   // Top-level definitions live in their file's synthetic object, built with every strict val of
   // the file in that package (a 3.9.0 run: calling f throws): f is never called — 1. A top-level
   // class is built without it (4), and another file's object is another one: g is 4. A package
   // object is an object like any: po.f 1, and with a lazy val pq.g 4.
-  def topLevel = {
-    val found = counts(
+  def topLevel = counted(
+    counts(
       "A.scala" -> """package tp
         |val boom: Int = ???
         |def f(b: Boolean): Boolean = ???
@@ -531,15 +443,12 @@ class PureCodeSpec extends Specification with InventoryFixtures {
         |package object pq { lazy val boom: Int = ???; def g(b: Boolean): Boolean = ??? }
         |""".stripMargin
     )
-    each(found, Count.Finite(1))("tp.f", "po.f")
-      .and(each(found, Count.Finite(4))("tp.TopC.m", "tp.g", "pq.g"))
-  }
+  )(1 -> "tp.f po.f", 4 -> "tp.TopC.m tp.g pq.g")
 
   // A member object of a class or trait is built from the instance it belongs to (3.9.0 runs):
   // C.O.D needs a C, whose `x` throws, and T.O's own `y` throws — 1. A static object's are built
   // without it: S.O.D and S.O.P are 4.
-  def memberObjects = {
-    val found = rows("""class C {
+  def memberObjects = counted(rows("""class C {
       |  val x: Int = ???
       |  object O { class D { def m(b: Boolean): Boolean = ??? }; object P { def m(b: Boolean): Boolean = ??? } }
       |}
@@ -548,10 +457,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  object O { class D { def m(b: Boolean): Boolean = ??? }; object P { def m(b: Boolean): Boolean = ??? } }
       |}
       |trait T { object O { val y: Int = ???; class D { def m(b: Boolean): Boolean = ??? } } }
-      |""".stripMargin)
-    each(found, Count.Finite(1))("C.O.D.m", "C.O.P.m", "T.O.D.m")
-      .and(each(found, Count.Finite(4))("S.O.D.m", "S.O.P.m"))
-  }
+      |""".stripMargin))(1 -> "C.O.D.m C.O.P.m T.O.D.m", 4 -> "S.O.D.m S.O.P.m")
 
   // A level's body sees its own scope, not a subclass's (3.9.0 runs): TK's `???` throws in every
   // Sh, so TK, Sh and their members are 1 though Sh defines `???`. An import binds from its
@@ -572,9 +478,11 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |class RX extends R { override val x: Int = 0 }
       |object V { def tk(t: TK): Boolean = ???; def sh(s: Sh): Boolean = ??? }
       |""".stripMargin)
-    each(found, Count.Finite(1))("V.tk", "V.sh", "Sh.m", "L.m", "R.m")
-      .and(found("K.m").render === "2^(2^33)")
-      .and(found("O.E.m").render === "2^(2^33)")
+    counted(found)(1 -> "V.tk V.sh Sh.m L.m R.m").and(
+      table(found(_).render)(
+        "2^(2^33)" -> "K.m O.E.m"
+      )
+    )
   }
 
   // A sealed case, family or enum whose construction only throws has no value — A's case is empty,
@@ -585,8 +493,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // runs: `G.G2` throws). Singleton cases are vals of the companion, whose initializer throws for
   // F (a 3.9.0 run: `F.D` throws); a class case is built without it: C's family is C1(x), 4. A lazy
   // val builds nothing: L = L1(b) + L2, 3 values, 8.
-  def sealedConstruction = {
-    val found = rows("""sealed trait S
+  def sealedConstruction = counted(rows("""sealed trait S
       |final case class A(b: Boolean) extends S { val z: Int = ??? }
       |case object B extends S
       |sealed trait R { val z: Int = ??? }
@@ -618,42 +525,34 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def fg(b: Boolean): F = ???
       |  def c(x: C): Boolean = ???
       |  def l(x: L): Boolean = ???
-      |}""".stripMargin)
-    each(found, Count.Finite(2))("U.s", "U.q", "U.m")
-      .and(each(found, Count.Finite(1))("U.r", "U.e", "U.g", "U.f"))
-      .and(found("U.fg") === Count.Finite(0))
-      .and(found("U.c") === Count.Finite(4))
-      .and(found("U.l") === Count.Finite(8))
-  }
+      |}""".stripMargin))(
+    2 -> "U.s U.q U.m",
+    1 -> "U.r U.e U.g U.f",
+    0 -> "U.fg",
+    4 -> "U.c",
+    8 -> "U.l"
+  )
 
   // A class or object an object encloses is built without the object (a 3.9.0 run calls O0.C and
   // O0.I while O0's initializer throws): 4. Calling O0.f builds O0, and In needs its outer
   // instance: 1.
-  def staticNesting = {
-    val found = rows("""object O0 {
+  def staticNesting = counted(rows("""object O0 {
       |  val x: Int = ???
       |  class C { def m(b: Boolean): Boolean = ??? }
       |  object I { def m(b: Boolean): Boolean = ??? }
       |  def f(b: Boolean): Boolean = ???
       |}
       |class Outer0 { val x: Int = ???; class In { def m(b: Boolean): Boolean = ??? } }
-      |""".stripMargin)
-    (found("O0.C.m") === Count.Finite(4))
-      .and(found("O0.I.m") === Count.Finite(4))
-      .and(found("O0.f") === Count.Finite(1))
-      .and(found("Outer0.In.m") === Count.Finite(1))
-  }
+      |""".stripMargin))(4 -> "O0.C.m O0.I.m", 1 -> "O0.f Outer0.In.m")
 
   // `{}` is the Unit value: A's noop is no throw and m the 4 functions of b; scalac types O.f a Unit
   // (1).
-  def emptyBlock = {
-    val found = rows(
+  def emptyBlock = counted(
+    rows(
       "class A { def noop(): Unit = {}; def m(b: Boolean): Boolean = ??? }\n" +
         "object O { def f = {} }"
     )
-    (found("A.m") === Count.Finite(4))
-      .and(found("O.f") === Count.Finite(1))
-  }
+  )(4 -> "A.m", 1 -> "O.f")
 
   // A match mixing a throwing and a returning case, a `try`, a parameter named `sys` and a source
   // `Predef` are not recognized as throws: scalac types each an Int — `mixed` split over its Boolean
@@ -667,8 +566,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def param(sys: Rebound.sys.type) = sys.error("e")
       |}
       |object Pre { object Predef { def ??? : Int = 1 }; def f = Predef.??? }""".stripMargin)
-    (found("Limits.mixed").render === "2^64")
-      .and(List("Limits.caught", "Pre.f").map(found(_).render === "2^32").reduce(_ and _))
+    counted(found)(BigInt(2).pow(64) -> "Limits.mixed", BigInt(2).pow(32) -> "Limits.caught Pre.f")
       .and(refused(found("Limits.param"), "singleton module member environment not resolved"))
   }
 
@@ -688,18 +586,14 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // OpenBoom's record is (boom, m) with boom: Nothing, as its abstract twin's: no value — vacuous as
   // an input (1), empty as a goal (0). OpenGet's is (get, m): functions of get, m(true), m(false) —
   // 2^8 = 256.
-  def throwingRecord = {
-    val found = openRows("""class OpenGet { def get: Boolean = ???; def m(b: Boolean): Boolean = ??? }
+  def throwingRecord =
+    counted(openRows("""class OpenGet { def get: Boolean = ???; def m(b: Boolean): Boolean = ??? }
       |class OpenBoom { def boom: Nothing = throw new Exception("x"); def m(b: Boolean): Boolean = ??? }
       |object Use {
       |  def f(o: OpenBoom): Boolean = ???
       |  def mk(b: Boolean): OpenBoom = ???
       |  def g(o: OpenGet): Boolean = ???
-      |}""".stripMargin)
-    (found("Use.f") === Count.Finite(1))
-      .and(found("Use.mk") === Count.Finite(0))
-      .and(found("Use.g") === Count.Finite(256))
-  }
+      |}""".stripMargin))(1 -> "Use.f", 0 -> "Use.mk", 256 -> "Use.g")
 
   // F's `seed` reads the hidden a1 only to build the exception it throws: no result carries it.
   // seed is F's concrete code (F is final); m has its own a1 and a2 — 2 (it read "final
@@ -719,86 +613,68 @@ class PureCodeSpec extends Specification with InventoryFixtures {
   // `new Exception(s)` for every string s, which `getMessage` tells apart: ω for each throwable.
   // g1 is one, ω; g2 one of a Boolean, ω^2, the ωⁿ tier; g3 a Left of any or Right(a), ω + 1; g4 of
   // a String and g5 of a throwable, (ω)^ω = ε₀.
-  def throwableGoals = {
-    val found = rows("""object G {
+  def throwableGoals = counted(rows("""object G {
       |  def g1(): Throwable = ???
       |  def g2(b: Boolean): Exception = ???
       |  def g3[A](a: A): Either[Throwable, A] = ???
       |  def g4(name: String): IllegalArgumentException = ???
       |  def g5(e: java.lang.Throwable): scala.Throwable = ???
-      |}""".stripMargin)
-    (found("G.g1") === Count.Countable)
-      .and(found("G.g2") === Count.Power)
-      .and(found("G.g3") === Count.Infinite(Card.Omega + Card.one))
-      .and(found("G.g4") === Count.Epsilon)
-      .and(found("G.g5") === Count.Epsilon)
-  }
+      |}""".stripMargin))(
+    Count.Countable -> "G.g1",
+    Count.Power -> "G.g2",
+    Count.Infinite(Card.Omega + Card.one) -> "G.g3",
+    Count.Epsilon -> "G.g4 G.g5"
+  )
 
   // A supplied throwable is observed through its message: a Boolean of it is any decidable
   // predicate on strings — ω, as for a String (it read "open stdlib type with unmodelled members").
   // Two As told apart by it: ω. A Boolean of two throwables is 2^(ω·ω), a finite base over the ωⁿ
   // tier: ε₀. With k: Throwable => Nothing the context is absurd: 1.
-  def throwableInputs = {
-    val found = rows("""object I {
+  def throwableInputs = counted(rows("""object I {
       |  def i1(e: Throwable): Boolean = ???
       |  def i2[A](e: Throwable, x: A, y: A): A = ???
       |  def i3(e: NoSuchElementException, f: IllegalStateException): Boolean = ???
       |  def i4[A](k: Throwable => Nothing, e: Throwable): A = ???
-      |}""".stripMargin)
-    (found("I.i1") === Count.Countable)
-      .and(found("I.i2") === Count.Countable)
-      .and(found("I.i3") === Count.Epsilon)
-      .and(found("I.i4") === Count.Finite(1))
-  }
+      |}""".stripMargin))(Count.Countable -> "I.i1 I.i2", Count.Epsilon -> "I.i3", 1 -> "I.i4")
 
   // No observation of a throwable builds an A: a's one choice (1), None or Some(a) for a Right and
   // None for a Left (2), the one Unit (1), and no Nothing at all (0).
-  def irrelevantThrowable = {
-    val found = rows("""object R {
+  def irrelevantThrowable = counted(rows("""object R {
       |  def r1[A](e: Throwable, a: A): A = ???
       |  def r2[A](e: Either[Throwable, A]): Option[A] = ???
       |  def r3(e: Throwable): Unit = ???
       |  def r4(e: Throwable): Nothing = ???
       |  def r5[A](e: IllegalArgumentException): Option[A] = ???
-      |}""".stripMargin)
-    (found("R.r1") === Count.Finite(1))
-      .and(found("R.r2") === Count.Finite(2))
-      .and(found("R.r3") === Count.Finite(1))
-      .and(found("R.r4") === Count.Finite(0))
-      .and(found("R.r5") === Count.Finite(1))
-  }
+      |}""".stripMargin))(1 -> "R.r1 R.r3 R.r5", 2 -> "R.r2", 0 -> "R.r4")
 
   // A rigid F tells its arguments apart by declaration: F[Throwable] from x is x (1), while an
   // invariant F[Exception] is no F[Throwable] (0).
-  def throwableKeys = {
-    val found = rows("""object K {
+  def throwableKeys = counted(rows("""object K {
       |  def same[F[_]](x: F[Throwable]): F[Throwable] = ???
       |  def other[F[_]](x: F[Exception]): F[Throwable] = ???
-      |}""".stripMargin)
-    (found("K.same") === Count.Finite(1)).and(found("K.other") === Count.Finite(0))
-  }
+      |}""".stripMargin))(1 -> "K.same", 0 -> "K.other")
 
   // MyErr overrides getMessage, and a subclass of it overrides getCause (MyErrC), an inherited
   // member this reading does not enumerate as a capability: refused with the member named.
-  def openSubclass = {
-    val found = openRows("""class MyErr(msg: String) extends Exception(msg) {
+  def openSubclass = refused(
+    openRows("""class MyErr(msg: String) extends Exception(msg) {
       |  override def getMessage: String = "x"
       |}
       |class MyErrC(msg: String) extends MyErr(msg) {
       |  override def getCause: Throwable = super.getCause
       |}
-      |object U { def u(e: MyErr): Boolean = ??? }""".stripMargin)
-    refused(found("U.u"), "inherited stdlib member a subclass may override: java.lang.Exception")
-  }
+      |object U { def u(e: MyErr): Boolean = ??? }""".stripMargin)("U.u"),
+    "inherited stdlib member a subclass may override: java.lang.Exception"
+  )
 
   // A final subclass is its constructor arguments (its message and cause are fixed functions of
   // them): code ranges over Int — 2^(2^32) predicates; built from b, any function of b to an Int —
   // (2^32)^2 = 2^64.
-  def finalSubclass = {
-    val found = rows("""final class Coded(val code: Int) extends RuntimeException("c")
+  def finalSubclass =
+    table(
+      rendered("""final class Coded(val code: Int) extends RuntimeException("c")
       |object U { def u(e: Coded): Boolean = ???; def mk(b: Boolean): Coded = ??? }""".stripMargin)
-    (found("U.u").render === "2^(2^32)").and(found("U.mk").render === "2^64")
-  }
+    )("2^(2^32)" -> "U.u", "2^64" -> "U.mk")
 
   // A source class named Throwable is that class: one Boolean field, 4 — never the model's ω.
   def shadowedThrowable =

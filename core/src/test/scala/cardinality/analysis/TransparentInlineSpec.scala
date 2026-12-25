@@ -9,7 +9,7 @@ import org.specs2.Specification
   * narrower (docs/research/top-types-unions.md, register D27). An `inline` method that is not
   * transparent counts like a `def` when its body passes (InlineMethodsSpec).
   */
-class TransparentInlineSpec extends Specification {
+class TransparentInlineSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -27,55 +27,42 @@ class TransparentInlineSpec extends Specification {
       an inline parameter of a top type is read only by inline match $inlineTop
   """
 
-  private def rows(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs("Top.scala" -> code))
-
+  override protected def path = "Top.scala"
   // `ext.Schema`, which no fixture supplies: compiled against, then withheld (`Compiled.withheld`).
   private val schema = cardinality.Compiled.withheld("package ext\nclass Schema")
 
-  private def count(code: String, name: String): Count = rows(code)(name)
-
-  private def reasonContains(code: String, name: String, fragments: String*) =
-    count(code, name) must beLike {
-      case Count.Unresolved(reasons) =>
-        fragments.forall(f => reasons.exists(_.contains(f))) must beTrue
-    }
-
   // The call site sees the expansion's type, so a declared top hides what callers observe.
   def transparent =
-    reasonContains("transparent inline def sel(b: Boolean): Any = b", "sel", "transparent inline")
+    refused(count("transparent inline def sel(b: Boolean): Any = b", "sel"), "transparent inline")
       .and(
-        reasonContains(
-          "transparent inline def sel(b: Boolean): Option[Any] = None",
-          "sel",
+        refused(
+          count("transparent inline def sel(b: Boolean): Option[Any] = None", "sel"),
           "not the declared Option[Any]"
         )
       )
       // A plain inline Any result is an output: ω (v1.md §2; it was ε₀), ω^2 of a Boolean.
       .and(count("inline def plain(b: Boolean): Any = b", "plain").render === "ωⁿ")
       .and(
-        reasonContains(
-          "transparent inline def u(b: Boolean): Unit = ()",
-          "u",
+        refused(
+          count("transparent inline def u(b: Boolean): Unit = ()", "u"),
           "not the declared Unit"
         )
       )
       .and(count("transparent inline def one(b: Boolean): 1 = 1", "one") === Count.Finite(1))
       .and(
-        reasonContains("transparent inline def m[A](a: A): A & Any = a", "m", "transparent inline")
+        refused(count("transparent inline def m[A](a: A): A & Any = a", "m"), "transparent inline")
       )
 
   // Scala 3.9.0 reads `mk(true).n` at the call site: `new Sub(true)` and `new Sub(false)` are
   // distinct implementations the declared Foo cannot tell apart.
-  def transparentSubclass = {
-    val code = "import ext.Schema\ncase class Foo()\nclass Sub(val n: Boolean) extends Foo()\n" +
-      "object M { transparent inline def mk(b: Boolean): Foo = new Sub(b)\n" +
-      "  transparent inline def mk2(s: Schema): Foo = Foo()\n" +
-      "  transparent inline def fn(b: Boolean): Boolean => Boolean = x => x }" + schema
-    reasonContains(code, "M.mk", "not the declared Foo")
-      .and(reasonContains(code, "M.mk2", "not the declared Foo"))
-      .and(reasonContains(code, "M.fn", "not the declared Boolean => Boolean"))
-  }
+  def transparentSubclass = counted(
+    rows(
+      "import ext.Schema\ncase class Foo()\nclass Sub(val n: Boolean) extends Foo()\n" +
+        "object M { transparent inline def mk(b: Boolean): Foo = new Sub(b)\n" +
+        "  transparent inline def mk2(s: Schema): Foo = Foo()\n" +
+        "  transparent inline def fn(b: Boolean): Boolean => Boolean = x => x }" + schema
+    )
+  )("not the declared Foo" -> "M.mk M.mk2", "not the declared Boolean => Boolean" -> "M.fn")
 
   // A closed result's values are what the methods compute, but not what callers observe: `s` with
   // body `S2` is typed `S2.type` at the call site and `(S2: S)` is typed `S` (fixture review-A6 h13
@@ -91,42 +78,39 @@ class TransparentInlineSpec extends Specification {
         "  transparent inline def m(b: Boolean): S = inline b match { case true => S2; case _ => S1(b) } }" +
         schema
     val narrowed = "transparent inline result: the call site observes the expansion's type"
-    reasonContains(code, "T.s", narrowed, "not the declared S")
-      .and(reasonContains(code, "T.o", narrowed))
-      .and(reasonContains(code, "T.f", narrowed))
-      .and(reasonContains(code, "T.m", "inline method: uses inline match"))
+    counted(rows(code))(
+      s"$narrowed, not the declared S" -> "T.s",
+      narrowed -> "T.o T.f",
+      "inline method: uses inline match" -> "T.m"
+    )
   }
 
   // An expansion may be a function class with members of its own: refused by rule X, whatever the
   // unsupplied parameter type holds. The declared type is spelled as the compiler names it.
   def transparentFunction =
-    reasonContains(
-      "import ext.Schema\ntransparent inline def tf(s: Schema): Int => Unit = _ => ()" + schema,
-      "tf",
-      "not the declared Function1[Int, Unit]"
-    ).and(
-      reasonContains(
-        "import ext.Schema\ntransparent inline def t(s: Schema): Unit = ()" + schema,
-        "t",
-        "not the declared Unit"
-      )
+    bySources(count)(
+      "not the declared Function1[Int, Unit]" -> "tf" ->
+        ("import ext.Schema\ntransparent inline def tf(s: Schema): Int => Unit = _ => ()" + schema),
+      "not the declared Unit" -> "t" ->
+        ("import ext.Schema\ntransparent inline def t(s: Schema): Unit = ()" + schema)
     )
 
   // `inline x match { case _: Int => true; case _ => false }` tells f(1) from f("s") (Scala 3.9.0):
   // only a compile-time operation reads an argument's static type (register D27). Without one a
   // body counts as a method's: Any is one value (isInt, al: 2); Option[Any] has 2 (opt: 2^2 = 4).
-  def inlineTop = {
-    val code = "type Top = Any\nobject Use {\n  inline def isInt(x: Any): Boolean = true\n" +
-      "  inline def opt(x: Option[Any]): Boolean = true\n  inline def al(x: Top): Boolean = true\n" +
-      "  inline def unit(x: Any): Unit = ()\n  def plain(x: Any): Boolean = true\n" +
-      "  inline def dispatch(x: Any): Boolean = inline x match { case _: Int => true; case _ => false } }"
-    (count(code, "Use.isInt") === Count.Finite(2))
-      .and(count(code, "Use.opt") === Count.Finite(4))
-      .and(count(code, "Use.al") === Count.Finite(2))
-      .and(count(code, "Use.unit") === Count.Finite(1))
-      .and(count(code, "Use.plain") === Count.Finite(2))
-      .and(reasonContains(code, "Use.dispatch", "inline method: uses inline match"))
-  }
+  def inlineTop = counted(
+    rows(
+      "type Top = Any\nobject Use {\n  inline def isInt(x: Any): Boolean = true\n" +
+        "  inline def opt(x: Option[Any]): Boolean = true\n  inline def al(x: Top): Boolean = true\n" +
+        "  inline def unit(x: Any): Unit = ()\n  def plain(x: Any): Boolean = true\n" +
+        "  inline def dispatch(x: Any): Boolean = inline x match { case _: Int => true; case _ => false } }"
+    )
+  )(
+    2 -> "Use.isInt Use.al Use.plain",
+    4 -> "Use.opt",
+    1 -> "Use.unit",
+    "inline method: uses inline match" -> "Use.dispatch"
+  )
 
   // Rule X: narrowable's call site sees `Sub`, whose `n` tells `new Sub(true)` from `new Sub(false)`;
   // closed's sees `None.type`, which an overload tells from `(None: Option[Boolean])` (fixture
@@ -140,9 +124,10 @@ class TransparentInlineSpec extends Specification {
       |  transparent inline def one(b: Boolean): 1 = 1
       |}""".stripMargin
     val found = rows(code)
-    reasonContains(code, "Pos.closed", "not the declared Option[Boolean]")
-      .and(reasonContains(code, "Pos.narrowable", "transparent inline result"))
-      .and(found("Pos.one") === Count.Finite(1))
+    counted(rows(code))(
+      "not the declared Option[Boolean]" -> "Pos.closed",
+      "transparent inline result" -> "Pos.narrowable"
+    ).and(found("Pos.one") === Count.Finite(1))
   }
 
 }

@@ -12,7 +12,7 @@ import org.specs2.Specification
   * expected count is derived in its example's comment, with the exact count it stands for where one
   * is known.
   */
-class EstimatesSpec extends Specification {
+class EstimatesSpec extends Specification with cardinality.Tables {
   import EstimatesSpec.*
 
   def is = s2"""
@@ -88,10 +88,12 @@ class EstimatesSpec extends Specification {
       "a lower bound, polymorphic applications that nest without end left out: polymorphic " +
         s"capability binder: A (free-theorem quotient not modelled for e.App.$member)"
     )
-    (found("e.N.one") === least(1, "pure"))
-      .and(found("e.N.pick") === least(2, "ifA"))
-      .and(found("e.N.parts") === least(4, "pure"))
-      .and(found("e.N.sure") === Count.Countable)
+    counted(found)(
+      least(1, "pure") -> "e.N.one",
+      least(2, "ifA") -> "e.N.pick",
+      least(4, "pure") -> "e.N.parts",
+      Count.Countable -> "e.N.sure"
+    )
   }
 
   // `m.X` is no type the reading resolves: one opaque value, which `m.mk` supplies. ~1 (exact 1).
@@ -103,23 +105,21 @@ class EstimatesSpec extends Specification {
   // `f(r: R): Int` is Int^(2^32) = 2^(32·2^32) = 2^(2^37); exactly, `r.self.k`, `r.self.self.k`, …
   // are more inputs, so this is low. Mutually recursive `A`: its `k` and its `b`'s `j` (the inner
   // `A` one value), 2^64 inputs, Int^(2^64) = 2^(2^69).
-  def recursive = {
-    val rows = counts("""package e
+  def recursive = counted(counts("""package e
       |trait R { def self: R; def k: Int }
       |trait A { def b: B; def k: Int }
       |trait B { def a: A; def j: Int }
       |object U { def f(r: R): Int = ???; def g(a: A): Int = ??? }
-      |""".stripMargin)
-    (rows("e.U.f") === estimate(
+      |""".stripMargin))(
+    estimate(
       Count.Symbolic(pow(2, BigInt(2).pow(37))),
       "a recursive occurrence read as one value: e.R"
-    )).and(
-      rows("e.U.g") === estimate(
-        Count.Symbolic(pow(2, BigInt(2).pow(69))),
-        "a recursive occurrence read as one value: e.A"
-      )
-    )
-  }
+    ) -> "e.U.f",
+    estimate(
+      Count.Symbolic(pow(2, BigInt(2).pow(69))),
+      "a recursive occurrence read as one value: e.A"
+    ) -> "e.U.g"
+  )
 
   // `Node.size(n)` may be the definition again on `n`: the record `n` is read without it, its
   // `size` beside the receiver's, 2·2 inputs, Boolean^4 = 16. Exactly, `n.size(n)`, `n.size(this)`,
@@ -160,19 +160,20 @@ class EstimatesSpec extends Specification {
   // or the one `A` in it, 2, the second 3 values, 6, an upper bound (exactly, 1 + 2 = 3). Beside
   // an exact infinite position, `s: String`'s ω, the estimate multiplies it in the size algebra:
   // 6ω, an upper bound (exactly, 3ω).
-  def mixedSum = {
-    val rows = counts(
+  def mixedSum = counted(
+    counts(
       "package e\nfinal case class E[A](e: Either[A, Boolean])\nfinal case class S[A](e: Either[A, Boolean], s: String)"
     )
-    (rows("e.E.<init>") ===
-      estimate(Count.Finite(6), "an upper bound, a sum read as the product of its alternatives: e"))
-      .and(
-        rows("e.S.<init>") === estimate(
-          Count.Bounded(Tiers.of(Vector(0, 6, 0, 0).map(FinitePart.exact(_)))),
-          "an upper bound, a sum read as the product of its alternatives: e"
-        )
-      )
-  }
+  )(
+    estimate(
+      Count.Finite(6),
+      "an upper bound, a sum read as the product of its alternatives: e"
+    ) -> "e.E.<init>",
+    estimate(
+      Count.Bounded(Tiers.of(Vector(0, 6, 0, 0).map(FinitePart.exact(_)))),
+      "an upper bound, a sum read as the product of its alternatives: e"
+    ) -> "e.S.<init>"
+  )
 
   // `Un`'s constructor is private: its values are what `Un.apply` and `into` build, over the
   // field `embed: B => T`, which names type parameters, so no closed space bounds them. Read as its
@@ -274,9 +275,7 @@ class EstimatesSpec extends Specification {
       Count.Finite(n),
       "a standard-library class the standard model does not hold read as one opaque value: scala.math.Ordering"
     )
-    (rows("e.U.dep") === guess(2))
-      .and(rows("e.U.up") === guess(1))
-      .and(rows("e.U.low") === guess(1))
+    table(rows)(guess(2) -> "e.U.dep", guess(1) -> "e.U.up e.U.low")
   }
 
   // Without `t`, `r` is its `b`, 2 values, and a Boolean of it 4. Exactly, `r.t[Option](None)`
@@ -324,10 +323,10 @@ class EstimatesSpec extends Specification {
       |final class Hk[A](r: Rk[A]) { def built: Boolean = r.run(_ => true) }
       |""".stripMargin)
     val unread = "a lower bound, the terms that read a sequence left out: a sequence"
-    (rows("e.Hl.returned") === estimate(Count.Finite(4), s"$unread a supplied callable returns"))
-      .and(
-        rows("e.Hk.built") === estimate(Count.Finite(16), s"$unread parameter of a built function")
-      )
+    counted(rows)(
+      estimate(Count.Finite(4), s"$unread a supplied callable returns") -> "e.Hl.returned",
+      estimate(Count.Finite(16), s"$unread parameter of a built function") -> "e.Hk.built"
+    )
   }
 
   // A package the method builds, `∃X. (X, List[X] => Boolean)` from `a: A`: the witness `A` and
@@ -513,8 +512,10 @@ class EstimatesSpec extends Specification {
       |}
       |""".stripMargin)
     val floor = "a lower bound, the count at length 0, every longer length's answers left undecided"
-    (rows("e.U.f") === estimate(Count.Finite(1), floor))
-      .and(rows("e.U.g") === estimate(Count.Finite(2), floor))
+    counted(rows)(
+      estimate(Count.Finite(1), floor) -> "e.U.f",
+      estimate(Count.Finite(2), floor) -> "e.U.g"
+    )
   }
 
   // `Map[K, V]` over an open `K` reads as its lookup `K => 1 + V`: `look` is `None` or `m(k)`, 2
@@ -522,29 +523,26 @@ class EstimatesSpec extends Specification {
   // iteration are not read). `CC[X] <: Iterable[X]` reads as an unbounded constructor: `s` or `t`,
   // 2 (a guess: the bound's capabilities are unused, and the bound may rule out instantiations).
   // `F[+_]` reads as invariant: `x` is no `F[B]`, so `y` alone, 1 (exactly 2: `x` upcast too).
-  def guessed = {
-    val rows = counts("""package e
+  def guessed = counted(counts("""package e
       |object G {
       |  def look[K, V](m: Map[K, V], k: K): Option[V] = m.get(k)
       |  def pick[CC[X] <: Iterable[X], A](s: CC[A], t: CC[A]): CC[A] = s
       |  def up[F[+_], A, B >: A](x: F[A], y: F[B]): F[B] = x
       |}
-      |""".stripMargin)
-    (rows("e.G.look") === estimate(
+      |""".stripMargin))(
+    estimate(
       Count.Finite(2),
       "a guess, a map or set over an open key read as its lookup: scala.collection.immutable.Map"
-    )).and(
-      rows("e.G.pick") === estimate(
-        Count.Finite(2),
-        "a guess, a bounded higher-kinded parameter read without its bound: CC"
-      )
-    ).and(
-      rows("e.G.up") === estimate(
-        Count.Finite(1),
-        "a guess, a variant higher-kinded parameter read as invariant: F"
-      )
-    )
-  }
+    ) -> "e.G.look",
+    estimate(
+      Count.Finite(2),
+      "a guess, a bounded higher-kinded parameter read without its bound: CC"
+    ) -> "e.G.pick",
+    estimate(
+      Count.Finite(1),
+      "a guess, a variant higher-kinded parameter read as invariant: F"
+    ) -> "e.G.up"
+  )
 
   // `Box.via` takes a `Rc` record, whose `Out` is the receiver's own in `Rc.run`: it refused.
   // Read as one rigid constructor the values and the receiver share, `b.via(using this)` builds
@@ -647,7 +645,7 @@ class EstimatesSpec extends Specification {
       |final class Holder(val l: Lone)
       |""".stripMargin)
     val why = List("an upper bound, the observed fields' space with no builder at the site: e.Lone")
-    (found("e.Lone") === ("~2" -> why)).and(found("e.Holder") === ("~2" -> why))
+    table(found)(("~2" -> why) -> "e.Lone e.Holder")
   }
 
   // `Kid` shows `n` through its parent's `name`, and `c`: 4 values, which `make` builds. `Mute`'s
@@ -670,15 +668,18 @@ class EstimatesSpec extends Specification {
     val passed = "an upper bound, a parameter passed to a parent read as observed: "
     val sizes = stored(code)
     val found = counts(code)
-    (sizes("e.Kid") === ("~4" -> List(passed + "e.Kid")))
-      .and(sizes("e.Mute") === ("~4" -> List(passed + "e.Mute")))
-      .and(found("e.T.kid") === estimate(Count.Finite(16), passed + "e.Kid"))
-      .and(
-        found("e.T.sole") === estimate(
+    table(sizes)(
+      ("~4" -> List(passed + "e.Kid")) -> "e.Kid",
+      ("~4" -> List(passed + "e.Mute")) -> "e.Mute"
+    ).and(
+      counted(found)(
+        estimate(Count.Finite(16), passed + "e.Kid") -> "e.T.kid",
+        estimate(
           Count.Finite(16),
           "an upper bound, the observed fields' space with no builder at the site: e.Sole"
-        )
+        ) -> "e.T.sole"
       )
+    )
   }
 
   // The size algebra has no size for a recursion over a type parameter, so a constructor's position
@@ -706,9 +707,11 @@ class EstimatesSpec extends Specification {
     val level = "a recursive occurrence read as one value: e.Tree"
     def split(name: String) =
       s"an upper bound, a sum read as the product of its alternatives: $name"
-    (found("e.One.<init>") === estimate(Count.Finite(4), level, split("t")))
-      .and(found("e.Node.<init>") === estimate(Count.Finite(576), level, split("l"), split("r")))
-      .and(found("e.Wide.<init>") === estimate(Count.Finite(96), split("s")))
+    counted(found)(
+      estimate(Count.Finite(4), level, split("t")) -> "e.One.<init>",
+      estimate(Count.Finite(576), level, split("l"), split("r")) -> "e.Node.<init>",
+      estimate(Count.Finite(96), split("s")) -> "e.Wide.<init>"
+    )
   }
 
   // A recursion through a function's domain has no least fixed point. The class whose equation
@@ -724,10 +727,11 @@ class EstimatesSpec extends Specification {
       |""".stripMargin)
     def why(name: String) =
       List(s"a class in the domain of a function it takes read as one value: $name")
-    (found("e.M") === ("~2" -> why("e.M")))
-      .and(found("e.R") === ("~4" -> why("e.R")))
-      .and(found("e.P") === ("~4" -> why("e.P")))
-      .and(found("e.Q") === ("~4" -> why("e.P")))
+    table(found)(
+      ("~2" -> why("e.M")) -> "e.M",
+      ("~4" -> why("e.R")) -> "e.R",
+      ("~4" -> why("e.P")) -> "e.P e.Q"
+    )
   }
 
   // `Option[String]` holds ω + 1 values, so `two` is (ω + 1)^N at N = 2^32: Σ C(N, k)·ω^k, which is
@@ -936,24 +940,22 @@ class EstimatesSpec extends Specification {
   // `Arb`'s only named case has no value: an `Arb` result has none, a lower bound of 0. The
   // anonymous case is provided elsewhere and unknown here: one implementation is accepted, ~1. As an
   // input, a function from no case is 1.
-  def zero = {
-    val rows = counts("""package e
+  def zero = counted(counts("""package e
       |sealed trait Arb
       |final case class No(n: Nothing) extends Arb
       |object Mk { val any: Arb = new Arb {} }
       |object U { def f(x: Arb): Boolean = ???; def g(b: Boolean): Arb = ??? }
-      |""".stripMargin)
-    (rows("e.U.g") === estimate(
+      |""".stripMargin))(
+    estimate(
       Count.Finite(1),
       "a lower bound, the named cases of a sealed family: Arb",
       "a guess, one implementation accepted: what the reading left out is provided elsewhere and unknown"
-    )).and(
-      rows("e.U.f") === estimate(
-        Count.Finite(1),
-        "a lower bound, the named cases of a sealed family: Arb"
-      )
-    )
-  }
+    ) -> "e.U.g",
+    estimate(
+      Count.Finite(1),
+      "a lower bound, the named cases of a sealed family: Arb"
+    ) -> "e.U.f"
+  )
 
   def off =
     Compiled

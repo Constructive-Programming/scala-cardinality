@@ -17,16 +17,10 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
     Named tuples are the products of their fields
       fields are read as a tuple's                                   $namedFields
       a named tuple inside a type-lambda alias                       $namedAlias
-      a match type is stuck on a named tuple                         ${Pending.knownLoss(
-      namedStuck
-    )}
+      a match type is stuck on a named tuple ${Pending.knownLoss(namedStuck)}
       names are part of a rigid argument's key                       $namedKeys
-      a named tuple and its tuple share a runtime class              ${Pending.knownLoss(
-      namedUnion
-    )}
-      a dependent function's named parameter is not a field          ${Pending.knownLoss(
-      dependentFunction
-    )}
+      a named tuple and its tuple share a runtime class ${Pending.knownLoss(namedUnion)}
+      a dependent function's named parameter is not a field ${Pending.knownLoss(dependentFunction)}
     Literal types have one value
       a literal goal has one implementation                          $literalGoals
       a literal input adds nothing a body cannot write               $literalInputs
@@ -39,14 +33,10 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
     Context functions are functions whose binders are givens
       an input applies like a function                               $contextInputs
       a result builds a literal with named binders                   $contextResults
-      a whole-body binder hides outer evidence of its type           ${Pending.knownLoss(
-      contextShadowing
-    )}
+      a whole-body binder hides outer evidence of its type ${Pending.knownLoss(contextShadowing)}
       a binder of an unrelated type hides nothing                    $contextUnrelated
       a nested context function wraps only its part                  $contextNested
-      local definitions read the enclosing method's binders          ${Pending.knownLoss(
-      contextLocals
-    )}
+      local definitions read the enclosing method's binders ${Pending.knownLoss(contextLocals)}
       a context function's binders are read however the result is spelled $contextUnread
       a call returning a context function is applied                 $contextCalls
       an ascription to a context function is applied                 $contextAscription
@@ -55,30 +45,20 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       a definition inside an inline method is expanded with it       $inlineNested
       a one-valued inline goal keeps its one implementation          $inlineTerminal
       a transparent named tuple is refused unless it is a singleton  $inlineNamedTuple
-      runtime type evidence reveals its type argument                ${Pending.knownLoss(
-      revealingEvidence
-    )}
+      runtime type evidence reveals its type argument ${Pending.knownLoss(revealingEvidence)}
       quoted code is compile-time reflection                         $quoted
   """
 
   // pair: each field from its one input (1); first: p.x (1); same: p.x or p.y (2); bool: every
   // function of two Booleans (2^4 = 16); one: the single field (1); nest: p.x.a or p.x.b (2).
-  def namedFields = {
-    val found = rows("""object N {
+  def namedFields = counted(rows("""object N {
       |  def pair[A, B](a: A, b: B): (x: A, y: B) = (x = a, y = b)
       |  def first[A, B](p: (x: A, y: B)): A = p.x
       |  def same[A](p: (x: A, y: A)): A = p.x
       |  def bool(p: (x: Boolean, y: Boolean)): Boolean = p.x
       |  def one[A](p: (x: A)): A = p.x
       |  def nest[A](p: (x: (a: A, b: A), y: Unit)): A = p.x.a
-      |}""".stripMargin)
-    (found("N.pair") === Count.Finite(1))
-      .and(found("N.first") === Count.Finite(1))
-      .and(found("N.same") === Count.Finite(2))
-      .and(found("N.bool") === Count.Finite(16))
-      .and(found("N.one") === Count.Finite(1))
-      .and(found("N.nest") === Count.Finite(2))
-  }
+      |}""".stripMargin))(1 -> "N.pair N.first N.one", 2 -> "N.same N.nest", 16 -> "N.bool")
 
   // eo's `GlassF`: the context comes from fa.context alone, and each index i gives f(fa.values(i)),
   // i being the only index: 1.
@@ -111,33 +91,25 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       .definitions(code)
       .map(d => d.name -> (d.size, d.unbound.map(_.render)))
       .toMap
-    (found("S.stuck") === Count.Finite(0))
-      .and(found("S.stuckConcrete") === Count.Finite(0))
-      .and(found("S.nested") === Count.Finite(0))
-      .and(found("S.reduces") === Count.Finite(1))
-      .and(
-        stored("NamedFst")._2 === List(
-          "not read from compiled classes yet: a type: (scala.NamedTuple.NamedTuple[" +
-            "Tuple2[\"x\", \"y\"], Tuple2[Boolean, Int]] match { case Tuple2[a, b] => a })"
-        )
+    counted(found)(
+      0 -> "S.stuck S.stuckConcrete S.nested",
+      1 -> "S.reduces"
+    ).and(
+      stored("NamedFst")._2 === List(
+        "not read from compiled classes yet: a type: (scala.NamedTuple.NamedTuple[" +
+          "Tuple2[\"x\", \"y\"], Tuple2[Boolean, Int]] match { case Tuple2[a, b] => a })"
       )
-      .and(stored("PlainFst") === (Some(BooleanSize), Nil))
+    ).and(stored("PlainFst") === (Some(BooleanSize), Nil))
   }
 
   // `(x: A, y: A)` is the opaque `NamedTuple[("x", "y"), (A, A)]`: not `(A, A)`, nor `(y: A, x: A)`,
   // so a rigid F relates none of them (0); the same names, spelled either way, are one type (1).
-  def namedKeys = {
-    val found = rows("""object K {
+  def namedKeys = counted(rows("""object K {
       |  def plain[F[_], A](x: F[(x: A, y: A)]): F[(A, A)] = ???
       |  def same[F[_], A](x: F[(x: A, y: A)]): F[(x: A, y: A)] = x
       |  def swapped[F[_], A](x: F[(x: A, y: A)]): F[(y: A, x: A)] = ???
       |  def spelled[F[_], A](x: F[(x: A, y: A)]): F[scala.NamedTuple.NamedTuple[("x", "y"), (A, A)]] = x
-      |}""".stripMargin)
-    (found("K.plain") === Count.Finite(0))
-      .and(found("K.same") === Count.Finite(1))
-      .and(found("K.swapped") === Count.Finite(0))
-      .and(found("K.spelled") === Count.Finite(1))
-  }
+      |}""".stripMargin))(0 -> "K.plain K.swapped", 1 -> "K.same K.spelled")
 
   // A named tuple's runtime class is its tuple's, so no class test separates the alternatives.
   def namedUnion =
@@ -157,36 +129,31 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  def one: 1 = 1; def str: "a" = "a"; def ch: 'c' = 'c'; def half: 0.5 = 0.5
       |  def long: 1L = 1L; def yes: true = true; def neg: -1 = -1
       |}""".stripMargin)
-    List("one", "str", "ch", "half", "long", "yes", "neg").map(n => found(s"L.$n")).distinct ===
+    List("one", "str", "ch", "half", "long", "yes", "neg")
+      .map(n => found(s"L.$n"))
+      .distinct ===
       List(Count.Finite(1))
   }
 
   // litIn: a alone (1); litBool: true or false (2); litToInt, lit2: any Int on a one-point domain
   // (2^32) — never the 2^(2^37) a splittable Int input would give.
-  def literalInputs = {
-    val found = rows("""object L {
+  def literalInputs = counted(rows("""object L {
       |  def litIn[A](x: 1, a: A): A = a
       |  def litBool(x: true): Boolean = x
       |  def litToInt(x: 3): Int = x
       |  def lit2(x: 1, y: 1): Int = x
-      |}""".stripMargin)
-    (found("L.litIn") === Count.Finite(1))
-      .and(found("L.litBool") === Count.Finite(2))
-      .and(found("L.litToInt") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("L.lit2") === Count.Finite(BigInt(2).pow(32)))
-  }
+      |}""".stripMargin))(
+    1 -> "L.litIn",
+    2 -> "L.litBool",
+    BigInt(2).pow(32) -> "L.litToInt L.lit2"
+  )
 
   // (1, "a") has one value; Option[1] two (None, Some(1)); Either[1, 2] two.
-  def literalContainers = {
-    val found = rows("""object C {
+  def literalContainers = counted(rows("""object C {
       |  def t(x: (1, "a")): (1, "a") = x
       |  def opt: Option[1] = None
       |  def e: Either[1, 2] = Left(1)
-      |}""".stripMargin)
-    (found("C.t") === Count.Finite(1))
-      .and(found("C.opt") === Count.Finite(2))
-      .and(found("C.e") === Count.Finite(2))
-  }
+      |}""".stripMargin))(1 -> "C.t", 2 -> "C.opt C.e")
 
   // `1 | 2` is {1, 2}, split by literal patterns: 2^2 Booleans of it (4), and two goals; `1 | 1`
   // is one constant (2 Booleans); `1 | "a" | true` three. `1 | Boolean` is {1, true, false}: the
@@ -194,8 +161,7 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
   // remain (8). `1 | Int` is Int, as the compiler reads it: 2^(2^32) Booleans of it. Constants
   // of two classes are two values even where cooperative equality makes `1 == 1L` and `'a' == 97`
   // (fixture a5-gate-review eq: `case 1` matches `1L`): a class test tells them apart (4 each).
-  def literalUnions = {
-    val found = rows("""object U {
+  def literalUnions = counted(rows("""object U {
       |  def u(x: 1 | 2): Boolean = true
       |  def goal: 1 | 2 = 1
       |  def once(x: 1 | 1): Boolean = true
@@ -204,43 +170,36 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  def wide(x: 1 | Int): Boolean = true
       |  def lng(x: 1 | 1L): Boolean = true
       |  def chi(x: 'a' | 97): Boolean = true
-      |}""".stripMargin)
-    (found("U.u") === Count.Finite(4))
-      .and(found("U.goal") === Count.Finite(2))
-      .and(found("U.once") === Count.Finite(2))
-      .and(found("U.mixed") === Count.Finite(3))
-      .and(found("U.litBool") === Count.Finite(8))
-      .and(found("U.wide") === Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 32))))
-      .and(found("U.lng") === Count.Finite(4))
-      .and(found("U.chi") === Count.Finite(4))
-  }
+      |}""".stripMargin))(
+    4 -> "U.u U.lng U.chi",
+    2 -> "U.goal U.once",
+    3 -> "U.mixed",
+    8 -> "U.litBool",
+    Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 32))) -> "U.wide"
+  )
 
   // A literal is one point and a union of literals one per constant, as `Unit` and a two-case sum
   // are: fnIn g is one of 2 functions, then a Boolean of it (2^2 = 4, as `Unit => Boolean`); k1 and
   // r: 2^2 functions g, 2 Booleans each (2^4 = 16); litFn: every Int of g's 2^32 values
   // ((2^32)^(2^32) = 2^(2^37), as `Unit => Int`).
-  def literalCallables = {
-    val found = rows("""object F {
+  def literalCallables = counted(rows("""object F {
       |  def fnIn(g: 1 => Boolean): Boolean = ???
       |  def fnInU(g: Unit => Boolean): Boolean = ???
       |  def k1(g: (true | false) => Boolean): Boolean = ???
       |  def r(g: Boolean => (1 | 2)): Boolean = ???
       |  def litFn(g: 1 => Int): Int = ???
-      |}""".stripMargin)
-    (found("F.fnIn") === Count.Finite(4))
-      .and(found("F.fnInU") === Count.Finite(4))
-      .and(found("F.k1") === Count.Finite(16))
-      .and(found("F.r") === Count.Finite(16))
-      .and(found("F.litFn") === Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))))
-  }
+      |}""".stripMargin))(
+    4 -> "F.fnIn F.fnInU",
+    16 -> "F.k1 F.r",
+    Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))) -> "F.litFn"
+  )
 
   // Fixture review-A5 r2 inf3/inf5: Scala widens `idc[1](1)` to Int (`def t: 1 = call2(true)` finds
   // an Int), so call2 is every Int of a Boolean, (2^32)^2 = 2^64, never the literal's 1; through an
   // alias likewise; call3 a Boolean of a Boolean (4). scalac widens a union of literals to Int
   // (call4: 2^64) and a value's singleton to Boolean (call6: 4); `Option[1]` is kept (None or Some(1)
   // per Boolean: 2^2 = 4).
-  def literalCalls = {
-    val found = rows("""object L {
+  def literalCalls = counted(rows("""object L {
       |  def idc[T](t: T): T = t
       |  def opt[T](t: T): Option[T] = Some(t)
       |  type One = 1
@@ -250,20 +209,15 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  def call5(x: Boolean) = opt[1](1)
       |  def call6(x: Boolean) = idc[x.type](x)
       |  def call8(x: Boolean) = idc[One](1)
-      |}""".stripMargin)
-    (found("L.call2") === Count.Finite(BigInt(2).pow(64)))
-      .and(found("L.call3") === Count.Finite(4))
-      .and(found("L.call4") === Count.Finite(BigInt(2).pow(64)))
-      .and(found("L.call5") === Count.Finite(4))
-      .and(found("L.call6") === Count.Finite(4))
-      .and(found("L.call8") === Count.Finite(BigInt(2).pow(64)))
-  }
+      |}""".stripMargin))(
+    BigInt(2).pow(64) -> "L.call2 L.call4 L.call8",
+    4 -> "L.call3 L.call5 L.call6"
+  )
 
   // F[1] and F[2], F[1L], F[-1] are unrelated types under a rigid F (0); F[1] is itself (1). A
   // floating literal is its value at its own width: `1.0` and `1.00` are one Double (1), `1.0f` a
   // Float (0); `0x10` is the Int 16 (1), and 'a' a Char, never the Int 97 (0).
-  def literalKeys = {
-    val found = rows("""object K {
+  def literalKeys = counted(rows("""object K {
       |  def k[F[_]](x: F[1]): F[2] = ???
       |  def same[F[_]](x: F[1]): F[1] = x
       |  def long[F[_]](x: F[1]): F[1L] = ???
@@ -273,66 +227,41 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  def flt[F[_]](x: F[1.0]): F[1.0f] = ???
       |  def hex[F[_]](x: F[0x10]): F[16] = x
       |  def chr[F[_]](x: F['a']): F[97] = ???
-      |}""".stripMargin)
-    (found("K.k") === Count.Finite(0))
-      .and(found("K.same") === Count.Finite(1))
-      .and(found("K.long") === Count.Finite(0))
-      .and(found("K.str") === Count.Finite(0))
-      .and(found("K.neg") === Count.Finite(0))
-      .and(found("K.dbl") === Count.Finite(1))
-      .and(found("K.flt") === Count.Finite(0))
-      .and(found("K.hex") === Count.Finite(1))
-      .and(found("K.chr") === Count.Finite(0))
-  }
+      |}""".stripMargin))(0 -> "K.k K.long K.str K.neg K.flt K.chr", 1 -> "K.same K.dbl K.hex")
 
   // TASTy keeps the constant with its sign (scalameta read `-0.0` as `0.0`): each literal goal has
   // one implementation, 1.
-  def floatingZero = {
-    val found = rows("object Z { def zero: 0.0 = 0.0; def negative: -0.0 = -0.0 }")
-    (found("Z.zero") === Count.Finite(1)).and(found("Z.negative") === Count.Finite(1))
-  }
+  def floatingZero = counted(rows("object Z { def zero: 0.0 = 0.0; def negative: -0.0 = -0.0 }"))(
+    1 -> "Z.zero Z.negative"
+  )
 
   // ctxIn: a, f(using a), f(using f(using a)), … (ω); ctxIn2: f(using a) alone (1).
-  def contextInputs = {
-    val found = rows("""object I {
+  def contextInputs = counted(rows("""object I {
       |  def ctxIn[A](f: A ?=> A, a: A): A = f(using a)
       |  def ctxIn2[A, B](f: A ?=> B, a: A): B = f(using a)
-      |}""".stripMargin)
-    (found("I.ctxIn") === Count.Countable).and(found("I.ctxIn2") === Count.Finite(1))
-  }
+      |}""".stripMargin))(Count.Countable -> "I.ctxIn", 1 -> "I.ctxIn2")
 
   // ctxRes: `(y: A) ?=> a` or `(y: A) ?=> y` (2); twoBinders: either binder of
   // `(x: A) ?=> (y: A) ?=> …` (2); unit: one value whatever the evidence (1).
-  def contextResults = {
-    val found = rows("""object R {
+  def contextResults = counted(rows("""object R {
       |  def ctxRes[A](a: A): A ?=> A = a
       |  def twoBinders[A]: A ?=> A ?=> A = summon[A]
       |  def unit[A](using A): A ?=> Unit = ()
-      |}""".stripMargin)
-    (found("R.ctxRes") === Count.Finite(2))
-      .and(found("R.twoBinders") === Count.Finite(2))
-      .and(found("R.unit") === Count.Finite(1))
-  }
+      |}""".stripMargin))(2 -> "R.ctxRes R.twoBinders", 1 -> "R.unit")
 
   // Fixture cf: `g(using 1)(using 2)` prints 2, the binder hiding the outer anonymous evidence,
   // so g has 1 implementation, never the 2 a plain function would give (h); curried and nested
   // alike, 1 (the front end refuses the three today).
   // An alias of an alias applied to a context function wraps the body too (fixture p6 prints the
   // binder's 5).
-  def contextShadowing = {
-    val found = rows("""type L[B] = B
+  def contextShadowing = counted(rows("""type L[B] = B
       |type K[A] = L[A]
       |object S {
       |  def g[A](using A): A ?=> A = summon[A]
       |  def h[A](using A): A => A = y => summon[A]
       |  def curried[A](using A): A ?=> A ?=> A = summon[A]
       |  def nested[A](using A): K[A ?=> A] = summon[A]
-      |}""".stripMargin)
-    (found("S.g") === Count.Finite(1))
-      .and(found("S.h") === Count.Finite(2))
-      .and(found("S.curried") === Count.Finite(1))
-      .and(found("S.nested") === Count.Finite(1))
-  }
+      |}""".stripMargin))(1 -> "S.g S.curried S.nested", 2 -> "S.h")
 
   // A binder of type B does not answer `summon[A]`: the outer evidence is the one A (1).
   def contextUnrelated =
@@ -348,19 +277,13 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
   // Fixture cf3 `local`: a local definition of a wrapped body reads the binder (1; the reading gave
   // 0 before). Through an alias as well; an unrelated binder leaves the capture alone (1). outer's
   // binder hides its evidence from l2's search: 1 (the front end refuses it today).
-  def contextLocals = {
-    val found = rows("""type K[A] = A ?=> A
+  def contextLocals = counted(rows("""type K[A] = A ?=> A
       |object L {
       |  def f[A]: A ?=> A = { def g: A = summon[A]; g }
       |  def viaAlias[A]: K[A] = { def l: A = summon[A]; l }
       |  def f2[A](a: A): Int ?=> A = { def g2: A = a; g2 }
       |  def outer[A](using A): A ?=> A = { def l2: A = summon[A]; l2 }
-      |}""".stripMargin)
-    (found("L.f.g") === Count.Finite(1))
-      .and(found("L.viaAlias.l") === Count.Finite(1))
-      .and(found("L.f2.g2") === Count.Finite(1))
-      .and(found("L.outer.l2") === Count.Finite(1))
-  }
+      |}""".stripMargin))(1 -> "L.f.g L.viaAlias.l L.f2.g2 L.outer.l2")
 
   // The compiled tree holds the context function the compiler built, however the result spells it —
   // a match type reducing to one, `ContextFunction1` by name, an applied inherited alias, a path —
@@ -384,13 +307,12 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |final class C2 extends P2 { def h2[Y]: KA[Y] = { def lka: Y = summon[Y]; lka } }
       |""".stripMargin + cardinality.Compiled.withheld("package ext\nclass J\nclass Unknown"))
     val twoInts = Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 33)))
-    List("O.byName.ln", "O.foreign.lf", "O.absent.la", "O.plain.lp", "O.viaPath.lv")
-      .map(name => found(name) === twoInts)
-      .reduce(_ and _)
-      .and(
-        found("O.viaMatch.lm") === Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 65)))
+    table(found)(twoInts -> "O.byName.ln O.foreign.lf O.absent.la O.plain.lp O.viaPath.lv").and(
+      counted(found)(
+        Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 65))) -> "O.viaMatch.lm",
+        1 -> "C2.h2.lka"
       )
-      .and(found("C2.h2.lka") === Count.Finite(1))
+    )
   }
 
   // Without an expected type Scala applies the returned context function to a given it finds, so
@@ -399,35 +321,26 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
   // function, every Boolean of f's 4 values and a Boolean (2^8), `id[Boolean ?=> Boolean](g)` is
   // applied: a Boolean of g's 4 values (2^4 = 16; the given is the fixed `true`). t2 is `a` or the
   // using evidence (2).
-  def contextCalls = {
-    val found = rows("""object T {
+  def contextCalls = counted(rows("""object T {
       |  given Boolean = true
       |  def ctx[A](a: A): A ?=> A = a
       |  def t2[A](a: A)(using A) = ctx[A](a)
       |  def id[X](x: X): X = x
       |  def viaFn(f: Boolean => Boolean) = id[Boolean => Boolean](f)
       |  def viaCtx(g: Boolean ?=> Boolean) = id[Boolean ?=> Boolean](g)
-      |}""".stripMargin)
-    (found("T.t2") === Count.Finite(2))
-      .and(found("T.viaFn") === Count.Finite(256))
-      .and(found("T.viaCtx") === Count.Finite(16))
-  }
+      |}""".stripMargin))(2 -> "T.t2", 256 -> "T.viaFn", 16 -> "T.viaCtx")
 
   // Fixture review-A5 inf/i3: `def asc = (k: Boolean ?=> Boolean)` compiles to `boolean asc()` and
   // prints `false` with no given at the use site: Scala applied k where asc is defined, so asc is
   // a Boolean, never the 4 of `Boolean => Boolean`: k and the given are fixed members, so its
   // literals alone (2). A plain function ascription is that function.
-  def contextAscription = {
-    val found = rows("""object A {
+  def contextAscription = counted(rows("""object A {
       |  given Boolean = true
       |  val k: Boolean ?=> Boolean = !summon[Boolean]
       |  val k2: Boolean => Boolean = b => !b
       |  def asc = (k: Boolean ?=> Boolean)
       |  def asc2 = (k2: Boolean => Boolean)
-      |}""".stripMargin)
-    (found("A.asc") === Count.Finite(2))
-      .and(found("A.asc2") === Count.Finite(4))
-  }
+      |}""".stripMargin))(2 -> "A.asc", 4 -> "A.asc2")
 
   // Fixture a5-fix1 r3: `f[Int](1, 2)` prints 1, and 7 under a call-site `given Int = 7`: the
   // `summonFrom` of the local g is expanded with f, so g's parametric 4 (a or b, of x or y) is
@@ -448,11 +361,11 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  def plain[A](x: A, y: A): A = { def h(a: A, b: A): A = a; h(x, y) }
       |}""".stripMargin)
     val inside = "definition inside an inline method"
-    refused(found("I.f.g"), inside)
-      .and(refused(found("I.outer.Local.pick"), inside))
-      .and(found("I.outer.Local.<init>") === Count.Finite(1))
-      .and(found("I.unit.u") === Count.Finite(1))
-      .and(found("I.plain.h") === Count.Finite(4))
+    counted(found)(
+      inside -> "I.f.g I.outer.Local.pick",
+      1 -> "I.outer.Local.<init> I.unit.u",
+      4 -> "I.plain.h"
+    )
   }
 
   // Fixture il: `byVal(1)` is 10 and `byVal(a)` 20 with a == 1 under `inline x match`; `pick[Int]`
@@ -471,12 +384,12 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  transparent inline def closed(b: Boolean): Option[Boolean] = None
       |  def plain(x: Int): Int = x
       |}""".stripMargin)
-    refused(found("T.byVal"), inline)
-      .and(refused(found("T.pick"), inline))
-      .and(found("T.plainVal") === Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))))
-      .and(found("T.plainPick") === Count.Finite(2))
-      .and(refused(found("T.closed"), "not the declared Option[Boolean]"))
-      .and(found("T.plain") === Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))))
+    counted(found)(
+      `inline` -> "T.byVal T.pick",
+      Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 37))) -> "T.plainVal T.plain",
+      2 -> "T.plainPick",
+      "not the declared Option[Boolean]" -> "T.closed"
+    )
   }
 
   // Every expansion of a Unit goal yields its one value; an Any result is an output, ω (v1.md §2;
@@ -499,7 +412,7 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  transparent inline def nf(x: Int): (a: Fin, b: Unit) = (a = Fin(), b = ())
       |}""".stripMargin)
     val narrowed = "transparent inline result: the call site observes the expansion's type"
-    refused(found("T.nt"), narrowed).and(refused(found("T.nf"), narrowed))
+    counted(found)(narrowed -> "T.nt T.nf")
   }
 
   // A ClassTag[A] matches `case a: A`, telling A = Int from A = String: x or y by A, not 2. Every
@@ -518,14 +431,15 @@ class SyntaxFeaturesSpec extends Specification with InventoryFixtures {
       |  def unit[A: ClassTag](x: A): Unit = ()
       |}""".stripMargin)
     val revealing = "type-revealing evidence"
-    refused(found("E.tagged"), s"scala.reflect.ClassTag ($revealing")
-      .and(refused(found("E.bound"), s"scala.reflect.ClassTag ($revealing"))
-      .and(refused(found("E.test"), s"scala.reflect.TypeTest ($revealing"))
-      .and(refused(found("E.mirror"), s"scala.deriving.Mirror.Of ($revealing"))
-      .and(refused(found("E.sum"), s"scala.deriving.Mirror.Sum ($revealing"))
-      .and(refused(found("E.product"), s"scala.deriving.Mirror.Product ($revealing"))
-      .and(refused(found("E.manifest"), s"scala.reflect.Manifest ($revealing"))
-      .and(found("E.unit") === Count.Finite(1))
+    counted(found)(
+      s"scala.reflect.ClassTag ($revealing" -> "E.tagged E.bound",
+      s"scala.reflect.TypeTest ($revealing" -> "E.test",
+      s"scala.deriving.Mirror.Of ($revealing" -> "E.mirror",
+      s"scala.deriving.Mirror.Sum ($revealing" -> "E.sum",
+      s"scala.deriving.Mirror.Product ($revealing" -> "E.product",
+      s"scala.reflect.Manifest ($revealing" -> "E.manifest",
+      1 -> "E.unit"
+    )
   }
 
   def quoted =

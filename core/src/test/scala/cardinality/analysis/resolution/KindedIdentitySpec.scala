@@ -1,6 +1,7 @@
 package cardinality.analysis.resolution
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
@@ -9,41 +10,30 @@ import org.specs2.Specification
   * constructor positions keyed by place, and stdlib-model entries keyed by declaration. Every
   * fixture compiles with Scala 3.9.0.
   */
-class KindedIdentitySpec extends Specification {
+class KindedIdentitySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
     anonymous constructor positions are keyed by place            $anonymousPositions
     binder renaming, function and tuple sugar keep an override    $overrideSugar
-    overloads that differ only in a binder's kind stay apart      ${Pending.knownLoss(
-      kindOverloads
-    )}
+    overloads that differ only in a binder's kind stay apart ${Pending.knownLoss(kindOverloads)}
     stdlib-model entries are keys, one per declaration            $modelKeys
   """
 
-  private def entries(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(
-      List(cardinality.Compiled.Input("Identity.scala", code))
-    )
+  override protected def path = "Identity.scala"
 
   // Anonymous parameters all have the empty name, so a position is keyed by its place: the order of
   // `A` and `Boolean`, or naming them, changes nothing. The Boolean position is its space, 2; each
   // `A` slot is one of the two A values (the field or the evidence): 2 · 2 · 2.
-  def anonymousPositions = {
-    val counts = entries("""
+  def anonymousPositions = counted(rows("""
       final class K4[A](a: A)(using A, Boolean)
       final class K5[A](a: A)(using Boolean, A)
       final class K6[A](a: A)(using x: A, y: Boolean)
-    """)
-    (counts("K4.<init>") === Count.Finite(8))
-      .and(counts("K5.<init>") === Count.Finite(8))
-      .and(counts("K6.<init>") === Count.Finite(8))
-  }
+    """))(8 -> "K4.<init> K5.<init> K6.<init>")
 
   // Each override implements its declaration, which therefore is no capability of C: `x`; the
   // functionals of four `Boolean => Boolean` values, 2^4; those of four pairs, 2^4.
-  def overrideSugar = {
-    val counts = entries("""
+  def overrideSugar = counted(rows("""
       trait P {
         def f[F[_]](x: F[Int]): F[Int]
         def g(h: Boolean => Boolean): Boolean
@@ -54,16 +44,12 @@ class KindedIdentitySpec extends Specification {
         override def g(h: Function1[Boolean, Boolean]): Boolean = h(true)
         override def k(p: Tuple2[Boolean, Boolean]): Boolean = p._1
       }
-    """)
-    (counts("C.f") === Count.Finite(1))
-      .and(counts("C.g") === Count.Finite(16))
-      .and(counts("C.k") === Count.Finite(16))
-  }
+    """))(1 -> "C.f", 16 -> "C.g C.k")
 
   // Each override implements only its own overload: the other stays an inherited capability whose
   // result instantiates its own binder (`K` for C3, `H` for C4), which the reading refuses.
   def kindOverloads = {
-    val counts = entries("""
+    val counts = rows("""
       import scala.annotation.targetName
       trait P2 {
         def m[H[_]](x: H[Int]): H[Int]
@@ -96,16 +82,14 @@ class KindedIdentitySpec extends Specification {
       |  def map[F[_]](x: F[Map[Int, Int]]): F[Map[Int, Int]] = x
       |  def throwable[F[_]](x: F[Throwable]): F[Throwable] = x
       |}""".stripMargin
-    val imported = entries(
+    val imported = rows(
       "import scala.collection.immutable.List\nobject I { def l[F[_]](x: F[List[Int]]): F[List[Int]] = x }"
     )("I.l")
-    val counts = entries(code)
-    (counts("K.list") === Count.Finite(1))
-      .and(counts("K.seq") === Count.Finite(1))
-      .and(counts("K.sum") === Count.Finite(0))
-      .and(counts("K.map") === Count.Finite(1))
-      .and(counts("K.throwable") === Count.Finite(1))
-      .and(imported === Count.Finite(1))
+    val counts = rows(code)
+    counted(counts)(
+      1 -> "K.list K.seq K.map K.throwable",
+      0 -> "K.sum"
+    ).and(imported === Count.Finite(1))
   }
 
 }

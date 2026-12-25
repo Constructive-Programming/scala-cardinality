@@ -4,7 +4,7 @@ import cardinality.analysis.inhabitation.*
 import cardinality.reporting.Report
 import org.specs2.Specification
 
-class MethodUnionNullabilitySpec extends Specification {
+class MethodUnionNullabilitySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -24,11 +24,9 @@ class MethodUnionNullabilitySpec extends Specification {
       respect a source declaration shadowing Null                    $shadowedNull
   """
 
-  private def entry(code: String, name: String = "pick"): Report.Entry =
-    cardinality.Compiled
-      .analyze(List(cardinality.Compiled.Input("Union.scala", code)))
-      .find(_.name == name)
-      .get
+  override protected def path = "Union.scala"
+
+  private def entry(code: String): Report.Entry = entry(code, "pick")
 
   def duplicates =
     entry("def pick[A](x: A, y: A): (A | A) | A = x").count === Count.Finite(2)
@@ -64,12 +62,11 @@ class MethodUnionNullabilitySpec extends Specification {
   // one alternative, although a new class may implement both. `V | W` is 1 + 1 = 2, so `pick` from a
   // Boolean is 2^2 = 4; `A | B` is 2 + 2 = 4, so a Boolean of it is 2^4 = 16.
   def openTraits =
-    (entry("trait V\ntrait W\ndef pick(c: Boolean): V | W = ???").count === Count.Finite(4))
-      .and(
-        entry(
-          "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef pick(x: A | B): Boolean = true"
-        ).count === Count.Finite(16)
-      )
+    bySource(entry(_).count)(
+      4 -> "trait V\ntrait W\ndef pick(c: Boolean): V | W = ???",
+      16 ->
+        "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef pick(x: A | B): Boolean = true"
+    )
 
   // `Both` is a `P` and a `Q`: no class test tells which alternative it was injected from. The
   // refusal names the union as the compiler spells it, from the empty package (it no longer names

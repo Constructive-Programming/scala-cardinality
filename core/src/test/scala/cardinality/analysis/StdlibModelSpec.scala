@@ -12,7 +12,7 @@ import org.specs2.execute.Result
   * template's environment inherits. Every fixture with a number is valid Scala 3.9.0 (compiled with
   * stub bodies this session); the refusal fixtures name a dependency nobody supplied.
   */
-class StdlibModelSpec extends Specification with Refusals {
+class StdlibModelSpec extends Specification with InventoryFixtures {
 
   def is = s2"""
     Products, sums and functions
@@ -70,25 +70,17 @@ class StdlibModelSpec extends Specification with Refusals {
       an unsupplied wildcard rebinds no model name                  $wildcardRefusal
       a supplied namespace answers instead                          $wildcardSupplied
       a JDK wildcard reads List by its rooted name                   $javaWildcard
-      listed stdlib namespaces shadow no model name                 ${Pending.knownLoss(
-      listedNamespaces
-    )}
+      listed stdlib namespaces shadow no model name ${Pending.knownLoss(listedNamespaces)}
       a dependency wildcard rebinds no root name                    $dependencyNamespaces
-      a listed namespace's member reads the model                   ${Pending.knownLoss(
-      namespaceMember
-    )}
+      a listed namespace's member reads the model ${Pending.knownLoss(namespaceMember)}
       a listed namespace counts only through the library's head     ${Pending.knownLoss(listedHead)}
       a listed namespace's member outranks another file's member    $listedPrecedence
       a supplied package's withheld member refuses                  $wildcardOrigin
       a package scala of the sources outranks the root package      $scalaSubpackage
     Foreign parents
       an open template's foreign parent is reported                 $openParent
-      a fixed receiver's parents are implemented                    ${Pending.knownLoss(
-      fixedParent
-    )}
-      a constructor chooses only its parameters                     ${Pending.knownLoss(
-      constructorExempt
-    )}
+      a fixed receiver's parents are implemented ${Pending.knownLoss(fixedParent)}
+      a constructor chooses only its parameters ${Pending.knownLoss(constructorExempt)}
       a nested object reads its open owner's parents                $nestedObject
       IterableOnce leaves iterator to the sources                   $iterableOnce
       IterableOnce declares no type member                          $iterableTypes
@@ -100,12 +92,6 @@ class StdlibModelSpec extends Specification with Refusals {
       a parent whose standing its own search asks is the model's    $selfReachingParent
   """
 
-  private def inputs(sources: (String, String)*): List[cardinality.Compiled.Input] =
-    cardinality.Compiled.inputs(sources*)
-
-  private def countIn(sources: (String, String)*)(name: String): Count =
-    cardinality.Compiled.counts(inputs(sources*))(name)
-
   // Declarations a fixture names and the analysis is not supplied: the fixture is compiled against
   // them and they are withheld (`Compiled.withheld`).
   private val lib = withheld("package lib\nobject Unsupplied")
@@ -115,8 +101,6 @@ class StdlibModelSpec extends Specification with Refusals {
     "package org.apache.avro\nclass Schema\nobject Schema { class Type }"
   )
 
-  private def count(code: String, name: String): Count = countIn("Example.scala" -> code)(name)
-
   private def clean(found: Count, fragment: String): Result =
     found must beLike {
       case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beFalse
@@ -125,54 +109,33 @@ class StdlibModelSpec extends Specification with Refusals {
 
   // `Right[L, R]` holds an R: `Right(r.value)` is the only Either[L2, R] (no L2 exists); a Left
   // holds an L. Either[R, R] from an R: Left(r) or Right(r).
-  def leftRight = {
-    val code = """object R {
+  def leftRight = counted(rows("""object R {
       |  def widenLeft[L, R, L2](r: Right[L, R]): Either[L2, R] = ???
       |  def widenRight[L, R, R2](l: Left[L, R]): Either[L, R2] = ???
       |  def both[L, R](r: Right[L, R]): Either[R, R] = ???
-      |}""".stripMargin
-    (count(code, "R.widenLeft") === Count.Finite(1))
-      .and(count(code, "R.widenRight") === Count.Finite(1))
-      .and(count(code, "R.both") === Count.Finite(2))
-  }
+      |}""".stripMargin))(1 -> "R.widenLeft R.widenRight", 2 -> "R.both")
 
   // Some(a) only; () only; None or the given Some.
-  def someEmpty = {
-    val code = """object S {
+  def someEmpty = counted(rows("""object S {
       |  def some[A](a: A): Some[A] = ???
       |  def empty: EmptyTuple = ???
       |  def opt[A](s: Some[A]): Option[A] = ???
-      |}""".stripMargin
-    (count(code, "S.some") === Count.Finite(1))
-      .and(count(code, "S.empty") === Count.Finite(1))
-      .and(count(code, "S.opt") === Count.Finite(2))
-  }
+      |}""".stripMargin))(1 -> "S.some S.empty", 2 -> "S.opt")
 
   // swap: (p._2, p._1); dup: (a, a); pick: either field; three fields of one A: 3.
-  def tuples = {
-    val code = """object T {
+  def tuples = counted(rows("""object T {
       |  def swap[A, B](p: Tuple2[A, B]): (B, A) = ???
       |  def dup[A](a: A): scala.Tuple2[A, A] = ???
       |  def pick[A](p: Tuple2[A, A]): A = ???
       |  def third[A](p: Tuple3[A, A, A]): A = ???
-      |}""".stripMargin
-    (count(code, "T.swap") === Count.Finite(1))
-      .and(count(code, "T.dup") === Count.Finite(1))
-      .and(count(code, "T.pick") === Count.Finite(2))
-      .and(count(code, "T.third") === Count.Finite(3))
-  }
+      |}""".stripMargin))(1 -> "T.swap T.dup", 2 -> "T.pick", 3 -> "T.third")
 
   // f(a, a), f(f(a, a), a), … — ω; a thunk is its one value; scala.Function1 is `A => B`.
-  def functions = {
-    val code = """object F {
+  def functions = counted(rows("""object F {
       |  def fold[A](f: Function2[A, A, A], a: A): A = ???
       |  def force[A](f: Function0[A]): A = ???
       |  def apply[A, B](f: scala.Function1[A, B], a: A): B = ???
-      |}""".stripMargin
-    (count(code, "F.fold") === Count.Countable)
-      .and(count(code, "F.force") === Count.Finite(1))
-      .and(count(code, "F.apply") === Count.Finite(1))
-  }
+      |}""".stripMargin))(Count.Countable -> "F.fold", 1 -> "F.force F.apply")
 
   // The implementation spells `(X, A)` where the trait applies `Tuple2`: one member, read once — the
   // reviewed count stays 1 (fa._2).
@@ -189,27 +152,24 @@ class StdlibModelSpec extends Specification with Refusals {
   // scalac accepts an override that respells `Unit => Unit` as `Function1[Unit, Unit]`, so the two
   // are one member: `Impl.pick` is not a capability of itself. `o` has one value, so the answers
   // are a and b — 2, as for `Base.pick`, never ω.
-  def functionIdentity = {
-    val code = """trait Base[A] { def pick(a: A, b: A, o: Left[Unit, Unit => Unit]): A }
+  def functionIdentity =
+    counted(rows("""trait Base[A] { def pick(a: A, b: A, o: Left[Unit, Unit => Unit]): A }
       |trait Impl[A] extends Base[A] {
       |  override def pick(a: A, b: A, o: Left[Unit, Function1[Unit, Unit]]): A
       |}
       |trait Hof[A] { def pick(a: A, b: A, h: Unit => Unit): A }
       |trait HofImpl[A] extends Hof[A] {
       |  override def pick(a: A, b: A, h: Function1[Unit, Unit]): A
-      |}""".stripMargin
-    (count(code, "Impl.pick") === Count.Finite(2))
-      .and(count(code, "HofImpl.pick") === Count.Finite(2))
-  }
+      |}""".stripMargin))(2 -> "Impl.pick HofImpl.pick")
 
   // `Either` is `scala.util.Either`, however qualified: two anonymous evidences of one type are
   // ambiguous to `summon` (Scala 3.9.0: "Ambiguous given instances"), never two distinct proofs.
   def eitherIdentity = {
     def pair(second: String) =
       count(s"object E { def f[A](using Either[A, A])(using $second[A, A]): A = ??? }", "E.f")
-    List("scala.util.Either", "scala.Either", "_root_.scala.Either", "_root_.scala.util.Either")
-      .map(spelling => refused(pair(spelling), "ambiguous anonymous evidence"))
-      .reduce(_.and(_))
+    counted(pair)(
+      "ambiguous anonymous evidence" -> "scala.util.Either scala.Either _root_.scala.Either _root_.scala.util.Either"
+    )
   }
 
   // A singleton type's only value is its path's (draft specification ch. 3): `None.type` is
@@ -219,12 +179,10 @@ class StdlibModelSpec extends Specification with Refusals {
   // way (D-terminal): the written `.type` is a stable path, the sources typecheck, and the one
   // value it names is the implementation. A source module the use site may not reach keeps its
   // refusal: the reading would need the module's member environment, not just its existence.
-  def singletonTerms = {
-    val code = "object N { def nn: None.type = ???; def nil: Nil.type = ??? }"
-    (count(code, "N.nn") === Count.Finite(1))
-      .and(count(code, "N.nil") === Count.Finite(1))
-      .and(count("object N { def q: scala.None.type = ??? }", "N.q") === Count.Finite(1))
-  }
+  def singletonTerms =
+    counted(rows("object N { def nn: None.type = ???; def nil: Nil.type = ??? }"))(
+      1 -> "N.nn N.nil"
+    ).and(count("object N { def q: scala.None.type = ??? }", "N.q") === Count.Finite(1))
 
   def unresolvedSingleton =
     count(
@@ -239,8 +197,7 @@ class StdlibModelSpec extends Specification with Refusals {
   }
 
   // Nil only without an element; with one, every length; List[Nothing] has only Nil.
-  def introduction = {
-    val code = """import scala.collection.immutable.ArraySeq
+  def introduction = counted(rows("""import scala.collection.immutable.ArraySeq
       |object S {
       |  def none[A]: List[A] = ???
       |  def some[A](a: A): Vector[A] = ???
@@ -248,25 +205,18 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def indexed[A]: IndexedSeq[A] = ???
       |  def wrapped[A](a: A): ArraySeq[A] = ???
       |  def nothing: List[Nothing] = ???
-      |}""".stripMargin
-    (count(code, "S.none") === Count.Finite(1))
-      .and(count(code, "S.some") === Count.Countable)
-      .and(count(code, "S.seq") === Count.Countable)
-      .and(count(code, "S.indexed") === Count.Finite(1))
-      .and(count(code, "S.wrapped") === Count.Countable)
-      .and(count(code, "S.nothing") === Count.Finite(1))
-  }
+      |}""".stripMargin))(
+    1 -> "S.none S.indexed S.nothing",
+    Count.Countable -> "S.some S.seq S.wrapped"
+  )
 
   // Closed elements are transparent data: every length of Byte literals (ω), one per Int the body
   // cases on, ω^(2^32), the ωⁿ tier; an Array[Any] in a result holds ω-valued tops (v1.md §2), a
   // sequence of them `μX. 1 + ω·X`, ε₀ (both ω before the ωⁿ tier).
-  def arrays = {
-    val code = """object A {
+  def arrays = counted(rows("""object A {
       |  def bytes(n: Int): Array[Byte] = ???
       |  def anys(n: Int): Array[Any] = ???
-      |}""".stripMargin
-    (count(code, "A.bytes") === Count.Power).and(count(code, "A.anys") === Count.Epsilon)
-  }
+      |}""".stripMargin))(Count.Power -> "A.bytes", Count.Epsilon -> "A.anys")
 
   // Scala 3.9.0 builds `new Array[E](0)` for every E but a type parameter or an abstract member —
   // `Null`, an empty sealed trait, `Box[A]` and `List[A]` included (fixtures): an empty element
@@ -274,8 +224,7 @@ class StdlibModelSpec extends Specification with Refusals {
   // sequence like any other — every length of x (ω), headOption over one (c(0) = 1, c(1) = 2: ω).
   // `lists`: at each length n of xs the arrays of lists of its n elements are ω (n = 0: arrays of
   // Nil, one per length), `Π_{n≥0} ω` — ε₀, as `fromList`.
-  def classArrays = {
-    val code = """sealed trait Void
+  def classArrays = counted(rows("""sealed trait Void
       |final case class Box[A](a: A)
       |object A {
       |  def empty(b: Boolean): Array[Null] = ???
@@ -283,13 +232,12 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def wrap[A](x: Box[A]): Array[Box[A]] = ???
       |  def lists[A](xs: List[A]): Array[List[A]] = ???
       |  def read[A](xs: Array[Box[A]]): Option[Box[A]] = ???
-      |}""".stripMargin
-    (count(code, "A.empty") === Count.Finite(1))
-      .and(count(code, "A.void") === Count.Finite(2))
-      .and(count(code, "A.wrap") === Count.Countable)
-      .and(count(code, "A.lists") === Count.Epsilon)
-      .and(count(code, "A.read") === Count.Countable)
-  }
+      |}""".stripMargin))(
+    1 -> "A.empty",
+    2 -> "A.void",
+    Count.Countable -> "A.wrap A.read",
+    Count.Epsilon -> "A.lists"
+  )
 
   // `Array(a)` and `new Array[A](0)` both need a `ClassTag[A]` the signature does not supply, so
   // `wrap` is refused. An array of `A` the definition holds carries `A`'s runtime class: every
@@ -303,12 +251,12 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def copy[A](xs: Array[A]): Array[A] = ???
       |  def copyList[A](xs: List[A]): List[A] = ???
       |}""".stripMargin
-    refused(
-      count(code, "A.wrap"),
-      "Array of an abstract element type is not read: Array (building one needs " +
-        "ClassTag evidence, and the reading has no polarity)"
-    ).and(count(code, "A.read") === count(code, "A.readList"))
-      .and(count(code, "A.copy") === count(code, "A.copyList"))
+    counted(rows(code))(
+      ("Array of an abstract element type is not read: Array (building one needs " +
+        "ClassTag evidence, and the reading has no polarity)") -> "A.wrap",
+      count(code, "A.readList") -> "A.read",
+      count(code, "A.copyList") -> "A.copy"
+    )
   }
 
   private val rigidArray = "Array of an abstract element type is not read"
@@ -318,8 +266,7 @@ class StdlibModelSpec extends Specification with Refusals {
   // returns `Array[x.type]` and `opt` can only be None (true counts 0 and 1): refused, never ω. A
   // singleton of a class type, of a String and an object's singleton type have one: ω (every
   // length of the one value).
-  def singletonArrays = {
-    val code = """final case class Box[A](a: A)
+  def singletonArrays = counted(rows("""final case class Box[A](a: A)
       |object O
       |final class C[A](val a: A) { def u: Array[a.type] = ??? }
       |object T {
@@ -328,14 +275,10 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def boxed[A](x: Box[A]): Array[x.type] = ???
       |  def text(x: String): Array[x.type] = ???
       |  def module(): Array[O.type] = ???
-      |}""".stripMargin
-    refused(count(code, "T.single"), rigidArray)
-      .and(refused(count(code, "T.opt"), rigidArray))
-      .and(refused(count(code, "C.u"), rigidArray))
-      .and(count(code, "T.boxed") === Count.Countable)
-      .and(count(code, "T.text") === Count.Countable)
-      .and(count(code, "T.module") === Count.Countable)
-  }
+      |}""".stripMargin))(
+    rigidArray -> "T.single T.opt C.u",
+    Count.Countable -> "T.boxed T.text T.module"
+  )
 
   // `forList` implements the trait's `fromList` (List keys alike in both), a List endomap in A:
   // Nil at length 0, and at every length n ≥ 1 the ω lists of its n elements, `Π_{n≥1} ω`, a
@@ -355,8 +298,7 @@ class StdlibModelSpec extends Specification with Refusals {
   // of Nothing is the empty one (1); a Boolean of an IterableOnce[Boolean] reads a finite prefix,
   // one of ω programs. A ByteBuffer or an InputStream is the bytes it yields, a closed space of ω
   // values: ω Booleans of one, ω streams from nothing.
-  def singlePass = {
-    val code = """import java.nio.ByteBuffer
+  def singlePass = counted(rows("""import java.nio.ByteBuffer
       |import java.io.InputStream
       |object X {
       |  def it[A](xs: List[A]): Iterator[A] = ???
@@ -365,14 +307,11 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def jit[A](xs: java.util.Iterator[A]): List[A] = ???
       |  def buf(b: ByteBuffer): Boolean = ???
       |  def in(): InputStream = ???
-      |}""".stripMargin
-    (count(code, "X.it") === Count.Epsilon)
-      .and(count(code, "X.none") === Count.Finite(1))
-      .and(count(code, "X.once") === Count.Countable)
-      .and(count(code, "X.jit") === Count.Epsilon)
-      .and(count(code, "X.buf") === Count.Countable)
-      .and(count(code, "X.in") === Count.Countable)
-  }
+      |}""".stripMargin))(
+    Count.Epsilon -> "X.it X.jit",
+    1 -> "X.none",
+    Count.Countable -> "X.once X.buf X.in"
+  )
 
   // Key equality is lawful (v1.md §2): a Map[K, V] is a finite partial function, (|V| + 1)^|K|
   // values for a finite K, and a Set[E] a finite subset, 2^|E|. Over `1 | 2`: Set has 4 values, so
@@ -386,8 +325,7 @@ class StdlibModelSpec extends Specification with Refusals {
   // Set[Any] input is empty or not (2 values, 2^2 = 4 Booleans of it) and a Map[Any, Boolean]
   // input 3 (2^3 = 8); in an output it is ω, so Set[Any] is 2^ω and Map[Any, Boolean] 3^ω, both ω
   // (they were ε₀).
-  def keyed = {
-    val code = """object X {
+  def keyed = counted(rows("""object X {
       |  def s(): Set[1 | 2] = ???
       |  def from(x: 1 | 2): Set[1 | 2] = ???
       |  def m(): Map[1 | 2, Boolean] = ???
@@ -405,24 +343,17 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def mapIn(m: Map[Any, Boolean]): Boolean = ???
       |  def mapOut(): Map[Any, Boolean] = ???
       |}
-      |enum Color { case Red, Green }""".stripMargin
-    (count(code, "X.s") === Count.Finite(4))
-      .and(count(code, "X.from") === Count.Finite(16))
-      .and(count(code, "X.m") === Count.Finite(9))
-      .and(count(code, "X.read") === Count.Finite(512))
-      .and(count(code, "X.empty") === Count.Finite(2))
-      .and(count(code, "X.nothing") === Count.Finite(1))
-      .and(count(code, "X.strings") === Count.Countable)
-      .and(count(code, "X.keys") === Count.Countable)
-      .and(count(code, "X.asList") === Count.Finite(0))
-      .and(count(code, "X.same") === Count.Finite(1))
-      .and(count(code, "X.flags") === Count.Finite(4))
-      .and(count(code, "X.colors") === Count.Finite(9))
-      .and(count(code, "X.setIn") === Count.Finite(4))
-      .and(count(code, "X.setOut") === Count.Countable)
-      .and(count(code, "X.mapIn") === Count.Finite(8))
-      .and(count(code, "X.mapOut") === Count.Countable)
-  }
+      |enum Color { case Red, Green }""".stripMargin))(
+    4 -> "X.s X.flags X.setIn",
+    16 -> "X.from",
+    9 -> "X.m X.colors",
+    512 -> "X.read",
+    2 -> "X.empty",
+    1 -> "X.nothing X.same",
+    Count.Countable -> "X.strings X.keys X.setOut X.mapOut",
+    0 -> "X.asList",
+    8 -> "X.mapIn"
+  )
 
   // Over a type parameter a Map or Set tests its keys for an equality no parametric program has
   // (`Set[A]` from two A's may be {a}, {b} or {a, b} only if a ≠ b can be asked): refused.
@@ -433,23 +364,22 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def v[V](m: Map[String, V]): Option[V] = ???
       |}""".stripMargin
     val open = "over an open type is not read"
-    refused(count(code, "X.m"), s"scala.collection.immutable.Map $open")
-      .and(refused(count(code, "X.s"), s"scala.collection.immutable.Set $open"))
-      .and(refused(count(code, "X.v"), s"scala.collection.immutable.Map $open"))
+    counted(rows(code))(
+      s"scala.collection.immutable.Map $open" -> "X.m X.v",
+      s"scala.collection.immutable.Set $open" -> "X.s"
+    )
   }
 
   // A one-valued goal keeps its one implementation beside an excluded input; an empty one does
   // not: it needs every input's inhabitation.
-  def quoted = {
-    val code = """object Q {
+  def quoted = counted(rows("""object Q {
       |  def q(using scala.quoted.Quotes): Option[Int] = ???
       |  def log(msg: Boolean)(using scala.quoted.Quotes): Unit = ()
       |  def fail(using scala.quoted.Quotes): Nothing = ???
-      |}""".stripMargin
-    refused(count(code, "Q.q"), "outside the counting model: scala.quoted.Quotes")
-      .and(count(code, "Q.log") === Count.Finite(1))
-      .and(refused(count(code, "Q.fail"), "outside the counting model: scala.quoted.Quotes"))
-  }
+      |}""".stripMargin))(
+    "outside the counting model: scala.quoted.Quotes" -> "Q.q Q.fail",
+    1 -> "Q.log"
+  )
 
   def open = {
     val code = """import java.util.List
@@ -481,24 +411,24 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def opt(o: java.util.Optional[Boolean]): Option[Boolean] = ???
       |  def eq(e: Equals): Boolean = ???
       |}""".stripMargin
-    (count(code, "O.boxed").render === "2^(2^32)")
-      .and(count(code, "O.keyed") === Count.Finite(0))
-      .and(count(code, "O.opt") === Count.Finite(27))
-      .and(refused(count(code, "O.eq"), "open stdlib type with unmodelled members: Equals"))
+    (count(code, "O.boxed").render === "2^(2^32)").and(
+      counted(rows(code))(
+        0 -> "O.keyed",
+        27 -> "O.opt",
+        "open stdlib type with unmodelled members: Equals" -> "O.eq"
+      )
+    )
   }
 
   // An unapplied entry in a higher-kinded position is an operator (D14), applied in its own scope:
   // `Box[Either]` holds an `Either[Unit, Unit]` (2 values: 2^2 functions to Boolean), `One[Option]`
   // an `Option[Boolean]` (3^3 functions to itself).
-  def unapplied = {
-    val code = """final case class Box[F[_, _]](v: F[Unit, Unit])
+  def unapplied = counted(rows("""final case class Box[F[_, _]](v: F[Unit, Unit])
       |final case class One[F[_]](v: F[Boolean])
       |object U {
       |  def box(b: Box[Either]): Boolean = ???
       |  def opt(o: One[Option]): Option[Boolean] = ???
-      |}""".stripMargin
-    (count(code, "U.box") === Count.Finite(4)).and(count(code, "U.opt") === Count.Finite(27))
-  }
+      |}""".stripMargin))(4 -> "U.box", 27 -> "U.opt")
 
   // Read where a proper type is expected — no Scala program, so the fixture is read as written —
   // an unapplied entry names its type lambda.
@@ -553,15 +483,14 @@ class StdlibModelSpec extends Specification with Refusals {
 
   // `Hidden` is declared — in a package `b` does not open: a reading gap, not absent information.
   def gap =
-    countIn(
+    counts(
       "A.scala" -> "package a\nfinal case class Hidden()",
       "B.scala" -> "package b\nobject U { def f(h: Hidden): Hidden = h }"
     )("b.U.f") === Count.Unresolved(List("unresolved type: Hidden"))
 
   // `import scala.Unit` binds the builtin Unit, `import java.lang.String` the String: 1 each, and
   // `import scala.Boolean` the bit (2).
-  def importedBuiltin = {
-    val code = """import scala.Unit
+  def importedBuiltin = counted(rows("""import scala.Unit
       |import scala.Boolean
       |import java.lang.String
       |import scala.Predef.String as PS
@@ -570,12 +499,7 @@ class StdlibModelSpec extends Specification with Refusals {
       |  def b(): Boolean = true
       |  def s[A](x: String, a: A): A = a
       |  def p[A](x: PS, a: A): A = a
-      |}""".stripMargin
-    (count(code, "T.u") === Count.Finite(1))
-      .and(count(code, "T.b") === Count.Finite(2))
-      .and(count(code, "T.s") === Count.Finite(1))
-      .and(count(code, "T.p") === Count.Finite(1))
-  }
+      |}""".stripMargin))(1 -> "T.u T.s T.p", 2 -> "T.b")
 
   // `import lib.scala` rebinds the head of the next import: its `List` is `lib.scala`'s, withheld,
   // an unsupplied declaration, `?` (v1.md §2); the front end names the package `lib` it lacks.
@@ -606,16 +530,11 @@ class StdlibModelSpec extends Specification with Refusals {
   // `summon[util.Either[Int, Int] =:= _root_.util.Either[Int, Int]]` compiles beside one), but none
   // is assumed (the never-shadowed assumption), so `util.Either` is the model's like
   // `scala.util.Either` and `_root_.scala.util.Either`: Left(a) or Right(a).
-  def relativePaths = {
-    val code = """object P {
+  def relativePaths = counted(rows("""object P {
       |  def rel[A](a: A): util.Either[A, A] = ???
       |  def full[A](a: A): scala.util.Either[A, A] = ???
       |  def rooted[A](a: A): _root_.scala.util.Either[A, A] = ???
-      |}""".stripMargin
-    (count(code, "P.rel") === Count.Finite(2))
-      .and(count(code, "P.full") === Count.Finite(2))
-      .and(count(code, "P.rooted") === Count.Finite(2))
-  }
+      |}""".stripMargin))(2 -> "P.rel P.full P.rooted")
 
   // A root-anchored simple name is a top-level declaration, never a root import's: `_root_.Option`
   // names none, to scalac as to the model, so the fixture is read as written.
@@ -627,16 +546,16 @@ class StdlibModelSpec extends Specification with Refusals {
 
   // A wildcard import outranks the root imports, but an unsupplied `lib` is assumed to declare no
   // Option, Unit or Int (the never-shadowed assumption): Some(x) or None, and the one Unit.
-  def wildcardRefusal = {
-    val code =
+  def wildcardRefusal = counted(
+    rows(
       "package p\nimport lib.*\nobject T { def f[A](x: A): Option[A] = ???; def u(x: Int): Unit = () }" +
         lib
-    (count(code, "p.T.f") === Count.Finite(2)).and(count(code, "p.T.u") === Count.Finite(1))
-  }
+    )
+  )(2 -> "p.T.f", 1 -> "p.T.u")
 
   // Supplied, `lib`'s own Option[A] holds two A's: (x, x) only.
   def wildcardSupplied =
-    countIn(
+    counts(
       "Use.scala" -> "package p\nimport lib.*\nobject T { def f[A](x: A): Option[A] = ??? }",
       "Lib.scala" -> "package lib\nfinal case class Option[A](first: A, second: A)"
     )("p.T.f") === Count.Finite(1)
@@ -644,17 +563,12 @@ class StdlibModelSpec extends Specification with Refusals {
   // `java.util.*` brings `java.util.List`, which outranks `scala.List`: `List` is that rooted name,
   // whose values are the sequences a Scala List holds (ω from an a). `F[List[A]]` there is
   // `F[java.util.List[A]]`, not the Scala one (0), and the rooted spelling is the same type (1).
-  def javaWildcard = {
-    val code = """import java.util.*
+  def javaWildcard = counted(rows("""import java.util.*
       |object W {
       |  def l[A](a: A): List[A] = ???
       |  def k[F[_], A](x: F[List[A]]): F[scala.List[A]] = ???
       |  def j[F[_], A](x: F[List[A]]): F[java.util.List[A]] = x
-      |}""".stripMargin
-    (count(code, "W.l") === Count.Countable)
-      .and(count(code, "W.k") === Count.Finite(0))
-      .and(count(code, "W.j") === Count.Finite(1))
-  }
+      |}""".stripMargin))(Count.Countable -> "W.l", 0 -> "W.k", 1 -> "W.j")
 
   // scala.quoted, scala.jdk.CollectionConverters and quotes.reflect declare no model spelling
   // (Scala 3.9.0 fixtures: `summon[Option[Int] =:= scala.Option[Int]]` and the like compile under
@@ -680,8 +594,7 @@ class StdlibModelSpec extends Specification with Refusals {
   // `Quotes` under `scala.quoted.*` is the library's: excluded. `TypeRepr` under `quotes.reflect.*`
   // is `quotes.reflect.TypeRepr`, compile-time reflection: outside the model, `?` for that reason
   // (v1.md §2). Today the front end refuses `t` first for `m`'s anonymous `using Quotes`.
-  def namespaceMember = {
-    val code = """import scala.quoted.*
+  def namespaceMember = counted(rows("""import scala.quoted.*
       |object Q {
       |  def g(q: Quotes): Boolean = ???
       |  def m(using Quotes): Boolean = {
@@ -689,12 +602,10 @@ class StdlibModelSpec extends Specification with Refusals {
       |    def t(r: TypeRepr): Boolean = ???
       |    true
       |  }
-      |}""".stripMargin
-    refused(count(code, "Q.g"), "outside the counting model: scala.quoted.Quotes")
-      .and(
-        refused(count(code, "Q.m.t"), "outside the counting model")
-      )
-  }
+      |}""".stripMargin))(
+    "outside the counting model: scala.quoted.Quotes" -> "Q.g",
+    "outside the counting model" -> "Q.m.t"
+  )
 
   // A listed namespace counts only where its first name is the library's: `quotes` bound to
   // `scala.quoted.quotes` (a named import or a `scala.quoted` wildcard before the clause), `scala`
@@ -736,8 +647,8 @@ class StdlibModelSpec extends Specification with Refusals {
   // Review fixture q1 (Scala 3.9.0 reads `e.a` in B.scala as `scala.quoted.Expr`'s member, E008): a
   // wildcard import outranks a package member of another file, so `Expr` is the excluded library
   // type, never `q1.Expr` (2). A name the namespace does not declare is the package's: `Pair` = 2.
-  def listedPrecedence = {
-    val use = countIn(
+  def listedPrecedence = counted(
+    counts(
       "A.scala" -> """package q1
         |final case class Expr[A](a: A, b: A)
         |final case class Pair[A](a: A, b: A)""".stripMargin,
@@ -748,12 +659,10 @@ class StdlibModelSpec extends Specification with Refusals {
         |  def g[A](p: Pair[A]): A = ???
         |}""".stripMargin
     )
-    refused(
-      use("q1.O.f"),
-      "outside the counting model: scala.quoted.Expr (compile-time reflection)"
-    )
-      .and(use("q1.O.g") === Count.Finite(2))
-  }
+  )(
+    "outside the counting model: scala.quoted.Expr (compile-time reflection)" -> "q1.O.f",
+    2 -> "q1.O.g"
+  )
 
   // A wildcard into a dependency on the classpath (cats-core 2.13.0) declares no `Int` or
   // `Boolean`: the root spellings survive it, and Int's 2^32 values and b's 2 give
@@ -768,7 +677,7 @@ class StdlibModelSpec extends Specification with Refusals {
   // unsupplied declaration, `?` (v1.md §2), the front end naming `Missing`.
   def wildcardOrigin =
     refused(
-      countIn(
+      counts(
         "Lib.scala" -> "package lib.sub\nfinal case class Present(x: Int)",
         "Use.scala" -> ("package app\nimport lib.*\nobject U { def f(t: sub.Missing): Boolean = ??? }" +
           withheld("package lib.sub\nclass Missing"))
@@ -782,7 +691,7 @@ class StdlibModelSpec extends Specification with Refusals {
   // named `scala` inside a source package.
   def scalaSubpackage =
     refused(
-      countIn(
+      counts(
         "Lib.scala" -> "package r7.scala\ntype Int = Boolean",
         "Use.scala" -> ("package r7\nobject T { def h[A](a: A): scala.Option[A] = ??? }" +
           withheld("package r7.scala\nclass Option[A]"))
@@ -807,17 +716,12 @@ class StdlibModelSpec extends Specification with Refusals {
   // An object, a given and a final class implement every inherited member: concrete code adds no
   // choice — 1 (a), 1 (a).
   def fixedParent =
-    (count(
-      "import lib.Base\nobject O extends Base { def f[A](a: A): A = ??? }" + libBase,
-      "O.f"
-    ) ===
-      Count.Finite(1))
-      .and(
-        count(
-          "import lib.Base\nfinal class C extends Base { def f[A](a: A): A = ??? }" + libBase,
-          "C.f"
-        ) === Count.Finite(1)
-      )
+    bySources(count)(
+      1 -> "O.f" ->
+        ("import lib.Base\nobject O extends Base { def f[A](a: A): A = ??? }" + libBase),
+      1 -> "C.f" ->
+        ("import lib.Base\nfinal class C extends Base { def f[A](a: A): A = ??? }" + libBase)
+    )
 
   // `Err(m: Boolean)` has 2 values whatever RuntimeException declares: its parameters are read
   // outside its body. `In(b: Boolean)` is read inside `Outer`'s, whose parent `lib.Base` is
@@ -825,17 +729,13 @@ class StdlibModelSpec extends Specification with Refusals {
   // scala.Boolean): 2, as before register D29. The front end refuses it for the package `lib` it
   // lacks. A non-final case class's method is not exempt: K2 extends K, so Base's members are
   // capabilities nobody lists, `?` (v1.md §2), the front end naming `lib`.
-  def constructorExempt = {
-    val code = "import lib.Base\nfinal class Err(m: Boolean) extends RuntimeException\n" +
-      "case class K[A](a: A) extends Base { def g(x: A): A = ??? }\nclass K2 extends K[Int](1)\n" +
-      "trait Outer extends Base { final case class In(b: Boolean) }" + libBase
-    (count(code, "Err.<init>") === Count.Finite(2))
-      .and(count(code, "K.<init>") === Count.Finite(1))
-      .and(
-        count(code, "Outer.In.<init>") === Count.Finite(2)
-      )
-      .and(refused(count(code, "K.g"), s"${Missing}lib"))
-  }
+  def constructorExempt = counted(
+    rows(
+      "import lib.Base\nfinal class Err(m: Boolean) extends RuntimeException\n" +
+        "case class K[A](a: A) extends Base { def g(x: A): A = ??? }\nclass K2 extends K[Int](1)\n" +
+        "trait Outer extends Base { final case class In(b: Boolean) }" + libBase
+    )
+  )(2 -> "Err.<init> Outer.In.<init>", 1 -> "K.<init>", s"${Missing}lib" -> "K.g")
 
   // Outer is open and extends the withheld `lib.Base`: In's environment holds Base's members, which
   // nothing supplied lists, so `h` is `?` (v1.md §2), the front end naming the package `lib`.
@@ -891,7 +791,7 @@ class StdlibModelSpec extends Specification with Refusals {
       "T.f"
     ) ===
       Count.Finite(1)).and(
-      countIn(
+      counts(
         "A.scala" -> ("package r\nimport lib.*\ntrait T extends IterableOnce[String]" + lib),
         "B.scala" ->
           "package r\nobject O extends T { def iterator: Iterator[String] = ???; def g(): Int = ??? }"
@@ -937,8 +837,7 @@ class StdlibModelSpec extends Specification with Refusals {
       cardinality.Compiled.analyze(inputs("Example.scala" -> code)).map(e => e.name -> e.count)
     val found = counts.toMap
     (counts.map(_._1).filter(Set("T.h", "U.f", "U.g")) === List("T.h", "U.f", "U.g"))
-      .and(found("T.h") === Count.Finite(4))
-      .and(found("U.f") === Count.Finite(4))
+      .and(counted(found)(4 -> "T.h U.f"))
       .and(found("U.g").render === "2^(2^33)")
   }
 

@@ -1,7 +1,7 @@
 package cardinality.analysis
 
-import cardinality.Pending
 import cardinality.analysis.inhabitation.*
+import cardinality.{Exactly, Pending}
 import org.specs2.Specification
 import org.specs2.execute.Result
 
@@ -11,7 +11,7 @@ import org.specs2.execute.Result
 // (scalac); the runtime claims below were checked on session fixtures (Scala 3.9.0, not retained)
 // that print the counted values: no owner's initializer runs, an overridden field reads the
 // override while its parent's constructor read the argument.
-class OwnersAndRecordsSpec extends Specification {
+class OwnersAndRecordsSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -23,13 +23,9 @@ class OwnersAndRecordsSpec extends Specification {
       any other reading, a wider type or an overridden field, refuses  ${Pending.knownLoss(
       heldOtherwise
     )}
-      a local definition around the target holds what it reads        ${Pending.knownLoss(
-      heldLocally
-    )}
+      a local definition around the target holds what it reads ${Pending.knownLoss(heldLocally)}
     Case-class leaves of sealed families
-      an overridable member of the leaf or a parent opens the family   ${Pending.knownLoss(
-      openLeaf
-    )}
+      an overridable member of the leaf or a parent opens the family ${Pending.knownLoss(openLeaf)}
       an extension, a parent's field, an overload or a later clause too $openLeafMembers
       a parent is the declaration its name resolves to where written   ${Pending.knownLoss(
       resolvedParents
@@ -45,16 +41,10 @@ class OwnersAndRecordsSpec extends Specification {
     Members no subclass overrides
       a given or a final member an inline body selects is fixed        $fixedSelection
       a deferred given is abstract: every class extending it gives one $deferredGiven
-      a `deferred` nothing imports is no compiletime one               ${Pending.rejectedFixture(
-      deferredBare
-    )}
+      a `deferred` nothing imports is no compiletime one ${Pending.rejectedFixture(deferredBare)}
   """
 
-  private def one(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Owners.scala", code)))
-
-  private def refused(count: Count, reason: String): Result =
-    count must beLike { case Count.Unresolved(reasons) => reasons must contain(reason) }
+  override protected def path = "Owners.scala"
 
   // Each owner's body throws, yet an expansion builds none (3.9.0 runs: no `K init`, nor `G init`
   // for a `given … with` object): each inline member is counted as in a built owner — !b among b's
@@ -62,7 +52,7 @@ class OwnersAndRecordsSpec extends Specification {
   // the capture b: 16. Before: 1 each. r reads the owner's z, which supplies nothing (an object
   // declares no slot): b's functions, 4 — never 1, nor 16 as with z a free Boolean.
   def staticInline = {
-    val found = one("""
+    val found = rows("""
       object K {
         val z: Boolean = ???
         inline def f(b: Boolean): Boolean = !b
@@ -84,25 +74,17 @@ class OwnersAndRecordsSpec extends Specification {
       .map((name, n) => found(name) === Count.Finite(n))
       .reduce(_ and _)
       .and(flip must beSome(Count.Finite(4)))
-      .and(found("K.g") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("K.nest.h") === Count.Finite(16))
-      .and(found("Outer.M.f") === Count.Finite(4))
-      .and(found("topF") === Count.Finite(4))
-      .and(found("R.r") === Count.Finite(4))
-      .and(found("G.f") === Count.Finite(4))
+      .and(
+        counted(found)(BigInt(2).pow(32) -> "K.g", 16 -> "K.nest.h", 4 -> "Outer.M.f topF R.r G.f")
+      )
   }
 
   // A class or trait owner is the receiver every call needs, and a member object of one is built
   // with it: never built, no call returns — 1. A def that is not inline needs its owner too.
-  def builtOwners = {
-    val found = one("""
+  def builtOwners = counted(rows("""
       class C { val z: Boolean = ???; inline def f(b: Boolean): Boolean = b; object N { inline def f(b: Boolean): Boolean = b } }
       object K { val z: Boolean = ???; def g(b: Boolean): Boolean = !b }
-    """)
-    (found("C.f") === Count.Finite(1))
-      .and(found("C.N.f") === Count.Finite(1))
-      .and(found("K.g") === Count.Finite(1))
-  }
+    """))(1 -> "C.f C.N.f K.g")
 
   // Inside each anonymous or local class the capture n (or b, or a1) is hidden — by the inherited
   // field n, an own member n, or m's own parameter — yet a field the template reads passed exactly
@@ -110,8 +92,7 @@ class OwnersAndRecordsSpec extends Specification {
   // a2 and the held outer a1 — 3 (they read 2). lit passes true: n is unreachable and the field
   // constant — 4. A holder typed Any (a field, a binder given Any, a member) shows nothing of the
   // capture (D-top): m reads b alone — 4; wide's m reads a1 and a2 — 2.
-  def heldAlias = {
-    val found = one("""
+  def heldAlias = counted(rows("""
       class P(val n: Boolean) { def m(b: Boolean): Boolean = b }
       class Q(val k: Boolean) { def m(b: Boolean): Boolean = b }
       trait T { def m(b: Boolean): Boolean }
@@ -133,21 +114,13 @@ class OwnersAndRecordsSpec extends Specification {
       }
       class PA(val n: Any) { def m(b: Boolean): Boolean = b }
       class PT[X](val n: X) { def m(b: Boolean): Boolean = b }
-    """)
-    List("mk", "otherName", "byParam", "ownAlias")
-      .map(name => found(s"O.$name.<new#1>.m") === Count.Finite(16))
-      .reduce(_ and _)
-      .and(
-        List("wideField", "wideArg", "wideAlias")
-          .map(name => found(s"O.$name.<new#1>.m") === Count.Finite(4))
-          .reduce(_ and _)
-      )
-      .and(found("O.wide.<new#1>.m") === Count.Finite(2))
-      .and(found("O.viaLocal.Impl.g") === Count.Finite(16))
-      .and(found("O.lit.<new#1>.m") === Count.Finite(4))
-      .and(found("O.mk3.<new#1>.m") === Count.Finite(3))
-      .and(found("O.viaField.<new#1>.m") === Count.Finite(3))
-  }
+    """))(
+    16 -> "O.mk.<new#1>.m O.otherName.<new#1>.m O.byParam.<new#1>.m O.ownAlias.<new#1>.m",
+    16 -> "O.viaLocal.Impl.g",
+    4 -> "O.wideField.<new#1>.m O.wideArg.<new#1>.m O.wideAlias.<new#1>.m O.lit.<new#1>.m",
+    2 -> "O.wide.<new#1>.m",
+    3 -> "O.mk3.<new#1>.m O.viaField.<new#1>.m"
+  )
 
   // neg's field holds !n, a function of the hidden n the reading does not invert; H's private h
   // is read by peek and holds the hidden n: both refuse (neg read 4). overField's template
@@ -156,7 +129,7 @@ class OwnersAndRecordsSpec extends Specification {
   // some's field is an Option[Boolean] holding the capture: a wider type than the capture's, not
   // read — refused.
   def heldOtherwise = {
-    val found = one("""
+    val found = rows("""
       class P(val n: Boolean) { def m(b: Boolean): Boolean = b }
       class PO(val n: Option[Boolean]) { def m(b: Boolean): Boolean = b }
       abstract class H(h: Boolean) { def peek: Boolean = h; def m(b: Boolean): Boolean }
@@ -168,10 +141,10 @@ class OwnersAndRecordsSpec extends Specification {
       }
     """)
     val held = "local capture held by a member that hides it"
-    refused(found("O.neg.<new#1>.m"), s"$held: n")
-      .and(refused(found("O.hidden.<new#1>.m"), s"$held: b"))
-      .and(refused(found("O.overField.<new#1>.m"), s"$held: n"))
-      .and(refused(found("O.some.<new#1>.m"), s"$held: n"))
+    counted(found)(
+      Exactly(s"$held: n") -> "O.neg.<new#1>.m O.overField.<new#1>.m O.some.<new#1>.m",
+      Exactly(s"$held: b") -> "O.hidden.<new#1>.m"
+    )
   }
 
   // A local definition around the target — a method, a lazy value, a given, defined before or
@@ -180,7 +153,7 @@ class OwnersAndRecordsSpec extends Specification {
   // seed and v). Typed Any it shows nothing: 4. A negation, a method with parameters, an object or
   // a class reading b refuse; a class whose own member b the read names holds nothing: 4.
   def heldLocally = {
-    val found = one("""
+    val found = rows("""
       object O {
         def outer(b: Boolean): Boolean = { def seed: Boolean = b; def target(b: Boolean): Boolean = ???; target(true) }
         def lazyHeld(b: Boolean): Boolean = { def h(b: Boolean): Boolean = ???; lazy val v: Boolean = b; v }
@@ -197,31 +170,18 @@ class OwnersAndRecordsSpec extends Specification {
       }
     """)
     val held = "local capture held by a member that hides it: b"
-    List(
-      "outer.target",
-      "lazyHeld.h",
-      "givenHeld.target",
-      "later.target",
-      "nested.<block#1>.target",
-      "inner.target",
-      "inner.target.in"
+    counted(found)(
+      16 -> "O.outer.target O.lazyHeld.h O.givenHeld.target O.later.target",
+      16 -> "O.nested.<block#1>.target O.inner.target O.inner.target.in",
+      Exactly(held) -> "O.neg.target O.applied.target O.obj.target O.cls.target",
+      4 -> "O.wide.target O.own.target"
     )
-      .map(name => found(s"O.$name") === Count.Finite(16))
-      .reduce(_ and _)
-      .and(found("O.wide.target") === Count.Finite(4))
-      .and(found("O.own.target") === Count.Finite(4))
-      .and(
-        List("neg", "applied", "obj", "cls")
-          .map(name => refused(found(s"O.$name.target"), held))
-          .reduce(_ and _)
-      )
   }
 
   // S1X overrides S1's m: values of the family differ beyond the 3 the fields give, so `s` is
   // refused (it read 2^3 = 8). In the closed world no template extends P1 or X1, so neither P.d nor
   // an exception's getCause varies: P1(true), P1(false), P2 (X alike) — to Boolean, 2^3 = 8.
-  def openLeaf = {
-    val found = one("""
+  def openLeaf = counted(rows("""
       sealed trait S
       case class S1(code: Boolean) extends S { def m: Int = 1 }
       case object S2 extends S
@@ -233,26 +193,22 @@ class OwnersAndRecordsSpec extends Specification {
       case object X2 extends X
       object Use { def s(v: S): Boolean = ???; def p(v: P): Boolean = ???; def x(v: X): Boolean = ??? }
       class S1X(c: Boolean) extends S1(c) { override def m: Int = 2 }
-    """)
-    refused(found("Use.s"), "sealed family leaf may be extended: S1 (overridable member m)")
-      .and(found("Use.p") === Count.Finite(8))
-      .and(found("Use.x") === Count.Finite(8))
-  }
+    """))(
+    Exactly("sealed family leaf may be extended: S1 (overridable member m)") -> "Use.s",
+    8 -> "Use.p Use.x"
+  )
 
   // Every leaf has to implement the root's `k: Nothing`, and no pure, total body implements the
   // empty type: the leaves' `???` supplies nothing. Read through the root's contract the family
   // enumerates no value: a function from it has 1 implementation (the empty sum is 0 values,
   // absurd elimination) and the stored estimate is 0. A leaf read on its own is the open question
   // of docs/research/pure-code.md (a member implementing a declaration of an empty type).
-  def emptyFamily = {
-    val found = one("""
+  def emptyFamily = rows("""
       sealed trait Root { def k: Nothing }
       case class L1(i: Int) extends Root { def k: Nothing = ??? }
       case object L2 extends Root { def k: Nothing = ??? }
       object Use { def f(r: Root): Int = ??? }
-    """)
-    found("Use.f") === Count.Finite(1)
-  }
+    """)("Use.f") === Count.Finite(1)
 
   // A subclass may override the leaf's extension foo, its parent's `val` field d (3.9.0 warns but
   // compiles), L.foo (the leaf's second-clause foo is a parameter, no member), the parent's
@@ -290,7 +246,7 @@ class OwnersAndRecordsSpec extends Specification {
         def o(v: O): Boolean = ???; def r(v: R): Boolean = ???; def y(v: Y): Boolean = ???
       }
     """
-    val found = one(
+    val found = rows(
       code + """
       class E1X extends E1(true)
       class L1X extends L1(true)(()) { override def foo: Boolean = false }
@@ -302,7 +258,7 @@ class OwnersAndRecordsSpec extends Specification {
     )
     (List("e", "l", "f", "o", "r", "y").map(n => found(s"Use.$n")) ===
       List.fill(6)(Count.Finite(16)))
-      .and(one(code)("Use.e") === Count.Finite(8))
+      .and(rows(code)("Use.e") === Count.Finite(8))
   }
 
   // A parent is what its name denotes where the clause is written, as the lookup reads it (imports,
@@ -335,7 +291,7 @@ class OwnersAndRecordsSpec extends Specification {
         object UseW { def g(w: W): Boolean = ??? }
       }
     """
-    val found = one(
+    val found = rows(
       code + """
       package x {
         class S1X extends fam.S1(true)
@@ -343,27 +299,23 @@ class OwnersAndRecordsSpec extends Specification {
       }
     """
     )
-    val closed = one(code)
-    refused(
-      found("fam.V.g"),
-      "sealed family leaf may be extended: S1 (overridable member Exception.getCause)"
-    )
-      .and(
-        refused(
-          found("st.U.g"),
-          "sealed family leaf may be extended: L (overridable member Product.describe)"
-        )
-      )
-      .and(found("w.UseW.g") === Count.Finite(8))
-      .and(closed("fam.V.g") === Count.Finite(8))
+    val closed = rows(code)
+    counted(found)(
+      Exactly(
+        "sealed family leaf may be extended: S1 (overridable member Exception.getCause)"
+      ) -> "fam.V.g",
+      Exactly(
+        "sealed family leaf may be extended: L (overridable member Product.describe)"
+      ) -> "st.U.g",
+      8 -> "w.UseW.g"
+    ).and(closed("fam.V.g") === Count.Finite(8))
   }
 
   // A final leaf, a final override of the parent's member (in the leaf, or in a parent between it
   // and the member's declaration: scalac rejects overriding it again, E164), an overridden
   // universal member and a private one leave nothing a subclass varies: Boolean^3 = 8 each.
   // (A leaf's field overriding a parent's member closes it too: StoredValueSoundnessSpec.)
-  def closedLeaf = {
-    val found = one("""
+  def closedLeaf = counted(rows("""
       sealed trait T
       final case class T1(code: Boolean) extends Exception with T
       case object T2 extends T
@@ -379,48 +331,39 @@ class OwnersAndRecordsSpec extends Specification {
       case class Z1(code: Boolean) extends PQ with Z
       case object Z2 extends Z
       object Use { def t(v: T): Boolean = ???; def f(v: F): Boolean = ???; def p(v: P): Boolean = ???; def z(v: Z): Boolean = ??? }
-    """)
-    List("Use.t", "Use.f", "Use.p", "Use.z").map(found(_) === Count.Finite(8)).reduce(_ and _)
-  }
+    """))(8 -> "Use.t Use.f Use.p Use.z")
 
   // A final case class's record is its constructor arguments, members and marker parents adding
   // none: Span is (Int, Int), 2^64 values; find is a Span of (Array[Byte], Int), 2^32·ω inputs:
   // (2^64)^(2^32·ω) = ω^(2^32), the ωⁿ tier, as the plain twin's;
   // body(x) builds Body(f(x), g(x)) — 4 · 4 = 16; CE(a) is a Boolean: g 4, j 4 (it read `?`).
-  def caseRecords = {
-    val found = one("""
+  def caseRecords = counted(rows("""
       final case class Span(start: Int, end: Int) { inline def isHit: Boolean = start >= 0 }
       object Scanner { val Miss: Span = Span(-1, -1); def find(bytes: Array[Byte], from: Int): Span = Miss }
       final case class Body(a: Boolean, b: Boolean) { inline def isHit: Boolean = a }
       trait Tag0
       final case class CE(a: Boolean) extends Tag0
       object Use { def body(x: Boolean): Body = Body(x, x); def g(x: Boolean): CE = CE(x); def j(c: CE): Boolean = c.a }
-    """)
-    (found("Scanner.Miss") === Count.Finite(BigInt(2).pow(64)))
-      .and(found("Scanner.find") === Count.Power)
-      .and(found("Use.body") === Count.Finite(16))
-      .and(found("Use.g") === Count.Finite(4))
-      .and(found("Use.j") === Count.Finite(4))
-  }
+    """))(
+    BigInt(2).pow(64) -> "Scanner.Miss",
+    Count.Power -> "Scanner.find",
+    16 -> "Use.body",
+    4 -> "Use.g Use.j"
+  )
 
   // CP's private constructor is callable in its companion (rule B), so `CP.mk` is 2^2 = 4. C2's
   // second clause is no field and nothing at the site reads b: one value (ruling 1), so a C2 is its
   // a and h is one of the 2^2 functions of x, 4. NCX overrides NC's hit, so hit is a free Boolean
   // beside a (closed world): an NC is one of 4 values, and i one of 4^2 = 16 (the plan's group g4
   // names this count and leaves it unread). The front end refuses h and i today.
-  def caseRefusals = {
-    val found = one("""
+  def caseRefusals = counted(rows("""
       final case class CP private (a: Boolean)
       object CP { def mk(x: Boolean): CP = new CP(x) }
       final case class C2(a: Boolean)(b: Boolean)
       case class NC(a: Boolean) { def hit: Boolean = a }
       class NCX extends NC(true) { override def hit: Boolean = false }
       object Use { def h(x: Boolean): C2 = C2(x)(x); def i(x: Boolean): NC = NC(x) }
-    """)
-    (found("CP.mk") === Count.Finite(4))
-      .and(found("Use.h") === Count.Finite(4))
-      .and(found("Use.i") === Count.Finite(16))
-  }
+    """))(4 -> "CP.mk Use.h", 16 -> "Use.i")
 
   // Miss[(Unit, Unit)]'s field is Fst[(Unit, Unit)] = Unit: one value, 1; Miss[(Boolean, Unit)]'s
   // is a Boolean x reaches: 4 (both read "not a proven tuple"). The reduced alias reads alike.
@@ -429,8 +372,7 @@ class OwnersAndRecordsSpec extends Specification {
   // the class argument is not reread there: out is ∀A. A => A, one value, and m7 is 2 — never 4,
   // as with out reading a Boolean. Rec3's out binds its own A too: ∀A. Fst[A], stuck at that A, a
   // rigid atom that yields no Boolean, as Miss[A]'s field is. m8 is 2, never 4.
-  def matchField = {
-    val found = one("""
+  def matchField = counted(rows("""
       type Fst[T] = T match { case (f, s) => f }
       final class Miss[A](val fst: Fst[A])
       trait Rec[A] { def out[A](a: A): Fst[(A, Unit)] }
@@ -444,36 +386,23 @@ class OwnersAndRecordsSpec extends Specification {
         def m7(r: Rec[(Boolean, Unit)]): Boolean = ???
         def m8(r: Rec3[(Boolean, Unit)]): Boolean = ???
       }
-    """)
-    (found("V.m1") === Count.Finite(1))
-      .and(found("V.m2") === Count.Finite(4))
-      .and(found("V.m3") === Count.Finite(4))
-      .and(found("V.m5") === Count.Finite(2))
-      .and(found("V.m6") === Count.Finite(1))
-      .and(found("V.m7") === Count.Finite(2))
-      .and(found("V.m8") === Count.Finite(2))
-  }
+    """))(1 -> "V.m1 V.m6", 4 -> "V.m2 V.m3", 2 -> "V.m5 V.m7 V.m8")
 
   // No subclass overrides a given (E164) or a final member: f's expansion selects T's g and U's g
   // on every call site — g, 2 (T.f read `?`). V's g is open: VO overrides it inline with a
   // compile-time operation, so f's expansion may call it — refused.
-  def fixedSelection = {
-    val found = one("""
+  def fixedSelection = counted(rows("""
       trait T { given g: Boolean = true; inline def f: Boolean = g }
       trait U { final def g: Boolean = true; inline def f: Boolean = g }
       trait V { def g: Boolean = true; inline def f: Boolean = g }
       trait VO extends V { override inline def g: Boolean = scala.compiletime.codeOf(1) == "1" }
-    """)
-    (found("T.f") === Count.Finite(2))
-      .and(found("U.f") === Count.Finite(2))
-      .and(
-        refused(
-          found("V.f"),
-          "inline method: selects g on this, which a call site may type as a subclass of V that " +
-            "overrides g inline, and inline method VO.g uses scala.compiletime.codeOf"
-        )
-      )
-  }
+    """))(
+    2 -> "T.f U.f",
+    Exactly(
+      "inline method: selects g on this, which a call site may type as a subclass of V that " +
+        "overrides g inline, and inline method VO.g uses scala.compiletime.codeOf"
+    ) -> "V.f"
+  )
 
   // `given g: Boolean = deferred` is supplied by each class extending T (3.9.0 run: two classes
   // with different givens in scope print false and true): other reads a free Boolean g — g, !g,
@@ -483,8 +412,7 @@ class OwnersAndRecordsSpec extends Specification {
   // `deferred` another declaration binds — a member of V, X's imported in TX's object, a local
   // `compiletime` object's selected in TL — is no abstract given: g is the concrete given `true`
   // (a val nothing overrides), so other reads nothing free and is a Boolean of nothing — 2.
-  def deferredGiven = {
-    val found = one("""
+  def deferredGiven = counted(rows("""
       import scala.compiletime.deferred
       trait T { given g: Boolean = deferred; def other: Boolean = g }
       trait TI { given g: Boolean = deferred; inline def f: Boolean = g }
@@ -494,20 +422,13 @@ class OwnersAndRecordsSpec extends Specification {
       object TXs { import X.deferred; trait TX { given g: Boolean = deferred; def other: Boolean = g } }
       object compiletime { val deferred: Boolean = true }
       trait TL { given g: Boolean = compiletime.deferred; def other: Boolean = g }
-    """)
-    (found("T.other") === Count.Finite(4))
-      .and(found("Q.other") === Count.Finite(4))
-      .and(found("TI.f") === Count.Finite(4))
-      .and(found("V.other") === Count.Finite(2))
-      .and(found("TXs.TX.other") === Count.Finite(2))
-      .and(found("TL.other") === Count.Finite(2))
-  }
+    """))(4 -> "T.other Q.other TI.f", 2 -> "V.other TXs.TX.other TL.other")
 
   // A bare `deferred` no import binds (scalac rejects it, E006): this reading does not take it for
   // scala.compiletime's.
   def deferredBare =
-    refused(
-      one("trait TB { given g: Boolean = deferred; def other: Boolean = g }")("TB.other"),
+    refusedExactly(
+      rows("trait TB { given g: Boolean = deferred; def other: Boolean = g }")("TB.other"),
       "given alias of a deferred not resolved to scala.compiletime: TB.g"
     )
 

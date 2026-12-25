@@ -1,7 +1,8 @@
 package cardinality.analysis.resolution
 
-import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
+import cardinality.{Exactly, Pending}
 import org.specs2.Specification
 
 /** Subtype bounds read together (docs/research/higher-kinded-binders.md, R5): a view's fields are
@@ -11,7 +12,7 @@ import org.specs2.Specification
   * against the bound's class, and the refusals of interactions the solver does not count. Every
   * fixture marked valid compiles with 3.9.0; the invalid ones were checked to fail.
   */
-class BinderBoundsSpec extends Specification {
+class BinderBoundsSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -27,18 +28,12 @@ class BinderBoundsSpec extends Specification {
       bounds referring back through bounds alone are invalid        ${Pending.rejectedFixture(
       cyclicBounds
     )}
-      an invalid clause refuses a one-valued result too             ${Pending.rejectedFixture(
-      invalidTerminal
-    )}
+      an invalid clause refuses a one-valued result too ${Pending.rejectedFixture(invalidTerminal)}
       an F-bound is a legal clause                                  $fBounded
       a sandwich and a structure below an F-bound stay counted      $legalReferences
     Class bounds
-      AnyRef, AnyVal and Matchable against a lower bound's class    ${Pending.knownLoss(
-      classBounds
-    )}
-      a class bound reached through a bound or a proof              ${Pending.knownLoss(
-      reachedClassBounds
-    )}
+      AnyRef, AnyVal and Matchable against a lower bound's class ${Pending.knownLoss(classBounds)}
+      a class bound reached through a bound or a proof ${Pending.knownLoss(reachedClassBounds)}
       a declared AnyRef is no class bound                           $declaredAnyRef
       a top bound a channel may rebind is a bound to read           $rebindableTops
     Interactions
@@ -55,21 +50,7 @@ class BinderBoundsSpec extends Specification {
       a bound to a record whose members take or give sequences      $sequenceBound
   """
 
-  private def entries(code: String, path: String = "Bounds.scala"): Map[String, Count] =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs(path -> code))
-
-  private def count(code: String, name: String): Count = entries(code)(name)
-
-  private def unresolved(code: String, name: String, fragment: String) =
-    count(code, name) must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains(fragment)) must beTrue
-    }
-
-  private def refused(counts: Map[String, Count], name: String, reason: String) =
-    counts(name) must beLike {
-      case Count.Unresolved(reasons) => reasons must contain(reason)
-    }
+  override protected def path = "Bounds.scala"
 
   private val flag =
     "sealed trait Flag\ncase object On extends Flag\ncase object Off extends Flag\n"
@@ -79,8 +60,7 @@ class BinderBoundsSpec extends Specification {
   // `a` is `P2(b, ())` with `b` a B, so `a.x` is a C: exact 1 (before: 0, a.x kept B's bound
   // unread). Viewed as `P[B]` with `B <: Flag`, `a` is known by `a.x`'s case: |Flag → Flag| = 4
   // (before: 2); `(B, B)` gives every function {On, Off}² → Flag, 2^4 = 16 (before: 2).
-  def fieldViews = {
-    val counts = entries(flag + products + """
+  def fieldViews = counted(rows(flag + products + """
       object U {
         def viewEdge[A <: P2[B], B <: C, C](a: A): C = a.x
         def viewRigid[F[_], A <: P2[B], B <: F[Int]](a: A): F[Int] = a.x
@@ -89,31 +69,26 @@ class BinderBoundsSpec extends Specification {
         def goalB[A <: P2[B], B <: Flag](a: A): B = a.x
         def sumNested[A <: Option[B], B <: Flag](a: A): Flag = On
       }
-    """)
-    (counts("U.viewEdge") === Count.Finite(1))
-      .and(counts("U.viewRigid") === Count.Finite(1))
-      .and(counts("U.unary") === Count.Finite(4))
-      .and(counts("U.pairNested") === Count.Finite(16))
-      .and(counts("U.goalB") === Count.Finite(1))
-      .and(counts("U.sumNested") === Count.Finite(8))
-  }
+    """))(
+    1 -> "U.viewEdge U.viewRigid U.goalB",
+    4 -> "U.unary",
+    16 -> "U.pairNested",
+    8 -> "U.sumNested"
+  )
 
   // The field's view appeared only once a split or a product goal recorded another environment: a
   // Flag goal said 2, a (Flag, Boolean) goal 16 (= 4 · 4). Exact: 4 and 16.
-  def lateGoals = {
-    val counts = entries(flag + """
+  def lateGoals = counted(rows(flag + """
       object U {
         def lateUnit[A <: (B, Unit), B <: Flag](a: A): Flag = a._1
         def lateGoalPair[A <: (B, Unit), B <: Flag](a: A): (Flag, Boolean) = (a._1, true)
       }
-    """)
-    (counts("U.lateUnit") === Count.Finite(4)).and(counts("U.lateGoalPair") === Count.Finite(16))
-  }
+    """))(4 -> "U.lateUnit", 16 -> "U.lateGoalPair")
 
   // Two fields of one viewed type are one value whenever their cases agree (exact 4 for Flag, 1 for
   // P[Unit]); refused like two such parameters.
   def fieldCases = {
-    val counts = entries(flag + products + """
+    val counts = rows(flag + products + """
       object U {
         def twoFields[A <: (B, B), B <: Flag](a: A): B = a._1
         def unitFields[A <: (B, B), B <: P[Unit]](a: A): B = a._1
@@ -121,15 +96,15 @@ class BinderBoundsSpec extends Specification {
     """)
     val reason = "unsupported subtype evidence interaction: values a bound views as a structural " +
       "type may be the same case"
-    refused(counts, "U.twoFields", reason).and(refused(counts, "U.unitFields", reason))
+    counted(counts)(Exactly(reason) -> "U.twoFields U.unitFields")
   }
 
   // A value's path starts with its binding id, which starts with the source path: a source named
   // `viewed…` read every input as already viewed (before: 2).
   def viewedPath = {
     val code = flag + "object U { def f[A <: Flag](a: A): Flag = a }"
-    (entries(code, "viewedFlag.scala")("U.f") === Count.Finite(4))
-      .and(entries(code, "viewed")("U.f") === Count.Finite(4))
+    (counts("viewedFlag.scala" -> code)("U.f") === Count.Finite(4))
+      .and(counts("viewed" -> code)("U.f") === Count.Finite(4))
   }
 
   // Every A holds a smaller A: for an invariant final P no value exists (the context is vacuous,
@@ -137,7 +112,7 @@ class BinderBoundsSpec extends Specification {
   // Scala (`[A <: B, B <: Option[A]]` is E046 in 3.9.0, order-dependent). The reason names the
   // binders whose bounds refer back, each spelled with its owner.
   def recursiveBounds = {
-    val counts = entries(products + """
+    val counts = rows(products + """
       object R {
         def fbound[A <: P[A]](a: A): A = a.x
         def toBool[A <: P[A]](a: A, n: Boolean): Boolean = n
@@ -148,7 +123,7 @@ class BinderBoundsSpec extends Specification {
       }
     """)
     def recursive(name: String, binders: String) =
-      refused(counts, s"R.$name", s"recursive bound not read: $binders")
+      refusedExactly(counts(s"R.$name"), s"recursive bound not read: $binders")
     recursive("fbound", "R.fbound[A]")
       .and(recursive("toBool", "R.toBool[A]"))
       .and(recursive("toInt", "R.toInt[A]"))
@@ -175,7 +150,7 @@ class BinderBoundsSpec extends Specification {
   // 3.9.0: E140 for each (`illegal cyclic type reference`); the clause is invalid even where the
   // binder is never read. Before: 1, 1, ω, 4.
   def cyclicBounds = {
-    val counts = entries("""
+    val counts = rows("""
       object I {
         def eqCycle[A <: B, B <: A](a: A): B = a
         def mutualLow[A >: B, B >: A](a: A): B = a
@@ -185,7 +160,7 @@ class BinderBoundsSpec extends Specification {
       }
     """)
     def cyclic(name: String, bound: String) =
-      refused(counts, name, s"cyclic type bound (an invalid program): $bound")
+      refusedExactly(counts(name), s"cyclic type bound (an invalid program): $bound")
     cyclic("I.eqCycle", "A <: B")
       .and(cyclic("I.mutualLow", "B >: A"))
       .and(cyclic("I.lowOpt", "A >: Option[A]"))
@@ -196,8 +171,7 @@ class BinderBoundsSpec extends Specification {
   // An invalid clause makes the signature no program (3.9.0: E140 for `eqCycle` and `unused`, a
   // view bound is a syntax error), so a `Unit` result has no implementation to count either: the
   // one-value rule (D12) does not apply. A legal clause beside them still counts.
-  def invalidTerminal = {
-    val counts = entries("""
+  def invalidTerminal = counted(rows("""
       object I {
         def eqCycle[A <: B, B <: A](a: A): Unit = ()
         def unused[A >: Option[A]](n: Boolean): Unit = ()
@@ -205,30 +179,26 @@ class BinderBoundsSpec extends Specification {
         def fbound[A <: Option[A]](a: A): Unit = ()
       }
       class C[A >: Option[A]] { def k: Unit = () }
-    """)
-    refused(counts, "I.eqCycle", "cyclic type bound (an invalid program): A <: B")
-      .and(refused(counts, "I.unused", "cyclic type bound (an invalid program): A >: Option[A]"))
-      .and(refused(counts, "I.view", "view bound is not Scala 3 (an invalid program): A <% Int"))
-      .and(refused(counts, "C.k", "cyclic type bound (an invalid program): A >: Option[A]"))
-      .and(counts("I.fbound") === Count.Finite(1))
-  }
+    """))(
+    Exactly("cyclic type bound (an invalid program): A <: B") -> "I.eqCycle",
+    Exactly("cyclic type bound (an invalid program): A >: Option[A]") -> "I.unused C.k",
+    Exactly("view bound is not Scala 3 (an invalid program): A <% Int") -> "I.view",
+    1 -> "I.fbound"
+  )
 
   // An F-bound is legal, and a `Unit` goal has one value: 1, in a source that compiles.
   def fBounded =
-    entries("object I { def fbound[A <: Option[A]](a: A): Unit = () }")("I.fbound") ===
+    rows("object I { def fbound[A <: Option[A]](a: A): Unit = () }")("I.fbound") ===
       Count.Finite(1)
 
   // `[B, A >: B <: B]` refers from A to B twice and never back: A and B are one type, a or b (2).
   // A structural lower bound below an F-bound reads no view: `a` (1).
-  def legalReferences = {
-    val counts = entries(products + """
+  def legalReferences = counted(rows(products + """
       object C {
         def sandwich[B, A >: B <: B](a: A, b: B): A = b
         def lowerOnly[A >: P[B], B <: P[A]](a: A): A = a
       }
-    """)
-    (counts("C.sandwich") === Count.Finite(2)).and(counts("C.lowerOnly") === Count.Finite(1))
-  }
+    """))(2 -> "C.sandwich", 1 -> "C.lowerOnly")
 
   // `[A >: Flag <: AnyVal]` and `[A >: Boolean <: AnyRef]`: 3.9.0 accepts both and rejects every
   // call (E057; 3.10.1 too), a vacuous context: 1 each (before: 3 each; the front end refuses both
@@ -254,16 +224,11 @@ class BinderBoundsSpec extends Specification {
         def top[A >: Flag <: Any](x: A): A = x
       }
     """ + cardinality.Compiled.withheld("package zzz\nobject Unsupplied")
-    val counts = entries(code)
-    (counts("W.ok") === Count.Finite(3))
-      .and(counts("W.obj") === Count.Finite(3))
-      .and(counts("W.top") === Count.Finite(3))
-      .and(counts("K.ok") === Count.Finite(3))
-      .and(counts("K.top") === Count.Finite(3))
+    val counts = rows(code)
+    counted(counts)(3 -> "W.ok W.obj W.top K.ok K.top")
   }
 
-  def classBounds = {
-    val counts = entries(flag + """
+  def classBounds = counted(rows(flag + """
       sealed trait Sub extends Flag
       sealed trait U0 extends Any
       sealed trait U1 extends U0
@@ -281,38 +246,31 @@ class BinderBoundsSpec extends Specification {
         def universal[A >: U1 <: AnyRef](x: A): A = x
         def noLower[A <: AnyVal](a: A, b: A): A = a
       }
-    """)
-    (counts("K.anyval") === Count.Finite(1))
-      .and(counts("K.anyref") === Count.Finite(1))
-      .and(counts("K.ok") === Count.Finite(3))
-      .and(counts("K.boolVal") === Count.Finite(3))
-      .and(counts("K.matchable") === Count.Finite(3))
-      .and(counts("K.withParents") === Count.Finite(1))
-      .and(counts("K.explicitRef") === Count.Finite(2))
-      .and(counts("K.universal") === Count.Finite(2))
-      .and(counts("K.noLower") === Count.Finite(2))
-  }
+    """))(
+    1 -> "K.anyval K.anyref K.withParents",
+    3 -> "K.ok K.boolVal K.matchable",
+    2 -> "K.explicitRef K.universal K.noLower"
+  )
 
   // B >: Flag lies below A <: AnyVal through B's own bound (`cross`) or through the proof `B <:< A`
   // (`viaEv`, a lawful proof exists only where B <: A): Flag <: B <: A <: AnyVal, and the trait Flag
   // is no AnyVal, so no pair of types fits. A vacuous context, as `classBounds`' `anyval`: 1 each
   // (before: the deleted front end's class-analysis refusal).
-  def reachedClassBounds = {
-    val counts = entries(flag + """
+  def reachedClassBounds = counted(rows(flag + """
       object K {
         def cross[A <: AnyVal, B >: Flag <: A](x: B): A = x
         def viaEv[A <: AnyVal, B >: Flag](x: B)(using ev: B <:< A): A = ev(x)
       }
-    """)
-    (counts("K.cross") === Count.Finite(1)).and(counts("K.viaEv") === Count.Finite(1))
-  }
+    """))(1 -> "K.cross K.viaEv")
 
   // The source `AnyRef` is a capability record now; a structural bound beside a lower one is the
   // evidence analysis's limit, still refused.
   def declaredAnyRef =
-    unresolved(
-      flag + "class AnyRef { def get: Int = 0 }\nobject K { def f[A >: Flag <: AnyRef](x: A): A = x }",
-      "K.f",
+    refused(
+      count(
+        flag + "class AnyRef { def get: Int = 0 }\nobject K { def f[A >: Flag <: AnyRef](x: A): A = x }",
+        "K.f"
+      ),
       "unsupported subtype evidence interaction: a structural lower bound meets an upper one"
     )
 
@@ -324,7 +282,7 @@ class BinderBoundsSpec extends Specification {
   // - `diamond`: x read as D by either way is one value — 1. `get`: g.get(fa) — 1.
   // - `again`: p(b) may give an A, which p takes again: refused.
   def boundBesideCallable = {
-    val counts = entries("""
+    val counts = rows("""
       trait Get[F[_]] { def get[A](fa: F[A]): A }
       object T {
         def f[A <: B, B, C](a: A, g: B => C): C = g(a)
@@ -354,7 +312,7 @@ class BinderBoundsSpec extends Specification {
       "get" -> Count.Finite(1)
     )
     (expected.map((name, _) => name -> counts(s"T.$name")) === expected)
-      .and(refused(counts, "T.again", "sum elimination over an unbounded argument space: p"))
+      .and(refusedExactly(counts("T.again"), "sum elimination over an unbounded argument space: p"))
   }
 
   // `B >: A` gives one coercion from A to B, whose results are told apart as its arguments are, so
@@ -373,7 +331,7 @@ class BinderBoundsSpec extends Specification {
       "(f: C => (A, B)): A => C",
       "(x: A): (B, Option[D])"
     ).zipWithIndex
-    val counts = entries(
+    val counts = rows(
       signatures
         .map((signature, i) => s"""def bound$i[A, B >: A, C >: B, D >: A, R]$signature = ???
              |def given$i[A, B, C, D, R](ab: A => B, bc: B => C, ad: A => D)$signature = ???
@@ -385,21 +343,17 @@ class BinderBoundsSpec extends Specification {
   }
 
   // One construction whatever the context holds (before: the callable refused it).
-  def unitGoal = {
-    val counts = entries(flag + """
+  def unitGoal = counted(rows(flag + """
       object U {
         def callable[A <: B, B](g: B => A): Unit = ()
         def shared[A <: Flag](a: A, b: A): Unit = ()
       }
-    """)
-    (counts("U.callable") === Count.Finite(1)).and(counts("U.shared") === Count.Finite(1))
-  }
+    """))(1 -> "U.callable U.shared")
 
   // `k(())` is an A, eliminated as a Flag: an opaque output's case analysis, refused.
   def boundedProducer =
-    unresolved(
-      flag + "object U { def f[A <: Flag](k: Unit => A): Flag = ??? }",
-      "U.f",
+    refused(
+      count(flag + "object U { def f[A <: Flag](k: Unit => A): Flag = ??? }", "U.f"),
       "a callable produces a value its bound views as a structural type"
     )
 
@@ -409,9 +363,8 @@ class BinderBoundsSpec extends Specification {
   def sharedCase =
     List("def f[A <: Flag](a: A, b: A): A", "def f[A <: Flag, B >: A](a: A, b: A): B")
       .map(method =>
-        unresolved(
-          s"$flag object U { $method = a }",
-          "U.f",
+        refused(
+          count(s"$flag object U { $method = a }", "U.f"),
           "values a bound views as a structural type may be the same case"
         )
       )
@@ -430,7 +383,7 @@ class BinderBoundsSpec extends Specification {
   // beside On and Off gave 3^2 = 9 (before). With Big = {One, Two: Sub; Three}, A >: Sub <: Big
   // gives 2 · 2 · 3 = 12 (x is One or Two among the Sub constructions, or a third value), not 27.
   def bothBounds = {
-    val counts = entries(
+    val counts = rows(
       flag + """
       sealed trait Big
       sealed trait Sub extends Big
@@ -450,7 +403,7 @@ class BinderBoundsSpec extends Specification {
   // The two bounds meet through an equality, or above both binders through subtype evidence (x is
   // P2(x.x, x.y), one of the four P2 constructions: exact 4, not 5).
   def meetingBounds = {
-    val counts = entries(
+    val counts = rows(
       flag + """
       final case class P2[X](x: X, y: X)
       object U {
@@ -465,7 +418,10 @@ class BinderBoundsSpec extends Specification {
   // No type lies between Flag and Boolean (3.9.0 accepts the declaration and rejects every call,
   // E057): the context is vacuous, exact count 1. Before: 4.
   def inconsistentBounds =
-    unresolved(flag + "object U { def f[A >: Flag <: Boolean](x: A): Boolean = ??? }", "U.f", meet)
+    refused(
+      count(flag + "object U { def f[A >: Flag <: Boolean](x: A): Boolean = ??? }", "U.f"),
+      meet
+    )
 
   // The bound is the record of Open (capabilities C3): a's `get` is an Int, and nothing builds an
   // A but a — 1.
@@ -481,8 +437,7 @@ class BinderBoundsSpec extends Specification {
   // - `above`: a T is built as a Pick, 2 for each of b's values: 2^2 = 4.
   // - `void`: Void's member builds every type, so no x exists: 1.
   // - `twice`: x and y may be one value: refused, as for a closed bound (`sharedCase`).
-  def polymorphicBound = {
-    val counts = entries("""
+  def polymorphicBound = counted(rows("""
       trait Sel[F[_]] { def on: Boolean; def get[A](fa: F[A]): A }
       trait Pick { def pick[A](x: A, y: A): A }
       trait Void { def any[A]: A }
@@ -502,24 +457,16 @@ class BinderBoundsSpec extends Specification {
         def void[T <: Void](x: T): Boolean = ???
         def twice[T <: Pick](x: T, y: T): T = ???
       }
-    """)
-    (counts("Ops.out") === Count.Finite(1))
-      .and(counts("Ops.flag") === Count.Finite(4))
-      .and(counts("Ops.own") === Count.Finite(1))
-      .and(counts("U.given") === Count.Finite(4))
-      .and(counts("U.none") === Count.Finite(0))
-      .and(counts("U.pick") === Count.Finite(16))
-      .and(counts("U.above") === Count.Finite(4))
-      .and(counts("U.void") === Count.Finite(1))
-      .and(
-        refused(
-          counts,
-          "U.twice",
-          "unsupported subtype evidence interaction: values a bound views as a structural type " +
-            "may be the same case"
-        )
-      )
-  }
+    """))(
+    1 -> "Ops.out Ops.own U.void",
+    4 -> "Ops.flag U.given U.above",
+    0 -> "U.none",
+    16 -> "U.pick",
+    Exactly(
+      "unsupported subtype evidence interaction: values a bound views as a structural type " +
+        "may be the same case"
+    ) -> "U.twice"
+  )
 
   // A value of `T <: R` where no T is asked for is its view, so each method counts as over R
   // itself, refusals and their reasons included. `one` builds an A from any list of them, and there
@@ -535,7 +482,7 @@ class BinderBoundsSpec extends Specification {
       "def flags(b: Boolean): List[Boolean]"
     )
     val goals = List("Boolean", "A", "F[A]", "List[A]")
-    val counts = entries(members.zipWithIndex.map { (member, i) =>
+    val counts = rows(members.zipWithIndex.map { (member, i) =>
       val methods = goals.zipWithIndex.map((goal, j) =>
         s"""  def over$j[F[_], A](self: F[A], r: R$i[F, A]): $goal = ???
            |  def below$j[F[_], A, T <: R$i[F, A]](self: F[A], r: T): $goal = ???
@@ -548,9 +495,7 @@ class BinderBoundsSpec extends Specification {
       j <- goals.indices
     } yield (s"O$i.over$j", s"O$i.below$j")
     (pairs.map((_, below) => counts(below)) === pairs.map((over, _) => counts(over)))
-      .and(counts("O0.below0") === Count.Finite(2))
-      .and(counts("O0.below1") === Count.Countable)
-      .and(counts("O3.below3") === Count.Finite(1))
+      .and(counted(counts)(2 -> "O0.below0", Count.Countable -> "O0.below1", 1 -> "O3.below3"))
   }
 
 }

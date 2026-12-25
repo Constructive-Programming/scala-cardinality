@@ -16,7 +16,7 @@ import org.specs2.specification.core.Fragments
 // signature or reason laid out over several lines, an internal placeholder, a category cut at the
 // wrong colon, two sources that share a file name, or a capacity printed as if it were exact would
 // each make a row read as something it is not.
-class ReportHygieneSpec extends Specification with AfterSpec {
+class ReportHygieneSpec extends Specification with cardinality.Tables with AfterSpec {
 
   def is = s2"""
     Method rows
@@ -98,7 +98,7 @@ class ReportHygieneSpec extends Specification with AfterSpec {
          |""".stripMargin
     )
     def countOf(name: String) = found.find(_.name == name).get.count
-    (countOf("g.Optic.iso") === Count.Finite(1)).and(countOf("g.Optic.unit") === Count.Finite(1))
+    counted(countOf)(1 -> "g.Optic.iso g.Optic.unit")
   }
 
   // A type the source itself named like a placeholder is quoted as that name, backquoted as written.

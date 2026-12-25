@@ -86,10 +86,7 @@ class PathTypesSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Paths.scala" -> text)
 
   private def count(name: String): Count =
-    rows.methods
-      .find(_.name == s"pt.$name")
-      .get
-      .count
+    rows.methods.find(_.name == s"pt.$name").get.count
 
   // `Q`'s inherited `get: Y` is `(B, B)` as `Q` sees it: `other` has `get._1` or `get._2`, 2.
   // `OG.T` is `BaseG[Boolean]`'s alias at `Boolean`: `Boolean => Boolean`, 4.

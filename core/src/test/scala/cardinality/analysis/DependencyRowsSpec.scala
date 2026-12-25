@@ -20,7 +20,7 @@ import org.specs2.execute.Result
   * Where the module can be read without the dependency, its rows refuse or read otherwise, and the
   * examples say so: the numbers below are the dependency's.
   */
-class DependencyRowsSpec extends Specification {
+class DependencyRowsSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
     A Scala 3 dependency
@@ -37,9 +37,7 @@ class DependencyRowsSpec extends Specification {
       javaHidden
     )}
       nothing of it is read without it                                $javaAlone
-      `Object` is `Any`; a wildcard is read, a raw type is not        ${Pending.knownLoss(
-      javaSignatures
-    )}
+      `Object` is `Any`; a wildcard is read, a raw type is not ${Pending.knownLoss(javaSignatures)}
     A Scala 2 dependency
       a class of it has a count where the module alone refuses        ${Pending.knownLoss(scala2)}
       a sealed class with a child the pickle does not declare refuses $scala2Sealed
@@ -54,18 +52,12 @@ class DependencyRowsSpec extends Specification {
   private def counts(report: Report): Map[String, Count] =
     report.methods.map(entry => entry.name -> entry.count).toMap
 
-  private def refused(count: Count, reason: String): Result =
-    count must beLike { case Count.Unresolved(reasons) => reasons.mkString must contain(reason) }
-
   // Refused, and for another reason than the module read without the dependency is: a refusal that
   // is the dependency's, whatever the front end words it as.
   private def refusedThrough(read: Count, alone: Count): Result =
     (read must beAnInstanceOf[Count.Unresolved])
       .and(alone must beAnInstanceOf[Count.Unresolved])
       .and(read !== alone)
-
-  private def each(found: Map[String, Count], expected: Count)(names: String*): Result =
-    names.map(name => found(name) === expected).reduce(_ and _)
 
   // tastyfixtures/Fixtures.scala, the Scala 3 dependency's source.
   private lazy val fixtureSource: String = {
@@ -79,8 +71,7 @@ class DependencyRowsSpec extends Specification {
     Files.readString(file)
   }
 
-  private val usesScala3 = "t/T.scala" ->
-    """package t
+  private val usesScala3 = "t/T.scala" -> """package t
       |import tastyfixtures.*
       |def endo(e: Endo[Boolean], b: Boolean): Boolean = ???
       |def pair(p: Pair): Boolean = ???
@@ -122,11 +113,15 @@ class DependencyRowsSpec extends Specification {
         }).setMessage(s"$name: ${classes(name)} through classes, ${source(name)} through source")
       }
       .reduce(_ and _)
-      .and(each(classes, Count.Finite(16))("t.pair", "t.mkPair", "t.light"))
-      .and(classes("t.suit") === Count.Finite(4))
-      .and(classes("t.flag") === Count.Finite(2))
-      .and(each(classes, Count.Finite(256))("t.endo", "t.show"))
-      .and(classes("t.built") === Count.Finite(BigInt(2).pow(32)))
+      .and(
+        counted(classes)(
+          16 -> "t.pair t.mkPair t.light",
+          4 -> "t.suit",
+          2 -> "t.flag",
+          256 -> "t.endo t.show",
+          BigInt(2).pow(32) -> "t.built"
+        )
+      )
       .and(classes("t.fed") !== classes("t.built"))
   }
 
@@ -134,11 +129,10 @@ class DependencyRowsSpec extends Specification {
   // declared anywhere the analysis reads: an unsupplied declaration, `?` (v1.md §2), worded by the
   // package the classpath does not hold.
   def supplied =
-    List("endo", "pair", "mkPair", "light", "suit", "flag", "show", "built", "fed")
-      .map(name =>
-        refused(counts(alone)(s"t.$name"), "a member the classpath does not hold: tastyfixtures")
-      )
-      .reduce(_ and _)
+    counted(counts(alone))(
+      "a member the classpath does not hold: tastyfixtures" -> "t.endo t.pair t.mkPair t.light",
+      "a member the classpath does not hold: tastyfixtures" -> "t.suit t.flag t.show t.built t.fed"
+    )
 
   // A dependency is environment: the rows are the module's own, as read without it.
   def noRows =
@@ -158,8 +152,8 @@ class DependencyRowsSpec extends Specification {
   // may type `b` as one, and `Sub.f` spells the call site's code, so `onParam` is refused, naming
   // it. Nothing overrides `Plain.g`, and `Plain()` is one value: `onPlain` is an Int from an Int,
   // (2^32)^(2^32) = 2^(32 · 2^32).
-  def inlineOverride = {
-    val found = counts(
+  def inlineOverride = counted(
+    counts(
       Compiled.reportOver(
         Nil,
         Compiled.dependency(
@@ -171,18 +165,17 @@ class DependencyRowsSpec extends Specification {
             |class Plain { def g(x: Int): Int = x }
             |""".stripMargin
         ),
-        "m/M.scala" ->
-          """package m
+        "m/M.scala" -> """package m
             |object M {
             |  inline def onParam(b: dep.Base, x: Int): Int = b.f(x)
             |  inline def onPlain(b: dep.Plain, x: Int): Int = b.g(x)
             |}""".stripMargin
       )
     )
-    refused(found("m.M.onParam"), "dep.Sub.f").and(
-      found("m.M.onPlain") === Count.Symbolic(NaturalSyntax.pow(2, 32 * BigInt(2).pow(32)))
-    )
-  }
+  )(
+    "dep.Sub.f" -> "m.M.onParam",
+    Count.Symbolic(NaturalSyntax.pow(2, 32 * BigInt(2).pow(32))) -> "m.M.onPlain"
+  )
 
   // Holds is Pair × Light × Suit: 4 · 4 · 2 = 32 stored values, through the classes as through the
   // source.
@@ -198,8 +191,7 @@ class DependencyRowsSpec extends Specification {
       .and(holds(throughSource) === holds(throughClasses))
   }
 
-  private val usesJava = "j/J.scala" ->
-    """package j
+  private val usesJava = "j/J.scala" -> """package j
       |import javafixtures.*
       |def coin(c: Coin): Boolean = ???
       |def pickCoin(b: Boolean): Coin = ???
@@ -228,15 +220,14 @@ class DependencyRowsSpec extends Specification {
   // DEFAULT, of its own type, is a member of the companion and no third constant (8 otherwise). Op's
   // constants have bodies and are still two; Box.Size is a nested enum of two.
   def javaEnum =
-    each(throughJava, Count.Finite(4))("j.coin", "j.pickCoin", "j.op", "j.size")
+    counted(throughJava)(4 -> "j.coin j.pickCoin j.op j.size")
 
   // Toggle has no state: a value is the record of its abstract `flip`, a Boolean => Boolean, 4
   // behaviors, and 2^4 = 16 predicates on one. Its default `same` nothing overrides, so it is
   // concrete code over flip (the closed world); its static `identity` and its constant LIMIT are
   // the companion's, no members of the record (LIMIT in it would make 4 · 2^32).
   def javaInterface =
-    (throughJava("j.mkToggle") === Count.Finite(4))
-      .and(throughJava("j.toggle") === Count.Finite(16))
+    counted(throughJava)(4 -> "j.mkToggle", 16 -> "j.toggle")
 
   // A Java class's constructor sets state the class files do not tie to its parameters (Box and its
   // subclass Shape), a final class's field is set by a constructor body that is not read (Point),
@@ -246,8 +237,7 @@ class DependencyRowsSpec extends Specification {
     List("j.point", "j.box", "j.shape", "j.choice", "j.mkChoice")
       .map(name => refusedThrough(throughJava(name), aloneJava(name)))
       .reduce(_ and _)
-      .and(refused(throughJava("j.box"), "hidden constructor state"))
-      .and(refused(throughJava("j.shape"), "hidden constructor state"))
+      .and(counted(throughJava)("hidden constructor state" -> "j.box j.shape"))
 
   // Every row of the Java module refuses without the dependency, for the package it cannot name (an
   // unsupplied declaration, `?`): none of the counts above is the module's own.
@@ -266,9 +256,10 @@ class DependencyRowsSpec extends Specification {
   // bounded wildcard, which the reading then refuses by name; Raw's `List` has no argument to read,
   // and refuses for the signature, not for a class it cannot name.
   def javaSignatures =
-    each(throughJava, Count.Countable)("j.mkAny", "j.useAny")
-      .and(refused(throughJava("j.useWild"), "wildcard"))
-      .and(refusedThrough(throughJava("j.useRaw"), aloneJava("j.useRaw")))
+    counted(throughJava)(
+      Count.Countable -> "j.mkAny j.useAny",
+      "wildcard" -> "j.useWild"
+    ).and(refusedThrough(throughJava("j.useRaw"), aloneJava("j.useRaw")))
 
   // scalameta's `io_2.13` and `common2_2.13`, compiled by Scala 2.
   private val scala2Jars = List(
@@ -276,8 +267,7 @@ class DependencyRowsSpec extends Specification {
     Programs.jarOf(classOf[scala.meta.internal.SingletonReference[?]])
   )
 
-  private val usesScala2 = "s/S.scala" ->
-    """package s
+  private val usesScala2 = "s/S.scala" -> """package s
       |import scala.meta.io.*
       |import scala.meta.internal.io.*
       |def path(a: AbsolutePath): Boolean = ???
@@ -293,15 +283,9 @@ class DependencyRowsSpec extends Specification {
   // `OutputStreamIO[Boolean]` is the record of its one abstract `write`, whose result is Unit: one
   // value, so one way to build it and 2^1 predicates on it. Dropping a Classpath is one body, `()`,
   // with or without its declaration: an unsupplied wildcard rebinds no `Unit` (register D37).
-  def scala2 = {
-    val unsupplied = aloneScala2
-    (throughScala2("s.mkOut") === Count.Finite(1))
-      .and(throughScala2("s.out") === Count.Finite(2))
-      .and(throughScala2("s.drop") === Count.Finite(1))
-      .and(unsupplied("s.drop") === Count.Finite(1))
-      .and(refused(unsupplied("s.mkOut"), "a member the classpath does not hold"))
-      .and(refused(unsupplied("s.out"), "a member the classpath does not hold"))
-  }
+  def scala2 = counted(throughScala2)(1 -> "s.mkOut s.drop", 2 -> "s.out").and(
+    counted(aloneScala2)(1 -> "s.drop", "a member the classpath does not hold" -> "s.mkOut s.out")
+  )
 
   // `AbsolutePath` is a sealed case class whose one child is anonymous (`new AbsolutePath(p) {}`),
   // which the pickle records as a local child no declaration stands for: read as a sealed family
@@ -363,11 +347,10 @@ class DependencyRowsSpec extends Specification {
   // `java.sql.ClientInfoStatus` is a Java enum of four constants: 2^4 = 16 predicates. `java.awt`'s
   // `List` (java.desktop) is its rooted declaration, a class whose state is not read, never a member
   // the classpath does not hold.
-  def jdkModule = {
-    val read = counts(Compiled.reportOver(Nil, jdkUse))
-    (read("j.status") === Count.Finite(16))
-      .and(refused(read("j.A.list"), "hidden constructor state: java.awt.List"))
-  }
+  def jdkModule = counted(counts(Compiled.reportOver(Nil, jdkUse)))(
+    16 -> "j.status",
+    "hidden constructor state: java.awt.List" -> "j.A.list"
+  )
 
   private val jdkUse = "j/J.scala" ->
     ("package j\nimport java.sql.*\ndef status(s: ClientInfoStatus): Boolean = ???\n" +

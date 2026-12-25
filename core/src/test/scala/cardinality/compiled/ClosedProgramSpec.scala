@@ -10,7 +10,7 @@ import tastyquery.Symbols.*
   * world"). Each fixture is compiled by scalac, and each answer is derived in the comment beside it
   * from the classes the program holds.
   */
-class ClosedProgramSpec extends Specification {
+class ClosedProgramSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
     A class is final
@@ -276,18 +276,20 @@ class ClosedProgramSpec extends Specification {
     def unnamed(name: String) = p.closed.subclasses(p.cls(name)).unnamed.map(_.name)
     (p.isFinal(names*) === List(false, true, true, false, false))
       .and(p.subclasses("javafixtures.Lone") === (Set(), true))
-      .and(unnamed("javafixtures.Lone") === List("javafixtures/Lone$1"))
+      .and(
+        table(unnamed)(
+          List("javafixtures/Lone$1") -> "javafixtures.Lone",
+          List("javafixtures/Gen$1") -> "javafixtures.Gen",
+          List("javafixtures/Stray$1Local") -> "javafixtures.Dial"
+        )
+      )
       .and(p.overriding("javafixtures.Lone", "javafixtures.Lone", "on") === Overriding.Supplied)
       .and(p.overriding("javafixtures.Solo", "javafixtures.Solo", "on") === Overriding.No)
       .and(p.overriding("javafixtures.Toggle", "javafixtures.Toggle", "same") === Overriding.No)
       .and(p.subclasses("javafixtures.Box") === (Set("Shape"), true))
       .and(p.subclasses("javafixtures.Choice") === (Set("Yes", "No"), true))
-      .and(unnamed("javafixtures.Gen") === List("javafixtures/Gen$1"))
       .and(p.overriding("javafixtures.Gen", "javafixtures.Gen", "off") === Overriding.Supplied)
-      .and(unnamed("javafixtures.Dial") === List("javafixtures/Stray$1Local"))
-      .and(
-        p.overriding("javafixtures.Dial", "javafixtures.Dial", "same") === Overriding.Unknown
-      )
+      .and(p.overriding("javafixtures.Dial", "javafixtures.Dial", "same") === Overriding.Unknown)
       .and(
         p.overriding(
           "javafixtures.Wid$Impl",

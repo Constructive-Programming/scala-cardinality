@@ -5,7 +5,7 @@ import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 import org.specs2.execute.Result
 
-class GroundTypesSpec extends Specification {
+class GroundTypesSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
   import Natural.apply as N
   import NaturalSyntax.pow
@@ -54,17 +54,7 @@ class GroundTypesSpec extends Specification {
       repeated atoms are eliminated by length                      $repeatedAtoms
   """
 
-  private def inputs(sources: (String, String)*): List[cardinality.Compiled.Input] =
-    cardinality.Compiled.inputs(sources*)
-
-  private def all(sources: (String, String)*) = cardinality.Compiled.analyze(inputs(sources*))
-
-  private def count(code: String, name: String = "f"): Count =
-    all("Example.scala" -> code).find(_.name == name).get.count
-
-  private def unresolvedOn(c: Count, text: String): Result =
-    c must beLike { case Count.Unresolved(rs) => rs.exists(_.contains(text)) must beTrue }
-
+  private def count(code: String): Count = count(code, "f")
   private val two32 = BigInt(2).pow(32)
   private val two37 = BigInt(2).pow(37)
 
@@ -77,13 +67,14 @@ class GroundTypesSpec extends Specification {
     count("def f[A](n: Int, a: A, b: A): A = a") === Count.Symbolic(pow(2, pow(2, 32)))
 
   def literals =
-    (count("def f: Int = 0") === Count.Finite(two32))
-      .and(count("def f: Int = 0").render === "2^32")
-      .and(count("def f: Long = 0") === Count.Finite(BigInt(2).pow(64)))
-      .and(count("def f: Char = 'a'") === Count.Finite(65536))
-      .and(count("def f: Short = 0") === Count.Finite(65536))
-      .and(count("def f: Byte = 0") === Count.Finite(256))
-      .and(count("def f: (Int, Int) = (0, 0)") === Count.Finite(BigInt(2).pow(64)))
+    bySource(count)(
+      two32 -> "def f: Int = 0",
+      BigInt(2).pow(64) -> "def f: Long = 0",
+      65536 -> "def f: Char = 'a'",
+      65536 -> "def f: Short = 0",
+      256 -> "def f: Byte = 0",
+      BigInt(2).pow(64) -> "def f: (Int, Int) = (0, 0)"
+    ).and(count("def f: Int = 0").render === "2^32")
 
   def byteEndo = {
     val c = count("def f(b: Byte): Byte = b")
@@ -96,38 +87,36 @@ class GroundTypesSpec extends Specification {
   }
 
   def payloads =
-    (count("def f(o: Option[Int]): Int = 0") === Count.Symbolic(pow(2, N(two37 + 32))))
-      .and(
-        count("def f(x: Int): Option[Int] = None") === Count.Symbolic(pow(two32 + 1, pow(2, 32)))
-      )
-      .and(
-        count("def f(e: Either[Int, Boolean]): Boolean = true") ===
-          Count.Symbolic(pow(2, N(two32 + 2)))
-      )
+    bySource(count)(
+      Count.Symbolic(pow(2, N(two37 + 32))) -> "def f(o: Option[Int]): Int = 0",
+      Count.Symbolic(pow(two32 + 1, pow(2, 32))) -> "def f(x: Int): Option[Int] = None",
+      Count.Symbolic(pow(2, N(two32 + 2))) -> "def f(e: Either[Int, Boolean]): Boolean = true"
+    )
 
   def producers =
-    (count("def f[A](g: Int => A): A = g(0)") === Count.Finite(two32))
-      .and(count("def f[A](g: Int => A, x: Int): A = g(x)") === Count.Symbolic(pow(2, pow(2, 37))))
-      .and(
-        count("def f[A](g: Int => A, h: Int => A): A = g(0)") === Count.Finite(BigInt(2).pow(33))
-      )
-      .and(
-        count("def f[A](x: Int, g: Int => A, a: A): A = a") ===
-          Count.Symbolic(pow(two32 + 1, pow(2, 32)))
-      )
+    bySource(count)(
+      two32 -> "def f[A](g: Int => A): A = g(0)",
+      Count.Symbolic(pow(2, pow(2, 37))) -> "def f[A](g: Int => A, x: Int): A = g(x)",
+      BigInt(2).pow(33) -> "def f[A](g: Int => A, h: Int => A): A = g(0)",
+      Count.Symbolic(pow(two32 + 1, pow(2, 32))) -> "def f[A](x: Int, g: Int => A, a: A): A = a"
+    )
 
   def degenerate =
-    (count("def f[A](n: Int, a: A): A = a") === Count.Finite(1))
-      .and(count("def f[A](n: Int): A = ???") === Count.Finite(0))
-      .and(count("def f(n: Int): Unit = ()") === Count.Finite(1))
-      .and(count("def f(n: Int, z: Nothing): Int = n") === Count.Finite(1))
+    bySource(count)(
+      1 -> "def f[A](n: Int, a: A): A = a",
+      0 -> "def f[A](n: Int): A = ???",
+      1 -> "def f(n: Int): Unit = ()",
+      1 -> "def f(n: Int, z: Nothing): Int = n"
+    )
 
   // `step` iterated on `a` is μX. 1 + X, ω, chosen anew for every Int the body cases on:
   // ω^(2^32), the ωⁿ tier. With the Int an argument of `step`, each lap has 2^32 choices,
   // μX. 1 + 2^32·X: its iterates finite, ω.
   def atomCycle =
-    (count("def f[A](x: Int, step: A => A, a: A): A = a") === Count.Power)
-      .and(count("def f[A](step: (A, Int) => A, a: A): A = a") === Count.Countable)
+    bySource(count)(
+      Count.Power -> "def f[A](x: Int, step: A => A, a: A): A = a",
+      Count.Countable -> "def f[A](step: (A, Int) => A, a: A): A = a"
+    )
 
   def orderInvariant = {
     val a = count("def f(x: Int, b: Byte): Int = x")
@@ -136,82 +125,98 @@ class GroundTypesSpec extends Specification {
   }
 
   def receiver =
-    (count(
-      "case class Span(start: Int, end: Int) { def width: Int = end - start }",
-      "Span.width"
-    ) ===
-      Count.Symbolic(pow(2, pow(2, 69))))
-      .and(
-        count("abstract class Env { val n: Int; def pick(): Int = n }", "Env.pick") ===
-          Count.Symbolic(pow(2, pow(2, 37)))
-      )
+    bySources(count)(
+      Count.Symbolic(
+        pow(2, pow(2, 69))
+      ) -> "Span.width" -> "case class Span(start: Int, end: Int) { def width: Int = end - start }",
+      Count.Symbolic(
+        pow(2, pow(2, 37))
+      ) -> "Env.pick" -> "abstract class Env { val n: Int; def pick(): Int = n }"
+    )
 
   def wider =
-    (count("def f(x: Short, y: Short): Short = x") === Count.Symbolic(pow(2, pow(2, 36))))
-      .and(count("def f(x: Long): Boolean = true") === Count.Symbolic(pow(2, pow(2, 64))))
+    bySource(count)(
+      Count.Symbolic(pow(2, pow(2, 36))) -> "def f(x: Short, y: Short): Short = x",
+      Count.Symbolic(pow(2, pow(2, 64))) -> "def f(x: Long): Boolean = true"
+    )
 
   def floats = {
     // binary32 has 2^24 − 2 NaN patterns, binary64 2^53 − 2; `equals` makes each set one value.
     val float = two32 - BigInt(2).pow(24) + 3
-    (count("def f: Float = 0f") === Count.Finite(BigInt("4278190083")))
-      .and(float === BigInt("4278190083"))
-      .and(count("def f: Double = 0.0") === Count.Finite(BigInt("18437736874454810627")))
-      .and(count("def f(x: Float): Boolean = true") === Count.Symbolic(pow(2, N(float))))
+    bySource(count)(
+      BigInt("4278190083") -> "def f: Float = 0f",
+      BigInt("18437736874454810627") -> "def f: Double = 0.0",
+      Count.Symbolic(pow(2, N(float))) -> "def f(x: Float): Boolean = true"
+    ).and(float === BigInt("4278190083"))
   }
 
   // A String is one of countably many literals, ω. A String of a String is (ω)^ω = ε₀; of a Byte,
   // ω^256, the ωⁿ tier.
   def stringGoal =
-    (count("def f: String = \"\"") === Count.Countable)
-      .and(count("def f(s: String): String = s") === Count.Epsilon)
-      .and(count("def f(b: Byte): String = \"\"") === Count.Power)
+    bySource(count)(
+      Count.Countable -> "def f: String = \"\"",
+      Count.Epsilon -> "def f(s: String): String = s",
+      Count.Power -> "def f(b: Byte): String = \"\""
+    )
 
   def stringSplit =
-    (count("def f[A](s: String, a: A): A = a") === Count.Finite(1))
-      .and(count("def f[A](s: String): A = ???") === Count.Finite(0))
-      .and(count("def f(s: String): Unit = ()") === Count.Finite(1))
-      .and(count("def f(s: String, z: Nothing): String = s") === Count.Finite(1))
-      .and(count("def f[A](s: String, a: A, b: A): A = a") === Count.Countable)
-      .and(count("def f(s: String): Boolean = true") === Count.Countable)
-      .and(count("def f[A](s: String, g: String => A): A = g(s)") === Count.Epsilon)
+    bySource(count)(
+      1 -> "def f[A](s: String, a: A): A = a",
+      0 -> "def f[A](s: String): A = ???",
+      1 -> "def f(s: String): Unit = ()",
+      1 -> "def f(s: String, z: Nothing): String = s",
+      Count.Countable -> "def f[A](s: String, a: A, b: A): A = a",
+      Count.Countable -> "def f(s: String): Boolean = true",
+      Count.Epsilon -> "def f[A](s: String, g: String => A): A = g(s)"
+    )
 
   // `Predef.String` is relative to the root import of `scala.Predef`: a top-level package `Predef`
   // outside the sources would outrank it (Scala 3.9.0 fixture), but none is assumed (the
   // never-shadowed assumption), so it is the builtin like the fully qualified spellings: a alone.
   def qualified =
-    (count("def f(x: scala.Int): Int = x") === count("def f(x: Int): Int = x"))
-      .and(count("def f[A](x: java.lang.String, a: A, b: A): A = a") === Count.Countable)
-      .and(count("def f[A](x: Predef.String, a: A): A = a") === Count.Finite(1))
-      .and(count("def f[A](x: scala.Predef.String, a: A): A = a") === Count.Finite(1))
+    bySource(count)(
+      count("def f(x: Int): Int = x") -> "def f(x: scala.Int): Int = x",
+      Count.Countable -> "def f[A](x: java.lang.String, a: A, b: A): A = a",
+      1 -> "def f[A](x: Predef.String, a: A): A = a",
+      1 -> "def f[A](x: scala.Predef.String, a: A): A = a"
+    )
 
   def closedBooleans =
-    (count("def f(g: Boolean => Boolean): Boolean = g(true)") === Count.Finite(16))
-      .and(count("def f(g: Boolean => Boolean, x: Boolean): Boolean = x") === Count.Finite(256))
-      .and(count("def f(g: Boolean => Boolean): Boolean => Boolean = g") === Count.Finite(256))
-      .and(count("def f[A](g: Boolean => Boolean, a: A, b: A): A = a") === Count.Finite(16))
-      .and(count("def f[A](g: Unit => Unit, a: A, b: A): A = a") === Count.Finite(2))
+    bySource(count)(
+      16 -> "def f(g: Boolean => Boolean): Boolean = g(true)",
+      256 -> "def f(g: Boolean => Boolean, x: Boolean): Boolean = x",
+      256 -> "def f(g: Boolean => Boolean): Boolean => Boolean = g",
+      16 -> "def f[A](g: Boolean => Boolean, a: A, b: A): A = a",
+      2 -> "def f[A](g: Unit => Unit, a: A, b: A): A = a"
+    )
 
   def nullaryDeclared =
     // No producer of B: 0, as for the reviewed CanGet.get, not an elimination reason.
-    (count("trait V[B] { def head: B; def length: Int }", "V.head") === Count.Finite(0))
-      .and(
-        count("trait V { def n: Int; def pick: Int }", "V.pick") === Count.Symbolic(
-          pow(2, pow(2, 37))
-        )
-      )
+    bySources(count)(
+      0 -> "V.head" -> "trait V[B] { def head: B; def length: Int }",
+      Count.Symbolic(
+        pow(2, pow(2, 37))
+      ) -> "V.pick" -> "trait V { def n: Int; def pick: Int }"
+    )
 
   def closedInfinite =
-    (count("def f(p: String => Boolean): Boolean = p(\"\")") === Count.Countable)
-      .and(count("def f[A](p: String => Boolean, a: A): A = a") === Count.Finite(1))
+    bySource(count)(
+      Count.Countable -> "def f(p: String => Boolean): Boolean = p(\"\")",
+      1 -> "def f[A](p: String => Boolean, a: A): A = a"
+    )
 
   def emptyClosed =
-    (count("def f(g: Int => Nothing): Int = 0") === Count.Finite(1))
-      .and(count("def f[A](g: Int => Nothing): A = ???") === Count.Finite(1))
+    bySource(count)(
+      1 -> "def f(g: Int => Nothing): Int = 0",
+      1 -> "def f[A](g: Int => Nothing): A = ???"
+    )
 
   def closedRepeated =
-    (count("def f(xs: Int*): Int = 0") === Count.Countable)
-      .and(count("def f[A](xs: Int*)(a: A): A = a") === Count.Finite(1))
-      .and(count("def f(xs: Boolean*): Boolean = true") === Count.Countable)
+    bySource(count)(
+      Count.Countable -> "def f(xs: Int*): Int = 0",
+      1 -> "def f[A](xs: Int*)(a: A): A = a",
+      Count.Countable -> "def f(xs: Boolean*): Boolean = true"
+    )
 
   // Scala's function types take no repeated parameter (scalac stops at the `*`, and reads on as
   // `Int => A`): the fixture is read as written. Read so, g is a function of a list of Ints: one
@@ -228,7 +233,7 @@ class GroundTypesSpec extends Specification {
     def pkg(name: String) =
       s"package $name\nfinal case class Inner(b: Byte)\nfinal case class Outer(x: Long, i: Inner)\n" +
         "final case class C(n: String)\nfinal case class O(id: Long, c: C)"
-    val rows = all("a.scala" -> pkg("ka"), "b.scala" -> pkg("kb"))
+    val rows = cardinality.Compiled.analyze(inputs("a.scala" -> pkg("ka"), "b.scala" -> pkg("kb")))
     // |Long|·|Inner| = 2^64 · 2^8, not 2^64 · (2^8)^(2^8). |Long|·|C| is 2^64·ω; the row reads the
     // infinite position through the estimate, which gives `Long` its capacity, the bound ≤2^64
     // (v1.md §2): it prints ≤2^64·ω.
@@ -260,38 +265,30 @@ class GroundTypesSpec extends Specification {
   // `size[A]: F[A] => Long`, and the one built from the supplied `s` is a Long of `s.size(fa)`,
   // (2^64)^(2^64) = 2^(2^70).
   def mixed =
-    (count("case class M[A](p: (A, Int))", "M.<init>") === Count.Finite(BigInt(2).pow(32)))
-      .and(count("case class C[A](p: (A, Boolean), y: A)", "C.<init>") === Count.Finite(8))
-      .and(count("case class D[A](f: A => Boolean)", "D.<init>") === Count.Finite(4))
-      .and(
-        unresolvedOn(
-          count("case class E[A](e: Either[A, Boolean])", "E.<init>"),
-          "constructor position mixes type parameters with transparent ground values: e"
-        )
-      )
-      .and(count("case class I[A](l: List[(A, Int)])", "I.<init>").render === "ω")
+    bySources(count)(
+      BigInt(2).pow(32) -> "M.<init>" -> "case class M[A](p: (A, Int))",
+      8 -> "C.<init>" -> "case class C[A](p: (A, Boolean), y: A)",
+      4 -> "D.<init>" -> "case class D[A](f: A => Boolean)",
+      "constructor position mixes type parameters with transparent ground values: e" ->
+        "E.<init>" -> "case class E[A](e: Either[A, Boolean])",
+      1 -> "N.<init>" -> "case class N[A](l: List[(A, Nothing)])",
+      Count.Symbolic(
+        pow(2, pow(2, N(70)))
+      ) -> "S.<init>" ->
+        "trait Sz[F[_]] { def size[A](fa: F[A]): Long }\ncase class S[F[_]](s: Sz[F])"
+    ).and(count("case class I[A](l: List[(A, Int)])", "I.<init>").render === "ω")
       .and(count("case class L[A](l: List[(A, Boolean)])", "L.<init>").render === "ω")
-      .and(count("case class N[A](l: List[(A, Nothing)])", "N.<init>") === Count.Finite(1))
-      .and(
-        count(
-          "trait Sz[F[_]] { def size[A](fa: F[A]): Long }\ncase class S[F[_]](s: Sz[F])",
-          "S.<init>"
-        ) === Count.Symbolic(pow(2, pow(2, N(70))))
-      )
 
   // `g(a)` is eliminated once by its literals (capabilities C10): an Int-valued function of one Int,
   // (2^32)^(2^32) = 2^(2^37). With `h: Int => A` the arguments of `g` include `h(n)` for every
   // literal `n`, an argument space this does not enumerate. A String result splits into countably
   // many literals, and a String of one String is (ω)^ω = ε₀.
   def groundCallable =
-    (count("def f[A](g: A => Int, a: A): Int = g(a)") === Count.Symbolic(pow(2, pow(2, 37))))
-      .and(
-        unresolvedOn(
-          count("def f[A](g: A => Int, h: Int => A, a: A): Int = g(a)"),
-          "sum elimination over an argument space not enumerated: g"
-        )
-      )
-      .and(count("def f[A](a: A, h: A => String): String = h(a)") === Count.Epsilon)
+    bySource(count)(
+      Count.Symbolic(pow(2, pow(2, 37))) -> "def f[A](g: A => Int, a: A): Int = g(a)",
+      "sum elimination over an argument space not enumerated: g" -> "def f[A](g: A => Int, h: Int => A, a: A): Int = g(a)",
+      Count.Epsilon -> "def f[A](a: A, h: A => String): String = h(a)"
+    )
 
   def closedCallable =
     // Finite — the functionals of (g, x) — never the ω a producer cycle would claim.
@@ -302,7 +299,7 @@ class GroundTypesSpec extends Specification {
   // unsupplied declaration, v1.md §2), worded by the package the classpath does not hold; a given
   // selector brings the given instance `""` (a fixed value, no input) and no type name.
   def exported =
-    unresolvedOn(
+    refused(
       count(
         "export foo.Int\ndef f(x: Int): Int = x" + cardinality.Compiled.withheld(
           "package foo\nclass Int"
@@ -319,17 +316,16 @@ class GroundTypesSpec extends Specification {
       )
 
   def sourceShadow =
-    (count("type Int = Unit\ndef f(x: Int): Int = x") === Count.Finite(1))
-      .and(
-        count("object H { type Int = Boolean }\nimport H.Int\ndef f(x: Int): Int = x") === Count
-          .Finite(4)
-      )
+    bySource(count)(
+      1 -> "type Int = Unit\ndef f(x: Int): Int = x",
+      4 -> "object H { type Int = Boolean }\nimport H.Int\ndef f(x: Int): Int = x"
+    )
 
   // `x: 3` is the constant 3, which a body writes anyway: every Int on a one-point domain (2^32).
   def literalType = count("def f(x: 3): Int = x") === Count.Finite(two32)
 
   def higherOrder =
-    unresolvedOn(
+    refused(
       count("def f[A](h: (Int => A) => A): A = ???"),
       "Higher-order application is unsupported"
     )
@@ -338,7 +334,9 @@ class GroundTypesSpec extends Specification {
   // c(n) = ω. The method is a choice for every length: Π_n c(n) = ω^ω = ε₀. `xs: A*` into an
   // Int: every length has 2^32 Int constants, so c(0) ≥ 2 and c(1) ≥ 2: (2^32)^ω = ω.
   def repeatedAtoms =
-    (count("def f[A](x: A)(fs: (A => A)*): A = x") === Count.Epsilon)
-      .and(count("def f[A](xs: A*): Int = 0") === Count.Countable)
+    bySource(count)(
+      Count.Epsilon -> "def f[A](x: A)(fs: (A => A)*): A = x",
+      Count.Countable -> "def f[A](xs: A*): Int = 0"
+    )
 
 }

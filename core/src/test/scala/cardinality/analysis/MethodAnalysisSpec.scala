@@ -33,9 +33,7 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       stop type-resolution cycles with an unresolved diagnostic   ${Pending.rejectedFixture(
       recursive
     )}
-      do not project a second constructor parameter list          ${Pending.knownLoss(
-      hiddenField
-    )}
+      do not project a second constructor parameter list ${Pending.knownLoss(hiddenField)}
       do not construct through a private constructor              $privateConstructor
       read an abstract case class as the record of its members    $abstractCase
       count a module's concrete producers as no implementation    $concreteProducers
@@ -64,9 +62,6 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
       read a top-level private type from a sibling file           $filePrivateType
       read a package-private product from a sibling file          $packagePrivateProduct
   """
-
-  private def entry(code: String, name: String): Report.Entry =
-    cardinality.Compiled.analyze(inputs("Example.scala" -> code)).find(_.name == name).get
 
   def choose =
     entry("def choose[A](x: A, y: A): A = x", "choose").count === Count.Finite(2)
@@ -173,17 +168,14 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
   // parameters (1), and its declared `value` has no `A` to delegate to (0). A Holder is no product
   // of constructor fields (it has none) but the record of its abstract member: extract reads
   // h.value, its one A — 1.
-  def abstractCase = {
-    val found = cardinality.Compiled.counts(
+  def abstractCase = counted(
+    cardinality.Compiled.counts(
       inputs(
         "Example.scala" ->
           "abstract case class Holder[A]() { val value: A }\ndef extract[A](h: Holder[A]): A = h.value"
       )
     )
-    (found("extract") === Count.Finite(1))
-      .and(found("Holder.<init>") === Count.Finite(1))
-      .and(found("Holder.value") === Count.Finite(0))
-  }
+  )(1 -> "extract Holder.<init>", 0 -> "Holder.value")
 
   def declaredSlot =
     // `seed` is not implemented here: the caller supplies it, so it is a value this scope has.
@@ -496,10 +488,8 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
     // `import optics.Optic.*` — the shape eo's sources lean on — opens the companion's own
     // members: the nested case class reads through the wildcard's full path.
     val source = inputs(
-      "Optic.scala" ->
-        "package example\nobject Optic { case class Lens[A](focus: A) }",
-      "Use.scala" ->
-        "package other\nimport example.Optic.*\ndef id[A](l: Lens[A]): A = l.focus"
+      "Optic.scala" -> "package example\nobject Optic { case class Lens[A](focus: A) }",
+      "Use.scala" -> "package other\nimport example.Optic.*\ndef id[A](l: Lens[A]): A = l.focus"
     )
     cardinality.Compiled.counts(source)("other.id") === Count.Finite(1)
   }

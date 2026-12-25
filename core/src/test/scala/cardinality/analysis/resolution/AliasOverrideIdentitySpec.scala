@@ -1,10 +1,11 @@
 package cardinality.analysis.resolution
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
-class AliasOverrideIdentitySpec extends Specification {
+class AliasOverrideIdentitySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -23,38 +24,21 @@ class AliasOverrideIdentitySpec extends Specification {
       permits nested applications of the same nonrecursive alias        $nested
       keeps a nearer source alias distinct from an outer binder         $nearerAlias
     Conservative boundaries
-      guards recursive alias expansion                                 ${Pending.rejectedFixture(
-      recursive
-    )}
-      guards mutually recursive aliases                                ${Pending.rejectedFixture(
-      mutual
-    )}
-      guards opaque aliases                                            ${Pending.rejectedFixture(
-      opaque
-    )}
+      guards recursive alias expansion ${Pending.rejectedFixture(recursive)}
+      guards mutually recursive aliases ${Pending.rejectedFixture(mutual)}
+      guards opaque aliases ${Pending.rejectedFixture(opaque)}
       keys abstract type members as the receiver's                     $abstractMember
       a higher-kinded alias's expansion is an overload, not an override $higherKinded
       a type-lambda alias expands to the parameter it overrides         $lambda
       a bounded alias parameter expands to the parameter it overrides   $bounded
-      guards incorrect alias arity                                     ${Pending.rejectedFixture(
-      arity
-    )}
-      guards imported names in the alias declaration scope              ${Pending.knownLoss(
-      imported
-    )}
-      guards nearer imports shadowing an outer binder                   ${Pending.rejectedFixture(
-      nearerImport
-    )}
+      guards incorrect alias arity ${Pending.rejectedFixture(arity)}
+      guards imported names in the alias declaration scope ${Pending.knownLoss(imported)}
+      guards nearer imports shadowing an outer binder ${Pending.rejectedFixture(nearerImport)}
   """
 
-  private def count(code: String, name: String = "Instance.get"): Count =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs("Aliases.scala" -> code))(name)
+  override protected def path = "Aliases.scala"
 
-  private def unresolved(code: String) =
-    count(code) must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("inherited override identity")) must beTrue
-    }
+  private def count(code: String): Count = count(code, "Instance.get")
 
   def closed =
     count("""
@@ -128,13 +112,16 @@ class AliasOverrideIdentitySpec extends Specification {
     """) === Count.Finite(1)
 
   def caller =
-    unresolved("""
+    refused(
+      count("""
       type Alias = Missing
       trait Base[A] { def get(a: Alias): A }
       abstract class Instance[Missing] extends Base[Missing] {
         def get(a: Missing): Missing = a
       }
-    """ + cardinality.Compiled.withheld("class Missing"))
+    """ + cardinality.Compiled.withheld("class Missing")),
+      "inherited override identity"
+    )
 
   def capability =
     count("""
@@ -151,26 +138,35 @@ class AliasOverrideIdentitySpec extends Specification {
     """) === Count.Finite(2)
 
   def recursive =
-    unresolved("""
+    refused(
+      count("""
       type Loop[A] = Loop[A]
       trait Base[A] { def get(a: Loop[A]): A }
       abstract class Instance[A] extends Base[A] { def get(a: A): A = a }
-    """)
+    """),
+      "inherited override identity"
+    )
 
   def mutual =
-    unresolved("""
+    refused(
+      count("""
       type First[A] = Second[A]
       type Second[A] = First[A]
       trait Base[A] { def get(a: First[A]): A }
       abstract class Instance[A] extends Base[A] { def get(a: A): A = a }
-    """)
+    """),
+      "inherited override identity"
+    )
 
   def opaque =
-    unresolved("""
+    refused(
+      count("""
       opaque type Hidden[A] = A
       trait Base[A] { def get(a: Hidden[A]): A }
       abstract class Instance[A] extends Base[A] { def get(a: A): A = a }
-    """)
+    """),
+      "inherited override identity"
+    )
 
   // An abstract member keys as the receiver's (members M2): fixed to A in Instance, `get(a:
   // Member)` is the override of `get(a: A)` — a, 1. (Left abstract, the two are distinct members
@@ -208,18 +204,24 @@ class AliasOverrideIdentitySpec extends Specification {
     """) === Count.Finite(1)
 
   def arity =
-    unresolved("""
+    refused(
+      count("""
       type Alias[A, B] = A
       trait Base[A] { def get(a: Alias[A]): A }
       abstract class Instance[A] extends Base[A] { def get(a: A): A = a }
-    """)
+    """),
+      "inherited override identity"
+    )
 
   def imported =
-    unresolved("""
+    refused(
+      count("""
       object Library { import external.Token; type Alias[A] = Token[A] }
       trait Base[A] { def get(a: Library.Alias[A]): A }
       abstract class Instance[A] extends Base[A] { def get(a: A): A = a }
-    """ + cardinality.Compiled.withheld("package external\nclass Token[A]"))
+    """ + cardinality.Compiled.withheld("package external\nclass Token[A]")),
+      "inherited override identity"
+    )
 
   def nested =
     count("""

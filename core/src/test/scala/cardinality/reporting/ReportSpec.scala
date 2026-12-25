@@ -12,7 +12,7 @@ import org.specs2.Specification
 // The definitions a source introduces and the report over them: what a reader sees, and what the
 // walk has to keep straight to make the numbers mean anything — nested definitions, enum cases
 // counted once, aliases that name a size without holding one.
-class ReportSpec extends Specification {
+class ReportSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
     Definitions
@@ -317,8 +317,7 @@ class ReportSpec extends Specification {
 
   def orders = {
     val report = cardinality.Compiled.report(
-      "Types.scala" ->
-        """|case class Huge(f: String => String)
+      "Types.scala" -> """|case class Huge(f: String => String)
            |case class Many(xs: List[Boolean])
            |case class Partial[A, B](a: A, b: Boolean)
            |case class Lossy(d: Double)
@@ -357,8 +356,7 @@ class ReportSpec extends Specification {
 
   def renders = {
     val report = cardinality.Compiled.report(
-      "Types.scala" ->
-        """|package p
+      "Types.scala" -> """|package p
            |sealed trait Shape
            |case class Dot(on: Boolean) extends Shape
            |case class Box[A](a: A) extends Shape
@@ -776,8 +774,7 @@ class ReportSpec extends Specification {
 
   def lazyRow = {
     val report = cardinality.Compiled.report(
-      "Timeline.scala" ->
-        "package p\nfinal class Timeline(head: Boolean, tail: => Timeline)",
+      "Timeline.scala" -> "package p\nfinal class Timeline(head: Boolean, tail: => Timeline)",
     )
     val rendered = report.render
     val table = rendered.linesIterator.toList

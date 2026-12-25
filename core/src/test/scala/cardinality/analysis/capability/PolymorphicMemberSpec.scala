@@ -1,6 +1,7 @@
 package cardinality.analysis.capability
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
@@ -8,7 +9,7 @@ import org.specs2.Specification
 // is valid Scala 3.9.0 (compiled with scalac: probes/b4/spec poly1–poly4, probes/b4fix/spec inl and
 // bounds, probes/b4fix2/spec aliases and paths). Each count is derived in the comment above its
 // check.
-class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refusals {
+class PolymorphicMemberSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -24,9 +25,7 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
       a tuple generator's domain is its product; a tuple parameter spreads $tupleGenerators
       a template alias is read at the record's own arguments       $templateAliases
       a path no binder reaches is an ordinary producer (PB0)        $monomorphicPaths
-      records of unrelated traits are distinct evidence             ${Pending.knownLoss(
-      unrelatedEvidence
-    )}
+      records of unrelated traits are distinct evidence ${Pending.knownLoss(unrelatedEvidence)}
     Instantiation at the goal (PB2–PB4)
       a binder the goal fixes counts 0 or 1                         $resultDetermined
       more than one instantiated term counts where nothing takes one $quotient
@@ -42,29 +41,23 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
       a record a receiver's method or a function returns keeps its polymorphic member $produced
     Deferred inline members (no term of a body that is not inline)
       one inhabited under every instantiation is dropped            $deferredInline
-      one whose type may be empty is refused                        ${Pending.knownLoss(
-      deferredInlineEmpty
-    )}
+      one whose type may be empty is refused ${Pending.knownLoss(deferredInlineEmpty)}
       an inline body calls the override of each expansion           $deferredInlineExpansion
   """
 
-  private def counts(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Poly.scala", code)))
+  override protected def path = "Poly.scala"
 
   // `get[M](a: A): A` is `A ⇒ A` whatever M is (bounded or not): a free endomap — a, get(a), … — ω.
-  def phantom = {
-    val found = counts("""package poly1
+  def phantom = counted(rows("""package poly1
       |trait Phantom[A] { def get[M](a: A): A }
       |trait BoundedPhantom[A] { def get[M <: AnyRef](a: A): A }
       |object U {
       |  def f[A](a: A, p: Phantom[A]): A = a
       |  def g[A](a: A, p: BoundedPhantom[A]): A = a
       |}
-      |""".stripMargin)
-    (found("poly1.U.f") === Count.Countable).and(found("poly1.U.g") === Count.Countable)
-  }
+      |""".stripMargin))(Count.Countable -> "poly1.U.f poly1.U.g")
 
-  private lazy val bounds = counts("""package bounds
+  private lazy val bounds = rows("""package bounds
     |trait T[A, X] { def f[M >: X <: String](a: A): A }
     |trait V[A] { def f[M >: Int <: String](a: A): A }
     |trait L[A] { def f[M >: Int](a: A): A }
@@ -93,9 +86,10 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // rejects every call (probes/review-B4/pb0c), so the only A is `a` — true count 1, never the ω of
   // a callable f. A one-sided bound always has a solution (M = Int): f is a free endomap — ω.
   def phantomTwoSided =
-    refused(bounds("bounds.U.t"), "polymorphic capability binder: M (bounded)")
-      .and(refused(bounds("bounds.U.v"), "polymorphic capability binder: M (bounded)"))
-      .and(bounds("bounds.U.l") === Count.Countable)
+    counted(bounds)(
+      "polymorphic capability binder: M (bounded)" -> "bounds.U.t bounds.U.v",
+      Count.Countable -> "bounds.U.l"
+    )
 
   // `make ≅ Option[Int × Boolean]` (the generator's two parameters are one domain): a supplied
   // closed value of 2^33 + 1, split uniformly; each branch builds Option[(Int, Boolean)] from its
@@ -111,9 +105,11 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // With Mon[M] (combine meets M on both sides) no reduction applies, and the bound reads exactly
   // as the `using` clause it stands for: refused alike (building a Mon[A] to pass is a function).
   def contextBound =
-    (bounds("bounds.U.useCb") === Count.Finite(1))
-      .and(bounds("bounds.U.useCbm") === bounds("bounds.U.useEvm"))
-      .and(refused(bounds("bounds.U.useCbm"), "Higher-order application is unsupported"))
+    counted(bounds)(
+      1 -> "bounds.U.useCb",
+      bounds("bounds.U.useEvm") -> "bounds.U.useCbm",
+      "Higher-order application is unsupported" -> "bounds.U.useCbm"
+    )
 
   // unwrap's result A meets every goal, F[B] first: at A := F[B] it needs F[F[B]], and so on — the
   // goals never repeat. True count 1 (unwrap ∘ wrap is ∀A. A → A, the identity, so wrap(b) is the
@@ -121,7 +117,7 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   def growingChain =
     refused(bounds("bounds.U.cyc"), "solver depth budget exhausted")
 
-  private lazy val inl = counts("""package inl
+  private lazy val inl = rows("""package inl
     |trait T { inline def f[M](x: M): Boolean }
     |trait U { def f[M](x: M): Boolean }
     |trait T2 { inline def g(b: Boolean): Boolean }
@@ -154,12 +150,10 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // are true/false (2), T5.m is a or b (2). The ordinary twin `u` reads f ≅ Boolean: 4.
   // `V2.m` reads its own receiver's deferred `flag` (built from nothing, dropped): true or false — 2.
   def deferredInline =
-    (inl("inl.W.t") === Count.Finite(2))
-      .and(inl("inl.W.u") === Count.Finite(4))
-      .and(inl("inl.W.t2") === Count.Finite(2))
-      .and(inl("inl.T5.m") === Count.Finite(2))
-      .and(inl("inl.W.v") === Count.Finite(2))
-      .and(paths("paths.V2.m") === Count.Finite(2))
+    counted(inl)(
+      2 -> "inl.W.t inl.W.t2 inl.T5.m inl.W.v",
+      4 -> "inl.W.u"
+    ).and(paths("paths.V2.m") === Count.Finite(2))
 
   // get: A and pick ≅ A have no value from nothing, and neg: A ⇒ Nothing beside a: A has none at all
   // (n's true count is 1: no instance of N[A] exists when an A does). Whether such a member is
@@ -167,11 +161,11 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // its own receiver's `inline val a: A` — true 0).
   def deferredInlineEmpty = {
     val reason = "deferred inline member whose type may be empty: "
-    refused(inl("inl.W.t3"), reason + "inl.T3.get")
-      .and(refused(inl("inl.W.t4"), reason + "inl.T4.pick"))
-      .and(refused(inl("inl.T4.m"), reason + "inl.T4.pick"))
-      .and(refused(inl("inl.W.n"), reason + "inl.N.neg"))
-      .and(refused(paths("paths.V3.m"), reason + "paths.V3.a"))
+    counted(inl)(
+      (reason + "inl.T3.get") -> "inl.W.t3",
+      (reason + "inl.T4.pick") -> "inl.W.t4 inl.T4.m",
+      (reason + "inl.N.neg") -> "inl.W.n"
+    ).and(refused(paths("paths.V3.m"), reason + "paths.V3.a"))
   }
 
   // An inline body may call c.f: each expansion calls the override of the receiver's static type
@@ -181,7 +175,7 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   def deferredInlineExpansion =
     inl("inl.W.i") === Count.Finite(4)
 
-  private lazy val poly2 = counts("""package poly2
+  private lazy val poly2 = rows("""package poly2
     |trait Fold[S, A] { def foldMap[M](f: A => M)(s: S): M }
     |trait Chooser { def choose[M](x: M, y: M): M }
     |trait Test { def test[M](m: M): Boolean }
@@ -202,7 +196,7 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // Memo P11: the tag t: 2 is split; each case picks a or b — 2 · 2 = 4. A Chooser to build is a
   // tag to choose: first or second — 2.
   def chooser =
-    (poly2("poly2.U.pick") === Count.Finite(4)).and(poly2("poly2.U.chooser") === Count.Finite(2))
+    counted(poly2)(4 -> "poly2.U.pick", 2 -> "poly2.U.chooser")
 
   // `test` cannot inspect its argument: a constant Boolean c — true, false, c, !c.
   def constant = poly2("poly2.U.flag") === Count.Finite(4)
@@ -212,7 +206,7 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
 
   // Memo A9: `create[C](c: C): C` is `1`, so `pick`'s only implementation is its value.
   def knownIdentity =
-    counts("""trait Ids[A] { def pick[B](value: B): B; def create[C](c: C): C }
+    rows("""trait Ids[A] { def pick[B](value: B): B; def create[C](c: C): C }
       |abstract class UsesIds[A] extends Ids[A] { def pick[B](value: B): B = value }
       |""".stripMargin)("UsesIds.pick") === Count.Finite(1)
 
@@ -220,19 +214,14 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // is a vacuous environment — 1; a Maker to build needs a value of the empty type — 0. Vacuity, not
   // the target, makes `flip` and `any` 1: a context that admitted a Maker would give `flip` its four
   // Boolean functions and `any` no A at all.
-  def absurd = {
-    val found = counts("""trait Absurd[A] { def pick[B](value: B): B; def create[C](): C }
+  def absurd = counted(rows("""trait Absurd[A] { def pick[B](value: B): B; def create[C](): C }
       |abstract class UsesAbsurd[A] extends Absurd[A] { def pick[B](value: B): B = value }
       |trait Maker { def create[C](): C }
       |object U { def maker(): Maker = ??? }
-      |""".stripMargin)
-    (found("UsesAbsurd.pick") === Count.Finite(1))
-      .and(found("U.maker") === Count.Finite(0))
-      .and(paths("paths.U.flip") === Count.Finite(1))
-      .and(paths("paths.U.any") === Count.Finite(1))
-  }
+      |""".stripMargin))(1 -> "UsesAbsurd.pick", 0 -> "U.maker")
+    .and(counted(paths)(1 -> "paths.U.flip paths.U.any"))
 
-  private lazy val aliases = counts("""package aliases
+  private lazy val aliases = rows("""package aliases
     |trait TagC[A] { type T = A; def pick[B](x: B, y: B, t: T): B }
     |trait TagC2[A] { type T = A; def p(t: T): Boolean }
     |trait Box[A] { type T = A; def get[A](t: T): A }
@@ -259,10 +248,11 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // arguments (`first`, `second`) are each read at their own (4, 4), and `TagD[Unit]` reads
   // `p: Unit ⇒ Boolean`, one Boolean cased — 4.
   def templateAliases =
-    List("fc", "fcp", "fc2", "shadowed", "first", "second", "unit")
-      .map(name => aliases(s"aliases.U.$name") === Count.Finite(4))
-      .reduce(_ and _)
-      .and(aliases("aliases.U.shadowAlias") === Count.Finite(1))
+    counted(aliases)(
+      4 -> "aliases.U.fc aliases.U.fcp aliases.U.fc2 aliases.U.shadowed aliases.U.first",
+      4 -> "aliases.U.second aliases.U.unit",
+      1 -> "aliases.U.shadowAlias"
+    )
 
   // A class type conforms to another only through a base class, so evidence of two traits neither of
   // which is a base of the other never competes, whatever the arguments: scalac 3.9.0 compiles
@@ -274,7 +264,7 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // 2^4 = 16. wide reads T1's a and Wide's a and b: 2^(2^3) = 256. The front end refuses both
   // today.
   def unrelatedEvidence = {
-    val found = counts("""trait Acc[F[_, _]] { def get[X, A](fa: F[X, A]): A }
+    val found = rows("""trait Acc[F[_, _]] { def get[X, A](fa: F[X, A]): A }
       |trait RevAcc[F[_, _]] { def rev[X, A](a: A): F[X, A] }
       |trait Tag[A] { def tag(a: A): Boolean }
       |trait Mark[A] { def mark(a: A): Boolean }
@@ -287,15 +277,12 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
       |  def sub[A](a: A)(using Tag[A], Sub[A]): Boolean = ???
       |  def wide(using T1, Wide): Boolean = ???
       |}""".stripMargin)
-    (found("T.apart") === Count.Finite(16))
-      .and(found("T.both") must beLike {
-        case Count.Unresolved(reasons) => reasons.exists(_.contains("overlaps")) must beFalse
-      })
-      .and(found("T.sub") === Count.Finite(16))
-      .and(found("T.wide") === Count.Finite(256))
+    counted(found)(16 -> "T.apart T.sub", 256 -> "T.wide").and(found("T.both") must beLike {
+      case Count.Unresolved(reasons) => reasons.exists(_.contains("overlaps")) must beFalse
+    })
   }
 
-  private lazy val paths = counts("""package paths
+  private lazy val paths = rows("""package paths
     |trait Mixed3[A] { def f[M](a: A): (M => M, A) }
     |trait Mixed4[A] { def f[M](a: A): (M => M, Boolean) }
     |trait Church { def run[M](f: M => M, x: M): M }
@@ -319,30 +306,22 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // the argument enumeration does not read, and M := Boolean meets the goal: refused (true 4 —
   // `f(a)._1` is the identity — f(a)._2's two cases, a Boolean each).
   def monomorphicPaths =
-    refused(
-      paths("paths.U.g"),
-      "polymorphic capability binder: M (instantiations at compound types not searched for paths.Mixed3.f)"
+    counted(paths)(
+      "polymorphic capability binder: M (instantiations at compound types not searched for paths.Mixed3.f)" -> "paths.U.g",
+      "polymorphic capability binder: M (free-theorem quotient not modelled for paths.Mixed4.f)" -> "paths.U.h",
+      "sum elimination over an argument space not enumerated: c#0" -> "paths.U.h"
     )
-      .and(
-        refused(
-          paths("paths.U.h"),
-          "polymorphic capability binder: M (free-theorem quotient not modelled for paths.Mixed4.f)"
-        )
-      )
-      .and(
-        refused(paths("paths.U.h"), "sum elimination over an argument space not enumerated: c#0")
-      )
 
   // `run[(B, B)](swap, (b1, b2))._1` is b1 for even numerals and b2 for odd ones, a term no
   // instantiation of `run` at a goal represents; `zero` (true 0: no A from a numeral alone) is
   // refused for the same reason. `par` never gets a number: run's parameter is a function, and the
   // solver applies no member whose parameter is one.
   def compoundInstantiation =
-    refused(
-      paths("paths.U.zero"),
-      "polymorphic capability binder: M (instantiations at compound types not searched for " +
-        "paths.Church.run)"
-    ).and(refused(paths("paths.U.par"), "Higher-order application is unsupported"))
+    counted(paths)(
+      ("polymorphic capability binder: M (instantiations at compound types not searched for " +
+        "paths.Church.run)") -> "paths.U.zero",
+      "Higher-order application is unsupported" -> "paths.U.par"
+    )
 
   // A polymorphic member held in what a record's member returns, at any depth, is instantiated at
   // the M the supplied `g: G[A]` fixes (PB5), as where the `FK` is supplied itself (`direct`). Each
@@ -351,8 +330,8 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // types, and `at[B]`'s binder is fixed by `hb`. `K.run` met inside its own result (`K[F, K[G,
   // C]]`) has one implementation, `k.run(fa).run(gb)`; it read 0 (the inner `run` was never applied)
   // and is refused now: its two instantiations share one binder, which the rewrite must not merge.
-  def nestedRecord = {
-    val found = counts(
+  def nestedRecord = counted(
+    rows(
       """package nested
         |trait FK[F[_], G[_]] { def apply[A](fa: F[A]): G[A] }
         |trait Inj[F[_], G[_]] { def prj: FK[G, [a] =>> Option[F[a]]] }
@@ -371,28 +350,23 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
         |}
         |""".stripMargin
     )
-    List("direct", "viaPrj", "deeper", "applied", "polyOuter")
-      .map(name => found(s"nested.Use.$name") === Count.Finite(2))
-      .reduce(_ and _)
-      .and(refused(found("nested.Use.same"), "polymorphic capability binder: A"))
-  }
+  )(
+    2 -> "nested.Use.direct nested.Use.viaPrj nested.Use.deeper nested.Use.applied",
+    2 -> "nested.Use.polyOuter",
+    "polymorphic capability binder: A" -> "nested.Use.same"
+  )
 
   // `map` may build an argument of itself (`fu.map(fu.map(x)(f))(g)`), so its instantiations are
   // not closed (PB5) wherever a `Fun[G]` is reached: a receiver's `def fu`, or what a parameter
   // `() => Fun[G]` returns, as for a parameter `Fun[G]`. Each row read 1 before `flatten` moved a
   // polymorphic member out of a function (the member was lost).
-  def produced = {
-    val found = counts("""package produced
+  def produced = counted(rows("""package produced
       |trait Fun[F[_]] { def map[A, B](fa: F[A])(f: A => B): F[B] }
       |trait KS[G[_]] { def fu: Fun[G]; def g(x: G[Boolean]): G[Boolean] = x }
       |object U { def q[G[_]](fu: () => Fun[G], x: G[Boolean]): G[Boolean] = x }
-      |""".stripMargin)
-    List("produced.KS.g", "produced.U.q")
-      .map(name => refused(found(name), "instantiations not closed"))
-      .reduce(_ and _)
-  }
+      |""".stripMargin))("instantiations not closed" -> "produced.KS.g produced.U.q")
 
-  private lazy val poly4 = counts("""package poly4
+  private lazy val poly4 = rows("""package poly4
     |trait Seeded[F[_]] {
     |  def make[A](a: A): F[A]
     |  def seed[A]: F[A]
@@ -419,18 +393,15 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   // `F` is rigid, so `seed[A]: F[A]` is no Yoneda reduction. The goal F[A] fixes its binder: `seed`
   // is the one term of `make` (1); `seed` itself needs an A for `make` — 0.
   def resultDetermined =
-    (poly4("poly4.Seeded.make") === Count.Finite(1))
-      .and(poly4("poly4.Seeded.seed") === Count.Finite(0))
+    counted(poly4)(1 -> "poly4.Seeded.make", 0 -> "poly4.Seeded.seed")
 
   // lift(b1), lift(b2): nothing takes an F value, so F may be the type that keeps what it is built
   // from, which tells the two apart — 2. Beside a consumer of F a free theorem may identify
   // instantiated terms, which is not decided: a naive 2 is no count.
   def quotient =
-    (poly4("poly4.U.twice") === Count.Finite(2)).and(
-      refused(
-        poly4("poly4.U.eaten"),
-        "polymorphic capability binder: A (free-theorem quotient not modelled for poly4.Lift.lift)"
-      )
+    counted(poly4)(
+      2 -> "poly4.U.twice",
+      "polymorphic capability binder: A (free-theorem quotient not modelled for poly4.Lift.lift)" -> "poly4.U.eaten"
     )
 
   // `lift`'s result `F[A]` meets no goal of `B` (nor the empty one): b alone — 1.
@@ -455,12 +426,9 @@ class PolymorphicMemberSpec extends Specification with cardinality.analysis.Refu
   def skolem = poly4("poly4.U.church") === Count.Countable
 
   def boundedAndKinded =
-    refused(poly4("poly4.U.bounded"), "polymorphic capability binder: M (bounded)")
-      .and(
-        refused(
-          poly4("poly4.U.kinded"),
-          "polymorphic capability binder: G (the result instantiates the binder)"
-        )
-      )
+    counted(poly4)(
+      "polymorphic capability binder: M (bounded)" -> "poly4.U.bounded",
+      "polymorphic capability binder: G (the result instantiates the binder)" -> "poly4.U.kinded"
+    )
 
 }

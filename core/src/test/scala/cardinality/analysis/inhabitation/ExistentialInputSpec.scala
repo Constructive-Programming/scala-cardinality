@@ -4,7 +4,7 @@ import cardinality.Pending
 import cardinality.analysis.*
 import org.specs2.Specification
 
-class ExistentialInputSpec extends Specification with cardinality.analysis.Refusals {
+class ExistentialInputSpec extends Specification with InventoryFixtures {
   import Inhabitation.{Binding, Count, Shape}
   import Shape.*
 
@@ -16,9 +16,7 @@ class ExistentialInputSpec extends Specification with cardinality.analysis.Refus
       share one witness across fields of a package              $sharedFields
       do not mix independent producer and consumer witnesses    $independentRoles
       keep inputs of the same existential alias independent     $aliasPackages
-      capture one wildcard before substituting an alias         ${Pending.rejectedFixture(
-      aliasArgument
-    )}
+      capture one wildcard before substituting an alias ${Pending.rejectedFixture(aliasArgument)}
       open packages supplied by arrow introduction              $introducedInput
       preserve a stable singleton's package identity            $singletonIdentity
       preserve enclosing package capture identity               $enclosingCapture
@@ -38,12 +36,12 @@ class ExistentialInputSpec extends Specification with cardinality.analysis.Refus
       compile and execute uniform input opening in real Scala     $compiledOpening
   """
 
+  override protected def path = "Existentials.scala"
+
+  private def count(code: String): Count = count(code, "run")
+
   private val packed =
     "case class Packed[A, R](value: A, consume: A => R)\n"
-
-  private def count(code: String, name: String = "run"): Count = {
-    cardinality.Compiled.counts(List(cardinality.Compiled.Input("Existentials.scala", code)))(name)
-  }
 
   def ownWitness =
     count(packed + "def run[R](p: Packed[?, R]): R = ???") === Count.Finite(1)

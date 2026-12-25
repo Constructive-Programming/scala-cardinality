@@ -1,6 +1,7 @@
 package cardinality.analysis.resolution
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
@@ -8,7 +9,7 @@ import org.specs2.Specification
   * fixture compiles with Scala 3.9.0 (`*` placeholders under `-Xkind-projector`); the refusals
   * marked invalid are inputs the compiler rejects, which the analysis must still not count.
   */
-class HigherKindedBindingSpec extends Specification {
+class HigherKindedBindingSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -37,18 +38,14 @@ class HigherKindedBindingSpec extends Specification {
       a transparent alias is expanded                               $aliasKey
       a local alias shadows a builtin name in a key                 $shadowedKey
       an opaque argument is transparent only in its scope           $opaqueKey
-      an opaque argument outside its scope is no readable key       ${Pending.knownLoss(
-      opaqueOutside
-    )}
+      an opaque argument outside its scope is no readable key ${Pending.knownLoss(opaqueOutside)}
       an idempotent union is its one alternative                    $unionKey
       equality evidence substitutes through F                       $leibniz
       subtype evidence does not lift through an invariant F         $noLift
       an applied endpoint of equality evidence                      $appliedEq
       a long equality chain settles                                 $longChain
       an equality that keeps unfolding is refused                   $unfolding
-      operators are keyed by their eta-long lambda                  ${Pending.knownLoss(
-      operatorKeys
-    )}
+      operators are keyed by their eta-long lambda ${Pending.knownLoss(operatorKeys)}
       an export of a vocabulary name is not trusted                 $exportedVocabulary
       inherited substitution keeps nominal identity                 $inherited
       a constructor field of F[Unit]                                $unfold
@@ -73,9 +70,7 @@ class HigherKindedBindingSpec extends Specification {
       a foreign evidence names the foreign type                     $foreignBound
       same-typed anonymous evidences are not counted                $ambiguous
       anonymous using parameters do not overwrite each other        $anonymous
-      a bounded binder's evidence is not provably unrelated         ${Pending.knownLoss(
-      boundedEvidence
-    )}
+      a bounded binder's evidence is not provably unrelated ${Pending.knownLoss(boundedEvidence)}
     Subtype bounds (R5, B1)
       an upper bound upcasts                                        $upper
       an upper bound does not downcast                              $noDowncast
@@ -95,16 +90,7 @@ class HigherKindedBindingSpec extends Specification {
       unrelated lower and upper bounds are read separately          $upLow
   """
 
-  private def entries(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs("Kinds.scala" -> code))
-
-  private def count(code: String, name: String): Count = entries(code)(name)
-
-  private def unresolved(code: String, name: String, fragment: String) =
-    count(code, name) must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains(fragment)) must beTrue
-    }
+  override protected def path = "Kinds.scala"
 
   // R1 -----------------------------------------------------------------------------------------
   def same =
@@ -142,28 +128,22 @@ class HigherKindedBindingSpec extends Specification {
   def unused =
     count("class Holder[F[_]] { def id[A](a: A): A = a }", "Holder.id") === Count.Finite(1)
 
-  def shadowing = {
-    val counts = entries("""
+  def shadowing = counted(rows("""
       final class Shadow[F[_]] {
         def inner[F[_], A](fa: F[A]): F[A] = fa
         def outer[G[_], A](fa: F[A]): G[A] = ???
       }
-    """)
-    (counts("Shadow.inner") === Count.Finite(1)).and(counts("Shadow.outer") === Count.Finite(0))
-  }
+    """))(1 -> "Shadow.inner", 0 -> "Shadow.outer")
 
-  def typeclasses = {
-    val counts = entries("""
+  def typeclasses = counted(rows("""
       trait Accessor[F[_, _]] { def get[X, A](fa: F[X, A]): A }
       trait PartialAccessor[F[_, _]] { def getOption[X, A](fa: F[X, A]): Option[A] }
       trait ReverseAccessor[F[_, _]] { def reverseGet[X, A](a: A): F[X, A] }
       trait ForgetfulFunctor[F[_, _]] { def map[X, A, B](fa: F[X, A], f: A => B): F[X, B] }
-    """)
-    (counts("Accessor.get") === Count.Finite(0))
-      .and(counts("PartialAccessor.getOption") === Count.Finite(1))
-      .and(counts("ReverseAccessor.reverseGet") === Count.Finite(0))
-      .and(counts("ForgetfulFunctor.map") === Count.Finite(0))
-  }
+    """))(
+    0 -> "Accessor.get ReverseAccessor.reverseGet ForgetfulFunctor.map",
+    1 -> "PartialAccessor.getOption"
+  )
 
   // `G[_]: C` adds the evidence `C[G]`, an application of the rigid nested-kind C to G's operator.
   def nestedKind =
@@ -172,15 +152,12 @@ class HigherKindedBindingSpec extends Specification {
       "FT.traverse"
     ) === Count.Finite(0)
 
-  def nested = {
-    val counts = entries("""
+  def nested = counted(rows("""
       object T {
         def nested[F[_], A](x: F[F[A]]): F[F[A]] = x
         def flat[F[_], A](x: F[F[A]]): F[A] = ???
       }
-    """)
-    (counts("T.nested") === Count.Finite(1)).and(counts("T.flat") === Count.Finite(0))
-  }
+    """))(1 -> "T.nested", 0 -> "T.flat")
 
   // R2 -----------------------------------------------------------------------------------------
   def optionEither =
@@ -231,8 +208,7 @@ class HigherKindedBindingSpec extends Specification {
   // value it is one value (rule F). O's API is no member of the environment (a qualified member of
   // another object is not, opaque or not), so nothing yields an F[A]: 0. The monomorphic and given
   // forms of the same API read alike.
-  def opaqueOutside = {
-    val counts = entries("""
+  def opaqueOutside = counted(rows("""
       object O { opaque type W[A] = A; def inside[F[_], A](x: F[W[A]]): F[A] = x }
       object T { def outside[F[_], A](x: F[O.W[A]]): F[A] = O.inside(x) }
       class Ctx[F[_]] {
@@ -241,11 +217,7 @@ class HigherKindedBindingSpec extends Specification {
       }
       object G { opaque type U[A] = A; given flat[F[_], A]: (F[U[A]] =:= F[A]) = ??? }
       object H { def outside[F[_], A](x: F[G.U[A]]): F[A] = G.flat[F, A](x) }
-    """)
-    (counts("T.outside") === Count.Finite(0))
-      .and(counts("Ctx.outside") === Count.Finite(0))
-      .and(counts("H.outside") === Count.Finite(0))
-  }
+    """))(0 -> "T.outside Ctx.outside H.outside")
 
   def unionKey =
     count("object T { def f[F[_], A](x: F[A | A]): F[A] = x }", "T.f") === Count.Finite(1)
@@ -274,7 +246,7 @@ class HigherKindedBindingSpec extends Specification {
   // `A = F[A]` has no finite solution for every F: rewriting it never ends, and a class met again
   // along the chain proves it. (Exact count 1: every program is the identity cast.)
   def unfolding = {
-    val counts = entries("""
+    val counts = rows("""
       object T {
         def loop[F[_], A](a: A)(using A =:= F[A]): F[A] = ???
         def loop2[F[_], A, B](a: A)(using ab: A =:= F[B], ba: B =:= F[A]): F[B] = ???
@@ -292,8 +264,7 @@ class HigherKindedBindingSpec extends Specification {
 
   // `G ≡ [y] =>> G[y]`, `Option ≡ [y] =>> Option[y]`, `Either ≡ [a, b] =>> Either[a, b]`; a
   // different body or argument order is a different operator.
-  def operatorKeys = {
-    val counts = entries("""
+  def operatorKeys = counted(rows("""
       object T {
         def eta[F[_[_]], G[_]](x: F[G]): F[[y] =>> G[y]] = x
         def named[F[_[_]]](x: F[Option]): F[[y] =>> Option[y]] = x
@@ -301,34 +272,27 @@ class HigherKindedBindingSpec extends Specification {
         def same[F[_[_, _]]](x: F[Either]): F[[a, b] =>> Either[a, b]] = x
         def swapped[F[_[_, _]]](x: F[Either]): F[[a, b] =>> Either[b, a]] = ???
       }
-    """)
-    (counts("T.eta") === Count.Finite(1))
-      .and(counts("T.named") === Count.Finite(1))
-      .and(counts("T.other") === Count.Finite(0))
-      .and(counts("T.same") === Count.Finite(1))
-      .and(counts("T.swapped") === Count.Finite(0))
-  }
+    """))(1 -> "T.eta T.named T.same", 0 -> "T.other T.swapped")
 
   // A parent instantiated at a binder keeps its key: Same's seed is a G[B], get — 1. Other's seed is
   // a G[Option[B]], which a rigid G never turns into a G[B]: get has no implementation — 0.
-  def inherited = {
-    val counts = entries("""
+  def inherited = counted(rows("""
       trait Base[F[_], A] { val seed: F[A] }
       trait Same[G[_], B] extends Base[G, B] { def get: G[B] }
       trait Other[G[_], B] extends Base[G, Option[B]] { def get: G[B] }
-    """)
-    (counts("Same.get") === Count.Finite(1)).and(counts("Other.get") === Count.Finite(0))
-  }
+    """))(1 -> "Same.get", 0 -> "Other.get")
 
   // `Function1`, `Tuple2` and `=:=` are read as builtins wherever no source declares them, so an
   // export that puts another type behind them — an alias of `foo.Function1`, which the sources do
   // not supply — leaves the reading unknown (before: counted): `?`, an unsupplied declaration
   // (v1.md §2), named by the package `foo` the classpath lacks.
   def exportedVocabulary =
-    unresolved(
-      "export foo.Function1\nobject T { def f[A](g: Function1[A, A], a: A): A = a }" +
-        cardinality.Compiled.withheld("package foo\nclass Function1[A, B]"),
-      "T.f",
+    refused(
+      count(
+        "export foo.Function1\nobject T { def f[A](g: Function1[A, A], a: A): A = a }" +
+          cardinality.Compiled.withheld("package foo\nclass Function1[A, B]"),
+        "T.f"
+      ),
       "not read from compiled classes yet: a member the classpath does not hold: foo"
     )
 
@@ -386,16 +350,13 @@ class HigherKindedBindingSpec extends Specification {
     ) ===
       Count.Finite(1)
 
-  def pairAlias = {
-    val counts = entries("""
+  def pairAlias = counted(rows("""
       type Pair2[F[_, _], A] = F[A, A]
       object T {
         def eitherPair[A](a: A): Pair2[Either, A] = Right(a)
         def tuplePair[A](a: A): Pair2[Tuple2, A] = (a, a)
       }
-    """)
-    (counts("T.eitherPair") === Count.Finite(2)).and(counts("T.tuplePair") === Count.Finite(1))
-  }
+    """))(2 -> "T.eitherPair", 1 -> "T.tuplePair")
 
   // Before: `opaque representation is not visible at use site: PR`, a reason about an argument
   // whose kind nobody knows. Only the callee's reason is true: `cats.Functor` is not on the
@@ -418,8 +379,7 @@ class HigherKindedBindingSpec extends Specification {
   // package object, where the opaque `MFK` is `(X, F[A])`: `(x, fa)` and `m._1`. An object that
   // accompanies no top-level type does not see it (E007 on `NotAlias.plain`): there `MFK` is one
   // value (rule F).
-  def aliasCompanion = {
-    val counts = entries("""
+  def aliasCompanion = counted(rows("""
       opaque type MFK[F[_], X, A] = (X, F[A])
       type MF[F[_]] = [X, A] =>> MFK[F, X, A]
       object MF {
@@ -427,23 +387,16 @@ class HigherKindedBindingSpec extends Specification {
         def back[F[_], X, A](m: MFK[F, X, A]): X = m._1
       }
       object NotAlias { def plain[F[_], X, A](x: X, fa: F[A]): MFK[F, X, A] = ??? }
-    """)
-    (counts("MF.plain") === Count.Finite(1))
-      .and(counts("MF.back") === Count.Finite(1))
-      .and(counts("NotAlias.plain") === Count.Finite(1))
-  }
+    """))(1 -> "MF.plain MF.back NotAlias.plain")
 
   // R4 -----------------------------------------------------------------------------------------
-  def evidence = {
-    val counts = entries("""
+  def evidence = counted(rows("""
       final case class Default[A](value: A)
       object T {
         def withDefault[A: Default](x: A): A = x
         def without[A](x: A): A = x
       }
-    """)
-    (counts("T.withDefault") === Count.Finite(2)).and(counts("T.without") === Count.Finite(1))
-  }
+    """))(2 -> "T.withDefault", 1 -> "T.without")
 
   def namedEvidence =
     count(
@@ -472,8 +425,7 @@ class HigherKindedBindingSpec extends Specification {
   // `R.Mark[A]` is M1[A]() + M2[A]() = 2 (scalac's `R.Mark[Int]` holds `R.Z.M2`), so 1 · 2 = 2.
   // Both spellings read alike: `K` and `KU` hold `Default[A]` beside `a` (4), `B` and `BU` a
   // `Boolean` beside `a` (2).
-  def classBoundPosition = {
-    val counts = entries("""
+  def classBoundPosition = counted(rows("""
       object O {
         sealed trait Tag[A]
         final case class T1[A]() extends Tag[A]
@@ -497,30 +449,23 @@ class HigherKindedBindingSpec extends Specification {
         final class Bound[A: Mark](a: A)
         final class Using[A](a: A)(using Mark[A])
       }
-    """)
-    (counts("O.Bound.<init>") === Count.Finite(2))
-      .and(counts("O.Using.<init>") === Count.Finite(2))
-      .and(counts("R.Bound.<init>") === Count.Finite(2))
-      .and(counts("R.Using.<init>") === Count.Finite(2))
-      .and(counts("O.K.<init>") === Count.Finite(4))
-      .and(counts("O.KU.<init>") === Count.Finite(4))
-      .and(counts("O.B.<init>") === Count.Finite(2))
-      .and(counts("O.BU.<init>") === Count.Finite(2))
-  }
+    """))(
+    2 -> "O.Bound.<init> O.Using.<init> R.Bound.<init> R.Using.<init> O.B.<init> O.BU.<init>",
+    4 -> "O.K.<init> O.KU.<init>"
+  )
 
   // `Monoid[M]` evidence may supply values of M (`empty`, `combine`), and `cats.Monoid` is not on
   // the classpath the analysis reads: `?`, an unsupplied declaration (v1.md §2).
   def foreignBound =
-    unresolved(
-      "import cats.Monoid\nobject T { def f[M: Monoid](m: M): M = m }",
-      "T.f",
+    refused(
+      count("import cats.Monoid\nobject T { def f[M: Monoid](m: M): M = m }", "T.f"),
       "not read from compiled classes yet: a member the classpath does not hold: cats"
     )
 
   // `summon[Default[A]]` is ambiguous (3.9.0: E172); exact count 1. The refusal spells each type as
   // the compiler does: the empty package's Default, FT2's own C.
   def ambiguous = {
-    val counts = entries("""
+    val counts = rows("""
       final case class Default[A](value: A)
       object T { def f[A: Default: Default](x: A): A = x }
       trait FT2[C[_[_]]] { def twice[G[_]: C: C, A](x: G[A]): G[A] }
@@ -545,15 +490,12 @@ class HigherKindedBindingSpec extends Specification {
     count("object T { def f[A <: B, B](using A, B): B = ??? }", "T.f") === Count.Finite(2)
 
   // R5, B1 -------------------------------------------------------------------------------------
-  def upper = {
-    val counts = entries("""
+  def upper = counted(rows("""
       object T {
         def ub[A <: B, B](a: A): B = a
         def ub2[A <: B, B](a: A, b: B): B = b
       }
-    """)
-    (counts("T.ub") === Count.Finite(1)).and(counts("T.ub2") === Count.Finite(2))
-  }
+    """))(1 -> "T.ub", 2 -> "T.ub2")
 
   def noDowncast =
     count("object T { def f[A <: B, B](b: B): A = ??? }", "T.f") === Count.Finite(0)
@@ -568,15 +510,12 @@ class HigherKindedBindingSpec extends Specification {
       1
     )
 
-  def extremes = {
-    val counts = entries("""
+  def extremes = counted(rows("""
       object T {
         def top[A <: Any](a: A): A = a
         def bottom[A >: Nothing, B](a: A): B = ???
       }
-    """)
-    (counts("T.top") === Count.Finite(1)).and(counts("T.bottom") === Count.Finite(0))
-  }
+    """))(1 -> "T.top", 0 -> "T.bottom")
 
   // R5, B2 -------------------------------------------------------------------------------------
   private val flag =
@@ -590,27 +529,21 @@ class HigherKindedBindingSpec extends Specification {
   def upperPair =
     count(flag + "object U { def f[A <: Flag](a: A, b: A): Flag = a }", "U.f") === Count.Finite(16)
 
-  def upperProduct = {
-    val counts = entries("""
+  def upperProduct = counted(rows("""
       final case class P[X](x: X, y: X)
       object U {
         def field[A <: P[B], B](a: A): B = ???
         def same[A <: P[B], B](a: A): A = a
       }
-    """)
-    (counts("U.field") === Count.Finite(2)).and(counts("U.same") === Count.Finite(1))
-  }
+    """))(2 -> "U.field", 1 -> "U.same")
 
   // The None case has no B: no total program.
-  def upperOption = {
-    val counts = entries("""
+  def upperOption = counted(rows("""
       object T {
         def f[A <: Option[B], B](a: A): B = ???
         def g[A <: Option[B], B](a: A, b: B): B = b
       }
-    """)
-    (counts("T.f") === Count.Finite(0)).and(counts("T.g") === Count.Finite(2))
-  }
+    """))(0 -> "T.f", 2 -> "T.g")
 
   // A may be Int itself: every function Int => Int, (2^32)^(2^32) = 2^(2^37).
   def upperGround =

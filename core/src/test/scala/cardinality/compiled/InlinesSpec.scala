@@ -14,7 +14,7 @@ import tastyquery.Trees.*
   * and each verdict is derived in the comment beside it from what an expansion of the method may
   * decide at its call site.
   */
-class InlinesSpec extends Specification {
+class InlinesSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
     An inline method counts as a method

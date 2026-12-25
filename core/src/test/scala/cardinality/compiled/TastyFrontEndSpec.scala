@@ -10,7 +10,7 @@ import org.specs2.Specification
 /** The compiled front end's first slice (phase 4 of docs/plans/compiled-own-types.md). Every
   * expected count is derived in its example's comment.
   */
-class TastyFrontEndSpec extends Specification {
+class TastyFrontEndSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   The compiled front end reads rows from symbols and typed trees
@@ -442,9 +442,7 @@ class TastyFrontEndSpec extends Specification {
 
   // `pick` returns x or y: 2. `both` is a function Boolean => Boolean: 2^2. `n` is any Int: 2^32.
   private def methods =
-    (count("demo.O.pick") === Count.Finite(2))
-      .and(count("demo.O.both") === Count.Finite(4))
-      .and(count("demo.O.n") === Count.Finite(BigInt(2).pow(32)))
+    counted(count)(2 -> "demo.O.pick", 4 -> "demo.O.both", BigInt(2).pow(32) -> "demo.O.n")
 
   // An inline method counts like a `def` (AGENTS.md, "Inline methods count as methods"): `pick`
   // returns x or y, 2, and `param`, whose inline parameter has its argument's value, is one of
@@ -455,25 +453,23 @@ class TastyFrontEndSpec extends Specification {
   // A call of an inline method is its expansion and builds no object: `KI.g` is one of the 2^2,
   // though `KI` is never built.
   private def inlines =
-    (count("demo.In.pick") === Count.Finite(2))
-      .and(count("demo.In.param") === Count.Finite(4))
-      .and(count("demo.In.one") === Count.Finite(1))
-      .and(count("demo.KI.g") === Count.Finite(4))
-      .and(count("demo.In.narrow") must beLike {
-        case Count.Unresolved(List(reason)) => reason must startWith("transparent inline result")
-      })
-      .and(count("demo.In.typed") must beLike {
-        case Count.Unresolved(List(reason)) => reason must startWith("inline method: ")
-      })
+    counted(count)(
+      2 -> "demo.In.pick",
+      4 -> "demo.In.param demo.KI.g",
+      1 -> "demo.In.one"
+    ).and(count("demo.In.narrow") must beLike {
+      case Count.Unresolved(List(reason)) => reason must startWith("transparent inline result")
+    }).and(count("demo.In.typed") must beLike {
+      case Count.Unresolved(List(reason)) => reason must startWith("inline method: ")
+    })
 
   // An object is one value; `P` holds 2 × 2; `W` 2^32 × 2, a capacity; `Suit` 1 + 1 + 1.
-  private def definitions = {
-    val sizes = source.definitions.map(d => d.name -> d.size).toMap
-    (sizes("demo.O") === Some(UnitSize))
-      .and(sizes("demo.P") === Some(TinySize(4)))
-      .and(sizes("demo.W") === Some(IntSize * BooleanSize))
-      .and(sizes("demo.Suit") === Some(TinySize(3)))
-  }
+  private def definitions = table(source.definitions.map(d => d.name -> d.size).toMap)(
+    Some(UnitSize) -> "demo.O",
+    Some(TinySize(4)) -> "demo.P",
+    Some(IntSize * BooleanSize) -> "demo.W",
+    Some(TinySize(3)) -> "demo.Suit"
+  )
 
   // `K`'s constructor evaluates `z`'s initializer, which throws (`???`, `sys.error`, `throw`): no
   // `K` is built, so no call of `g` returns and every body of it is the same one (register D26).
@@ -481,8 +477,7 @@ class TastyFrontEndSpec extends Specification {
   // constructor: `KL` is built, and its `g` is one of the 2^2 functions.
   private def unbuilt =
     (List("K", "KE", "KT").map(k => count(s"demo.$k.g")) === List.fill(3)(Count.Finite(1)))
-      .and(count("demo.K.z") === Count.Finite(2))
-      .and(count("demo.KL.g") === Count.Finite(4))
+      .and(counted(count)(2 -> "demo.K.z", 4 -> "demo.KL.g"))
 
   // `Pair` is 2 × 2, so `pair` is one of 2^4 functions. A `Box[A]` holds one A: `box` returns it.
   // `Color` has 3 values. `Opt[A]` is A + 1: `opt` sends `Nn` to `Nn` (it has no A) and `Sm(a)` to

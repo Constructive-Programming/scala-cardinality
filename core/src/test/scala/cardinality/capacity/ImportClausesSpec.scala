@@ -8,7 +8,7 @@ import org.specs2.Specification
 // reads, read with the clauses before it; a clause the sources do not follow stays its reason; an
 // export outranks an import; and a selector binds only the namespaces its member has, a body's
 // own definition outranking it in that namespace alone. Fixtures checked with scalac 3.9.0.
-class ImportClausesSpec extends Specification {
+class ImportClausesSpec extends Specification with cardinality.Tables {
 
   import Rows.*
   import Definition.Kind.*
@@ -17,9 +17,7 @@ class ImportClausesSpec extends Specification {
     Explicit imports are followed into the supplied sources
       an import names the member of the path it reads             $importsFollowed
       a clause the sources do not supply stays its reason          $importsRefused
-      an import of an inherited member reads it at its prefix     ${Pending.knownLoss(
-      inheritedImport
-    )}
+      an import of an inherited member reads it at its prefix ${Pending.knownLoss(inheritedImport)}
       an export outranks an import or an outer definition          $exportsOutrank
       an export's path reads with the imports before it           $exportPaths
       a renamed member leaves its importer's wildcard             $renamedHidden
@@ -44,8 +42,8 @@ class ImportClausesSpec extends Specification {
   // and its rename are `a.Widget`: 2. `data.Vec` reads relative to `package dev` (2); a class body
   // imports its companion's alias (B = Boolean): (B, Boolean) = 4; a chain of clauses reaches an
   // object's generic alias and its family: Pair[Boolean, Unit]·In·S = 2·2·2 = 8.
-  def importsFollowed = {
-    val found = rowsOf(
+  def importsFollowed = stored(
+    rowsOf(
       (widgets ++ List(
         "a/Use.scala" -> "package a\nimport b.Widget\ncase class Use(w: Widget)",
         "c/Use.scala" -> "package c\nimport a.Widget\ncase class Use(w: Widget)\nimport a.{Widget as W2}\ncase class Use2(w: W2)",
@@ -56,13 +54,12 @@ class ImportClausesSpec extends Specification {
         "o/B.scala" -> "package o2\nimport o.O\nimport O.Pair\nimport O.{In, S}\nfinal case class P(p: Pair[Boolean, Unit], i: In, s: S)",
       ))*
     )
-    (found(("a.Use", Class)) === "1")
-      .and(found(("c.Use", Class)) === "2")
-      .and(found(("c.Use2", Class)) === "2")
-      .and(found(("dev.app.Use", Class)) === "2")
-      .and(found(("dev.C#X", Alias)) === "4")
-      .and(found(("o2.P", Class)) === "8")
-  }
+  )(
+    "1" -> Class -> "a.Use",
+    "2" -> Class -> "c.Use c.Use2 dev.app.Use",
+    "4" -> Alias -> "dev.C#X",
+    "8" -> Class -> "o2.P"
+  )
 
   // A namespace no source supplies and a member a supplied package does not define are `?` for the
   // unsupplied declaration (v1.md §2), worded as the name the classpath does not hold — never a
@@ -84,11 +81,12 @@ class ImportClausesSpec extends Specification {
     )
     val unsupplied =
       "unresolved[not read from compiled classes yet: a member the classpath does not hold"
-    (found(("c.Use", Class)) === s"$unsupplied: zz]")
-      .and(found(("c.Use2", Class)) === s"$unsupplied: Missing]")
-      .and(found(("d.Use", Class)) === "2")
-      .and(found(("d2.Use", Class)) === "2")
-      .and(found(("e.H#Y", Alias)) === "2")
+    stored(found)(
+      s"$unsupplied: zz]" -> Class -> "c.Use",
+      s"$unsupplied: Missing]" -> Class -> "c.Use2",
+      "2" -> Class -> "d.Use d2.Use",
+      "2" -> Alias -> "e.H#Y"
+    )
   }
 
   // As on the method side, `scala.jdk.CollectionConverters` declares its conversion classes and
@@ -97,21 +95,17 @@ class ImportClausesSpec extends Specification {
   // model (v1.md, macro implementation methods): `?`, which the stored side words as a class it
   // does not model. `zz.*`, which no source supplies, rebinds no builtin name (AGENTS.md): Z is its
   // Int, ≤2^32 (the old pin refused it).
-  def listedWildcards = {
-    val found = rowsOf(
+  def listedWildcards = stored(
+    rowsOf(
       "l/A.scala" -> "package l\nimport scala.jdk.CollectionConverters.*\nfinal case class Framed(id: Int)",
       "l2/B.scala" -> "package l2\nimport scala.quoted.*\nfinal case class E(e: Expr[Int])\nfinal case class I(i: Int)",
       "l3/C.scala" -> ("package l3\nimport zz.*\nfinal case class Z(i: Int)" + zz)
     )
-    (found(("l.Framed", Class)) === "≤2^32")
-      .and(found(("l2.I", Class)) === "≤2^32")
-      .and(
-        found(("l2.E", Class)) ===
-          "unresolved[not read from compiled classes yet: a class the algebra does not model: " +
-          "scala.quoted.Expr]"
-      )
-      .and(found(("l3.Z", Class)) === "≤2^32")
-  }
+  )(
+    "≤2^32" -> Class -> "l.Framed l2.I l3.Z",
+    ("unresolved[not read from compiled classes yet: a class the algebra does not model: " +
+      "scala.quoted.Expr]") -> Class -> "l2.E"
+  )
 
   // Two wildcards of one body that both bind a name are E049 (scalac 3.9.0, probes/a7/prec/neg/n3),
   // so a supplied member keeps the name whatever order the clauses are written in: `q.T` = Boolean,
@@ -125,9 +119,7 @@ class ImportClausesSpec extends Specification {
       "b/U.scala" -> "package b\nimport zz.*\nimport q.*\nfinal case class U(t: T)",
       "c/U.scala" -> "package c\nimport zz.*\nimport _root_.q.*\nfinal case class U(t: T)"
     )
-    (found(("a.U", Class)) === "2")
-      .and(found(("b.U", Class)) === "2")
-      .and(found(("c.U", Class)) === "2")
+    stored(found)("2" -> Class -> "a.U b.U c.U")
   }
 
   // A `given` selector binds its prefix's given instances, terms of any name: `zz.given` may bind
@@ -157,11 +149,9 @@ class ImportClausesSpec extends Specification {
       "zz/package.scala" -> "package object zz {}",
       "zz/inner/M.scala" -> "package zz.inner\nobject Mine"
     )
-    (found(("q.G", Class)) === "2")
-      .and(found(("q.N", Class)) === "2")
-      .and(found(("q.U", Class)) === "2")
-      .and(closed(("q.U", Class)) === "2")
-      .and(packageObject(("q.U", Class)) === "2")
+    stored(found)(
+      "2" -> Class -> "q.G q.N q.U"
+    ).and(closed(("q.U", Class)) === "2").and(packageObject(("q.U", Class)) === "2")
   }
 
   // A wildcard over an object or a package object binds what its parents pass on and its export
@@ -171,19 +161,17 @@ class ImportClausesSpec extends Specification {
   // and `two.C = Int`, `Ex.*` the exported `compose.C = Int`, and `q.lib.*` the package object's
   // inherited `Two = Int`, each over package p's Boolean of another file: an Int's capacity, ≤2^32.
   // `Priv.*` binds no private member, so `compose.C` and `Two` are package p's Booleans: 2.
-  def unreadMembers = {
-    val found = rowsOf(
+  def unreadMembers = stored(
+    rowsOf(
       "p/P.scala" ->
         "package p\ntype Two = Boolean\npackage compose:\n  type C = Boolean\npackage two:\n  type C = Boolean",
-      "p/Lib.scala" ->
-        """|package p
+      "p/Lib.scala" -> """|package p
            |trait Base { type Two = Int; object two { type C = Int } }
            |object Lib extends Base
            |object Other { object compose { type C = Int } }
            |object Ex { export Other.* }
            |object Priv { private object compose { type C = Int }; private type Two = Int }""".stripMargin,
-      "p/U.scala" ->
-        """|package p
+      "p/U.scala" -> """|package p
            |object U { import Lib.*; final case class HT(x: Two); final case class HW(x: two.C) }
            |object V { import Ex.*; final case class HC(x: compose.C) }
            |object W { import Priv.*; final case class HC(x: compose.C); final case class HT(x: Two) }""".stripMargin,
@@ -192,19 +180,13 @@ class ImportClausesSpec extends Specification {
       "q/Thing.scala" -> "package q.lib\nfinal case class Thing(b: Boolean)",
       "p/Q.scala" -> "package p\nimport q.lib.*\nfinal case class HQ(x: Two)"
     )
-    (found(("p.U.HT", Class)) === "≤2^32")
-      .and(found(("p.U.HW", Class)) === "≤2^32")
-      .and(found(("p.V.HC", Class)) === "≤2^32")
-      .and(found(("p.W.HC", Class)) === "2")
-      .and(found(("p.W.HT", Class)) === "2")
-      .and(found(("p.HQ", Class)) === "≤2^32")
-  }
+  )("≤2^32" -> Class -> "p.U.HT p.U.HW p.V.HC p.HQ", "2" -> Class -> "p.W.HC p.W.HT")
 
   // An export defines a member of its template, which outranks an import of the name there and an
   // outer definition of it (crosscheck X1; scalac: `def g(t: T): Boolean = t` compiles in both):
   // |C#P| = |Y.T| = 2, not |X.T| = 2^32, and |Outer.D#Q| = |A.T| = 2.
-  def exportsOutrank = {
-    val found = rows(
+  def exportsOutrank = stored(
+    rows(
       """|object X { type T = Int }
          |object Y { type T = Boolean }
          |class C {
@@ -222,20 +204,18 @@ class ImportClausesSpec extends Specification {
          |}
          |""".stripMargin
     )
-    (found(("C#P", Class)) === "2").and(found(("Outer.D#Q", Class)) === "2")
-  }
+  )("2" -> Class -> "C#P Outer.D#Q")
 
   // An export's path reads with the template's imports before it: `import ea.Inner; export
   // Inner.T` exports `ea.Inner.T` (2) — never the package's other `eb.Inner.T` (1), a type or, through
   // the exported object `M`, a term path (scalac: `Q(ea.Inner.T(true))` compiles).
-  def exportPaths = {
-    val found = rowsOf(
+  def exportPaths = stored(
+    rowsOf(
       "ea/A.scala" -> "package ea\nobject Inner { final case class T(b: Boolean); object M { final case class T(b: Boolean) } }",
       "eb/B1.scala" -> "package eb\nobject Inner { final case class T(u: Unit); object M { final case class T(u: Unit) } }",
       "eb/B2.scala" -> "package eb\nobject O {\n  import ea.Inner\n  export Inner.T\n  export Inner.M\n  final case class Q(t: T)\n  final case class R(t: M.T)\n}",
     )
-    (found(("eb.O.Q", Class)) === "2").and(found(("eb.O.R", Class)) === "2")
-  }
+  )("2" -> Class -> "eb.O.Q eb.O.R")
 
   // `import ra.{W => V, *}` imports every member of `ra` but `W` under its own name (scalac: `C(W(()))`
   // reads the package's `rb.W`): |C| = 1, not 2.
@@ -250,8 +230,8 @@ class ImportClausesSpec extends Specification {
   // not the package's other `to2.W`, 1). An import of a member that is only a term (`object W`)
   // binds no type: `W` is the package's `tb.W` (2), not `not supplied`. An import of an object's
   // exported member is the member it forwards: `ie.X.U(b: Boolean)`, 2.
-  def namespaces = {
-    val found = rowsOf(
+  def namespaces = stored(
+    rowsOf(
       "to1/A.scala" -> "package to1\nfinal case class W(b: Boolean)",
       "to2/B1.scala" -> "package to2\nfinal case class W(u: Unit)",
       "to2/B2.scala" -> "package to2\nobject O {\n  import to1.W\n  val W: Int = 1\n  final case class C(w: W)\n}",
@@ -261,10 +241,7 @@ class ImportClausesSpec extends Specification {
       "ie/X.scala" -> "package ie\nobject X { final case class U(b: Boolean) }\nobject Impl { export X.U }",
       "ie2/C.scala" -> "package ie2\nimport ie.Impl.U\nfinal case class C(u: U)",
     )
-    (found(("to2.O.C", Class)) === "2")
-      .and(found(("tb.C", Class)) === "2")
-      .and(found(("ie2.C", Class)) === "2")
-  }
+  )("2" -> Class -> "to2.O.C tb.C ie2.C")
 
   // `Impl` and `U` are both supplied; `Impl` inherits `U` from `Holder`, and through the prefix
   // `Impl` its `W` is Boolean: `U(w: Boolean, b: Boolean)`, 4 (not Holder's `U` over a free W).

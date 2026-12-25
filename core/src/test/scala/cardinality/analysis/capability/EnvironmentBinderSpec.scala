@@ -9,7 +9,7 @@ import org.specs2.execute.Result
 // compiled with scalac) is eo v1.1.1's ReadCompose cells and ForgetfulApplicative with the optic
 // reduced to its read half (`to`), so the recursive `Optic` record (parked) does not hide the
 // counts; each count is derived above its check.
-class EnvironmentBinderSpec extends Specification {
+class EnvironmentBinderSpec extends Specification with cardinality.Tables {
   import Inhabitation.Count
 
   def is = s2"""
@@ -76,10 +76,11 @@ class EnvironmentBinderSpec extends Specification {
   // PartialAccessor[G] is None or PI.getOption(fa), whose Some(a) case gives Some(a) again — 2.
   // totalTotal 1·1, totalPartial 1·2, partialTotal 2·1, partialPartial 2·2.
   def evidence =
-    (cell("totalTotal.<init>") === Count.Finite(1))
-      .and(cell("totalPartial.<init>") === Count.Finite(2))
-      .and(cell("partialTotal.<init>") === Count.Finite(2))
-      .and(cell("partialPartial.<init>") === Count.Finite(4))
+    counted(cell)(
+      1 -> "totalTotal.<init>",
+      2 -> "totalPartial.<init> partialTotal.<init>",
+      4 -> "partialPartial.<init>"
+    )
 
   // The F and G values are the optics' results, outer.to(s): F[outer.X, A] and
   // inner.to(a): G[inner.X, C], so get and getOption apply at those instantiations only. Total
@@ -87,10 +88,10 @@ class EnvironmentBinderSpec extends Specification {
   // composite is that read or None — 2; partialPartial cases the outer read (None: None; Some(a):
   // None or the inner read), which is None or the flatMap — 2.
   def composites =
-    (cell("totalTotal.compose") === Count.Finite(1))
-      .and(cell("totalPartial.compose") === Count.Finite(2))
-      .and(cell("partialTotal.compose") === Count.Finite(2))
-      .and(cell("partialPartial.compose") === Count.Finite(2))
+    counted(cell)(
+      1 -> "totalTotal.compose",
+      2 -> "totalPartial.compose partialTotal.compose partialPartial.compose"
+    )
 
   // pure[X, A](a: A): F[X, A] beside map: only map builds an F value, and only from one; the
   // environment holds none, so map is applied at no type — 0.
@@ -99,8 +100,7 @@ class EnvironmentBinderSpec extends Specification {
   // get at A := F[B] gives an F[B], at which get applies again: get(get(ffb)) — 1. Two supplied
   // F[B] values give two B: get(x), get(y) — 2.
   def nested =
-    (found("binders.U.nested") === Count.Finite(1))
-      .and(found("binders.U.two") === Count.Finite(2))
+    counted(found)(1 -> "binders.U.nested", 2 -> "binders.U.two")
 
   // make builds an F[X, A] for any X its caller picks, so the instantiations of get are not the
   // supplied ones alone (get(make(get(fa))), …): refused.

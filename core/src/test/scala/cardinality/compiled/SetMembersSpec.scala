@@ -7,7 +7,7 @@ import org.specs2.Specification
 /** A refinement that sets abstract type members of an open template (`SetMembers`,
   * docs/research/type-members.md M6). Every expected count is derived in its example's comment.
   */
-class SetMembersSpec extends Specification {
+class SetMembersSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A template refined by a type for its abstract type member

@@ -3,7 +3,7 @@ package cardinality.compiled
 import org.specs2.Specification
 
 /** A row's signature as the source writes it, on one line (`Source.signature`). */
-class SignatureSpec extends Specification {
+class SignatureSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
     A secondary constructor is `this` and its clauses               $secondary
@@ -39,16 +39,13 @@ class SignatureSpec extends Specification {
         "  given lifted: (Boolean ?=> Getter[Unit, Boolean]) = new Getter[Unit, Boolean] {}\n}\n"
     )("g.G.lifted") === "given lifted: (Boolean ?=> Getter[Unit, Boolean])"
 
-  def literal = {
-    val found = signatures(
+  def literal = table(
+    signatures(
       "package l\nimport scala.annotation.targetName\nobject O {\n" +
         "  def f(x: \"a  b\" & Int): Int = 1\n" +
         "  @targetName(\"f2\") def g(x: \"a b\" & Int): Int = 2\n}\n"
     )
-    (found("l.O.f") === "f(x: \"a  b\" & Int): Int").and(
-      found("l.O.g") === "g(x: \"a b\" & Int): Int"
-    )
-  }
+  )("f(x: \"a  b\" & Int): Int" -> "l.O.f", "g(x: \"a b\" & Int): Int" -> "l.O.g")
 
   def refinement =
     signatures(

@@ -1,10 +1,11 @@
 package cardinality.analysis.resolution
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
-class MethodTypePlaceholderSpec extends Specification {
+class MethodTypePlaceholderSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -20,18 +21,9 @@ class MethodTypePlaceholderSpec extends Specification {
       rejects placeholder application with the wrong arity        ${Pending.rejectedFixture(arity)}
   """
 
-  private def count(code: String, name: String = "pick"): Count =
-    cardinality.Compiled.counts(
-      List(
-        cardinality.Compiled.Input("Placeholder.scala", code)
-      )
-    )(name)
+  override protected def path = "Placeholder.scala"
 
-  private def unresolved(code: String, fragment: String) =
-    count(code) must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains(fragment)) must beTrue
-    }
+  private def count(code: String): Count = count(code, "pick")
 
   def partial =
     count("def pick[A](x: A): (Function1[A, *])[A] = a => a") === Count.Finite(2)
@@ -60,11 +52,12 @@ class MethodTypePlaceholderSpec extends Specification {
     ) === Count.Finite(0)
 
   def existential =
-    unresolved("def pick(x: Option[?]): Option[?] = x", "existential wildcard")
+    refused(count("def pick(x: Option[?]): Option[?] = x"), "existential wildcard")
 
   def bounds =
-    unresolved("def pick[A](x: Option[? <: A]): A = ???", "? <: A").and(
-      unresolved("def pick[A](x: Option[? >: A]): A = ???", "? >: A")
+    bySource(count)(
+      "? <: A" -> "def pick[A](x: Option[? <: A]): A = ???",
+      "? >: A" -> "def pick[A](x: Option[? >: A]): A = ???"
     )
 
   // F = [h] =>> A => h makes the field `A => A`: `a => a` or `_ => x`.
@@ -75,6 +68,6 @@ class MethodTypePlaceholderSpec extends Specification {
     ) === Count.Finite(2)
 
   def arity =
-    unresolved("def pick[A](x: A): (Either[*, *])[A] = ???", "arity")
+    refused(count("def pick[A](x: A): (Either[*, *])[A] = ???"), "arity")
 
 }

@@ -9,21 +9,17 @@ import org.specs2.Specification
   * ordinary binding, and a template whose construction always throws builds no instance. Every
   * expected count is derived in its example's comment.
   */
-class ConstructionSpec extends Specification {
+class ConstructionSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A construction is read, never refused for throwing
     a pattern definition binds, and one that throws builds nothing $patterns
   A constructor is a method
     a secondary one chooses the primary constructor's arguments    $secondary
-    a secondary one may build its own class's argument            ${Pending.knownLoss(
-      secondaryRecursive
-    )}
+    a secondary one may build its own class's argument ${Pending.knownLoss(secondaryRecursive)}
     a singleton beside values is one value of a position          $singletons
     an open position over a type parameter is the shape model's   $open
-    a method of an enum that has no value is the empty function    ${Pending.knownLoss(
-      emptyEnum
-    )}
+    a method of an enum that has no value is the empty function ${Pending.knownLoss(emptyEnum)}
     an eta-expanded constructor argument is the constructor       $eta
   A class whose constructor is restricted stores what its public builders build
     each at most min(its parameters, the fields others may read)  $restricted
@@ -108,13 +104,11 @@ class ConstructionSpec extends Specification {
   // of 2; one made in a method of a static object that is never built is never made (`AO`'s `m`
   // 1).
   private def patterns =
-    (count("ctor.Pattern.g") === Count.Finite(4))
-      .and(count("ctor.Nameless.g") === Count.Finite(1))
-      .and(count("ctor.PatT.g") === Count.Finite(1))
-      .and(count("ctor.PatT.pa") === Count.Finite(2))
-      .and(count("ctor.AD.f.<new#1>.m") === Count.Finite(1))
-      .and(count("ctor.AD.f.<new#1>.v") === Count.Finite(2))
-      .and(count("ctor.AO.f.<new#1>.m") === Count.Finite(1))
+    counted(count)(
+      4 -> "ctor.Pattern.g",
+      1 -> "ctor.Nameless.g ctor.PatT.g ctor.AD.f.<new#1>.m ctor.AO.f.<new#1>.m",
+      2 -> "ctor.PatT.pa ctor.AD.f.<new#1>.v"
+    )
 
   // A secondary constructor's row is a method from its parameters to the primary's arguments.
   // `Two`: a Boolean from `u`, 2; from two Booleans, 2^4 = 16. `Gen[A]`, whose primary is
@@ -126,8 +120,10 @@ class ConstructionSpec extends Specification {
   // one of the 2^2 functions of it, 4; `OL.In(x)` passes `x`, `a`, `true` or `false`, 4, and
   // `OL.In()` all of them but `x`, 3.
   private def secondary =
-    (counts("ctor.Two.<init>") === List(2, 2, 16).map(Count.Finite(_)))
-      .and(counts("ctor.Gen.<init>").last === Count.Finite(2))
+    table(counts)(
+      List(2, 2, 16).map(Count.Finite(_)) -> "ctor.Two.<init>",
+      List(4, 3).map(Count.Finite(_)) -> "ctor.OL.In.<init>"
+    ).and(counts("ctor.Gen.<init>").last === Count.Finite(2))
       .and(
         counts("ctor.Lazy.<init>").last === Count.Infinite(
           cardinality.analysis.inhabitation.Card.Omega + cardinality.analysis.inhabitation.Card.Omega
@@ -139,7 +135,6 @@ class ConstructionSpec extends Specification {
           .map(counts(_).last) === List(Count.Finite(1), Count.Finite(1))
       )
       .and(counts("ctor.Low.<init>").last === Count.Finite(4))
-      .and(counts("ctor.OL.In.<init>") === List(4, 3).map(Count.Finite(_)))
 
   // `Rec(val r: Option[Rec])`'s secondary constructor chooses an `Option[Rec]` from `u: Unit`. A
   // `Rec` is its public field, which its public primary builds from any `Option[Rec]`: μX. 1 + X,
@@ -154,8 +149,7 @@ class ConstructionSpec extends Specification {
   // function from an empty domain; a constructor row takes the method side's (owner ruling
   // 2026-12-21).
   private def singletons =
-    (count("ctor.Pos.<init>") === Count.Finite(2))
-      .and(count("ctor.Absurd.<init>") === Count.Finite(1))
+    counted(count)(2 -> "ctor.Pos.<init>", 1 -> "ctor.Absurd.<init>")
 
   private def definition(name: String) =
     rows.sources.flatMap(_.toOption.toList.flatMap(_.definitions)).find(_.name == name)
@@ -195,8 +189,7 @@ class ConstructionSpec extends Specification {
   // infinitely many built from the input's at every nonempty length, ε₀; `Ev` stores the evidence it is given, of which there
   // is one at most, 1.
   private def open =
-    (count("ctor.Wrap.<init>") === Count.Epsilon)
-      .and(count("ctor.Ev.<init>") === Count.Finite(1))
+    counted(count)(Count.Epsilon -> "ctor.Wrap.<init>", 1 -> "ctor.Ev.<init>")
 
   // `Rose`'s companion always throws, so its value case `Leaf` is never built, and `Node` has no
   // base case: no `Rose` exists, and `name` is the one function from none, 1, never the ω an

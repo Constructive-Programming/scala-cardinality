@@ -18,17 +18,13 @@ class TypeFormsSpec extends Specification {
     another opaque type of the library is one value (rule F) $libraryOpaque
     a wildcard argument is the witness of an input package  $wildcards
     a bounded wildcard is the witness of an input package   $wildcardsBounded
-    a wildcard for a bounded parameter is a witness below it ${Pending.knownLoss(
-      parameterBounded
-    )}
+    a wildcard for a bounded parameter is a witness below it ${Pending.knownLoss(parameterBounded)}
     a wildcard returned is no number                        $wildcardsRefused
     a class bound every lower bound is an instance of       $classBounds
     a class bound a lower bound is no instance of           $classBoundsUnread
     a constructor's bounded type parameter gives its proofs $boundedConstructors
     a constructor of constructors is a rigid head          $nestedKinds
-    a lambda of another body or order is a rigid head       ${Pending.knownLoss(
-      nestedKindsOther
-    )}
+    a lambda of another body or order is a rigid head ${Pending.knownLoss(nestedKindsOther)}
     an export's alias, a fixed projection, a lambda applied $aliases
     a sealed case's invariant parameter in a variant slot   $variance
   """
@@ -181,10 +177,7 @@ class TypeFormsSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Forms.scala" -> text)
 
   private def count(name: String): Count =
-    rows.methods
-      .find(_.name == s"tf.$name")
-      .get
-      .count
+    rows.methods.find(_.name == s"tf.$name").get.count
 
   // Each row refused with the one reason that starts with its expected text.
   private def unresolved(rows: (String, String)*) =

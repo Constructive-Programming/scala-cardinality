@@ -9,7 +9,7 @@ import org.specs2.Specification
   * otherwise than as a class: literal, singleton, union and intersection types. Every expected
   * count is derived in its example's comment.
   */
-class TypeParametersSpec extends Specification {
+class TypeParametersSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A written type constructor is applied where its parameter is
@@ -134,10 +134,7 @@ class TypeParametersSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("TypeParameters.scala" -> text)
 
   private def count(name: String): Count =
-    rows.methods
-      .find(_.name.endsWith(name))
-      .get
-      .count
+    rows.methods.find(_.name.endsWith(name)).get.count
 
   // `wrap`'s argument holds an `Either[Boolean, Boolean]`, 4 values: it is one of 2^4.
   private def closures = count("Hk.wrap") === Count.Finite(16)
@@ -187,22 +184,19 @@ class TypeParametersSpec extends Specification {
       .and(count("Kind.variant").toString must contain("variant higher-kinded parameter"))
       .and(count("Kind.unused") === Count.Finite(4))
       .and(
-        uncovered("Vary.get") ===
-          "variant higher-kinded parameter requires subtyping between applications: G"
-      )
-      .and(
-        uncovered(
-          "Bnd.get"
-        ) === "bounded higher-kinded parameter requires its bound's capabilities: G"
+        table(uncovered)(
+          "variant higher-kinded parameter requires subtyping between applications: G" -> "Vary.get",
+          "bounded higher-kinded parameter requires its bound's capabilities: G" -> "Bnd.get"
+        )
       )
 
   // `Node` is a class nested in a class: not read outside it (inside, `box` is 2). `Cache`'s one public constructor takes nothing,
   // so it builds one value whatever its arguments are (rule B): `cache` is 1. `Box1`'s field is
   // its argument: `box` keeps the argument's reason, as before.
   private def unused =
-    (count("Graphs.cache") === Count.Finite(1))
-      .and(count("Graph.box") === Count.Finite(2))
-      .and(uncovered("Graphs.box") must startWith("a class nested in a class or a body"))
+    counted(count)(1 -> "Graphs.cache", 2 -> "Graph.box").and(
+      uncovered("Graphs.box") must startWith("a class nested in a class or a body")
+    )
 
   // A row's reason when it is uncovered, without the prefix that says so.
   private def uncovered(name: String): String = count(name) match {

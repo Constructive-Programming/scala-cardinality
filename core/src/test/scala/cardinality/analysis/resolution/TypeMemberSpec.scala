@@ -9,7 +9,7 @@ import org.specs2.Specification
 
 // Members M0–M5, MT1′–MT3 and gate G1 (design/members.md). Every fixture is valid Scala 3.9.0
 // unless marked; the compiler facts the readings rest on are pinned against `memberfixture`.
-class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
+class TypeMemberSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -47,11 +47,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
       a final root drops what a parent implements (G1)           $implementedInherited
   """
 
-  private def entries(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs("Members.scala" -> code))
-
-  private def count(code: String, name: String): Count = entries(code)(name)
-
+  override protected def path = "Members.scala"
   private val mono = """
     trait Mono[S, A]:
       type X
@@ -62,22 +58,17 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
 
   // to: nothing but `to` yields an X — 0; from: nothing yields an S — 0; get: to(s)._2,
   // to(from(to(s)))._2, … — ω.
-  def ownAtom = {
-    val found = entries(mono)
-    (found("Mono.to") === Count.Finite(0))
-      .and(found("Mono.from") === Count.Finite(0))
-      .and(found("Mono.get") === Count.Countable)
-  }
+  def ownAtom = counted(rows(mono))(0 -> "Mono.to Mono.from", Count.Countable -> "Mono.get")
 
   // A subclass picks X as a caller picks a type argument: the counts are the parameter's.
   def parity = {
-    val asParameter = entries("""
+    val asParameter = rows("""
       trait Mono[S, A, X]:
         def to(s: S): (X, A)
         def from(p: (X, A)): S
         def get(s: S): A = ???
     """)
-    val asMember = entries(mono)
+    val asMember = rows(mono)
     List("Mono.to", "Mono.from", "Mono.get")
       .map(n => asMember(n) === asParameter(n))
       .reduce(_ and _)
@@ -87,34 +78,28 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
 
   // A member-only trait has the empty record. f: nothing yields q.X — 0 (keyed by member name
   // alone it would read 1); g: x, y — 2; w: x, s(x), s(s(x)), … — ω.
-  def distinctPaths = {
-    val found = entries(
+  def distinctPaths = counted(
+    rows(
       member + """
       def f(p: R, q: R, x: p.X): q.X = ???
       def g(p: R, x: p.X, y: p.X): p.X = ???
       def w(p: R, s: p.X => p.X, x: p.X): p.X = ???
       """
     )
-    (found("f") === Count.Finite(0))
-      .and(found("g") === Count.Finite(2))
-      .and(found("w") === Count.Countable)
-  }
+  )(0 -> "f", 2 -> "g", Count.Countable -> "w")
 
   // q: p.type denotes p, so q.X is p.X: x and y — 2 (unshared paths would read 1). Inside a trait
   // `this.X`, `outer.X` and `X` are one member: x, y — 2.
   def samePath =
-    (count(member + "def h(p: R)(q: p.type)(x: q.X, y: p.X): q.X = ???", "h") === Count.Finite(2))
-      .and(
-        count(
-          """
+    bySources(count)(
+      2 -> "h" -> (member + "def h(p: R)(q: p.type)(x: q.X, y: p.X): q.X = ???"),
+      2 -> "Self.g" -> """
           trait Self[A]:
             outer =>
             type X
             def g(x: outer.X, y: this.X): X = ???
-          """,
-          "Self.g"
-        ) === Count.Finite(2)
-      )
+          """
+    )
 
   // p.X = A transparently: a and x — 2 (read rigidly, 1).
   def refinementPins =
@@ -127,7 +112,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   // — 1. `place`: an S is `s` or `o.from` of an `F[o.X, A]`, which `ev` or `o.to` makes from an S:
   // chains of every length — ω.
   def underConstructor = {
-    val found = entries(
+    val found = rows(
       """
       trait Src[F[_]] { type X; def make: F[X] }
       trait Op[S, A, F[_, _]] { type X; def to(s: S): F[X, A]; def from(x: F[X, A]): S }
@@ -147,19 +132,14 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   // — 2. A term member is selected through runtime reflection, outside the model (v1.md §2,
   // final-refusal list): u is `?` for that reason. The front end refuses it as a type it does not
   // read yet.
-  def structural = {
-    val found = entries("""
+  def structural = counted(rows("""
       def s(p: { type X }, b: Boolean): Boolean = ???
       def t(p: { type X }, x: p.X, y: p.X): p.X = ???
       def u(p: { def mk: Int }, b: Boolean): Boolean = ???
-    """)
-    (found("s") === Count.Finite(4))
-      .and(found("t") === Count.Finite(2))
-      .and(refused(found("u"), "outside the counting model"))
-  }
+    """))(4 -> "s", 2 -> "t", "outside the counting model" -> "u")
 
   def boundedMember = {
-    val found = entries("""
+    val found = rows("""
       trait B:
         type X <: Tuple
       def f(p: B, x: p.X): p.X = ???
@@ -180,8 +160,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   // A final class or object never instantiates its member (`memberfixture.Never` compiles), so x
   // and y could never be supplied — the atom's 2 would overcount the vacuous 1. A sealed family's
   // cases fix it (S1 makes it Unit: 1, not 2).
-  def fixedMember = {
-    val found = entries("""
+  def fixedMember = counted(rows("""
       trait HasX:
         type X
       final class F extends HasX:
@@ -191,10 +170,10 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
       final class S1 extends S:
         type X = Unit
       def onSealed(p: S, x: p.X, y: p.X): p.X = ???
-    """)
-    refused(found("F.g"), "abstract type member X of final template F is never instantiated")
-      .and(refused(found("onSealed"), "is fixed by the cases of sealed S"))
-  }
+    """))(
+    "abstract type member X of final template F is never instantiated" -> "F.g",
+    "is fixed by the cases of sealed S" -> "onSealed"
+  )
 
   // An object's `lazy val p: R = ???` supplies no value (a throw supplies nothing), so no value of
   // p.X exists and v is vacuous: 1. A strict `val p: R = ???` throws while the object is built, so
@@ -202,8 +181,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   // `val` field may be narrowed by a subclass (`override val p: R { type X = Int }`): x, y — 2. A
   // class's `val p: R` holds whatever R its constructor got, whose X is abstract at v: x, y — 2,
   // in C (final in the closed world) and F alike. The front end refuses all but Strict today.
-  def valuePaths = {
-    val found = entries(member + """
+  def valuePaths = counted(rows(member + """
       object Vals:
         lazy val p: R = ???
         def v(x: p.X, y: p.X): p.X = ???
@@ -217,13 +195,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
         def v(x: p.X, y: p.X): p.X = ???
       final class F(val p: R):
         def v(x: p.X, y: p.X): p.X = ???
-      """)
-    (found("Vals.v") === Count.Finite(1))
-      .and(found("Strict.v") === Count.Finite(1))
-      .and(found("Open.v") === Count.Finite(2))
-      .and(found("C.v") === Count.Finite(2))
-      .and(found("F.v") === Count.Finite(2))
-  }
+      """))(1 -> "Vals.v Strict.v", 2 -> "Open.v C.v F.v")
 
   def pathFacts =
     (typeChecks(
@@ -253,13 +225,12 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
       """,
       "U.pick"
     )
-    (pick("A") === Count.Countable).and(pick("Unit") === Count.Finite(1))
+    counted(pick)(Count.Countable -> "A", 1 -> "Unit")
   }
 
   // Mid's X = (Unit, M) is read with Leaf's M = M0: to(s)._2 — 1 (read with Mid's own M, 0). Where
   // Leaf2 leaves M abstract it is Leaf2's: to(s)._2 again — 1.
-  def aliasThroughReceiver = {
-    val found = entries("""
+  def aliasThroughReceiver = counted(rows("""
       trait Base[S]:
         type X
         def to(s: S): X
@@ -271,9 +242,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
         def pick(s: S): M0 = ???
       trait Leaf2[S] extends Mid[S]:
         def pick(s: S): M = ???
-    """)
-    (found("Leaf.pick") === Count.Finite(1)).and(found("Leaf2.pick") === Count.Finite(1))
-  }
+    """))(1 -> "Leaf.pick Leaf2.pick")
 
   // P's Y = (A, A) is a member of R[B], whose A is B: get._1, get._2 — 2 (read with P's own A, 0).
   def parentInstantiation =
@@ -311,8 +280,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   // so not final in the closed world: owner ruling 2026-12-22, which counts a final class's method
   // past a parent it passes nothing, does not apply, and the counted body may implement C or D
   // beside members Base leaves abstract.
-  def foreignParent = {
-    val found = entries("""
+  def foreignParent = counted(rows("""
       import foreign.Base
       type X = Unit
       trait HasX:
@@ -321,17 +289,16 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
         def g(): X = ???
       abstract class D extends HasX with Base:
         def g(x: X, y: X): X = ???
-    """ + cardinality.Compiled.withheld("package foreign\ntrait Base"))
-    refused(found("C.g"), "a member the classpath does not hold: foreign")
-      .and(refused(found("D.g"), "a member the classpath does not hold: foreign"))
-  }
+    """ + cardinality.Compiled.withheld("package foreign\ntrait Base")))(
+    "a member the classpath does not hold: foreign" -> "C.g D.g"
+  )
 
   // Mid.to overrides Q.to: both signatures key X as Mid's alias A, so the override is found. MidO
   // overrides `from`, so it stays an overridable capability: b, a, from(b), … — ω. Without `from`
   // the twin tells a found override (b, a — 2) from Q2.to read as a second capability A => A (ω).
   def overrideIdentity =
-    (count(
-      """
+    bySources(count)(
+      Count.Countable -> "Mid.to" -> """
       trait Q[A]:
         type X
         def to(a: A): X
@@ -343,19 +310,14 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
       class MidO[A](a: A) extends Mid[A](a):
         override def from(x: X): A = a
       """,
-      "Mid.to"
-    ) === Count.Countable).and(
-      count(
-        """
+      2 -> "Mid2.to" -> """
         trait Q2[A]:
           type X
           def to(a: A): X
         abstract class Mid2[A](a: A) extends Q2[A]:
           type X = A
           def to(b: A): X = ???
-        """,
-        "Mid2.to"
-      ) === Count.Finite(2)
+        """
     )
 
   private val projectionTypes =
@@ -364,18 +326,12 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
 
   // One atom per (arity, component, scrutinee): x — 1; x, y — 2; nothing yields Fst[T] from a T
   // (the compiler rejects `x`) — 0; nor Snd[T] from Fst[T] — 0.
-  def projections = {
-    val found = entries(projectionTypes + """
+  def projections = counted(rows(projectionTypes + """
       def one[T](x: Fst[T]): Fst[T] = x
       def two[T](x: Fst[T], y: Fst[T]): Fst[T] = x
       def free[T](x: T): Fst[T] = ???
       def other[T](x: Fst[T]): Snd[T] = ???
-    """)
-    (found("one") === Count.Finite(1))
-      .and(found("two") === Count.Finite(2))
-      .and(found("free") === Count.Finite(0))
-      .and(found("other") === Count.Finite(0))
-  }
+    """))(1 -> "one", 2 -> "two", 0 -> "free other")
 
   def projCanonical =
     count(
@@ -405,13 +361,10 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
     ) === Count.Finite(3)
 
   // x — 1; Fst[q.X] has no producer — 0.
-  def projOnPath = {
-    val found = entries(member + projectionTypes + """
+  def projOnPath = counted(rows(member + projectionTypes + """
       def f(p: R, x: Fst[p.X], y: Snd[p.X]): Fst[p.X] = x
       def g(p: R, q: R, x: Fst[p.X]): Fst[q.X] = ???
-    """)
-    (found("f") === Count.Finite(1)).and(found("g") === Count.Finite(0))
-  }
+    """))(1 -> "f", 0 -> "g")
 
   private val affine = projectionTypes + """
     sealed trait Affine[A, +B]
@@ -428,38 +381,27 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   // Each field is its own position's only value — 1, 1. map: Miss(fst) — 1; Hit(snd, f(b)) — 1:
   // 1. getOption: Miss → None; Hit → None or Some(b): 1 · 2. swap: a Miss carries a Fst[X], and
   // the result needs a Snd[X] for a Miss or an A for a Hit — 0.
-  def affineFamily = {
-    val found = entries(affine)
-    (found("Miss.<init>") === Count.Finite(1))
-      .and(found("Hit.<init>") === Count.Finite(1))
-      .and(found("Ops.map") === Count.Finite(1))
-      .and(found("Ops.getOption") === Count.Finite(2))
-      .and(found("Ops.swap") === Count.Finite(0))
-  }
+  def affineFamily = counted(rows(affine))(
+    1 -> "Miss.<init> Hit.<init> Ops.map",
+    2 -> "Ops.getOption",
+    0 -> "Ops.swap"
+  )
 
   // same: Miss(a) → Miss(a), Hit(a, a) — 2; Hit(s, a) → Miss over {s, a}, Hit over {s, a}² — 6;
   // 2 · 6 = 12 (stuck components would read 1). back: Miss(fs) → fs, s; Hit → s: 2 · 1.
-  def affineConcrete = {
-    val found = entries(affine)
-    (found("Ops.same") === Count.Finite(12)).and(found("Ops.back") === Count.Finite(2))
-  }
+  def affineConcrete = counted(rows(affine))(12 -> "Ops.same", 2 -> "Ops.back")
 
   // `Pair` is no tuple and both are classes, so `Fst[Pair[A, B]]` matches no case and never reduces
   // (scalac 3.10.1: "matches none of the cases"); `Fst[T]` under `T <: (Int, String)` stays stuck
   // too (3.10.1 rejects `x: Int`). Each is a rigid atom whose one value at hand is x: 1, as
   // boundedMatch is. The front end refuses nominal and boundedScrutinee today.
-  def stuckLimits = {
-    val found = entries(projectionTypes + """
+  def stuckLimits = counted(rows(projectionTypes + """
       case class Pair[A, B](x: A, y: B)
       def nominal[A, B](x: Fst[Pair[A, B]]): Fst[Pair[A, B]] = ???
       type BFst[T] <: Any = T match { case (f, s) => f }
       def boundedMatch[T](x: BFst[T]): BFst[T] = x
       def boundedScrutinee[T <: (Int, String)](x: Fst[T]): Fst[T] = x
-    """)
-    (found("nominal") === Count.Finite(1))
-      .and(found("boundedMatch") === Count.Finite(1))
-      .and(found("boundedScrutinee") === Count.Finite(1))
-  }
+    """))(1 -> "nominal boundedMatch boundedScrutinee")
 
   def projectionFacts =
     (typeChecks("def pick[T](x: T): cardinality.analysis.resolution.memberfixture.Fst[T] = x") must
@@ -493,8 +435,7 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
   // Mid implements Q's to and from (identities on A), so in the final D they are that code: other
   // has a — 1 (left free, to: A => A gives ω). D2 implements them itself — 1. The open O may be
   // extended with other to and from: a, to(a), … — ω.
-  def implementedInherited = {
-    val found = entries("""
+  def implementedInherited = counted(rows("""
       trait Q[A]:
         type X
         def to(a: A): X
@@ -515,10 +456,6 @@ class TypeMemberSpec extends Specification with cardinality.analysis.Refusals {
         def to(b: A): X = b
         def from(x: X): A = x
         def other: A = ???
-    """)
-    (found("D.other") === Count.Finite(1))
-      .and(found("O.other") === Count.Countable)
-      .and(found("D2.other") === Count.Finite(1))
-  }
+    """))(1 -> "D.other D2.other", Count.Countable -> "O.other")
 
 }

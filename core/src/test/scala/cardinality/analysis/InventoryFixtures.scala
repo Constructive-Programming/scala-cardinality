@@ -1,46 +1,35 @@
 package cardinality.analysis
 
-import cardinality.analysis.inhabitation.*
+import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.reporting.Report
-import org.specs2.execute.Result
-import org.specs2.matcher.MustMatchers
+import cardinality.{Compiled, Overriders, Tables}
 
-/** What the specs say of a row that is `?`. */
-trait Refusals extends MustMatchers {
-  import Inhabitation.Count
+/** Source-to-row helpers of the method-side specs: every row of a fixture by name. */
+trait InventoryFixtures extends Tables {
 
-  /** The count is refused, one of its reasons holding `fragment`. */
-  protected def refused(found: Count, fragment: String): Result =
-    found must beLike {
-      case Count.Unresolved(reasons) => reasons.exists(_.contains(fragment)) must beTrue
-    }
+  /** Where a fixture of one source is read. */
+  protected def path: String = "Example.scala"
 
-}
-
-/** Source-to-row helpers of the method-side specs: every row of a fixture by name. A single source
-  * is read as `Example.scala`.
-  */
-trait InventoryFixtures extends Refusals {
-  import Inhabitation.Count
-
-  protected def inputs(sources: (String, String)*): List[cardinality.Compiled.Input] =
-    cardinality.Compiled.inputs(sources*)
+  protected def inputs(sources: (String, String)*): List[Compiled.Input] =
+    Compiled.inputs(sources*)
 
   protected def counts(sources: (String, String)*): Map[String, Count] =
-    cardinality.Compiled.counts(inputs(sources*))
+    Compiled.counts(inputs(sources*))
 
   protected def entries(code: String): List[Report.Entry] =
-    cardinality.Compiled.analyze(inputs("Example.scala" -> code))
+    Compiled.analyze(inputs(path -> code))
 
-  protected def rows(code: String): Map[String, Count] =
-    counts("Example.scala" -> code)
+  protected def entry(code: String, name: String): Report.Entry =
+    entries(code).find(_.name == name).get
+
+  protected def rows(code: String): Map[String, Count] = counts(path -> code)
 
   /** The rows of the fixture with its methods open: read with the overriders `Overriders.opened`
     * writes. A `val`, a member written without a type or an inherited one is opened by an overrider
     * the fixture writes itself.
     */
   protected def openRows(code: String): Map[String, Count] =
-    cardinality.Compiled.counts(cardinality.Overriders.opened(inputs("Example.scala" -> code)))
+    Compiled.counts(Overriders.opened(inputs(path -> code)))
 
   protected def count(code: String, name: String): Count = rows(code)(name)
 

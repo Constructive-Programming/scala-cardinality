@@ -1,14 +1,15 @@
 package cardinality.analysis.capability
 
-import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
+import cardinality.{Exactly, Pending}
 import org.specs2.Specification
 import org.specs2.execute.Result
 
 // Capability records, member classification, target views and override identity
 // (design/capabilities.md C0–C7, C9). Every fixture is valid Scala 3.9.0 (compiled with scalac:
 // probes/b3/spec, probes/b3fix2/spec). Each count is derived in the comment above its check.
-class CapabilitySpec extends Specification {
+class CapabilitySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
   import NaturalSyntax.pow
 
@@ -18,9 +19,7 @@ class CapabilitySpec extends Specification {
       a final, private or inline sibling is fixed concrete code     $fixedSibling
       a subclass may make an open step distinguish every iterate     $openSteps
       a sibling whose default re-enters the declaration is a view   $definiteView
-      a re-entry under a branch or an escaping this is a reason     ${Pending.knownLoss(
-      possibleView
-    )}
+      a re-entry under a branch or an escaping this is a reason ${Pending.knownLoss(possibleView)}
       an open class's implementation that re-enters is its view (B2) $openImplementation
       an enclosing template's overridable member is a capability    $outerMember
       a member that only builds Unit is irrelevant                  $unitMember
@@ -31,14 +30,10 @@ class CapabilitySpec extends Specification {
       givens and member objects are final                           $givens
       universal members of `Any` are no capabilities                $universalReceiver
       an inherited overload is its own member                       $inheritedOverload
-      a trait's parameterized parent's fields are its state         ${Pending.knownLoss(
-      parentState
-    )}
+      a trait's parameterized parent's fields are its state ${Pending.knownLoss(parentState)}
       a package-private constructor is reached package-wide         $packageConstructor
       a constructor `val` of another class of the file overrides    $fileFieldOverride
-      a parent's constructor `val` is an overridable member         ${Pending.knownLoss(
-      parentField
-    )}
+      a parent's constructor `val` is an overridable member ${Pending.knownLoss(parentField)}
       a member is overridden by the levels before it in linearization $diamond
       a body `var` implements an inherited declaration              $varImplemented
       a file-closed template's subclass mixing in an outside override $fileMixins
@@ -66,53 +61,31 @@ class CapabilitySpec extends Specification {
       reachedFinalFields
     )}
     Records the reading refuses
-      a member hidden at the use site                               ${Pending.knownLoss(
-      hiddenMember
-    )}
-      a field no member observes injectively                        ${Pending.knownLoss(
-      unexposedField
-    )}
+      a member hidden at the use site ${Pending.knownLoss(hiddenMember)}
+      a field no member observes injectively ${Pending.knownLoss(unexposedField)}
       a `final abstract` class has no value                         $noInstance
-      abstract type members and self types                          ${Pending.knownLoss(
-      existentials
-    )}
-      an unbounded record witness opens per value                   ${Pending.knownLoss(
-      existentialRecords
-    )}
+      abstract type members and self types ${Pending.knownLoss(existentials)}
+      an unbounded record witness opens per value ${Pending.knownLoss(existentialRecords)}
       a member that may be the measured declaration on its receiver $selfView
       trait parameters, extension and pattern members; a var's value ${Pending.knownLoss(
       unreadMembers
     )}
       an inferred overridable result and a recursive record         $inferredAndRecursive
-      hidden state of a trait's parameterized parent                ${Pending.knownLoss(
-      parentHidden
-    )}
+      hidden state of a trait's parameterized parent ${Pending.knownLoss(parentHidden)}
   """
 
-  private def counts(files: (String, String)*): Map[String, Count] =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs(files*))
-
-  private def one(code: String): Map[String, Count] = counts("Capability.scala" -> code)
-
-  private def refused(count: Count, reason: String): Result =
-    count must beLike { case Count.Unresolved(reasons) => reasons must contain(reason) }
+  override protected def path = "Capability.scala"
 
   // TY overrides T's y: get is x or y — 2 (it read 1, skipping y). Sub overrides OpenEnv's id and
   // pick: x, id(x), id(id(x)), … — ω; its `id` reads x, y, a and the overridable pick — 4. With no
   // supplied override (the closed world) Closed's y is final: get is x — 1.
-  def openSibling = {
-    val found = one("""
+  def openSibling = counted(rows("""
       trait T[A] { def x: A; def y: A = x; def get: A }
       trait TY[A] extends T[A] { override def y: A = x }
       class OpenEnv[A](x: A, y: A) { def id(a: A): A = a; def pick(): A = x }
       class Sub[A](a: A) extends OpenEnv[A](a, a) { override def id(b: A): A = a; override def pick(): A = a }
       trait Closed[A] { def x: A; def y: A = x; def get: A }
-    """)
-    (found("T.get") === Count.Finite(2))
-      .and(found("OpenEnv.pick") === Count.Countable)
-      .and(found("OpenEnv.id") === Count.Finite(4))
-      .and(found("Closed.get") === Count.Finite(1))
-  }
+    """))(2 -> "T.get", Count.Countable -> "OpenEnv.pick", 4 -> "OpenEnv.id", 1 -> "Closed.get")
 
   // An open step distinguishes every iterate. step's default reads only t, but a supplied subclass
   // overrides it (each `…O`; with none, the closed world makes step final): step[C](f: C => B, t: T, c: C): T is (B, T) => T by parametricity, and an
@@ -121,8 +94,7 @@ class CapabilitySpec extends Specification {
   // view, so place(b) is the identity — 1. FL2.fromList delegates to other at its own A, and nothing
   // takes an F value, so other's results are told apart by its arguments (PB2): a function from the
   // lists to arrays and Ints, ω of them for each of ω lists — ε₀.
-  def openSteps = {
-    val found = one("""
+  def openSteps = counted(rows("""
       trait OpenStep[T, B] { def place(b: B): T => T; def step(t: T): T = t }
       trait OpenStepB[T, B] { def place(b: B): T => T; def step(b: B, t: T): T = t }
       trait OpenStepCalls[T, B] { def place(b: B): T => T; def step(b: B, t: T): T = place(b)(t) }
@@ -134,82 +106,64 @@ class CapabilitySpec extends Specification {
       trait OpenPolyO[T, B] extends OpenPoly[T, B] { override def step[C](f: C => B, t: T, c: C): T = t }
       trait FreeSibO[T, B] extends FreeSib[T, B] { override def transfer[C](f: C => B): T => C => T = t => c => t }
       trait FL2O[F[_]] extends FL2[F] { override def other[A](arr: Array[Any], from: Int, size: Int): F[A] = ??? }
-    """)
-    List("OpenStep", "OpenStepB", "OpenPoly", "FreeSib")
-      .map(t => found(s"$t.place") === Count.Countable)
-      .reduce(_ and _)
-      .and(found("OpenStepCalls.place") === Count.Finite(1))
-      .and(found("FL2.fromList") === Count.Epsilon)
-  }
+    """))(
+    Count.Countable -> "OpenStep.place OpenStepB.place OpenPoly.place FreeSib.place",
+    1 -> "OpenStepCalls.place",
+    Count.Epsilon -> "FL2.fromList"
+  )
 
   // No instance replaces a final, private or inline member, nor a member of a final class: they
   // are concrete code over the environment. Fin.get: x — 1; FinalEnv.pick: x, y — 2.
-  def fixedSibling = {
-    val found = one("""
+  def fixedSibling = counted(rows("""
       trait Fin[A] { def x: A; final def y: A = x; private def z: A = x; inline def w: A = x; def get: A }
       final class FinalEnv[A](x: A, y: A) { def id(a: A): A = a; def pick(): A = x }
-    """)
-    (found("Fin.get") === Count.Finite(1)).and(found("FinalEnv.pick") === Count.Finite(2))
-  }
+    """))(1 -> "Fin.get", 2 -> "FinalEnv.pick")
 
   // y's default evaluates x whenever y is evaluated: x = y re-enters x, so T.x is only get — 1.
   // viaGet's default is get: W.get has no producer — 0.
-  def definiteView = {
-    val found = one("""
+  def definiteView = counted(rows("""
       trait T[A] { def x: A; def y: A = x; def get: A }
       trait W[A] { def get: A; def viaGet: A = get }
-    """)
-    (found("T.x") === Count.Finite(1)).and(found("W.get") === Count.Finite(0))
-  }
+    """))(1 -> "T.x", 0 -> "W.get")
 
   // other(true) re-enters get, other(false) does not: whether other re-enters x depends on its
   // argument (the model answer for x is 3); leak hands `this` to code the reading does not follow.
   // VO and EO override them, so each stays open.
-  def possibleView = {
-    val found = one("""
+  def possibleView = counted(rows("""
       trait V[A] { def x: A; def get(b: Boolean): A; def other(b: Boolean): A = if b then get(b) else x }
       trait E[A] { def x: A; def get: A; def leak: A = E.run(this) }
       object E { def run[A](e: E[A]): A = e.x }
       trait VO[A] extends V[A] { override def other(b: Boolean): A = x }
       trait EO[A] extends E[A] { override def leak: A = x }
-    """)
-    refused(found("V.x"), "overridable member may re-enter the measured declaration: V.other")
-      .and(
-        refused(found("E.get"), "overridable member may re-enter the measured declaration: E.leak")
-      )
-  }
+    """))(
+    Exactly("overridable member may re-enter the measured declaration: V.other") -> "V.x",
+    Exactly("overridable member may re-enter the measured declaration: E.leak") -> "E.get"
+  )
 
   // OpenImpl's y implements Base's y by evaluating x: a view of x (x is a — 1); x implements
   // Base's x with a, target-free, and Sub overrides it, so y reads a and the open x — 2. The final
   // twin: 1, 1; so is ClosedImpl, which no supplied class extends (the closed world).
-  def openImplementation = {
-    val found = one("""
+  def openImplementation = counted(rows("""
       trait Base[A] { def x: A; def y: A }
       class OpenImpl[A](a: A) extends Base[A] { def x: A = a; def y: A = x }
       class Sub[A](a: A) extends OpenImpl[A](a) { override def x: A = a; override def y: A = a }
       final class FinalImpl[A](a: A) extends Base[A] { def x: A = a; def y: A = x }
       class ClosedImpl[A](a: A) extends Base[A] { def x: A = a; def y: A = x }
-    """)
-    (found("OpenImpl.x") === Count.Finite(1))
-      .and(found("OpenImpl.y") === Count.Finite(2))
-      .and(found("FinalImpl.x") === Count.Finite(1))
-      .and(found("FinalImpl.y") === Count.Finite(1))
-      .and(found("ClosedImpl.y") === Count.Finite(1))
-  }
+    """))(1 -> "OpenImpl.x FinalImpl.x FinalImpl.y ClosedImpl.y", 2 -> "OpenImpl.y")
 
   // Inner reads Outer's instance, which may be of Sub, overriding y: a or y — 2. With no Sub (the
   // closed world) y is final: a — 1.
   def outerMember = {
     val outer = "class Outer[A](a: A) { def y: A = a; class Inner { def x: A = a } }"
-    (one(outer + "\nclass Sub[A](a: A) extends Outer[A](a) { override def y: A = a }")(
+    (rows(outer + "\nclass Sub[A](a: A) extends Outer[A](a) { override def y: A = a }")(
       "Outer.Inner.x"
-    ) === Count.Finite(2)).and(one(outer)("Outer.Inner.x") === Count.Finite(1))
+    ) === Count.Finite(2)).and(rows(outer)("Outer.Inner.x") === Count.Finite(1))
   }
 
   // collect builds only Unit, which has one construction whatever the environment: its parameter
   // type (an unsupplied dependency) is never read, and from has no A — 0.
   def unitMember =
-    one("""
+    rows("""
       import ext.Builder
       trait Sink[A] { def collect(s: A, b: Builder): Unit = (); def from(x: Int): A }
     """ + cardinality.Compiled.withheld("package ext\nclass Builder"))("Sink.from") === Count
@@ -217,22 +171,19 @@ class CapabilitySpec extends Specification {
 
   // The reviewed eo counts: transfer's returned lambdas apply place, replace applies modify and
   // collect's first statement evaluates singletonTo — each a definite view.
-  def reviewedViews = {
-    val found = one("""
+  def reviewedViews = counted(rows("""
       trait CanPlace[T, B] { def place(b: B): T => T; def transfer[C](f: C => B): T => C => T = t => c => place(f(c))(t) }
       trait CanModifyP[S, T, A, B] { def modify(f: A => B): S => T; def replace(b: B): S => T = modify(_ => b) }
       trait Single[S, X, A] { def singletonTo(s: S): (X, A); def collect(s: S): Unit = { val (x, a) = singletonTo(s); () } }
-    """)
-    (found("CanPlace.place") === Count.Finite(1))
-      .and(found("CanPlace.transfer") === Count.Countable)
-      .and(found("CanModifyP.modify") === Count.Finite(0))
-      .and(found("CanModifyP.replace") === Count.Finite(1))
-      .and(found("Single.singletonTo") === Count.Finite(0))
-  }
+    """))(
+    1 -> "CanPlace.place CanModifyP.replace",
+    Count.Countable -> "CanPlace.transfer",
+    0 -> "CanModifyP.modify Single.singletonTo"
+  )
 
   // Get's S and A reach G3 through Mid's clause: the declaration is G3.get's own slot — read(s), 1.
   def multiLevel =
-    one("""
+    rows("""
       trait Get[S, A] { def get(s: S): A }
       trait Mid[S, A] extends Get[S, A]
       class G3[S, A](read: S => A) extends Mid[S, A] { def get(s: S): A = read(s) }
@@ -250,19 +201,15 @@ class CapabilitySpec extends Specification {
   // 5.1.3), one slot: b, !b, true, false — 4 (read as an overload, a free Boolean => Boolean | Unit
   // would join). OvlU2's get(b: Int) is an overload: it reads b (2^32 values) and the inherited free
   // get at true and at false (3 values each): 2^(9 · 2^32) = 2^38654705664.
-  def covariant = {
-    val found = one("""
+  def covariant = counted(rows("""
       trait BaseU { def get(b: Boolean): Boolean | Unit }
       abstract class CovU2 extends BaseU { def get(b: Boolean): Boolean }
       abstract class OvlU2 extends BaseU { def get(b: Int): Boolean }
-    """)
-    (found("CovU2.get") === Count.Finite(4))
-      .and(found("OvlU2.get") === Count.Symbolic(pow(2, BigInt("38654705664"))))
-  }
+    """))(4 -> "CovU2.get", Count.Symbolic(pow(2, BigInt("38654705664"))) -> "OvlU2.get")
 
   // Two parameters cannot be one: Two.get is a supplied (A, A) => A — a, get(a, a), … ω.
   def arity =
-    one("""
+    rows("""
       trait Two[A] { def get(a: A, b: A): A }
       abstract class Arity[A] extends Two[A] { def get(a: A): A = a }
     """)("Arity.get") === Count.Countable
@@ -270,8 +217,7 @@ class CapabilitySpec extends Specification {
   // g.get(s) — 1; g2.get(g1.get(s)) — 1; no S, no A — 0. Src's y, which SrcO overrides, is an
   // observation:
   // t.x or t.y — 2; a final y is x again — 1.
-  def traitInputs = {
-    val found = one("""
+  def traitInputs = counted(rows("""
       trait CanGet[S, A] { def get(s: S): A }
       trait Src[A] { def x: A; def y: A = x }
       trait SrcO[A] extends Src[A] { override def y: A = x }
@@ -283,17 +229,10 @@ class CapabilitySpec extends Specification {
         def pick[A](t: Src[A]): A = t.x
         def pickF[A](t: SrcF[A]): A = t.x
       }
-    """)
-    (found("U.read") === Count.Finite(1))
-      .and(found("U.compose") === Count.Finite(1))
-      .and(found("U.noSource") === Count.Finite(0))
-      .and(found("U.pick") === Count.Finite(2))
-      .and(found("U.pickF") === Count.Finite(1))
-  }
+    """))(1 -> "U.read U.compose U.pickF", 0 -> "U.noSource", 2 -> "U.pick")
 
   // An anonymous subclass picks x and y (TwoO overrides y): 2 · 2 = 4; with y final, x alone: 2.
-  def traitGoal = {
-    val found = one("""
+  def traitGoal = counted(rows("""
       trait Two[A] { def x: A; def y: A = x }
       trait TwoO[A] extends Two[A] { override def y: A = x }
       trait TwoF[A] { def x: A; final def y: A = x }
@@ -301,13 +240,11 @@ class CapabilitySpec extends Specification {
         def make[A](a: A, b: A): Two[A] = ???
         def makeF[A](a: A, b: A): TwoF[A] = ???
       }
-    """)
-    (found("U.make") === Count.Finite(4)).and(found("U.makeF") === Count.Finite(2))
-  }
+    """))(4 -> "U.make", 2 -> "U.makeF")
 
   // A class has one member per name and signature: C1's x is one value — 1, not 2.
   def restatedMember =
-    one("""
+    rows("""
       trait A1[X] { def x: X }
       trait B1[X] { def x: X }
       trait C1[X] extends A1[X] with B1[X]
@@ -316,8 +253,7 @@ class CapabilitySpec extends Specification {
 
   // Box2 is (a, b): b.a or b.b — 2, and four boxes; Hidden's secret is observed by `reveal` —
   // 1; Getter's read by `get` — one Getter per S => A, 1.
-  def finalRecord = {
-    val found = one("""
+  def finalRecord = counted(rows("""
       final class Box2[A](val a: A, val b: A)
       final class Hidden[A](secret: A) { def reveal: A = secret }
       final class Getter[S, A](read: S => A) { def get(s: S): A = read(s) }
@@ -327,17 +263,12 @@ class CapabilitySpec extends Specification {
         def fromHidden[A](h: Hidden[A]): A = h.reveal
         def getter[S, A](get: S => A): Getter[S, A] = new Getter(get)
       }
-    """)
-    (found("U.fromBox") === Count.Finite(2))
-      .and(found("U.makeBox") === Count.Finite(4))
-      .and(found("U.fromHidden") === Count.Finite(1))
-      .and(found("U.getter") === Count.Finite(1))
-  }
+    """))(2 -> "U.fromBox", 4 -> "U.makeBox", 1 -> "U.fromHidden U.getter")
 
   // composedGet evaluates all three getters strictly, so it is a view of each: getComposed is
   // λs. inner.get(outer.get(s)) — 1; getOuter has no A, getInner no source of A — 0, 0.
-  def laws = {
-    val found = counts(
+  def laws = counted(
+    counts(
       "CanGet.scala" -> "trait CanGet[S, A] { def get(s: S): A }",
       "Laws.scala" -> """trait Laws[S, A, B] {
         def getOuter: CanGet[S, A]
@@ -346,15 +277,12 @@ class CapabilitySpec extends Specification {
         def composedGet(s: S): Boolean = getComposed.get(s) == getInner.get(getOuter.get(s))
       }"""
     )
-    (found("Laws.getComposed") === Count.Finite(1))
-      .and(found("Laws.getOuter") === Count.Finite(0))
-      .and(found("Laws.getInner") === Count.Finite(0))
-  }
+  )(1 -> "Laws.getComposed", 0 -> "Laws.getOuter Laws.getInner")
 
   // reveal observes the protected s; a second hidden member would be observed by nothing.
   def hiddenMember =
-    refused(
-      one("""
+    refusedExactly(
+      rows("""
         trait Prot[A] { protected def s: A; final def reveal: A = s }
         object U { def prot[A](p: Prot[A]): A = p.reveal }
       """)("U.prot"),
@@ -372,8 +300,8 @@ class CapabilitySpec extends Specification {
   //    Boolean^Boolean = 4. Outside the class nothing reads x: refused.
   //  - Shadow: Split's alias get, which would observe get0, is overridden by code no alias of
   //    get0, and split's argument is no verbatim get0: refused.
-  def reachedFinalFields = {
-    val found = counts(
+  def reachedFinalFields = counted(
+    counts(
       "Lens.scala" -> """package p
         class Split[S, A, X](read: S => A, val split: S => (X, A), val combine: (X, A) => S) {
           def get(s: S): A = read(s)
@@ -396,44 +324,37 @@ class CapabilitySpec extends Specification {
         final class Buf(private val x: Boolean) { def flip: Buf = ??? }
         object UseBuf { def f(b: Buf): Boolean = ??? }"""
     )
-    (found("p.Lens.first") === Count.Finite(1))
-      .and(found("p.Unfold.into") === Count.Finite(1))
-      .and(found("p.Unfold.algebra") === Count.Finite(0))
-      .and(found("p.Buf.flip") === Count.Finite(4))
-      .and(refused(found("p.UseBuf.f"), "final class field not observable injectively: p.Buf.x"))
-      .and(
-        refused(
-          found("p.Lens.shadow"),
-          "final class field not observable injectively: p.Shadow.get0"
-        )
-      )
-  }
+  )(
+    1 -> "p.Lens.first p.Unfold.into",
+    0 -> "p.Unfold.algebra",
+    4 -> "p.Buf.flip",
+    Exactly("final class field not observable injectively: p.Buf.x") -> "p.UseBuf.f",
+    Exactly("final class field not observable injectively: p.Shadow.get0") -> "p.Lens.shadow"
+  )
 
   // twice reads secret but is no alias of it; get observes read only on Ints, not injectively.
-  def unexposedField = {
-    val found = one("""
+  def unexposedField = counted(rows("""
       final class Unexposed[A](secret: A) { def twice: (A, A) = (secret, secret) }
       final class Narrow[A](read: Any => A) { def get(s: Int): A = read(s) }
       object U {
         def unexposed[A](h: Unexposed[A]): A = h.twice._1
         def narrow[A](n: Narrow[A]): A = n.get(0)
       }
-    """)
-    refused(found("U.unexposed"), "final class field not observable injectively: Unexposed.secret")
-      .and(refused(found("U.narrow"), "final class field not observable injectively: Narrow.read"))
-  }
+    """))(
+    Exactly("final class field not observable injectively: Unexposed.secret") -> "U.unexposed",
+    Exactly("final class field not observable injectively: Narrow.read") -> "U.narrow"
+  )
 
   // A `final abstract` class is neither instantiated nor extended: Never has no value, so a
   // method returning one has no implementation — 0.
   def noInstance =
-    one("final abstract class Never\nobject U { def never(): Never = ??? }")("U.never") ===
+    rows("final abstract class Never\nobject U { def never(): Never = ??? }")("U.never") ===
       Count.Finite(0)
 
   // A goal of Opt is a result construction: the implementation picks the witness the package
   // carries, which this model does not choose (existential-inputs boundary 1). A Selfy value
   // also has CanGet's members, which this reading does not enumerate: refused.
-  def existentials = {
-    val found = one("""
+  def existentials = counted(rows("""
       trait CanGet[S, A] { def get(s: S): A }
       trait Opt[S, A] { type X; def to(s: S): (X, A) }
       trait Selfy { self: CanGet[Int, Int] => def x: Int }
@@ -441,12 +362,12 @@ class CapabilitySpec extends Specification {
         def opt[S, A](s: S, a: A): Opt[S, A] = ???
         def selfy(s: Selfy): Int = s.x
       }
-    """)
-    refused(
-      found("U.opt"),
+    """))(
+    Exactly(
       "existential wildcard result construction and repackaging requires witness-choice analysis"
-    ).and(refused(found("U.selfy"), "self type not resolved: CanGet[Int, Int]"))
-  }
+    ) -> "U.opt",
+    Exactly("self type not resolved: CanGet[Int, Int]") -> "U.selfy"
+  )
 
   // An unbounded abstract type member of an open record is the witness of the package each value
   // carries (∃X. members-over-X): an input opens it — the members read over a witness fresh per
@@ -456,8 +377,7 @@ class CapabilitySpec extends Specification {
   // independent packages, never crossed: 2^4. A goal of the record is a result construction:
   // refused. touch spells p.X, so the record's witness and the path atom would have to be one:
   // refused.
-  def existentialRecords = {
-    val found = one("""
+  def existentialRecords = counted(rows("""
       trait Pair { type X; def value: X; def consume(x: X): Boolean }
       trait Source { type X; def value: X }
       object U {
@@ -467,20 +387,15 @@ class CapabilitySpec extends Specification {
         def make(): Pair = ???
         def touch(p: Pair, x: p.X): Boolean = ???
       }
-    """)
-    (found("U.run") === Count.Finite(4))
-      .and(found("U.solo") === Count.Finite(2))
-      .and(found("U.both") === Count.Finite(16))
-      .and(
-        refused(
-          found("U.make"),
-          "existential wildcard result construction and repackaging requires witness-choice analysis"
-        )
-      )
-      .and(
-        refused(found("U.touch"), "capability record with abstract type member not read: Pair.X")
-      )
-  }
+    """))(
+    4 -> "U.run",
+    2 -> "U.solo",
+    16 -> "U.both",
+    Exactly(
+      "existential wildcard result construction and repackaging requires witness-choice analysis"
+    ) -> "U.make",
+    Exactly("capability record with abstract type member not read: Pair.X") -> "U.touch"
+  )
 
   // Both mixes Wrap and Pick: `other` may be this, and other.pick re-enter Wrap.pick. Two
   // unrelated classes share no instance: D's t is a capability of C.t, never C.t itself — a, d.b,
@@ -496,25 +411,22 @@ class CapabilitySpec extends Specification {
       class D[A](val b: A) extends B[A] { def t: A = b }
       trait C2[A] extends B[A] { def a: A; def d: D[A]; def t: A = d.t }
     """
-    val found = one(
+    val found = rows(
       code + """
       trait Both[A] extends Wrap[A] with Pick[A]
       class Mix[A](b: A) extends D[A](b) with C2[A] { def a: A = b; def d: D[A] = this; override def t: A = b }
     """
     )
-    val closed = one(code)
-    refused(
-      found("Wrap.pick"),
-      "capability record member may be the measured declaration on its receiver: Pick.pick"
-    ).and(found("C.t") === Count.Finite(3))
-      .and(
-        refused(
-          found("C2.t"),
-          "capability record member may be the measured declaration on its receiver: D.t"
-        )
-      )
-      .and(closed("Wrap.pick") === Count.Countable)
-      .and(closed("C2.t") === Count.Finite(2))
+    val closed = rows(code)
+    counted(found)(
+      Exactly(
+        "capability record member may be the measured declaration on its receiver: Pick.pick"
+      ) -> "Wrap.pick",
+      3 -> "C.t",
+      Exactly(
+        "capability record member may be the measured declaration on its receiver: D.t"
+      ) -> "C2.t"
+    ).and(counted(closed)(Count.Countable -> "Wrap.pick", 2 -> "C2.t"))
   }
 
   // B's own constructor is public, so a class in another file overrides m (X does): m is a free
@@ -543,7 +455,7 @@ class CapabilitySpec extends Specification {
   // reading did not enumerate). Without the override y is always true, final in the closed world:
   // functions of (a, b), 16.
   def fileOverride = {
-    def local(sub: String) = one(s"""
+    def local(sub: String) = rows(s"""
       object O {
         def f(a: Boolean): Boolean = {
           abstract class Loc { def y: Boolean = true; def target(b: Boolean): Boolean }
@@ -560,12 +472,12 @@ class CapabilitySpec extends Specification {
   // alone: a module one of them declares would be a reachable module of the others. As a record, C
   // observes nothing: c.g is always true (f: 2, it read 4), and C has one value (mk: 1, it read 2).
   def givens = {
-    val record = one(
+    val record = rows(
       "trait C { given g: Boolean = true }\n" +
         "object Use { def f(c: C): Boolean = c.g; def mk: C = new C {} }"
     )
     val parents = "trait Q { def v: Boolean }\ntrait P { def o: Q }\n"
-    def target(owner: String) = one(parents + owner)
+    def target(owner: String) = rows(parents + owner)
     (target("trait G { given g: Boolean = true; def target(b: Boolean): Boolean }")("G.target") ===
       Count.Finite(4))
       .and(
@@ -578,47 +490,42 @@ class CapabilitySpec extends Specification {
           "trait WithObject extends P { object o extends Q { def v: Boolean = true }; def target(b: Boolean): Boolean }"
         )("WithObject.target") === Count.Finite(4)
       )
-      .and(record("Use.f") === Count.Finite(2))
-      .and(record("Use.mk") === Count.Finite(1))
+      .and(
+        counted(record)(
+          2 -> "Use.f",
+          1 -> "Use.mk"
+        )
+      )
   }
 
   // An overridden hashCode or equals is runtime hashing and equality, outside the model: h2 is any
   // Int, 2^32; eqq a Boolean, 2 (they read 2^(2^37) and 4).
-  def universalReceiver = {
-    val found = one("""
+  def universalReceiver = counted(rows("""
       trait H { def h2: Int; override def hashCode: Int = 1 }
       trait Q { def eqq: Boolean; override def equals(that: Any): Boolean = true }
-    """)
-    (found("H.h2") === Count.Finite(BigInt(2).pow(32))).and(found("Q.eqq") === Count.Finite(2))
-  }
+    """))(BigInt(2).pow(32) -> "H.h2", 2 -> "Q.eqq")
 
   // Ovl3's final get(b: Int) is an overload, not Base2.get: other reads b and the free inherited
   // get at true and false — 2^(2 · 4) = 2^8 (it was refused as "implemented"). Ovl2's get(b: Int),
   // open where Ovl2O overrides it, is a free Int => Boolean besides: 2^(2 · 4 · 2^(2^32)).
-  def inheritedOverload = {
-    val found = one("""
+  def inheritedOverload = counted(
+    rows("""
       trait Base2 { def get(b: Boolean): Boolean }
       abstract class Ovl2 extends Base2 { def get(b: Int): Boolean = true; def other(b: Boolean): Boolean }
       abstract class Ovl2O extends Ovl2 { override def get(b: Int): Boolean = false }
       abstract class Ovl3 extends Base2 { final def get(b: Int): Boolean = true; def other(b: Boolean): Boolean }
     """)
-    (found("Ovl3.other") === Count.Finite(256))
-      .and(found("Ovl2.other") === Count.Symbolic(pow(2, pow(2, BigInt(2).pow(32) + 3))))
-  }
+  )(256 -> "Ovl3.other", Count.Symbolic(pow(2, pow(2, BigInt(2).pow(32) + 3))) -> "Ovl2.other")
 
   // U's instances pass P any p: a free Boolean beside b — functions of (b, p), 16 (it read 4). V's
   // instances pass H any x (rule B: H's public primary builds every field value), which the final
   // get reads injectively (ruling 1 leaves it read): get is a free Boolean beside b, 16 too.
-  def parentState = {
-    val found = one("""
+  def parentState = counted(rows("""
       class P(val p: Boolean)
       trait U extends P { def target(b: Boolean): Boolean }
       class H(x: Boolean) { final def get: Boolean = x }
       trait V extends H { def target(b: Boolean): Boolean }
-    """)
-    (found("U.target") === Count.Finite(16))
-      .and(found("V.target") === Count.Finite(16))
-  }
+    """))(16 -> "U.target V.target")
 
   // A `private[v7]` constructor is reached by every file of v7: X overrides m — functions of (b, m),
   // 16 (it read 4, m derived).
@@ -633,7 +540,7 @@ class CapabilitySpec extends Specification {
   // Sub overrides y with its constructor parameter, so a Loc's y is any Boolean: functions of (b,
   // y), 16 (it was refused), never 4.
   def fileFieldOverride =
-    one("""
+    rows("""
         object O {
           private abstract class Loc { def y: Boolean = true; def target(b: Boolean): Boolean }
           private class Sub(override val y: Boolean) extends Loc { def target(b: Boolean): Boolean = b }
@@ -646,7 +553,7 @@ class CapabilitySpec extends Specification {
   // nothing overrides again, is the constant true, and the argument Q's q would hold is read by
   // nothing at the site: one value (ruling 1). T.target ranges over b, 4.
   def parentField = {
-    val found = one("""
+    val found = rows("""
       class P(val p: Boolean)
       abstract class R extends P(true) { def target(b: Boolean): Boolean }
       abstract class P2 { def x: Boolean = true }
@@ -654,22 +561,21 @@ class CapabilitySpec extends Specification {
       class Q(val q: Boolean)
       trait T extends Q { override val q: Boolean = true; def target(b: Boolean): Boolean }
     """)
-    val overridden = one("""
+    val overridden = rows("""
       class P(val p: Boolean)
       abstract class R extends P(true) { def target(b: Boolean): Boolean }
       abstract class RO extends R { override val p: Boolean = false }
     """)
-    (found("R.target") === Count.Finite(4))
-      .and(overridden("R.target") === Count.Finite(16))
-      .and(found("C.target") === Count.Finite(16))
-      .and(found("T.target") === Count.Finite(4))
+    counted(found)(
+      4 -> "R.target T.target",
+      16 -> "C.target"
+    ).and(overridden("R.target") === Count.Finite(16))
   }
 
   // In the closed world no template overrides p: an R's p is the true it passes, so g is true or
   // false — 2 (the open world's r.p, !r.p, true, false is 4). No template extends C, so it is final:
   // its record is its argument x (p is x) — f, 4; mk: b, !b, true, false — 4 (open: 16 each).
-  def passedParentField = {
-    val found = one("""
+  def passedParentField = counted(rows("""
       class P(val p: Boolean)
       abstract class R extends P(true)
       class C(val x: Boolean) extends P(x)
@@ -678,35 +584,29 @@ class CapabilitySpec extends Specification {
         def f(c: C): Boolean = c.x
         def mk(b: Boolean): C = new C(b)
       }
-    """)
-    (found("Use.g") === Count.Finite(2))
-      .and(found("Use.f") === Count.Finite(4))
-      .and(found("Use.mk") === Count.Finite(4))
-  }
+    """))(2 -> "Use.g", 4 -> "Use.f Use.mk")
 
   // A val restating a parameterless def, or a constructor val implementing one, is one member: the
   // record is one Boolean — c.m: m, !m, true, false; mk: b, !b, true, false — 4 each (they read 16).
   // C.target reads b and the one m: 16 (it was refused, the identity unresolved).
   def oneSlot = {
-    val restated = one("""
+    val restated = rows("""
       trait P { def m: Boolean }
       trait C extends P { val m: Boolean }
       object Use { def f(c: C): Boolean = c.m; def mk(b: Boolean): C = new C { val m = b } }
     """)
-    val receiver = one("""
+    val receiver = rows("""
       trait P { def m: Boolean }
       trait C extends P { val m: Boolean; def target(b: Boolean): Boolean }
     """)
-    val field = one("""
+    val field = rows("""
       trait P { def x: Boolean }
       class C(val x: Boolean) extends P
       object Use { def f(c: C): Boolean = c.x; def mk(b: Boolean): C = new C(b) }
     """)
-    (restated("Use.f") === Count.Finite(4))
-      .and(restated("Use.mk") === Count.Finite(4))
+    counted(restated)(4 -> "Use.f Use.mk")
       .and(receiver("C.target") === Count.Finite(16))
-      .and(field("Use.f") === Count.Finite(4))
-      .and(field("Use.mk") === Count.Finite(4))
+      .and(counted(field)(4 -> "Use.f Use.mk"))
   }
 
   // Eq2 has no parent, so its canEqual restates nothing of scala.Equals: it is an abstract member
@@ -715,7 +615,7 @@ class CapabilitySpec extends Specification {
   // value a parametric body cannot inspect, canEqual 2, so eq2 is a Boolean of a Boolean — 2^2 = 4
   // (corrected.txt; the old reading dropped canEqual by its name, as if Eq2 were a case class).
   def universalRecord =
-    one("""
+    rows("""
       trait Eq2[A] { def x: A; def canEqual(that: Any): Boolean }
       object U { def eq2[A](e: Eq2[A]): Boolean = ??? }
     """)("U.eq2") === Count.Finite(4)
@@ -723,21 +623,17 @@ class CapabilitySpec extends Specification {
   // scalameta's Tree declares `canEqual(that: Any)` and its classes override it as
   // `canEqual(other: Any)`: no identity question is asked of a member outside the model, so the
   // record is x's alone — 2 values, 2^2 maps to Boolean.
-  def renamedCanEqual = {
-    val found = one("""
+  def renamedCanEqual = counted(rows("""
       trait T extends Product { def x: Boolean; def canEqual(that: Any): Boolean }
       trait S extends T { def canEqual(other: Any): Boolean = true; def productArity: Int = 1 }
       object U { def s(t: S): Boolean = ???; def t(t: T): Boolean = ??? }
-    """)
-    (found("U.s") === Count.Finite(4)).and(found("U.t") === Count.Finite(4))
-  }
+    """))(4 -> "U.s U.t")
 
   // `Product` and `Equals` declare only reflection over a value's fields and an equality test,
   // outside the model like `Any`'s universal members: a trait listing them (scalameta's `Tree`
   // does) is read as one that does not. U is the record of x: 2 values, so 2^2 maps to Boolean and
   // 2^2 maps from it.
-  def markerParents = {
-    val found = one("""
+  def markerParents = counted(rows("""
       trait U { def x: Boolean }
       trait P extends Product with Serializable { def x: Boolean }
       trait E extends Equals with java.io.Serializable { def x: Boolean }
@@ -745,11 +641,7 @@ class CapabilitySpec extends Specification {
         def u(a: U): Boolean = ???; def p(a: P): Boolean = ???; def e(a: E): Boolean = ???
         def mkU(b: Boolean): U = ???; def mkP(b: Boolean): P = ???; def mkE(b: Boolean): E = ???
       }
-    """)
-    List("Use.u", "Use.p", "Use.e", "Use.mkU", "Use.mkP", "Use.mkE")
-      .map(name => found(name) === Count.Finite(4))
-      .reduce(_ and _)
-  }
+    """))(4 -> "Use.u Use.p Use.e Use.mkU Use.mkP Use.mkE")
 
   // `java.lang.Comparable[T]` declares one abstract `compareTo(T): Int`. K implements it, so K is
   // the record of x: 2 values, 2^2 maps to Boolean. J leaves compareTo(o: J) abstract, so J's record
@@ -757,23 +649,22 @@ class CapabilitySpec extends Specification {
   // an unsupplied declaration. D declares it again, so it is D's own abstract member, read with its
   // type: refused for the same recursion, not for Comparable.
   def comparableParent = {
-    val found = one("""
+    val found = rows("""
       trait K extends Comparable[K] { def x: Boolean; def compareTo(o: K): Int = 0 }
       trait J extends java.lang.Comparable[J] { def x: Boolean }
       trait D extends Comparable[D] { def compareTo(o: D): Int }
       object Use { def k(a: K): Boolean = ???; def j(a: J): Boolean = ??? }
       object UseD { def d(a: D): Boolean = ??? }
     """)
-    (found("Use.k") === Count.Finite(4))
-      .and(found("UseD.d").toString must not(contain("java.lang.Comparable")))
-      .and(
-        refused(found("Use.j"), "recursive type not read: J")
-      )
+    counted(found)(
+      4 -> "Use.k",
+      Exactly("recursive type not read: J") -> "Use.j"
+    ).and(found("UseD.d").toString must not(contain("java.lang.Comparable")))
   }
 
   // Every T is `new P(v) with T` for some v: t.p is a free Boolean — 4 (it read 2).
   def parentFields =
-    one("""
+    rows("""
       class P(val p: Boolean)
       trait T extends P
       object Use { def g(t: T): Boolean = t.p }
@@ -785,7 +676,7 @@ class CapabilitySpec extends Specification {
   // abstract `var` is its getter (D-pure: the model has no mutation, the setter is an effect): Mut
   // is (v, x), and an A is t.v or t.x — 2.
   def unreadMembers = {
-    val found = one("""
+    val found = rows("""
       trait TP[A](val seed: A) { def x: A }
       trait Plain[A](hidden: A) { def x: A }
       trait Mut[A] { var v: A; def x: A }
@@ -812,38 +703,33 @@ class CapabilitySpec extends Specification {
 
   // y's result is inferred, and y is open (Inf2O overrides it): its type is unknown. Rec's records nest without end.
   def inferredAndRecursive = {
-    val found = one("""
+    val found = rows("""
       trait Inf2[A] { def x: A; def z: A; def y = z }
       trait Inf2O[A] extends Inf2[A] { override def y = z }
       trait Rec[A] { def next: Rec[A]; def x: A }
       object U { def rec[A](t: Rec[A]): A = ??? }
     """)
     // scalac types `y = z` an A: Inf2.x is z or the open y (2).
-    (found("Inf2.x") === Count.Finite(2))
-      .and(refused(found("U.rec"), "recursive type not read: Rec"))
+    counted(found)(2 -> "Inf2.x", Exactly("recursive type not read: Rec") -> "U.rec")
   }
 
   // Only the final get observes H's x, and injectively: an instance of T passes H any x (rule B, H's
   // public primary), and one of T2 passes PT any x, so get is a free Boolean on each — 4 (t.get,
   // !t.get, true, false), never 2.
-  def parentHidden = {
-    val found = one("""
+  def parentHidden = counted(rows("""
       class H(x: Boolean) { final def get: Boolean = x }
       trait PT(x: Boolean) { final def get: Boolean = x }
       trait T extends H
       trait T2 extends PT
       object Use { def f(t: T): Boolean = t.get; def f2(t: T2): Boolean = t.get }
-    """)
-    (found("Use.f") === Count.Finite(4)).and(found("Use.f2") === Count.Finite(4))
-  }
+    """))(4 -> "Use.f Use.f2")
 
   // L(R) = R, B, C, A (R extends C with B): B's final m overrides A's, although a breadth-first walk
   // reaches A from C first. m is a derived constant, so R.target ranges over b: 4 (it read 16, A.m
   // a second free Boolean); R2 = R2, C, B, A agrees. f's t observes only target: 2^4 = 16. Q's m is
   // OB's override, which nothing overrides again (the closed world): always false — g is true or
   // false, 2; Q has one value, mk 1.
-  def diamond = {
-    val found = one("""
+  def diamond = counted(rows("""
       trait A { def m: Boolean = true }
       trait B extends A { final override def m: Boolean = false }
       trait C extends A
@@ -854,30 +740,21 @@ class CapabilitySpec extends Specification {
       trait Q extends C with OB
       def g(t: Q): Boolean = t.m
       def mk: Q = new Q {}
-    """)
-    (found("R.target") === Count.Finite(4))
-      .and(found("R2.target") === Count.Finite(4))
-      .and(found("f") === Count.Finite(16))
-      .and(found("g") === Count.Finite(2))
-      .and(found("mk") === Count.Finite(1))
-  }
+    """))(4 -> "R.target R2.target", 16 -> "f", 2 -> "g", 1 -> "mk")
 
   // L(T) = T, B, A: T's n is B's, `Some[Boolean]` — two values, Some(true) and Some(false). f: the
   // functions of n, 4; mk: 2 (it read A's Option[Boolean]: 8 and 3).
-  def refinedMember = {
-    val found = one("""
+  def refinedMember = counted(rows("""
       trait A { def n: Option[Boolean] }
       trait B extends A { def n: Some[Boolean] }
       trait T extends A with B
       object U { def f(t: T): Boolean = t.n.value; def mk: T = ??? }
-    """)
-    (found("U.f") === Count.Finite(4)).and(found("U.mk") === Count.Finite(2))
-  }
+    """))(4 -> "U.f", 2 -> "U.mk")
 
   // B's var x implements A's x and cannot be overridden: under the model it is its initializer,
   // a derived constant, so R.target ranges over b alone — 4 (it read 16, x a free Boolean).
   def varImplemented =
-    one("""
+    rows("""
       trait A { def x: Boolean }
       trait B extends A { var x: Boolean = true }
       trait R extends B { def target(b: Boolean): Boolean }
@@ -887,7 +764,7 @@ class CapabilitySpec extends Specification {
   // false), so m varies: functions of (b, m), 16 (it was refused) — as for a pattern-defined
   // override (F) and for T2 in another file. Never 4.
   def fileMixins = {
-    val local = one("""
+    val local = rows("""
       trait P { def m: Boolean }
       trait T2 extends P { override def m: Boolean = false }
       object O {
@@ -907,9 +784,7 @@ class CapabilitySpec extends Specification {
         private class D extends C with T2
       }"""
     )
-    (local("O.make.C.target") === Count.Finite(16))
-      .and(local("O.E.target") === Count.Finite(16))
-      .and(files("O.C.target") === Count.Finite(16))
+    counted(local)(16 -> "O.make.C.target O.E.target").and(files("O.C.target") === Count.Finite(16))
   }
 
   // Impl.get takes an Option[foreign[Int]], Base.get a foreign[Int]: an overload whatever the
@@ -918,19 +793,20 @@ class CapabilitySpec extends Specification {
   // constant, 2. On Some(f) Base.get(f) is the one Boolean the atom gives: any function of it, 4.
   // 2 · 4 = 8.
   def tentativeKeys = {
-    val found = one("""
+    val found = rows("""
       trait Base[foreign[_]] { def get(x: foreign[Int]): Boolean }
       abstract class Impl[foreign[_]] extends Base[foreign] { def get(x: Option[foreign[Int]]): Boolean }
       trait BaseF[F[_]] { def get(x: F[Int]): Boolean }
       abstract class ImplF[F[_]] extends BaseF[F] { def get(x: Option[F[Int]]): Boolean }
     """)
-    (found("ImplF.get") === Count.Finite(8))
-      .and(found("Impl.get") === found("ImplF.get"))
-      .and(
-        found("Impl.get") must not(
-          beEqualTo(Count.Unresolved(List("inherited override identity not resolved: get")))
-        )
+    counted(found)(
+      8 -> "ImplF.get",
+      found("ImplF.get") -> "Impl.get"
+    ).and(
+      found("Impl.get") must not(
+        beEqualTo(Count.Unresolved(List("inherited override identity not resolved: get")))
       )
+    )
   }
 
 }

@@ -6,7 +6,7 @@ import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
 /** Classes read once each (`Expansions`): what a reading kept must not change. */
-class ExpansionsSpec extends Specification {
+class ExpansionsSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A class read before
@@ -88,9 +88,10 @@ class ExpansionsSpec extends Specification {
       case Count.Estimate(_, reasons) => reasons
       case count                      => List(count.toString)
     }
-    (found("e.U.f") === Count.Estimate(Count.Finite(2), List(s"${one}Z")))
-      .and(why("g") must contain(s"${one}Q"))
-      .and(found("e.U.h") === Count.Estimate(Count.Finite(16), List(s"a lower bound, ${one}V")))
+    counted(found)(
+      Count.Estimate(Count.Finite(2), List(s"${one}Z")) -> "e.U.f",
+      Count.Estimate(Count.Finite(16), List(s"a lower bound, ${one}V")) -> "e.U.h"
+    ).and(why("g") must contain(s"${one}Q"))
   }
 
   private val one = "a recursive occurrence read as one value: e."

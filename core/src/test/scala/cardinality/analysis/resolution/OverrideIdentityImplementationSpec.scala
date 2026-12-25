@@ -16,9 +16,7 @@ class OverrideIdentityImplementationSpec extends Specification {
       keeps unrelated inherited capabilities                         $capability
       does not identify nominal products with tuples                  $nominal
       settles the identity in an object that implements the member    $nominalObject
-      keys an imported constructor by the path its import binds        ${Pending.knownLoss(
-      imported
-    )}
+      keys an imported constructor by the path its import binds ${Pending.knownLoss(imported)}
       keeps a foreign method binder distinct from a class binder       $foreignBinder
       does not drop declarations at matching offsets in other files    ${Pending.rejectedFixture(
       fileIdentity

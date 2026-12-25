@@ -30,9 +30,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       an abstract inline declaration and its implementation          $abstractInline
       the A5 fixtures stay refused                                   $a5Fixtures
       an unsupplied callee refuses, a supplied extension counts      $unresolved
-      an import inside the body that the body applies nothing from   ${Pending.knownLoss(
-      bodyImport
-    )}
+      an import inside the body that the body applies nothing from ${Pending.knownLoss(bodyImport)}
       a package's synthetic object inherits Any's members            $packageMembers
       compile-time operations in types the body writes               $compileTimeTypes
       a member that does not apply falls back to an extension        $extensionFallback
@@ -58,52 +56,39 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
   // fwd: every Int => Int, (2^32)^(2^32) = 2^(2^37); pick: x or y (2); digit: every Char =>
   // Boolean, 2^(2^16); plainIf: `if` is no `inline if`, so a function of x, 2^(2^37); checked: what
   // it throws is no value (D26), and the codeOf inside the throw changes nothing counted.
-  def plainBodies = {
-    val found = rows("""object Pos {
+  def plainBodies = counted(rows("""object Pos {
       |  inline def fwd(x: Int): Int = x
       |  inline def pick[A](x: A, y: A): A = x
       |  inline def digit(c: Char): Boolean = c >= '0' && c <= '9'
       |  inline def plainIf(x: Int): Int = if x == 1 then 10 else 20
       |  inline def checked(x: Int): Int =
       |    if x >= 0 then x else throw new IllegalArgumentException(scala.compiletime.codeOf(x))
-      |}""".stripMargin)
-    (found("Pos.fwd") === pow2(37))
-      .and(found("Pos.checked") === pow2(37))
-      .and(found("Pos.pick") === Count.Finite(2))
-      .and(found("Pos.digit") === pow2(16))
-      .and(found("Pos.plainIf") === pow2(37))
-  }
+      |}""".stripMargin))(
+    pow2(37) -> "Pos.fwd Pos.checked Pos.plainIf",
+    2 -> "Pos.pick",
+    pow2(16) -> "Pos.digit"
+  )
 
   // An inline parameter is its argument substituted by name; with no side effects that is its
   // value (fixture a6 r prints twice(true) = true, passOn(false) = false, value(1) = 1). twice and
   // passOn: every Boolean => Boolean (4); value: 2^(2^37).
-  def inlineParameters = {
-    val found = rows("""object Pos {
+  def inlineParameters = counted(rows("""object Pos {
       |  inline def twice(inline x: Boolean): Boolean = x && x
       |  inline def value(inline x: Int): Int = x
       |  inline def passOn(inline x: Boolean): Boolean = twice(x)
-      |}""".stripMargin)
-    (found("Pos.twice") === Count.Finite(4))
-      .and(found("Pos.value") === pow2(37))
-      .and(found("Pos.passOn") === Count.Finite(4))
-  }
+      |}""".stripMargin))(4 -> "Pos.twice Pos.passOn", pow2(37) -> "Pos.value")
 
   // flip: Boolean => Boolean (4); callsPassing calls the passing isDigit: every Char => Boolean.
-  def inlineCalls = {
-    val found = rows("""object Pos {
+  def inlineCalls = counted(rows("""object Pos {
       |  extension (b: Boolean) inline def flip: Boolean = !b
       |  inline def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
       |  inline def callsPassing(c: Char): Boolean = isDigit(c) || c == '_'
-      |}""".stripMargin)
-    (found("Pos.<extension@2>.flip") === Count.Finite(4))
-      .and(found("Pos.callsPassing") === pow2(16))
-  }
+      |}""".stripMargin))(4 -> "Pos.<extension@2>.flip", pow2(16) -> "Pos.callsPassing")
 
   // useLimit: every Int => Boolean, 2^(2^32); viaGiven names the passing inline given gv (an Int:
   // 2^32); viaBad names one whose summonFrom reads the call site (fixture a6 r: 0, and 4 under a
   // given "abcd"), refused as the compiled tree holds it, an inline match.
-  def inlineValues = {
-    val found = rows("""import scala.compiletime.summonFrom
+  def inlineValues = counted(rows("""import scala.compiletime.summonFrom
       |object Pos {
       |  inline val limit = 3
       |  inline def useLimit(x: Int): Boolean = x > limit
@@ -112,33 +97,23 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def viaGiven: Int = gv
       |  inline given bad: Int = summonFrom { case s: String => s.length; case _ => 0 }
       |  inline def viaBad: Int = bad
-      |}""".stripMargin)
-    (found("Pos.useLimit") === pow2(32))
-      .and(found("Pos.local") === pow2(32))
-      .and(found("Pos.viaGiven") === Count.Finite(BigInt(2).pow(32)))
-      .and(
-        refused(
-          found("Pos.viaBad"),
-          "calls inline method Pos.bad, which uses inline match"
-        )
-      )
-  }
+      |}""".stripMargin))(
+    pow2(32) -> "Pos.useLimit Pos.local",
+    BigInt(2).pow(32) -> "Pos.viaGiven",
+    "calls inline method Pos.bad, which uses inline match" -> "Pos.viaBad"
+  )
 
   // nested: x or y (2); its local g reads a, b, x and y like any local method (4).
-  def nestedPassing = {
-    val found = rows("""object Pos {
+  def nestedPassing = counted(rows("""object Pos {
       |  inline def nested[A](x: A, y: A): A = { def g(a: A, b: A): A = a; g(x, y) }
-      |}""".stripMargin)
-    (found("Pos.nested") === Count.Finite(2)).and(found("Pos.nested.g") === Count.Finite(4))
-  }
+      |}""".stripMargin))(2 -> "Pos.nested", 4 -> "Pos.nested.g")
 
   // first: Int^(Int × Int) = 2^(32·2^64) = 2^(2^69); mk: P has 4 values, 4^2 = 16; opt and mtch: an
   // Option[Boolean] has 3 values, 2^3 = 8; lam applies a lambda literal, no argument's class: every
   // Boolean => Boolean, 4; typedCase tests the fixed class String: Any is one value, 2; Over.f
   // overrides a method, 2^(2^37); head is the library's inline `NonEmptyTuple.head`, whose body uses
   // no compile-time operation: `t._1`, as first, 2^(2^69).
-  def libraryAndSyntax = {
-    val found = rows("""final case class P(a: Boolean, b: Boolean)
+  def libraryAndSyntax = counted(rows("""final case class P(a: Boolean, b: Boolean)
       |class Base { def f(x: Int): Int = x }
       |class Over extends Base { override inline def f(x: Int): Int = x }
       |object L {
@@ -149,16 +124,14 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def lam(b: Boolean): Boolean = ((x: Boolean) => !x)(b)
       |  inline def typedCase(x: Any): Boolean = x match { case _: String => true; case _ => false }
       |  inline def head(t: (Int, Int)): Int = t.head
-      |}""".stripMargin)
-    (found("L.first") === pow2(69))
-      .and(found("L.mk") === Count.Finite(16))
-      .and(found("L.opt") === Count.Finite(8))
-      .and(found("L.mtch") === Count.Finite(8))
-      .and(found("L.lam") === Count.Finite(4))
-      .and(found("L.typedCase") === Count.Finite(2))
-      .and(found("Over.f") === pow2(37))
-      .and(found("L.head") === pow2(69))
-  }
+      |}""".stripMargin))(
+    pow2(69) -> "L.first L.head",
+    16 -> "L.mk",
+    8 -> "L.opt L.mtch",
+    4 -> "L.lam",
+    2 -> "L.typedCase",
+    pow2(37) -> "Over.f"
+  )
 
   // Fixture a6 r: renamed[3] = 3, rooted[4] = 4, aliased[5] = 5, relative[6] = 6 — constValue
   // reads a type argument, however the path to it is spelled.
@@ -173,41 +146,31 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def relative[N <: Int]: Int = compiletime.constValue[N]
       |}""".stripMargin)
     val uses = "inline method: uses scala.compiletime.constValue"
-    refused(found("Neg.renamed"), uses)
-      .and(refused(found("Neg.qualified"), uses))
-      .and(refused(found("Neg.rooted"), uses))
-      .and(refused(found("Neg.aliased"), uses))
-      .and(refused(found("Neg.relative"), uses))
+    counted(found)(uses -> "Neg.renamed Neg.qualified Neg.rooted Neg.aliased Neg.relative")
   }
 
   // Fixture a6 r: wrapper[Int](1) is 1, and 7 under a call-site `given Int = 7`: refused, naming
   // Neg.leaf and its summonFrom as the compiled tree holds it, an inline match.
-  def transitive = {
-    val found = rows("""import scala.compiletime.summonFrom
+  def transitive = refused(
+    rows("""import scala.compiletime.summonFrom
       |object Neg {
       |  inline def leaf[A](x: A): A = summonFrom { case g: A => g; case _ => x }
       |  inline def wrapper[A](x: A): A = leaf(x)
-      |}""".stripMargin)
-    refused(
-      found("Neg.wrapper"),
-      "calls inline method Neg.leaf, which uses inline match"
-    )
-  }
+      |}""".stripMargin)("Neg.wrapper"),
+    "calls inline method Neg.leaf, which uses inline match"
+  )
 
   // Fixture a6 r: passes(1) = 1, passes(-1) = 2; viaMatch(1) = 10 but viaMatch(one) = 20 with
   // one == 1 — even a by-value parameter's constant argument reaches the callee's inline match.
-  def inspectedParameter = {
-    val found = rows("""object Neg {
+  def inspectedParameter = counted(rows("""object Neg {
       |  inline def inspects(inline x: Int): Int = inline if x > 0 then 1 else 2
       |  inline def passes(inline y: Int): Int = inspects(y)
       |  inline def matches(inline x: Int): Int = inline x match { case 1 => 10; case _ => 20 }
       |  inline def viaMatch(y: Int): Int = matches(y)
-      |}""".stripMargin)
-    refused(found("Neg.passes"), "calls inline method Neg.inspects, which uses inline if")
-      .and(
-        refused(found("Neg.viaMatch"), "calls inline method Neg.matches, which uses inline match")
-      )
-  }
+      |}""".stripMargin))(
+    "calls inline method Neg.inspects, which uses inline if" -> "Neg.passes",
+    "calls inline method Neg.matches, which uses inline match" -> "Neg.viaMatch"
+  )
 
   // Fixture a6 b1: isA[String](1) is false where the method `isAd[String](1)` is true — Scala
   // substitutes the type argument into an expansion, so the test reads it.
@@ -218,9 +181,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  def isAd[A](x: Any): Boolean = x.isInstanceOf[A]
       |}""".stripMargin)
     val tests = "at run time, which each expansion instantiates"
-    refused(found("Neg.isA"), tests)
-      .and(refused(found("Neg.caseA"), tests))
-      .and(found("Neg.isAd") === Count.Finite(2))
+    counted(found)(tests -> "Neg.isA Neg.caseA", 2 -> "Neg.isAd")
   }
 
   // The given the compiler resolved is read (D4): `useShow(a)` takes the supplied, final
@@ -240,32 +201,27 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def summoned[A](using A): A = summon[A]
       |  inline def v[A](using ValueOf[A]): A = valueOf[A]
       |}""".stripMargin)
-    (found("Neg.implicitly1") === Count.Countable)
-      .and(found("Neg.explicit") === found("Neg.explicitD"))
-      .and(found("Neg.explicit") === Count.Epsilon)
-      .and(found("Neg.summoned") === Count.Finite(1))
-      .and(
-        refused(found("Neg.v"), "calls inline method scala.Predef.valueOf, which uses inline match")
-      )
+    counted(found)(
+      Count.Countable -> "Neg.implicitly1",
+      found("Neg.explicitD") -> "Neg.explicit",
+      Count.Epsilon -> "Neg.explicit",
+      1 -> "Neg.summoned",
+      "calls inline method scala.Predef.valueOf, which uses inline match" -> "Neg.v"
+    )
   }
 
   // Fixture a6 r compiles both; Impl.abs prints 3. An abstract inline declaration counts as an
   // abstract `def` does, and its implementation through its own body: every Int — 2^32 each (both
   // were refused, the declaration having no body to check).
-  def abstractInline = {
-    val found = rows("""trait Abs { inline def abs: Int }
+  def abstractInline = counted(rows("""trait Abs { inline def abs: Int }
       |object Impl extends Abs { inline def abs: Int = 3 }
-      |""".stripMargin)
-    (found("Abs.abs") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("Impl.abs") === Count.Finite(BigInt(2).pow(32)))
-  }
+      |""".stripMargin))(BigInt(2).pow(32) -> "Abs.abs Impl.abs")
 
   // Fixture il (A5): byVal(1) = 10, byVal(a) = 20 with a == 1; pick[Int] and pick[String] choose
   // different arguments; summoned applies a call-site given. Fixture a5-fix1 r3: g's summonFrom
   // prints 1, and 7 under a call-site given — the local definition is refused with its owner. The
   // compiled tree holds a `summonFrom` as the inline match it is typed to.
-  def a5Fixtures = {
-    val found = rows("""import scala.compiletime.*
+  def a5Fixtures = counted(rows("""import scala.compiletime.*
       |object T {
       |  inline def byVal(x: Int): Int = inline x match { case 1 => 10; case _ => 20 }
       |  inline def pick[A](x: A, y: A): A = inline erasedValue[A] match { case _: Int => y; case _ => x }
@@ -275,13 +231,11 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |    def g(a: A, b: A): A = summonFrom { case given_a: A => given_a; case _ => a }
       |    g(x, y)
       |  }
-      |}""".stripMargin)
-    refused(found("T.byVal"), "inline method: uses inline match")
-      .and(refused(found("T.pick"), "inline method: uses inline match"))
-      .and(refused(found("T.summoned"), "inline method: uses scala.compiletime.summonInline"))
-      .and(refused(found("T.f"), "inline method: uses inline match"))
-      .and(refused(found("T.f.g"), "definition inside an inline method: f uses inline match"))
-  }
+      |}""".stripMargin))(
+    "inline method: uses inline match" -> "T.byVal T.pick T.f",
+    "inline method: uses scala.compiletime.summonInline" -> "T.summoned",
+    "definition inside an inline method: f uses inline match" -> "T.f.g"
+  )
 
   private val withheldLib = """import ext.Lib
     |object L {
@@ -296,11 +250,10 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
   // foreign calls `Lib.g`, a declaration the classes read do not hold: an unsupplied declaration,
   // `?` (v1.md §2), never taken for a harmless callee. ext applies the supplied `plusOne`, which is
   // neither inline nor contextual, so it is its `def` twin: every Int => Int, 2^(2^37).
-  def unresolved = {
-    val found = rows(withheldLib)
-    refused(found("L.foreign"), "names ext, which the classes read do not hold")
-      .and(found("L.ext") === pow2(37))
-  }
+  def unresolved = counted(rows(withheldLib))(
+    "names ext, which the classes read do not hold" -> "L.foreign",
+    pow2(37) -> "L.ext"
+  )
 
   // local imports the unsupplied `Lib` and applies nothing from it: the compiled body is `x`, and
   // an unused wildcard adds no conversion or extension to it (as `channels`, D43) and shadows no
@@ -314,12 +267,11 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
   def packageMembers = {
     val found = rows("""inline def shown(x: Int): String = toString
       |def shownD(x: Int): String = toString""".stripMargin)
-    (found("shown") === found("shownD")).and(found("shown") === Count.Power)
+    counted(found)(found("shownD") -> "shown", Count.Power -> "shown")
   }
 
   // Fixture a6 spec s3 compiles all three; S[0] is the literal type 1.
-  def compileTimeTypes = {
-    val found = rows("""object Ops {
+  def compileTimeTypes = counted(rows("""object Ops {
       |  import scala.compiletime.ops.int.S
       |  inline def succ(x: Int): Int = { val y: S[0] = 1; x + y }
       |}
@@ -328,17 +280,15 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |}
       |object Plain {
       |  inline def succ(x: Int): Int = { val y: Int = 1; x + y }
-      |}""".stripMargin)
-    refused(found("Ops.succ"), "inline method: uses scala.compiletime.ops")
-      .and(refused(found("OpsQualified.succ"), "inline method: uses scala.compiletime.ops"))
-      .and(found("Plain.succ") === pow2(37))
-  }
+      |}""".stripMargin))(
+    "inline method: uses scala.compiletime.ops" -> "Ops.succ OpsQualified.succ",
+    pow2(37) -> "Plain.succ"
+  )
 
   // Fixture a6 fb: `r.m(5)` takes the extension, R's member m wanting a String — call prints 2,
   // and 9 under a call-site `given Int = 9`. The compiled body applies the extension (D2), whose
   // summonFrom (an inline match in the compiled tree) refuses, as `restatedExtension`'s callQ.
-  def extensionFallback = {
-    val found = rows("""import scala.compiletime.summonFrom
+  def extensionFallback = counted(rows("""import scala.compiletime.summonFrom
       |final class R { def m(x: String): Int = 1 }
       |object R {
       |  extension (r: R) inline def m(x: Int): Int = summonFrom { case n: Int => n; case _ => 2 }
@@ -347,10 +297,10 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |object Use {
       |  inline def call(r: R): Int = r.m(5)
       |  inline def plain(q: Q, x: Int): Int = q.k(x)
-      |}""".stripMargin)
-    refused(found("Use.call"), "calls inline method R.m, which uses inline match")
-      .and(found("Use.plain") === pow2(37))
-  }
+      |}""".stripMargin))(
+    "calls inline method R.m, which uses inline match" -> "Use.call",
+    pow2(37) -> "Use.plain"
+  )
 
   // The compiled body applies the member wherever it accepts the arguments (D2), so an extension of
   // its name is no channel there. callR is R's `m`, a constant, at 5: an Int, 2^32; andThen builds
@@ -360,8 +310,7 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
   // records give `read` and `back` twice each, so A is read(back(…read(s))) at any depth: countably
   // many. CoGetter's `get` is a String, countably many. Q's member wants a String, so `q.m(5)` is
   // the extension, whose summonFrom refuses.
-  def restatedExtension = {
-    val found = rows("""import scala.compiletime.summonFrom
+  def restatedExtension = counted(rows("""import scala.compiletime.summonFrom
       |final class R { def m(x: Int): Int = 1 }
       |object R { extension (r: R) inline def m(x: Int): Int = summonFrom { case n: Int => n; case _ => 2 } }
       |final class Q { def m(x: String): Int = 1 }
@@ -401,46 +350,40 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def callR(r: R): Int = r.m(5)
       |  inline def callQ(q: Q): Int = q.m(5)
       |  inline def same(q: CoGetter[Int]): String = q.get(1)
-      |}""".stripMargin)
-    (found("Use.callR") === Count.Finite(BigInt(2).pow(32)))
-      .and(found("Getter.andThen") === Count.Finite(1))
-      .and(found("Swapped.twice") === Count.Countable)
-      .and(refused(found("Use.callQ"), "calls inline method Q.m, which uses inline match"))
-      .and(found("Use.same") === Count.Countable)
-      .and(found("PolyGetter.again") === Count.Finite(2))
-      .and(found("Named.call") === Count.Finite(2))
-      .and(found("Hidden.call") === Count.Finite(2))
-  }
+      |}""".stripMargin))(
+    BigInt(2).pow(32) -> "Use.callR",
+    1 -> "Getter.andThen",
+    Count.Countable -> "Swapped.twice Use.same",
+    "calls inline method Q.m, which uses inline match" -> "Use.callQ",
+    2 -> "PolyGetter.again Named.call Hidden.call"
+  )
 
   // The extension's receiver type is its own binder `Other`, not the class of that name: it applies
   // to any value, so where C's get(s: Int) rejects an A it answers, and its inline match on B = A
   // reveals A (3.9.0 run: U.f[Int] and U.f[String] print true and false). The compiled body applies
   // that extension, so its inline match refuses U.f, never 2.
-  def binderExtension = {
-    val found = rows("""import scala.compiletime.erasedValue
+  def binderExtension = refused(
+    rows("""import scala.compiletime.erasedValue
       |class Other
       |final class C { def get(s: Int): Int = s }
       |extension [Other](x: Other)
       |  inline def get[B](s: B): Boolean = inline erasedValue[B] match { case _: Int => true; case _ => false }
-      |object U { inline def f[A](c: C, a: A): Boolean = c.get(a) }""".stripMargin)
-    refused(found("U.f"), "calls inline method get, which uses inline match")
-  }
+      |object U { inline def f[A](c: C, a: A): Boolean = c.get(a) }""".stripMargin)("U.f"),
+    "calls inline method get, which uses inline match"
+  )
 
   // An unsupplied wildcard may bring a conversion the compiler inserts where a type does not
   // conform; the compiled body shows none here (D2). same and wrap return a parameter of the
   // result's own type (an opaque alias unfolded in its scope), pair the pair of it: 1 each.
-  def channels = {
-    val found = rows("""import ext.syntax.*
+  def channels = counted(rows("""import ext.syntax.*
       |opaque type Box[A] = A
       |object Box { inline def wrap[A](a: A): Box[A] = a }
       |object W {
       |  inline def same[A](a: A): A = a
       |  inline def pair[A](a: A): (A, A) = (a, a)
-      |}""".stripMargin + cardinality.Compiled.withheld("package ext.syntax\nobject Unsupplied"))
-    (found("Box.wrap") === Count.Finite(1))
-      .and(found("W.same") === Count.Finite(1))
-      .and(found("W.pair") === Count.Finite(1))
-  }
+      |}""".stripMargin + cardinality.Compiled.withheld("package ext.syntax\nobject Unsupplied")))(
+    1 -> "Box.wrap W.same W.pair"
+  )
 
   // A conversion refuses a body only where the compiled body applies it (D2). Here no expression
   // needs one, so first and inc count as their `def` twins (2^(2^69) and 2^(2^37)) whether conv's
@@ -456,11 +399,11 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |}""".stripMargin)
     val plain = found("_.toString")
     val compileTime = found("(x: Int) => scala.compiletime.codeOf(x)")
-    (plain("C.same") === Count.Finite(1))
-      .and(plain("C.first") === plain("C.firstD"))
-      .and(plain("C.inc") === plain("C.incD"))
-      .and(compileTime("C.first") === pow2(69))
-      .and(compileTime("C.inc") === pow2(37))
+    counted(plain)(
+      1 -> "C.same",
+      plain("C.firstD") -> "C.first",
+      plain("C.incD") -> "C.inc"
+    ).and(counted(compileTime)(pow2(69) -> "C.first", pow2(37) -> "C.inc"))
   }
 
   // An expansion selects a member on its receiver's class at the call site, so an inline override
@@ -500,20 +443,22 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
     )
     val closed = rows(code)
     val overrides = "which a call site may type as a subclass of"
-    refused(found("D.onParam"), s"selects f on b, $overrides Base that overrides f inline")
-      .and(refused(found("Twice.twice"), s"selects step on this, $overrides Twice"))
-      .and(refused(found("D.viaLambda"), s"selects f on c, $overrides Base"))
-      .and(found("D.applyParam") === found("D.applyParamD"))
-      .and(refused(found("D.abstractMember"), s"selects next on s, $overrides Src"))
-      .and(found("D.onFinal") === found("D.onFinalD"))
-      .and(found("D.onFinal") === pow2(37))
-      .and(found("D.viaLocal") === found("D.viaLocalD"))
-      .and(found("D.viaAscription") === found("D.viaLocalD"))
-      .and(found("Closed.twice") === pow2(37))
-      .and(found("D.applyLiteral") === pow2(37))
-      .and(closed("D.onParam") === closed("D.onFinal"))
-      .and(closed("Twice.twice") === pow2(37))
-      .and(closed("D.abstractMember") === closed("D.abstractMemberD"))
+    counted(found)(
+      s"selects f on b, $overrides Base that overrides f inline" -> "D.onParam",
+      s"selects step on this, $overrides Twice" -> "Twice.twice",
+      s"selects f on c, $overrides Base" -> "D.viaLambda",
+      found("D.applyParamD") -> "D.applyParam",
+      s"selects next on s, $overrides Src" -> "D.abstractMember",
+      found("D.onFinalD") -> "D.onFinal",
+      pow2(37) -> "D.onFinal Closed.twice D.applyLiteral",
+      found("D.viaLocalD") -> "D.viaLocal D.viaAscription"
+    ).and(
+      counted(closed)(
+        closed("D.onFinal") -> "D.onParam",
+        pow2(37) -> "Twice.twice",
+        closed("D.abstractMemberD") -> "D.abstractMember"
+      )
+    )
   }
 
   // Fixtures review-A6 h4 and h7: the given chosen where the body is written is an inline one
@@ -551,16 +496,12 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def applied(x: Int): Int = ((n: Int) ?=> n + x)(using 1)
       |}""".stripMargin)
     val inlineMatch = "which uses inline match"
-    refused(found("E.viaExtension"), s"calls inline method Givens.aShow, $inlineMatch")
-      .and(
-        refused(found("E.viaContextFunction"), s"calls inline method Givens.anInt, $inlineMatch")
-      )
-      .and(refused(found("E.viaEta"), s"calls inline method Givens.anInt, $inlineMatch"))
-      .and(found("E.contextCallee") === pow2(37))
-      .and(found("E.literal") === pow2(37))
-      .and(found("E.applied") === pow2(37))
-      .and(found("E.explicitPlus") === pow2(37))
-      .and(found("E.viaExtensionExplicit") === Count.Epsilon)
+    counted(found)(
+      s"calls inline method Givens.aShow, $inlineMatch" -> "E.viaExtension",
+      s"calls inline method Givens.anInt, $inlineMatch" -> "E.viaContextFunction E.viaEta",
+      pow2(37) -> "E.contextCallee E.literal E.applied E.explicitPlus",
+      Count.Epsilon -> "E.viaExtensionExplicit"
+    )
   }
 
   // Fixture review-A6 h5: `isArr[Int](Array("a"))` is false and `isArr[String]` true — an array's
@@ -576,10 +517,12 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def viaMember(x: Any): Boolean = x.isInstanceOf[TA]
       |}""".stripMargin)
     val tests = "at run time, which each expansion instantiates"
-    refused(found("O.isArr"), s"tests the type Array[A] $tests")
-      .and(refused(found("O.nested"), tests))
-      .and(refused(found("C.viaMember"), s"tests the type TA $tests"))
-      .and(found("O.strings") === Count.Finite(2))
+    counted(found)(
+      s"tests the type Array[A] $tests" -> "O.isArr",
+      tests -> "O.nested",
+      s"tests the type TA $tests" -> "C.viaMember",
+      2 -> "O.strings"
+    )
   }
 
   // Fixture review-A6 h10 (tag prints "none", then "abcd" under a given String): a `given … with`
@@ -614,9 +557,10 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |  inline def succ(x: Int): Int = x + 1
       |}""".stripMargin)
     val codeOf = "which uses scala.compiletime.codeOf"
-    refused(withApply("U.tag"), "calls inline method Conv.toTag.apply, which uses inline match")
-      .and(refused(withApply("Conv.toTag.apply"), "inline method: uses inline match"))
-      .and(refused(aliased("U.f"), s"calls inline method <given@2>, $codeOf"))
+    counted(withApply)(
+      "calls inline method Conv.toTag.apply, which uses inline match" -> "U.tag",
+      "inline method: uses inline match" -> "Conv.toTag.apply"
+    ).and(refused(aliased("U.f"), s"calls inline method <given@2>, $codeOf"))
       .and(refused(renamed("U.f"), s"calls inline method <given@2>, $codeOf"))
       .and(implicitObject("U.succ") === pow2(37))
       .and(named("U.succ") === pow2(37))
@@ -624,22 +568,21 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
 
   // A given local to another method's body is in no scope the inline body reads (a6-quality
   // global: `x + 1` was refused for it).
-  def conversionScope = {
-    val found = rows("""package user
+  def conversionScope = rows("""package user
       |object Elsewhere {
       |  def local(): Unit = { given c: Conversion[String, Int] = _.length; () }
       |}
-      |object Use { inline def succ(x: Int): Int = x + 1 }""".stripMargin)
-    found("user.Use.succ") === pow2(37)
-  }
+      |object Use { inline def succ(x: Int): Int = x + 1 }""".stripMargin)(
+    "user.Use.succ"
+  ) === pow2(37)
 
   // Fixture a6-fix1b ex2: `r.m(5)` answered by RichR's inline m through an exported given and a
   // given local to the body (2, then 9 under `given Int = 9`); a method around an inline method is
   // a scope of it, and an object that only exports another's givens is no implicit scope. Each c
   // here uses a compile-time operation, but no body applies it (D2): every Int => Int, 2^(2^37),
   // and the local succ, which also reads outer's y, every (Int, Int) => Int, 2^(2^69).
-  def conversionVisibility = {
-    val found = rows("""package ex
+  def conversionVisibility = counted(
+    rows("""package ex
       |object Hidden { inline given c: Conversion[String, Int] = (s: String) => scala.compiletime.codeOf(s).length }
       |object Pub { export Hidden.given }
       |object Use { export Hidden.given; inline def succ(x: Int): Int = x + 1 }
@@ -652,33 +595,22 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       |    succ(y)
       |  }
       |}""".stripMargin)
-    (found("ex.Use.succ") === pow2(37))
-      .and(found("ex.Use2.succ") === pow2(37))
-      .and(found("ex.Local.outer.succ") === pow2(69))
-      .and(found("ex.Use3.succ") === pow2(37))
-  }
+  )(pow2(37) -> "ex.Use.succ ex.Use2.succ ex.Use3.succ", pow2(69) -> "ex.Local.outer.succ")
 
   // ping and pong call each other and nothing else: every Int => Int each; tick and tock call each
   // other, and tock's summonFrom (an inline match in the compiled tree) refuses both, whichever is
   // read first.
-  def cycles = {
-    val found = rows("""import scala.compiletime.summonFrom
+  def cycles = counted(rows("""import scala.compiletime.summonFrom
       |object Cy {
       |  inline def ping(x: Int): Int = if x > 0 then pong(x - 1) else x
       |  inline def pong(x: Int): Int = ping(x)
       |  inline def tick(x: Int): Int = if x > 0 then tock(x - 1) else x
       |  inline def tock(x: Int): Int = summonFrom { case n: Int => tick(n); case _ => x }
-      |}""".stripMargin)
-    (found("Cy.ping") === pow2(37))
-      .and(found("Cy.pong") === pow2(37))
-      .and(
-        refused(
-          found("Cy.tick"),
-          "calls inline method Cy.tock, which uses inline match"
-        )
-      )
-      .and(refused(found("Cy.tock"), "inline method: uses inline match"))
-  }
+      |}""".stripMargin))(
+    pow2(37) -> "Cy.ping Cy.pong",
+    "calls inline method Cy.tock, which uses inline match" -> "Cy.tick",
+    "inline method: uses inline match" -> "Cy.tock"
+  )
 
   // Fixture a6-quality leak: f's `c` is the companion `Foo`, whose `apply` builds a `Foo` (2^32
   // values) from y: 2^(2^37); g's `h` an `Int => Int` and k an `Int`: 2^(2^37) each. The anonymous
@@ -696,9 +628,8 @@ class InlineMethodsSpec extends Specification with InventoryFixtures {
       """inline given Conversion[Int, String] = (x: Int) => scala.compiletime.codeOf(x)
       |object Use { inline def s(x: Int): String = x }""".stripMargin
     )
-    (found("Use.f") === pow2(37))
+    counted(found)(pow2(37) -> "Use.f Use.k")
       .and(found("Use.g").render === "2^(2^37)")
-      .and(found("Use.k") === pow2(37))
       .and(
         refused(
           anonymous("Use.s"),

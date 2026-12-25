@@ -1,11 +1,12 @@
 package cardinality.analysis.resolution
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import cardinality.reporting.Report
 import org.specs2.Specification
 
-class SingletonIntersectionMethodSpec extends Specification {
+class SingletonIntersectionMethodSpec extends Specification with InventoryFixtures {
   import Inhabitation.{Count, Shape}
 
   def is = s2"""
@@ -16,9 +17,7 @@ class SingletonIntersectionMethodSpec extends Specification {
       keep different singleton identities distinct                  $identities
       eliminate idempotent intersections without multiplying        $idempotent
       refine a proven singleton with Singleton                      $marker
-      refuse a `Singleton` bound by an unsupplied import            ${Pending.rejectedFixture(
-      markerRebound
-    )}
+      refuse a `Singleton` bound by an unsupplied import ${Pending.rejectedFixture(markerRebound)}
       refine a stable path by its own type binder                    $binder
       keep distinct module intersections empty                      $disjoint
       reject uncertain stable-value overlap                         $overlap
@@ -29,22 +28,14 @@ class SingletonIntersectionMethodSpec extends Specification {
       count a shared member once as the narrower part has it        $sharedNarrower
       count a shared member with type parameters of its own once    $sharedPolymorphic
       preserve module member environment diagnostics                $members
-      reject inaccessible paths and alias leaks                     ${Pending.rejectedFixture(
-      access
-    )}
+      reject inaccessible paths and alias leaks ${Pending.rejectedFixture(access)}
       reject forward references; a missing path is terminal         ${Pending.knownLoss(negative)}
-      reject a var's singleton                                      ${Pending.rejectedFixture(
-      negativeVar
-    )}
+      reject a var's singleton ${Pending.rejectedFixture(negativeVar)}
   """
 
-  private def entry(code: String, name: String = "pick"): Report.Entry =
-    cardinality.Compiled
-      .analyze(
-        cardinality.Compiled.inputs("Singletons.scala" -> code)
-      )
-      .find(_.name == name)
-      .get
+  override protected def path = "Singletons.scala"
+
+  private def entry(code: String): Report.Entry = entry(code, "pick")
 
   private def unknown(code: String, name: String = "pick") =
     entry(code, name).count must beLike { case Count.Unresolved(_) => ok }
@@ -56,8 +47,10 @@ class SingletonIntersectionMethodSpec extends Specification {
       )
 
   def stable =
-    (entry("def pick[A](x: A): x.type = x").count === Count.Finite(1))
-      .and(entry("def pick[A](x: A)(same: x.type): A = same").count === Count.Finite(1))
+    bySource(entry(_).count)(
+      1 -> "def pick[A](x: A): x.type = x",
+      1 -> "def pick[A](x: A)(same: x.type): A = same"
+    )
 
   def alias =
     entry(
@@ -74,12 +67,16 @@ class SingletonIntersectionMethodSpec extends Specification {
   }
 
   def idempotent =
-    (entry("def pick[A](x: A, y: A): A & A = x").count === Count.Finite(2))
-      .and(entry("def pick(x: Boolean & Boolean): Boolean = x").count === Count.Finite(4))
+    bySource(entry(_).count)(
+      2 -> "def pick[A](x: A, y: A): A & A = x",
+      4 -> "def pick(x: Boolean & Boolean): Boolean = x"
+    )
 
   def marker =
-    (entry("object Token\ndef pick(): Token.type & Singleton = Token").count === Count.Finite(1))
-      .and(entry("def pick[A](x: A): scala.Singleton & x.type = x").count === Count.Finite(1))
+    bySource(entry(_).count)(
+      1 -> "object Token\ndef pick(): Token.type & Singleton = Token",
+      1 -> "def pick[A](x: A): scala.Singleton & x.type = x"
+    )
 
   // `custom` is not supplied, and no class of that name types the body: the fixture is read as
   // written.
@@ -105,20 +102,18 @@ class SingletonIntersectionMethodSpec extends Specification {
   // and `mk` builds the tuple `(a, b)` (4 values) from a Boolean, 4^2 = 16. It was `?`, refused as
   // an intersection "a class outside the program may implement".
   def unsupported =
-    (entry("trait A { def a: Int }\ntrait B { def b: Int }\ndef pick(x: A & B): A = x").count ===
-      entry("def f(a: Int, b: Int): Int = a", "f").count)
-      .and(
-        entry(
-          "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef pick(x: A & B): A = x"
-        ).count === Count.Finite(16)
-      )
-      .and(
-        entry(
-          "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef mk(c: Boolean): A & B = ???",
-          "mk"
-        ).count === Count.Finite(16)
-      )
-      .and(unknown("def pick[A](x: A): (A, A) & A = ???"))
+    bySource(entry(_).count)(
+      entry(
+        "def f(a: Int, b: Int): Int = a",
+        "f"
+      ).count -> "trait A { def a: Int }\ntrait B { def b: Int }\ndef pick(x: A & B): A = x",
+      16 -> "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef pick(x: A & B): A = x"
+    ).and(
+      entry(
+        "trait A { def a: Boolean }\ntrait B { def b: Boolean }\ndef mk(c: Boolean): A & B = ???",
+        "mk"
+      ).count === Count.Finite(16)
+    ).and(unknown("def pick[A](x: A): (A, A) & A = ???"))
       .and(unknown("def pick(): String & Singleton = ???"))
 
   // Register D44: a member several parts share is one member a new body implements once. `declared`:
@@ -148,17 +143,19 @@ class SingletonIntersectionMethodSpec extends Specification {
          |trait U2 { def u: Unit; def d: Boolean }
          |""".stripMargin
     def count(signature: String) = entry(s"${traits}def pick$signature = ???").count
-    (count("(x: S1 & S2): Boolean") === Count.Finite(4))
-      .and(count("(x: S1 & S2 & S3): Boolean") === Count.Finite(16))
-      .and(count("(x: V & W): Boolean") === Count.Finite(256))
-      .and(count("(x: Boolean): V & W") === Count.Finite(64))
-      .and(count("(x: Copy[Boolean] & Hash[Boolean]): Boolean") === Count.Finite(BigInt(2).pow(64)))
-      .and(count("[A](x: Copy[A] & Hash[A], a: A): Boolean") === Count.Finite(16))
-      .and(count("(x: P[Boolean] & Q[Boolean]): Boolean") === Count.Finite(16))
-      .and(count("[A](x: P[A] & Q[A]): A") === Count.Finite(1))
-      .and(count("(x: S2 & N): Boolean") === Count.Finite(16))
-      .and(count("(x: M1 & M2): Boolean") === Count.Finite(256))
-      .and(count("(x: U1 & U2): Boolean") === Count.Finite(16))
+    bySource(count)(
+      4 -> "(x: S1 & S2): Boolean",
+      16 -> "(x: S1 & S2 & S3): Boolean",
+      256 -> "(x: V & W): Boolean",
+      64 -> "(x: Boolean): V & W",
+      BigInt(2).pow(64) -> "(x: Copy[Boolean] & Hash[Boolean]): Boolean",
+      16 -> "[A](x: Copy[A] & Hash[A], a: A): Boolean",
+      16 -> "(x: P[Boolean] & Q[Boolean]): Boolean",
+      1 -> "[A](x: P[A] & Q[A]): A",
+      16 -> "(x: S2 & N): Boolean",
+      256 -> "(x: M1 & M2): Boolean",
+      16 -> "(x: U1 & U2): Boolean"
+    )
   }
 
   // `s` is `true` in one part and `false` in the other, neither of which stands for the other.

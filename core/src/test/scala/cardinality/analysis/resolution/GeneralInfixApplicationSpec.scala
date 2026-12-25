@@ -14,9 +14,7 @@ class GeneralInfixApplicationSpec extends Specification {
       resolves source products in methods and constructor fields          $products
       respects left and right associative parser nesting                  $associativity
       resolves nested qualified and root-qualified prefix operands        $qualified
-      enforces the same source constructor arity                          ${Pending.rejectedFixture(
-      arity
-    )}
+      enforces the same source constructor arity ${Pending.rejectedFixture(arity)}
       reports missing external effect dependencies rather than syntax     $externalEffects
       reads an infix source trait as the record prefix syntax reads        $effectRepresentation
   """

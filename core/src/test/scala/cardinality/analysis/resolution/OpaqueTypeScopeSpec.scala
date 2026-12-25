@@ -6,7 +6,7 @@ import cardinality.analysis.*
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
-class OpaqueTypeScopeSpec extends Specification {
+class OpaqueTypeScopeSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -35,14 +35,7 @@ class OpaqueTypeScopeSpec extends Specification {
       compile the visibility rules with Scala, not just parsing  $compiledVisibility
   """
 
-  private def inputs(files: (String, String)*): List[cardinality.Compiled.Input] =
-    files.toList.map { (path, code) =>
-      cardinality.Compiled.Input(path, code)
-    }
-
-  private def count(name: String, files: (String, String)*): Count =
-    cardinality.Compiled.counts(inputs(files*))(name)
-
+  private def count(name: String, files: (String, String)*): Count = counts(files*)(name)
   // Outside its scope an opaque type is one value (rule F): its representation stays hidden, so
   // nothing yields an `A` from it.
   private def hidden(value: Count) = value === Count.Finite(0)
@@ -117,21 +110,18 @@ class OpaqueTypeScopeSpec extends Specification {
   def topLevelScope =
     count(
       "wrap",
-      "Top.scala" ->
-        "opaque type T[A] = A; def wrap[A](a: A): T[A] = ???"
+      "Top.scala" -> "opaque type T[A] = A; def wrap[A](a: A): T[A] = ???"
     ) === Count.Finite(1)
 
   def companionScope =
     count(
       "T.get",
-      "Top.scala" ->
-        "opaque type T[A] = A; object T { def get[A](a: T[A]): A = ??? }"
+      "Top.scala" -> "opaque type T[A] = A; object T { def get[A](a: T[A]): A = ??? }"
     ) === Count.Finite(1)
 
   def directLikeSignatures = {
     val source = inputs(
-      "Carrier.scala" ->
-        """opaque type Carrier[X, A] = A
+      "Carrier.scala" -> """opaque type Carrier[X, A] = A
         |object Carrier {
         |  def wrap[X, A](a: A): Carrier[X, A] = ???
         |  extension [X, A](d: Carrier[X, A]) def value: A = ???
@@ -161,8 +151,7 @@ class OpaqueTypeScopeSpec extends Specification {
     hidden(
       count(
         "Other.get",
-        "Top.scala" ->
-          "opaque type T[A] = A; object Other { def get[A](a: T[A]): A = ??? }"
+        "Top.scala" -> "opaque type T[A] = A; object Other { def get[A](a: T[A]): A = ??? }"
       )
     )
 
@@ -206,8 +195,7 @@ class OpaqueTypeScopeSpec extends Specification {
   def shadowing =
     (count(
       "Owner.get",
-      "Owner.scala" ->
-        "class Owner[A](outer: A) { opaque type T = A; def get[A](a: T): A = ??? }"
+      "Owner.scala" -> "class Owner[A](outer: A) { opaque type T = A; def get[A](a: T): A = ??? }"
     ) === Count.Finite(0)).and(
       typeChecks(
         "class Owner[A](outer: A) { opaque type T = A; def get[A](a: T): A = a }"
@@ -217,15 +205,13 @@ class OpaqueTypeScopeSpec extends Specification {
   def nonShadowing =
     count(
       "Owner.get",
-      "Owner.scala" ->
-        "class Owner[A](outer: A) { opaque type T = A; def get(a: T): A = a }"
+      "Owner.scala" -> "class Owner[A](outer: A) { opaque type T = A; def get(a: T): A = a }"
     ) === Count.Finite(2)
 
   def inputOnly =
     count(
       "Owner.get",
-      "Owner.scala" ->
-        "class Owner[A] { opaque type T = A; def get(a: T): A = a }"
+      "Owner.scala" -> "class Owner[A] { opaque type T = A; def get(a: T): A = a }"
     ) === Count.Finite(1)
 
   def productBoundary =
@@ -242,8 +228,7 @@ class OpaqueTypeScopeSpec extends Specification {
     hidden(
       count(
         "sample.Child.get",
-        "Type.scala" ->
-          "package sample; opaque type T[A] = A; trait Parent[A] { val value: T[A] }",
+        "Type.scala" -> "package sample; opaque type T[A] = A; trait Parent[A] { val value: T[A] }",
         "Use.scala" ->
           "package sample; abstract class Child[A] extends Parent[A] { def get: A = ??? }"
       )
@@ -253,8 +238,7 @@ class OpaqueTypeScopeSpec extends Specification {
     hidden(
       count(
         "Child.get",
-        "Types.scala" ->
-          """opaque type T[A] <: A = A
+        "Types.scala" -> """opaque type T[A] <: A = A
         |trait Parent[X] { val value: X }
         |abstract class Child[A] extends Parent[T[A]] { def get: A = value }
         |""".stripMargin

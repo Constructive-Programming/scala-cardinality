@@ -11,7 +11,7 @@ import org.specs2.Specification
 // The boundary of the type-member reading (design/members.md, review of B2): which `this` a path
 // names, which members are free, which refinements describe a value. Every fixture is valid Scala
 // 3.9.0; the compiler facts the refusals rest on are pinned against `memberfixture`.
-class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Refusals {
+class TypeMemberBoundarySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -22,27 +22,17 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
     Members
       a member some level declares as a class is no atom            $classMember
       a nested class's fields are what a member builds              $nestedClassFields
-      a value class or a private constructor fixes its members      ${Pending.knownLoss(
-      unsubclassable
-    )}
-      a parent's private alias is that parent's own                 ${Pending.knownLoss(
-      privateAlias
-    )}
+      a value class or a private constructor fixes its members ${Pending.knownLoss(unsubclassable)}
+      a parent's private alias is that parent's own ${Pending.knownLoss(privateAlias)}
       a type-only template with no constructor input is one value  ${Pending.knownLoss(typesOnly)}
       a type projection of an abstract member has no path           ${Pending.knownLoss(projection)}
     Refinements
-      a refinement no value of its base may have is vacuous         ${Pending.knownLoss(
-      unsatisfiable
-    )}
+      a refinement no value of its base may have is vacuous ${Pending.knownLoss(unsatisfiable)}
       the compiler rejects the refused refinements                  $refinementFacts
     Stuck projections
-      a member scrutinee is spelled by its path                     ${Pending.knownLoss(
-      spelledMember
-    )}
+      a member scrutinee is spelled by its path ${Pending.knownLoss(spelledMember)}
       a bound mentioning the scrutinee refuses                      $boundedScrutinee
-      a type pattern before `case _` leaves the type stuck          ${Pending.knownLoss(
-      typePattern
-    )}
+      a type pattern before `case _` leaves the type stuck ${Pending.knownLoss(typePattern)}
     Gate G1
       a `var` of an intermediate parent implements a `def`          $varImplements
       a local implementer's captures are the body's captures too    $localImplementer
@@ -50,18 +40,13 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
       a parent clause's constructor is read with its file's imports $closureImports
   """
 
-  private def entries(sources: (String, String)*): Map[String, Count] =
-    cardinality.Compiled.counts(
-      sources.toList.map((name, code) => cardinality.Compiled.Input(name, code))
-    )
-
-  private def entries(code: String): Map[String, Count] = entries("Members.scala" -> code)
+  override protected def path = "Members.scala"
 
   // `O.this.X` and `outer.X` in P name the enclosing O's member, never the receiver C's, though C
   // extends O (scalac: Found O.this.X, Required C.this.X): only y has C.this.X — 1 (reading P's
   // `O.this` as C's `this` gave 2). The lexical `X` and a nested template's own `I.this` agree.
   def outerThis = {
-    def pick(declared: String, self: String = "") = entries(s"""
+    def pick(declared: String, self: String = "") = rows(s"""
       trait O:
         $self
         type X
@@ -75,16 +60,14 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
           def f(x: I.this.X, y: N.this.X): I.this.X = ???
     """)
     val viaThis = pick("O.this.X")
-    (viaThis("O.C.pick") === Count.Finite(1))
+    counted(viaThis)(1 -> "O.C.pick N.I.f")
       .and(pick("outer.X", "outer =>")("O.C.pick") === Count.Finite(1))
       .and(pick("X")("O.C.pick") === Count.Finite(1))
-      .and(viaThis("N.I.f") === Count.Finite(1))
   }
 
   // The parameter `self: R` hides T's self alias, so `self.X` is R's member (scalac rejects `= x`:
   // Found self.X, Required T.this.X): only y — 1, as with the parameter renamed.
-  def selfShadow = {
-    val found = entries("""
+  def selfShadow = counted(rows("""
       trait R:
         type X
       trait T:
@@ -92,14 +75,12 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
         type X
         final def f(self: R)(x: self.X, y: X): X = ???
         final def g(other: R)(x: other.X, y: X): X = ???
-    """)
-    (found("T.f") === Count.Finite(1)).and(found("T.g") === Count.Finite(1))
-  }
+    """))(1 -> "T.f T.g")
 
   // A local `val p: R = ???` is no one's choice: no caller supplies p.X — refused (true count 1).
   def localValue =
     refused(
-      entries("""
+      rows("""
         trait R:
           type X
         def outer(): Int =
@@ -113,13 +94,10 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   // A class member cannot be overridden (scalac: "class definitions cannot be overridden"), so
   // C.this.X is always the class: never a free atom (it read 2 for `a, b`). Read through this or by
   // its own name, X has no field — one value, 1.
-  def classMember = {
-    val found = entries(classMembers)
-    (found("C.viaThis") === Count.Finite(1)).and(found("C.viaName") === Count.Finite(1))
-  }
+  def classMember = counted(rows(classMembers))(1 -> "C.viaThis C.viaName")
 
   // D's X holds one Boolean: fresh builds `new X(true)` or `new X(false)` — 2 (it read 0).
-  def nestedClassFields = entries(classMembers)("D.fresh") === Count.Finite(2)
+  def nestedClassFields = rows(classMembers)("D.fresh") === Count.Finite(2)
 
   private val classMembers = """
       trait T:
@@ -136,8 +114,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   // A value class is final ("cannot extend final class V") and a private constructor admits no
   // subclass outside C and its companion (E173): X is never picked, f never applied — vacuously 1,
   // where the atom gave 2^(2^32) and 2. Refused, as for an explicit `final class`.
-  def unsubclassable = {
-    val found = entries("""
+  def unsubclassable = counted(rows("""
       class V(val n: Int) extends AnyVal:
         type X
         def f(x: X, y: X): X = ???
@@ -146,19 +123,16 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
         def f(x: X, y: X): X = ???
       object C:
         def make: C = new C()
-    """)
-    refused(found("V.f"), "abstract type member X of final template V is never instantiated")
-      .and(
-        refused(found("C.f"), "abstract type member X of C is fixed: its constructor is private")
-      )
-  }
+    """))(
+    "abstract type member X of final template V is never instantiated" -> "V.f",
+    "abstract type member X of C is fixed: its constructor is private" -> "C.f"
+  )
 
   // P's `private type X = Boolean` is not inherited: P's get is a Boolean (scalac: Found Boolean,
   // Required C.this.X), and C's X is Q's. same: y — 1; pick: true, false, get, !get — 4 (it read 2,
   // 2 with get as C.this.X). C2's own `to(x: X)` is another overload than P2's `to(x: Boolean)`:
   // to(true), to(false) — 2.
-  def privateAlias = {
-    val found = entries("""
+  def privateAlias = counted(rows("""
       trait Q:
         type X
       abstract class P:
@@ -172,11 +146,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
         def to(x: X): A
       abstract class C2[A] extends P2[A] with Q:
         def to(x: X): A
-    """)
-    (found("C.pick") === Count.Finite(4))
-      .and(found("C.same") === Count.Finite(1))
-      .and(found("C2.to") === Count.Finite(2))
-  }
+    """))(4 -> "C.pick", 1 -> "C.same", 2 -> "C2.to")
 
   // A trait with no term member has the empty record: h — 1 (the result is one value), k — the 4
   // functions of b. CNothing's and Abs's field is of the empty Nothing, so neither class has a value
@@ -185,7 +155,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   // refusal. A Selfy's self type is not visible through `c: Selfy`, so its record is empty, one
   // value: selfy is a Boolean, 2.
   def typesOnly = {
-    val found = entries("""
+    val found = rows("""
       trait T
       def h(t: T, u: T): T = ???
       def k(t: T, b: Boolean): Boolean = ???
@@ -209,24 +179,19 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
     // of the package each value carries: the record's observable content is `b`'s Int, and sub's
     // implementations are the functions from it to Boolean — 2^(2^32); the witness is unobservable
     // and adds nothing.
-    (found("h") === Count.Finite(1))
-      .and(found("k") === Count.Finite(4))
-      .and(found("sub") === Count.Symbolic(pow(2, BigInt("4294967296"))))
-      .and(found("CNothing.<init>") === Count.Finite(0))
-      .and(found("nothing") === Count.Finite(1))
-      .and(found("abs") === Count.Finite(1))
-      .and(
-        refused(
-          found("priv"),
-          "a capability record with no constructor or factory the site may call: Priv"
-        )
-      )
-      .and(found("selfy") === Count.Finite(2))
+    counted(found)(
+      1 -> "h nothing abs",
+      4 -> "k",
+      Count.Symbolic(pow(2, BigInt("4294967296"))) -> "sub",
+      0 -> "CNothing.<init>",
+      "a capability record with no constructor or factory the site may call: Priv" -> "priv",
+      2 -> "selfy"
+    )
   }
 
   def projection =
     refused(
-      entries("trait P:\n  type X\ndef h(x: P#X, y: P#X): P#X = ???")("h"),
+      rows("trait P:\n  type X\ndef h(x: P#X, y: P#X): P#X = ???")("h"),
       "type projection of abstract member P#X: no stable path"
     )
 
@@ -237,8 +202,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   // 1. The front end refuses each as a type it does not read yet. A refinement an open template
   // may satisfy stays its base: p.X = A — 2; `X <: Tuple` is met by Nothing, so p is an R (one
   // value) beside b — 4.
-  def unsatisfiable = {
-    val found = entries("""
+  def unsatisfiable = counted(rows("""
       final class F:
         type X = Int
       trait T:
@@ -256,13 +220,11 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
         type X >: String
       def upper(p: R { type X <: Tuple }, b: Boolean): Boolean = ???
       def clash(p: L { type X <: Int }, b: Boolean): Boolean = ???
-    """)
-    List("onBoolean", "onFinal", "onFinalPath", "conflict", "structural", "based", "clash")
-      .map(name => found(name) === Count.Finite(1))
-      .reduce(_ and _)
-      .and(found("open") === Count.Finite(2))
-      .and(found("upper") === Count.Finite(4))
-  }
+    """))(
+    1 -> "onBoolean onFinal onFinalPath conflict structural based clash",
+    2 -> "open",
+    4 -> "upper"
+  )
 
   def refinementFacts =
     (typeChecks("val c: Boolean { type X } = false") must beFalse)
@@ -295,7 +257,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   // (the atom's key spelled a source offset, `100#X`).
   def spelledMember =
     refused(
-      entries(projections + """
+      rows(projections + """
         trait M:
           type X
           def pick(x: Fst[X], y: Fst[X], z: Fst3[X]): Fst[X] = ???
@@ -307,7 +269,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   // spelled with its owner, the file's top-level `b1`.
   def boundedScrutinee =
     refused(
-      entries(projections + "def b1[T, U <: T](x: Fst[T], u: U): Fst[T] = ???")("b1"),
+      rows(projections + "def b1[T, U <: T](x: Fst[T], u: U): Fst[T] = ???")("b1"),
       "stuck match types on b1[T] meet a bound that mentions it"
     )
 
@@ -316,7 +278,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   // it is stuck, a rigid atom no term of `later` builds from x without a runtime type test, which
   // is outside the model: 0. The front end refuses it today.
   def typePattern =
-    entries("""
+    rows("""
       type K2[T] = T match
         case Int => Boolean
         case _   => Option[T]
@@ -325,8 +287,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
 
   // Mid's `var get: A = a` holds a (mutation is excluded), so in the final D it is that code, as
   // Mid2's `val` is: other has a — 1 (left free, get: A gave 2).
-  def varImplements = {
-    val found = entries("""
+  def varImplements = counted(rows("""
       trait Q[A]:
         def get: A
       abstract class Mid[A](a: A) extends Q[A]:
@@ -337,14 +298,12 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
         val get: A = a
       final class D2[A](a: A) extends Mid2[A](a):
         def other: A = ???
-    """)
-    (found("D.other") === Count.Finite(1)).and(found("D2.other") === Count.Finite(1))
-  }
+    """))(1 -> "D.other D2.other")
 
   // D is local to mk, so other names mk's a and b as captures, and its c; Mid's to, which nothing
   // overrides, is concrete code returning a: c, a, b — 3.
   def localImplementer =
-    entries("""
+    rows("""
         trait Q[A]:
           def to(a: A): A
         def mk[A](a: A, b: A): Int =
@@ -362,7 +321,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
   def closureImports = {
     val affine = "q.scala" -> ("package q\nsealed trait Affine[A, +B]\n" +
       "final case class Miss[A](a: Unit) extends Affine[A, Nothing]")
-    def get(parent: String) = entries(
+    def get(parent: String) = counts(
       affine,
       "p.scala" -> s"""package p
         |import q.Affine
@@ -372,7 +331,7 @@ class TypeMemberBoundarySpec extends Specification with cardinality.analysis.Ref
         |  def get(s: S): Option[A] = ???
         |""".stripMargin
     )("p.Opt.get")
-    (get("Affine") === Count.Finite(1)).and(get("q.Affine") === Count.Finite(1))
+    counted(get)(1 -> "Affine q.Affine")
   }
 
 }

@@ -12,7 +12,7 @@ import org.specs2.execute.Result
   * 3.9.0, except `wildcard` and `foreignWildcard`, which assume an unsupplied `org.foo`, and
   * `moreChannels`' `bp`, which assumes an unsupplied `nowhere`.
   */
-class GroundEnvironmentSpec extends Specification {
+class GroundEnvironmentSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
   import NaturalSyntax.pow
 
@@ -28,9 +28,7 @@ class GroundEnvironmentSpec extends Specification {
       an open declaration reached from two parents is one member     $openRestated
       a plain constructor parameter is not the member it is named as $plainParameter
     Enum and sealed receivers
-      a member reading the receiver is refused                       ${Pending.knownLoss(
-      receiverRefused
-    )}
+      a member reading the receiver is refused ${Pending.knownLoss(receiverRefused)}
       an uninhabited enum's member is not ω                          $uninhabited
       a split receiver's members are its cases' concrete code        $splitMembers
       terminal and String goals of an inhabited enum keep their count $receiverCertified
@@ -45,9 +43,7 @@ class GroundEnvironmentSpec extends Specification {
       exports bind it where they forward                             $exports
       an enum's cases shadow it after a wildcard import              $enumCases
       a wildcard import of a supplied value binds it                 $valueImport
-      a name no builtin spells keeps lookup's own reason             ${Pending.rejectedFixture(
-      notBuiltin
-    )}
+      a name no builtin spells keeps lookup's own reason ${Pending.rejectedFixture(notBuiltin)}
       aliases, enum bodies, explicit exports and unread steps        $moreChannels
       a constructor position reads the inherited member on both sides $shadowedPosition
       constructor parameters do not see the template's members       $constructorScope
@@ -70,92 +66,39 @@ class GroundEnvironmentSpec extends Specification {
       an unsupplied wildcard import refuses the builtin              $wildcard
   """
 
-  private def all(sources: (String, String)*) =
-    cardinality.Compiled.analyze(cardinality.Compiled.inputs(sources*))
-
   // `org.foo`, a namespace the fixtures name and the analysis is not supplied: they are compiled
   // against it and it is withheld (`Compiled.withheld`).
   private val orgFoo = withheld("package org.foo\nobject Unsupplied")
 
-  private def counts(sources: (String, String)*): Map[String, Count] =
-    all(sources*).map(entry => entry.name -> entry.count).toMap
-
-  private def count(code: String, name: String): Count = counts("Example.scala" -> code)(name)
-
-  private def unresolvedOn(c: Count, text: String): Result =
-    c must beLike { case Count.Unresolved(rs) => rs.exists(_.contains(text)) must beTrue }
-
   private val intPredicate = Count.Symbolic(pow(2, pow(2, 32)))
 
   def fixedReceiver =
-    (count(
-      "trait T { def n: Boolean }\nobject O extends T { def n: Boolean = true; def f: Boolean = false }",
-      "O.f"
-    ) === Count.Finite(2))
-      .and(
-        count(
-          "trait T { def n: Int }\nfinal class C extends T { val n: Int = 3; def f: Boolean = false }",
-          "C.f"
-        ) === Count.Finite(2)
-      )
-      .and(
-        count(
-          "abstract class P { def pick: Boolean }\n" +
-            "final class Q extends P { def pick: Boolean = true; def other: Boolean = true }",
-          "Q.other"
-        ) === Count.Finite(2)
-      )
-      .and(
-        count(
-          "trait T { def g(x: Int): Int }\nobject O extends T { def g(x: Int): Int = x; def f: Boolean = true }",
-          "O.f"
-        ) === Count.Finite(2)
-      )
+    bySources(count)(
+      2 -> "O.f" -> "trait T { def n: Boolean }\nobject O extends T { def n: Boolean = true; def f: Boolean = false }",
+      2 -> "C.f" -> "trait T { def n: Int }\nfinal class C extends T { val n: Int = 3; def f: Boolean = false }",
+      2 -> "Q.other" -> ("abstract class P { def pick: Boolean }\n" +
+        "final class Q extends P { def pick: Boolean = true; def other: Boolean = true }"),
+      2 -> "O.f" -> "trait T { def g(x: Int): Int }\nobject O extends T { def g(x: Int): Int = x; def f: Boolean = true }"
+    )
 
   // `HasB.b` and the field are one value: f ranges over functions of C(true) / C(false).
   def fieldAlias =
-    (count(
-      "trait HasB { def b: Boolean }\nfinal case class C(b: Boolean) extends HasB { def f: Boolean = true }",
-      "C.f"
-    ) === Count.Finite(4))
-      .and(
-        count(
-          "trait HasN { def n: Int }\nfinal case class C(n: Int) extends HasN { def f: Boolean = true }",
-          "C.f"
-        ) === intPredicate
-      )
-      .and(
-        count(
-          "abstract class P { val n: Int }\nfinal class C(val n: Int) extends P { def f: Boolean = true }",
-          "C.f"
-        ) === intPredicate
-      )
+    bySources(count)(
+      4 -> "C.f" -> "trait HasB { def b: Boolean }\nfinal case class C(b: Boolean) extends HasB { def f: Boolean = true }",
+      intPredicate -> "C.f" -> "trait HasN { def n: Int }\nfinal case class C(n: Int) extends HasN { def f: Boolean = true }",
+      intPredicate -> "C.f" -> "abstract class P { val n: Int }\nfinal class C(val n: Int) extends P { def f: Boolean = true }"
+    )
 
   def restated =
-    (count(
-      "trait A { def n: Boolean }\ntrait B { def n: Boolean }\ntrait C extends A with B { def f: Boolean = true }",
-      "C.f"
-    ) === Count.Finite(4))
-      .and(
-        count(
-          "trait A { def n: Boolean }\ntrait B extends A { def n: Boolean }\n" +
-            "trait C extends B { def f: Boolean = true }",
-          "C.f"
-        ) === Count.Finite(4)
-      )
-      .and(
-        count(
-          "trait A { def n: Boolean }\ntrait B extends A { def n: Boolean; def f: Boolean = true }",
-          "B.f"
-        ) === Count.Finite(4)
-      )
-      .and(
-        count(
-          "trait A { val n: Boolean }\ntrait B extends A { val n: Boolean }\n" +
-            "trait C extends B { def f: Boolean = n }",
-          "C.f"
-        ) === Count.Finite(4)
-      )
+    bySources(count)(
+      4 -> "C.f" -> "trait A { def n: Boolean }\ntrait B { def n: Boolean }\ntrait C extends A with B { def f: Boolean = true }",
+      4 -> "C.f" -> ("trait A { def n: Boolean }\ntrait B extends A { def n: Boolean }\n" +
+        "trait C extends B { def f: Boolean = true }"),
+      4 -> "B.f" ->
+        "trait A { def n: Boolean }\ntrait B extends A { def n: Boolean; def f: Boolean = true }",
+      4 -> "C.f" -> ("trait A { val n: Boolean }\ntrait B extends A { val n: Boolean }\n" +
+        "trait C extends B { def f: Boolean = n }")
+    )
 
   // R, a subclass of the open Q, overrides pick (either literal may) (capabilities C5), so pick is a
   // supplied Boolean: other is true, false, pick or !pick — 4.
@@ -172,37 +115,24 @@ class GroundEnvironmentSpec extends Specification {
   // Declared at `Any` in A and `Boolean` in B, C's one member n has the narrower type the compiler
   // gives it (Boolean): 4 again.
   def overloaded =
-    (count(
-      "trait A { def g(x: Int): Int }\ntrait B { def g(x: Long): Int }\n" +
-        "trait C extends A with B { def f: Boolean = true }",
-      "C.f"
-    ) === Count.Symbolic(pow(2, pow(2, BigInt(2).pow(37) + BigInt(2).pow(69)))))
-      .and(
-        count(
-          "trait A { def n: Boolean }\ntrait B { val n: Boolean }\n" +
-            "trait C extends A with B { def f: Boolean = n }",
-          "C.f"
-        ) === Count.Finite(4)
-      )
-      .and(
-        count(
-          "trait A { def n: Any }\ntrait B { val n: Boolean }\n" +
-            "trait C extends A with B { def f: Boolean = n }",
-          "C.f"
-        ) === Count.Finite(4)
-      )
+    bySources(count)(
+      Count.Symbolic(
+        pow(2, pow(2, BigInt(2).pow(37) + BigInt(2).pow(69)))
+      ) -> "C.f" -> ("trait A { def g(x: Int): Int }\ntrait B { def g(x: Long): Int }\n" +
+        "trait C extends A with B { def f: Boolean = true }"),
+      4 -> "C.f" -> ("trait A { def n: Boolean }\ntrait B { val n: Boolean }\n" +
+        "trait C extends A with B { def f: Boolean = n }"),
+      4 -> "C.f" -> ("trait A { def n: Any }\ntrait B { val n: Boolean }\n" +
+        "trait C extends A with B { def f: Boolean = n }")
+    )
 
   // Two receivers, two members: Outer.this.k and Inner.this.n are independent, 2^(2·2).
   def supplied =
-    (count("trait A { def n: Boolean }\ntrait C extends A { def f: Boolean = true }", "C.f") ===
-      Count.Finite(4))
-      .and(
-        count(
-          "trait A { def n: Boolean }\n" +
-            "trait Outer { def k: Boolean; trait Inner extends A { def f: Boolean = true } }",
-          "Outer.Inner.f"
-        ) === Count.Finite(16)
-      )
+    bySources(count)(
+      4 -> "C.f" -> "trait A { def n: Boolean }\ntrait C extends A { def f: Boolean = true }",
+      16 -> "Outer.Inner.f" -> ("trait A { def n: Boolean }\n" +
+        "trait Outer { def k: Boolean; trait Inner extends A { def f: Boolean = true } }")
+    )
 
   // `Outer.this.n` and `Inner.this.n` are two members, each its own template's slot. A fixed outer
   // one leaves the inner one (4, not 2); two free ones are 2^(2·2) = 16; a generic parent is read
@@ -210,38 +140,18 @@ class GroundEnvironmentSpec extends Specification {
   def nestedReceivers = {
     def inner(code: String, pkg: String) =
       counts("Example.scala" -> s"package $pkg\n$code")(s"$pkg.Outer.Inner.f")
-    (inner(
-      "trait A { def n: Boolean }\n" +
-        "object Outer extends A { def n: Boolean = true; trait Inner extends A { def f: Boolean = true } }",
-      "n1"
-    ) === Count.Finite(4))
-      .and(
-        inner(
-          "trait A { def n: Boolean }\n" +
-            "trait Outer extends A { trait Inner extends A { def f: Boolean = true } }",
-          "n3"
-        ) === Count.Finite(16)
-      )
-      .and(
-        inner(
-          "trait Outer { def n: Boolean; trait Inner extends Outer { def f: Boolean = true } }",
-          "n5"
-        ) === Count.Finite(16)
-      )
-      .and(
-        inner(
-          "trait A[X] { def n: X }\nobject Outer extends A[Int] {\n  def n: Int = 3\n" +
-            "  trait Inner extends A[Boolean] { def f: Boolean = true }\n}",
-          "n6"
-        ) === Count.Finite(4)
-      )
-      .and(
-        inner(
-          "trait A[X] { def n: X }\ntrait Outer extends A[Int] {\n" +
-            "  final class Inner extends A[Boolean] { def n: Boolean = true; def f: Boolean = true }\n}",
-          "n7"
-        ) === intPredicate
-      )
+    bySources(inner)(
+      4 -> "n1" -> ("trait A { def n: Boolean }\n" +
+        "object Outer extends A { def n: Boolean = true; trait Inner extends A { def f: Boolean = true } }"),
+      16 -> "n3" -> ("trait A { def n: Boolean }\n" +
+        "trait Outer extends A { trait Inner extends A { def f: Boolean = true } }"),
+      16 -> "n5" ->
+        "trait Outer { def n: Boolean; trait Inner extends Outer { def f: Boolean = true } }",
+      4 -> "n6" -> ("trait A[X] { def n: X }\nobject Outer extends A[Int] {\n  def n: Int = 3\n" +
+        "  trait Inner extends A[Boolean] { def f: Boolean = true }\n}"),
+      intPredicate -> "n7" -> ("trait A[X] { def n: X }\ntrait Outer extends A[Int] {\n" +
+        "  final class Inner extends A[Boolean] { def n: Boolean = true; def f: Boolean = true }\n}")
+    )
   }
 
   // A body matches on `this`, so the receiver is an input of the family's sum (`Receivers.split`):
@@ -252,39 +162,17 @@ class GroundEnvironmentSpec extends Specification {
   def receiverRefused = {
     val reason = "receiver is a sealed family this measurement does not split: "
     val intOverReceiver = Count.Symbolic(pow(2, 32 * (BigInt(2).pow(32) + 1)))
-    (count("enum E { case A(x: Int); case B; def f: Int = 0 }", "E.f") === intOverReceiver)
-      .and(
-        count(
-          "enum Color(val rgb: Int) { case Red extends Color(1); case Green extends Color(2); " +
-            "def f: Boolean = true }",
-          "Color.f"
-        ) === Count.Finite(4)
-      )
-      .and(
-        count(
-          "sealed trait S { def h: Int = 0 }\nfinal case class SA(x: Int) extends S\ncase object SB extends S",
-          "S.h"
-        ) === intOverReceiver
-      )
-      .and(
-        count("enum Gen[A] { case Has(a: A); def show: String = \"\" }", "Gen.show") ===
-          Count.Countable
-      )
-      .and(
-        unresolvedOn(
-          count(
-            "sealed trait H { def h: Boolean = true }\nfinal class H1(private val x: Boolean) extends H",
-            "H.h"
-          ),
-          reason
-        )
-      )
-      .and(
-        count(
-          "sealed trait S\nfinal case class SA(x: Int) extends S { def k: Boolean = true }",
-          "SA.k"
-        ) === intPredicate
-      )
+    bySources(count)(
+      intOverReceiver -> "E.f" -> "enum E { case A(x: Int); case B; def f: Int = 0 }",
+      4 -> "Color.f" ->
+        ("enum Color(val rgb: Int) { case Red extends Color(1); case Green extends Color(2); " +
+          "def f: Boolean = true }"),
+      intOverReceiver -> "S.h" -> "sealed trait S { def h: Int = 0 }\nfinal case class SA(x: Int) extends S\ncase object SB extends S",
+      Count.Countable -> "Gen.show" -> "enum Gen[A] { case Has(a: A); def show: String = \"\" }",
+      reason -> "H.h" -> "sealed trait H { def h: Boolean = true }\nfinal class H1(private val x: Boolean) extends H",
+      intPredicate -> "SA.k" ->
+        "sealed trait S\nfinal case class SA(x: Int) extends S { def k: Boolean = true }"
+    )
   }
 
   // eo's PSVec: V[B] = Empty + Single(b: B) + Slice(arr: Array[Any], offset: Int, length: Int),
@@ -294,8 +182,8 @@ class GroundEnvironmentSpec extends Specification {
   // each; Slice's Int of (Array[Any], Int, Int), 2^64·ω values, is (2^32)^(2^64·ω) = ω^(2^64), the
   // ωⁿ tier — 2^64·ωⁿ. S.pick: S1(Boolean) +
   // S2 is 3 values, (3 × 2) → 2 is 2^6 = 64.
-  def splitMembers = {
-    val rows = counts(
+  def splitMembers = counted(
+    counts(
       "V.scala" -> """package data
         sealed trait V[+B] {
           def length: Int
@@ -331,50 +219,43 @@ class GroundEnvironmentSpec extends Specification {
         final case class S1(x: Boolean) extends S { def pick(b: Boolean): Boolean = x }
         case object S2 extends S { def pick(b: Boolean): Boolean = b }"""
     )
-    (rows("data.V.apply") === Count.Finite(0))
-      .and(rows("data.V.head") === Count.Finite(0))
-      .and(rows("data.V.iterator.<new#1>.next") === Count.Finite(0))
-      .and(rows("data.V.length") === Count.Infinite(Card.Power * Card.exact(BigInt(2).pow(64))))
-      .and(rows("data.S.pick") === Count.Finite(64))
-  }
+  )(
+    0 -> "data.V.apply data.V.head data.V.iterator.<new#1>.next",
+    Count.Infinite(Card.Power * Card.exact(BigInt(2).pow(64))) -> "data.V.length",
+    64 -> "data.S.pick"
+  )
 
   // No E exists: the split receiver is the empty sum, so each member has its one (vacuous)
   // implementation; a free reading would say ω and 2^32.
-  def uninhabited = {
-    val rows = counts(
+  def uninhabited = counted(
+    counts(
       "Example.scala" -> "enum E { case A(n: Nothing); def m: String = \"\"; def k: Int = 0 }"
     )
-    (rows("E.m") === Count.Finite(1)).and(rows("E.k") === Count.Finite(1))
-  }
+  )(1 -> "E.m E.k")
 
-  def receiverCertified = {
-    val rows = counts(
+  def receiverCertified = counted(
+    counts(
       "Example.scala" ->
         "enum E { case A(x: Int); case B; def name: String = \"\"; def unit(i: Int): Unit = () }"
     )
-    (rows("E.name") === Count.Power).and(rows("E.unit") === Count.Finite(1))
-  }
+  )(Count.Power -> "E.name", 1 -> "E.unit")
 
-  def inheritedBuiltin = {
-    val rows = counts(
+  def inheritedBuiltin = counted(
+    counts(
       "Example.scala" ->
         ("class Base { type Int = Boolean }\nfinal class Sub extends Base { def f(x: Int): Int = x }\n" +
           "class Mid extends Base\ntrait Deep extends Mid\n" +
           "final class Leaf extends Deep { def k(x: Int): Int = x; def h(x: Boolean): Boolean = x }\n" +
           "final class Other { def g(x: Int): Int = x }")
     )
-    (rows("Sub.f") === Count.Finite(4))
-      .and(rows("Leaf.k") === Count.Finite(4))
-      .and(rows("Leaf.h") === Count.Finite(4))
-      .and(rows("Other.g") === Count.Symbolic(pow(2, pow(2, 37))))
-  }
+  )(4 -> "Sub.f Leaf.k Leaf.h", Count.Symbolic(pow(2, pow(2, 37))) -> "Other.g")
 
   // In every fixture below `Int` (or `Boolean`) is the supplied member, so `f: Boolean => Boolean`
   // has 4 implementations (`Unit => Unit`: 1); the builtin reading claimed 2^(2^37) (or 4).
   private val base = "trait Base { type Int = Boolean }\n"
 
   private def shadowed(rows: Map[String, Count], row: String, by: String): Result =
-    unresolvedOn(rows(row), s"builtin name Int may be shadowed by a declaration: $by")
+    refused(rows(row), s"builtin name Int may be shadowed by a declaration: $by")
 
   def selfTypes = {
     val rows = counts(
@@ -388,8 +269,8 @@ class GroundEnvironmentSpec extends Specification {
 
   // `import O.*` brings the members `O` inherits: `Int` is `Base.Int = Boolean`, so each `f` is a
   // Boolean endomorphism (4), and `w8b`'s `Boolean` is `Unit` (1).
-  def importedInherited = {
-    val rows = counts(
+  def importedInherited = counted(
+    counts(
       "a.scala" -> s"package w8\n${base}object O extends Base\nimport O.*\ndef f(x: Int): Int = x",
       "b.scala" ->
         (s"package a2\n${base}object O extends Base\nobject Q { import O.*; type Age = Int }\n" +
@@ -399,23 +280,16 @@ class GroundEnvironmentSpec extends Specification {
           "def f(x: Boolean): Boolean = x"),
       "d.scala" -> "package zz\nimport _root_.w8.O.*\ndef f(x: Int): Int = x"
     )
-    (rows("w8.f") === Count.Finite(4))
-      .and(rows("a2.f") === Count.Finite(4))
-      .and(rows("zz.f") === Count.Finite(4))
-      .and(rows("w8b.f") === Count.Finite(1))
-  }
+  )(4 -> "w8.f a2.f zz.f", 1 -> "w8b.f")
 
   // A `scala.Dynamic` parent is the structural-member marker: it declares no member a count
   // reads, and the structural calls its subclasses enable (selectDynamic, …) are outside the
   // counting model - the run logs the notice. The builtin beside it is not shadowed, and the
   // record of the receiver is its declared members alone.
-  def dynamicParent = {
-    val rows = counts(
-      "d.scala" ->
-        "import scala.language.dynamics\ntrait Rec extends Dynamic\ndef f(r: Rec, b: Boolean): Boolean = ???"
-    )
-    rows("f") === Count.Finite(4)
-  }
+  def dynamicParent = counts(
+    "d.scala" ->
+      "import scala.language.dynamics\ntrait Rec extends Dynamic\ndef f(r: Rec, b: Boolean): Boolean = ???"
+  )("f") === Count.Finite(4)
 
   // A bare parent name found in no scope is the stdlib's. A supplied type of the same simple name
   // that lookup does not reach never rebinds it (the never-shadowed assumption): neither one nested
@@ -439,14 +313,11 @@ class GroundEnvironmentSpec extends Specification {
 
   // The package object's inherited `Int = Boolean` is a member of package w10, which outranks the
   // root import in c.scala as the compiler binds it (D3): a Boolean endomorphism, 4.
-  def packageObject = {
-    val rows = counts(
-      "a.scala" -> "package object w10 extends w10.Base",
-      "b.scala" -> s"package w10\n$base",
-      "c.scala" -> "package w10\ndef f(x: Int): Int = x"
-    )
-    rows("w10.f") === Count.Finite(4)
-  }
+  def packageObject = counts(
+    "a.scala" -> "package object w10 extends w10.Base",
+    "b.scala" -> s"package w10\n$base",
+    "c.scala" -> "package w10\ndef f(x: Int): Int = x"
+  )("w10.f") === Count.Finite(4)
 
   def importedParents = {
     val defs = s"object Defs { $base}\n"
@@ -456,7 +327,7 @@ class GroundEnvironmentSpec extends Specification {
       "b.scala" ->
         s"package w15\n${defs}import Defs.*\nfinal class Sub extends Base { def f(x: Int): Int = x }"
     )
-    (rows("w14.Sub.f") === Count.Finite(4)).and(rows("w15.Sub.f") === Count.Finite(4))
+    counted(rows)(4 -> "w14.Sub.f w15.Sub.f")
   }
 
   def exports = {
@@ -472,10 +343,7 @@ class GroundEnvironmentSpec extends Specification {
     )
     // An export defines an alias of `O.Int = Boolean` where it stands (4); a package-level export
     // of another file is a member of the package too, as the compiler binds it: 4.
-    (rows("w17.f") === Count.Finite(4))
-      .and(rows("w18.f") === Count.Finite(4))
-      .and(rows("w19.Q.f") === Count.Finite(4))
-      .and(rows("er.f") === Count.Finite(4))
+    counted(rows)(4 -> "w17.f w18.f w19.Q.f er.f")
   }
 
   // Scala 3.9.0 puts a class case of an enum behind `import E.*` (and inside the enum's body): the
@@ -487,8 +355,7 @@ class GroundEnvironmentSpec extends Specification {
     val rows = counts(
       "en2.scala" ->
         "package en2\nenum E { case Int(b: Boolean); case K }\nimport E.*\ndef g(x: Int): Int = x",
-      "en3.scala" ->
-        """|package en3
+      "en3.scala" -> """|package en3
            |enum E3 { case A(b: Boolean); case B; case C(a: A) }
            |enum G[+X] { case S(x: X, y: X); case N }
            |enum Never { case T(b: Boolean); val z: Boolean = throw new Exception("z") }
@@ -517,8 +384,8 @@ class GroundEnvironmentSpec extends Specification {
   // class case is in scope in its body and holds a Boolean: `E.f` maps the 3 values
   // of its receiver and the 2 of `x` to 2, 2^6 = 64. An explicit export forwards the
   // member (`ex.f` reads `O.Int = Boolean`: 4). A self type is not read yet: refused.
-  def moreChannels = {
-    val rows = counts(
+  def moreChannels = counted(
+    counts(
       "ap.scala" -> s"package ap\n${base}type B = Base\nfinal class Sub extends B { def f(x: Int): Int = x }",
       "eb.scala" -> "package eb\nenum E { case Int(b: Boolean); case K; def f(x: Int): Int = x }",
       "ex.scala" ->
@@ -529,12 +396,11 @@ class GroundEnvironmentSpec extends Specification {
         (s"package bp\n${base}import nowhere.Base\nfinal class Sub extends Base { def f(x: Int): Int = x }" +
           withheld("package nowhere\ntrait Base"))
     )
-    (rows("ap.Sub.f") === Count.Finite(4))
-      .and(rows("eb.E.f") === Count.Finite(64))
-      .and(rows("ex.f") === Count.Finite(4))
-      .and(unresolvedOn(rows("rs.Sub.f"), "an enclosing class with a self type: Sub"))
-      .and(rows("bp.Sub.f") === Count.Finite(4))
-  }
+  )(
+    4 -> "ap.Sub.f ex.f bp.Sub.f",
+    64 -> "eb.E.f",
+    "an enclosing class with a self type: Sub" -> "rs.Sub.f"
+  )
 
   // `Frame` is no builtin: a wildcard import through the value `o` may bind it, and lookup, which
   // reads no value's members, refuses there with its own reason.
@@ -564,14 +430,12 @@ class GroundEnvironmentSpec extends Specification {
   // members (2^32). A case class nested in a template that inherits `Int` reads the member on both
   // sides: `Base.Int = Boolean`, so 2 (the estimate read the builtin's 2^32 before register D29,
   // and the disagreement was refused).
-  def constructorScope = {
-    val rows = counts(
+  def constructorScope = counted(
+    counts(
       "a.scala" ->
         s"package cp\n${base}class Sub(val x: Int) extends Base\nobject O extends Base { final case class P(x: Int) }"
     )
-    (rows("cp.Sub.<init>") === Count.Finite(BigInt(2).pow(32)))
-      .and(rows("cp.O.P.<init>") === Count.Finite(2))
-  }
+  )(BigInt(2).pow(32) -> "cp.Sub.<init>", 2 -> "cp.O.P.<init>")
 
   // A namespace no supplied term heads is foreign. A wildcard import outranks the root import, but
   // one over a namespace the sources do not supply never rebinds a builtin name (the
@@ -610,8 +474,8 @@ class GroundEnvironmentSpec extends Specification {
 
   // `get: S => A` is a parameter, not a member, so it is no restatement of the inherited `get`
   // (directly, or through an intermediate class as eo's `SimpleLens`); no S is built: `s => s`.
-  def plainParameter = {
-    val rows = counts(
+  def plainParameter = counted(
+    counts(
       "Example.scala" ->
         ("package sl\ntrait CanGet[S, A] { def get(s: S): A }\n" +
           "class SCL[S, A](read: S => A) extends CanGet[S, A] { def get(s: S): A = read(s) }\n" +
@@ -619,20 +483,16 @@ class GroundEnvironmentSpec extends Specification {
           "abstract class P[S, A] { def get(s: S): A }\n" +
           "abstract class D[S, A](get: S => A) extends P[S, A] { def place(a: A): S => S = s => s }")
     )
-    (rows("sl.SL.place") === Count.Finite(1)).and(rows("sl.D.place") === Count.Finite(1))
-  }
+  )(1 -> "sl.SL.place sl.D.place")
 
-  def chainedPackages = {
-    val rows = counts(
+  def chainedPackages = counted(
+    counts(
       "f1.scala" -> "package p\nfinal case class Inner(b: Byte)",
       "f2.scala" -> "package p.q\nfinal case class Inner(b: Boolean)",
       "f3.scala" -> "package p\npackage r\nfinal case class Outer2(i: Inner)",
       "f4.scala" -> "package p\npackage q\nfinal case class Outer4(i: Inner)\ndef f(i: Inner): Boolean = true"
     )
-    (rows("p.q.Outer4.<init>") === Count.Finite(2))
-      .and(rows("p.q.f") === Count.Finite(4))
-      .and(rows("p.r.Outer2.<init>") === Count.Finite(256))
-  }
+  )(2 -> "p.q.Outer4.<init>", 4 -> "p.q.f", 256 -> "p.r.Outer2.<init>")
 
   def explicitImport = {
     val rows = counts(
@@ -646,9 +506,11 @@ class GroundEnvironmentSpec extends Specification {
     // Both readings follow the import to `y.Inner(s: String)`, ω, over package `x`'s `Inner`
     // (2^8): an explicit import outranks another file's package member. `Outer`'s row reads the
     // closed position through the estimate, whose bound is that ω.
-    (rows("x.f") === Count.Countable)
-      .and(rows("x.Outer.<init>") === Count.Bounded(EffectiveOmega))
-      .and(rows("xx.f") === Count.Finite(4))
+    counted(rows)(
+      Count.Countable -> "x.f",
+      Count.Bounded(EffectiveOmega) -> "x.Outer.<init>",
+      4 -> "xx.f"
+    )
   }
 
   // Package `a`'s object `x` and package `a.b`'s `val x: Foo`: inside `package a; package b` the
@@ -671,13 +533,16 @@ class GroundEnvironmentSpec extends Specification {
     List("R", "R4", "B")
       .map(n => colliding(s"ka.$n.<init>").render === single(s"kc.$n.<init>").render)
       .reduce(_.and(_))
-      .and(colliding("ka.R.<init>").render === "ε₀")
-      .and(colliding("ka.R4.<init>").render === "ε₀")
-      .and(colliding("ka.B.<init>").render === "ω")
+      .and(
+        table(colliding(_).render)(
+          "ε₀" -> "ka.R.<init> ka.R4.<init>",
+          "ω" -> "ka.B.<init>"
+        )
+      )
   }
 
   def budget =
-    unresolvedOn(
+    refused(
       count(
         "case class T(f: ((((((((((Int => Int) => Int) => Int) => Int) => Int) => Int) => Int) => " +
           "Int) => Int) => Int))",
@@ -688,23 +553,23 @@ class GroundEnvironmentSpec extends Specification {
 
   // Exact equals classes on the method side; the stored-value row keeps its lossy capacity.
   def floats =
-    (count("case class P(x: Double)", "P.<init>") === Count.Finite(BigInt("18437736874454810627")))
-      .and(
-        count("case class Q(x: Float, n: Int)", "Q.<init>") ===
-          Count.Finite(BigInt("4278190083") * BigInt(2).pow(32))
-      )
+    bySources(count)(
+      BigInt("18437736874454810627") -> "P.<init>" -> "case class P(x: Double)",
+      (BigInt("4278190083") * BigInt(2).pow(32)) -> "Q.<init>" -> "case class Q(x: Float, n: Int)"
+    )
 
   // Inner's slot `a: A` is filled from {a, g(c) | c: Int} for each outer n: (1 + 2^32)^(2^32);
   // InnerB's from {a, g(true), g(false)} for each outer b: 3^2.
-  def outerCaptures = {
-    val rows = counts(
+  def outerCaptures = counted(
+    counts(
       "Example.scala" ->
         ("final class Outer[A](val n: Int, val g: Int => A) { final case class Inner(a: A) }\n" +
           "final class OuterB[A](val b: Boolean, val g: Boolean => A) { final case class InnerB(a: A) }")
     )
-    (rows("Outer.Inner.<init>") === Count.Symbolic(pow(BigInt(2).pow(32) + 1, pow(2, 32))))
-      .and(rows("OuterB.InnerB.<init>") === Count.Finite(9))
-  }
+  )(
+    Count.Symbolic(pow(BigInt(2).pow(32) + 1, pow(2, 32))) -> "Outer.Inner.<init>",
+    9 -> "OuterB.InnerB.<init>"
+  )
 
   // Each `W` position is read in its own package, as the estimate binds `C`: |Inner.type|·|C|. In
   // `kg` the estimate gives `Byte` its capacity, the bound ≤2^8 (v1.md §2), of exactly the 256
@@ -712,8 +577,8 @@ class GroundEnvironmentSpec extends Specification {
   // instead. A position
   // that names an unsupplied `Missing` is `?` (an unsupplied declaration, v1.md §2), as the
   // classpath words it.
-  def singletonPositions = {
-    val rows = counts(
+  def singletonPositions = counted(
+    counts(
       "kg.scala" ->
         ("package kg\nfinal case class C(n: Byte)\nobject Inner\nfinal case class W(p: (Inner.type, C))\n" +
           "final case class V(p: C)\nfinal case class M(p: (Inner.type, Missing))" +
@@ -722,18 +587,16 @@ class GroundEnvironmentSpec extends Specification {
         "package kb\nfinal case class C(n: Boolean)\nobject Inner\nfinal case class W(p: (Inner.type, C))",
       "kh.scala" -> "package kh\nfinal case class C(n: Byte)"
     )
-    (rows("kg.W.<init>") === Count.Bounded(ByteSize))
-      .and(rows("kb.W.<init>") === Count.Finite(2))
-      .and(rows("kg.V.<init>") === Count.Finite(256))
-      .and(
-        rows("kg.M.<init>") ===
-          Count.Unresolved(
-            List(
-              "not read from compiled classes yet: a member the classpath does not hold: Missing"
-            )
-          )
+  )(
+    Count.Bounded(ByteSize) -> "kg.W.<init>",
+    2 -> "kb.W.<init>",
+    256 -> "kg.V.<init>",
+    Count.Unresolved(
+      List(
+        "not read from compiled classes yet: a member the classpath does not hold: Missing"
       )
-  }
+    ) -> "kg.M.<init>"
+  )
 
   // Both readings take `O.Inner` as the object's member, a symbolic value space the estimate
   // saturates at an infinite tier: they agree. Both read `q.X` through the parameter `q: Other`
@@ -773,17 +636,18 @@ class GroundEnvironmentSpec extends Specification {
   // `summon[Int]` is ambiguous between two anonymous `Int`s (3.9.0: E172), so a body reaches
   // neither: the true count of `f` is 2^32 (a literal), not 2^(2^37) (one Int read) or 2^(2^64). One
   // anonymous Int is reachable: `g` reads it, (2^32)^(2^32), and `k` beside `x`, 2^(2^32 · 2^32).
-  def anonymousGround = {
-    val rows = counts(
+  def anonymousGround = counted(
+    counts(
       "r19.scala" ->
         ("package r19\ndef f(using Int, Int): Int = 0\ndef g(using Int): Int = summon[Int]\n" +
           "def h(using Boolean, Boolean): Boolean = true\ndef k(x: Int)(using Int): Boolean = true")
     )
-    unresolvedOn(rows("r19.f"), "ambiguous anonymous evidence: Int")
-      .and(unresolvedOn(rows("r19.h"), "ambiguous anonymous evidence: Boolean"))
-      .and(rows("r19.g") === Count.Symbolic(pow(2, pow(2, 37))))
-      .and(rows("r19.k") === Count.Symbolic(pow(2, pow(2, 64))))
-  }
+  )(
+    "ambiguous anonymous evidence: Int" -> "r19.f",
+    "ambiguous anonymous evidence: Boolean" -> "r19.h",
+    Count.Symbolic(pow(2, pow(2, 37))) -> "r19.g",
+    Count.Symbolic(pow(2, pow(2, 64))) -> "r19.k"
+  )
 
   // `ev: A =:= Int` fixes `A` (`Reflexive`): `a` is an `Int`, every `Int => Int`, 2^(32 × 2^32).
   // `ev: Int =:= Int` holds of itself and carries nothing: `g` is one of the 2^32 constants. Two
@@ -792,28 +656,25 @@ class GroundEnvironmentSpec extends Specification {
   // Seq[Any]` carries nothing: 2^2. `String =:= Boolean` as a goal has no value: 0. A side that is a
   // class's parameter is the type the class is named with: `Of[Int]` holds `n` alone, 2^2.
   def evidence =
-    (count("def f[A](ev: A =:= Int, a: A): Int = 0", "f") === Count.Symbolic(pow(2, pow(2, 37))))
-      .and(count("def g(ev: Int =:= Int): Int = 0", "g") === Count.Finite(BigInt(2).pow(32)))
-      .and(count("def h(ev: Int =:= Long): Int = 0", "h") === Count.Finite(1))
-      .and(count("def i(ev: Int <:< Long): Int = 0", "i") === Count.Finite(1))
-      .and(count("def j(ev: List[Any] <:< List[Int]): Int = 0", "j") === Count.Finite(1))
-      .and(
-        count("def k(ev: List[Int] <:< Seq[Any], b: Boolean): Boolean = b", "k") === Count.Finite(4)
-      )
-      .and(count("def l(b: Boolean): String =:= Boolean = ???", "l") === Count.Finite(0))
-      .and(
-        count(
-          "trait Of[E] { def n: Boolean; def m(ev: Long <:< E): Boolean }\ndef o(x: Of[Int]): Boolean = x.n",
-          "o"
-        ) === Count.Finite(4)
-      )
+    bySources(count)(
+      Count.Symbolic(pow(2, pow(2, 37))) -> "f" -> "def f[A](ev: A =:= Int, a: A): Int = 0",
+      BigInt(2).pow(32) -> "g" -> "def g(ev: Int =:= Int): Int = 0",
+      1 -> "h" -> "def h(ev: Int =:= Long): Int = 0",
+      1 -> "i" -> "def i(ev: Int <:< Long): Int = 0",
+      1 -> "j" -> "def j(ev: List[Any] <:< List[Int]): Int = 0",
+      4 -> "k" -> "def k(ev: List[Int] <:< Seq[Any], b: Boolean): Boolean = b",
+      0 -> "l" -> "def l(b: Boolean): String =:= Boolean = ???",
+      4 -> "o" -> "trait Of[E] { def n: Boolean; def m(ev: Long <:< E): Boolean }\ndef o(x: Of[Int]): Boolean = x.n"
+    )
 
   // The stored-value algebra counts `Nothing => B` as 0 (it can never run); the method side counts
   // its one function, so a supplied one does not make a context absurd. A constructor position
   // takes the method side's reading (owner ruling 2026-12-21): `Y.<init>` is String^0 = 1.
   def emptyDomain =
-    (count("final case class Y(f: Nothing => String)", "Y.<init>") === Count.Finite(1))
-      .and(count("def f(g: Nothing => String): Int = 0", "f") === Count.Finite(BigInt(2).pow(32)))
+    bySources(count)(
+      1 -> "Y.<init>" -> "final case class Y(f: Nothing => String)",
+      BigInt(2).pow(32) -> "f" -> "def f(g: Nothing => String): Int = 0"
+    )
 
   // An unsupplied `org.foo` is assumed not to declare `Int` (the never-shadowed assumption; were it
   // `type Int = Unit` the count would be 1): `Int` is scala.Int, 2^(2^32).

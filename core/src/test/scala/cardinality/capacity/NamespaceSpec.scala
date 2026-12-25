@@ -10,7 +10,7 @@ import org.specs2.Specification
 // imports and package clauses bind as Scala binds them, file by file; a type parameter shadows a
 // sibling type; and a constructor's slot is read where the constructor is written. Every expected
 // number is derived in the comment above it; a `?` names its class and reasons.
-class NamespaceSpec extends Specification {
+class NamespaceSpec extends Specification with cardinality.Tables {
 
   import Rows.*
 
@@ -31,13 +31,9 @@ class NamespaceSpec extends Specification {
       a generic member instantiates                               $objectGeneric
       a member is read with the reasons its value rests on        $objectReasons
       chained package clauses open the enclosing package          $packageClauses
-      a single package clause opens only its own package          ${Pending.rejectedFixture(
-      singleClause
-    )}
+      a single package clause opens only its own package ${Pending.rejectedFixture(singleClause)}
       a package path resolves from the opened packages or the root  $packagePaths
-      a path from a package no clause opens names nothing          ${Pending.rejectedFixture(
-      unopenedPath
-    )}
+      a path from a package no clause opens names nothing ${Pending.rejectedFixture(unopenedPath)}
       an inner package's subpackage shadows an outer package's object  $packageOrder
       an enum's class case is the type it names                   $enumCases
 
@@ -60,12 +56,8 @@ class NamespaceSpec extends Specification {
 
     A qualified reference resolves through its qualifier
       a re-export is the other package's type, not itself         $qualifiedReexport
-      a qualified miss is the reference as written                ${Pending.rejectedFixture(
-      qualifiedMiss
-    )}
-      a type is not a namespace                                   ${Pending.rejectedFixture(
-      typeNotNamespace
-    )}
+      a qualified miss is the reference as written ${Pending.rejectedFixture(qualifiedMiss)}
+      a type is not a namespace ${Pending.rejectedFixture(typeNotNamespace)}
       the standard library may be spelled in full                 $standardSpellings
       a namespace's own `Option` is not the builtin               $namespacedBuiltinName
       a source type named like a base type is the source's        $baseTypeShadowed
@@ -106,30 +98,25 @@ class NamespaceSpec extends Specification {
 
   // `object Foo`'s value has type `Foo.type`; the type `Foo` is the open trait, any tuple of its
   // member `b`: 2. Before, the module's `1` stood in for the trait and its users.
-  def openTraitCompanion = {
-    val found = rows("trait Foo { def b: Boolean }\nobject Foo\nfinal case class UsesFoo(f: Foo)")
-    (found(("Foo", Abstract)) === "—")
-      .and(found(("Foo", Object)) === "1")
-      .and(found(("UsesFoo", Class)) === "2")
-  }
+  def openTraitCompanion = stored(
+    rows("trait Foo { def b: Boolean }\nobject Foo\nfinal case class UsesFoo(f: Foo)")
+  )("—" -> Abstract -> "Foo", "1" -> Object -> "Foo", "2" -> Class -> "UsesFoo")
 
   // `Light`'s cases live in its companion, where Scala 3 code keeps them: the parent sums them,
   // 1 + 1 = 2 — never the module's 1, and never the dash an open abstraction reads.
-  def sealedCompanion = {
-    val found = rows(
+  def sealedCompanion = stored(
+    rows(
       "sealed trait Light\nobject Light { case object Red extends Light; case object Green extends Light }\nfinal case class UsesLight(l: Light)"
     )
-    (found(("Light", Abstract)) === "2").and(found(("UsesLight", Class)) === "2")
-  }
+  )("2" -> Abstract -> "Light", "2" -> Class -> "UsesLight")
 
   // Beside the parent each `case object` is one value: |Light| = 1 + 1 = 2. The companion
   // `object Light` extends nothing and is not a case.
-  def caseObjectChild = {
-    val found = rows(
+  def caseObjectChild = stored(
+    rows(
       "sealed trait Light\ncase object Red extends Light\ncase object Green extends Light\nobject Light\nfinal case class UsesLight(l: Light)"
     )
-    (found(("Light", Abstract)) === "2").and(found(("UsesLight", Class)) === "2")
-  }
+  )("2" -> Abstract -> "Light", "2" -> Class -> "UsesLight")
 
   // A source holds its class's 2 values and its module's 1: 3. Before, the module read the class's
   // value from the name they share and the source summed 2 + 2.
@@ -138,13 +125,12 @@ class NamespaceSpec extends Specification {
 
   // |Span| = 2^32 · 2^32 = 2^64, non-empty, so |List[Span]| = ω and |(Boolean, List[Span])| = 2 · ω
   // = 2ω, read through the object in the file and through the package path from another package.
-  def nestedMember = {
-    val found = rowsOf(
+  def nestedMember = stored(
+    rowsOf(
       "m/A.scala" -> "package m\nobject Scanner { final case class Span(start: Int, end: Int) }\ntype X1 = (Boolean, List[Scanner.Span])",
       "n/B.scala" -> "package n\ntype X2 = (Boolean, List[m.Scanner.Span])",
     )
-    (found(("m.X1", Alias)) === "2ω").and(found(("n.X2", Alias)) === "2ω")
-  }
+  )("2ω" -> Alias -> "m.X1 n.X2")
 
   def nestedObjects =
     rows("object O { object P { final case class S(b: Boolean) } }\ntype X = O.P.S")(
@@ -153,12 +139,11 @@ class NamespaceSpec extends Specification {
 
   // A = 1 + |Q.B| and Q.B = 1 + |A|: the least fixed point of A = 2 + A is ω, and both rows read
   // it. Before, `Q.B` was unread from outside and the object solved against that placeholder.
-  def crossObjectRecursion = {
-    val found = rows(
+  def crossObjectRecursion = stored(
+    rows(
       "final case class A(b: Option[Q.B])\nobject Q { final case class B(a: Option[A]) }"
     )
-    (found(("A", Class)) === "ω").and(found(("Q.B", Class)) === "ω")
-  }
+  )("ω" -> Class -> "A Q.B")
 
   // Inside `Sh`, `Bx` is `Sh.Bx` (1 value), not the enclosing body's `Bx` (2). Inside `Imp`,
   // `Widget` is the import's — an explicit import outranks a package member another file defines
@@ -178,8 +163,7 @@ class NamespaceSpec extends Specification {
     val innerTrait =
       "final case class Foo(b: Boolean)\nfinal class C { trait Foo { def x: Boolean; def y: Boolean }; final case class U(f: Foo) }"
     (shadowed(("ShY", Alias)) === "1")
-      .and(imported(("t.Imp.Use", Class)) === widget)
-      .and(imported(("t.ImpY", Alias)) === widget)
+      .and(stored(imported)(widget -> Class -> "t.Imp.Use", widget -> Alias -> "t.ImpY"))
       .and(rows(innerTrait)(("C#U", Class)) === "4")
       .and(rowsOf("S.scala" -> innerTrait)(("C#U", Class)) === "4")
   }
@@ -199,8 +183,8 @@ class NamespaceSpec extends Specification {
   // `Outer` holds an `Inner`, which holds a `Schema` nobody supplied: a reference to `Outer` is no
   // more bounded than `Inner` is. `Pair[Boolean]` binds `A`, so only `Schema` remains: `?`, an
   // unsupplied declaration (v1.md §2).
-  def objectReasons = {
-    val found = rows(
+  def objectReasons = stored(
+    rows(
       """|object Taint {
          |  final case class Inner(s: Schema)
          |  final case class Outer(i: Inner)
@@ -210,21 +194,19 @@ class NamespaceSpec extends Specification {
          |type P = Taint.Pair[Boolean]
          |""".stripMargin + cardinality.Compiled.withheld("class Schema")
     )
-    (found(("X", Alias)) === missing("Schema")).and(found(("P", Alias)) === missing("Schema"))
-  }
+  )(missing("Schema") -> Alias -> "X P")
 
   // `package a; package b` opens `a` and `a.b`, so `W` is `a.W` (2). A source with no package
   // clause reads in the empty package, whose `V` (2) wins over `c.V` (1).
-  def packageClauses = {
-    val found = rowsOf(
+  def packageClauses = stored(
+    rowsOf(
       "W1.scala" -> "package a\nfinal case class W(x: Boolean)",
       "W2.scala" -> "package c\nfinal case class W(x: Unit)\nfinal case class V(x: Unit)",
       "U1.scala" -> "package a\npackage b\nfinal case class Chained(w: W)",
       "V.scala" -> "final case class V(x: Boolean)",
       "Y.scala" -> "final case class UsesV(v: V)",
     )
-    (found(("a.b.Chained", Class)) === "2").and(found(("UsesV", Class)) === "2")
-  }
+  )("2" -> Class -> "a.b.Chained UsesV")
 
   // A single `package a.b` opens only `a.b`, where nothing defines `W`, and no package is searched
   // by name alone — not `a`, not `c` — so the name stays a reason (scalac rejects `Single` too).
@@ -237,17 +219,13 @@ class NamespaceSpec extends Specification {
 
   // `data` is a subpackage of the opened `dev` under chained clauses; from the root, `dev.data`
   // and `_root_.dev.data` name the same package.
-  def packagePaths = {
-    val found = rowsOf(
+  def packagePaths = stored(
+    rowsOf(
       vec,
       "E.scala" -> "package dev\npackage app\ntype V1 = data.Vec\ntype V2 = _root_.dev.data.Vec\ntype V3 = data.Scanner.Span",
       "F.scala" -> "package dev.app2\ntype V5 = dev.data.Vec",
     )
-    (found(("dev.app.V1", Alias)) === "2")
-      .and(found(("dev.app.V2", Alias)) === "2")
-      .and(found(("dev.app.V3", Alias)) === "≤2^64")
-      .and(found(("dev.app2.V5", Alias)) === "2")
-  }
+  )("2" -> Alias -> "dev.app.V1 dev.app.V2 dev.app2.V5", "≤2^64" -> Alias -> "dev.app.V3")
 
   private val vec =
     "D.scala" -> "package dev.data\nfinal case class Vec(x: Boolean)\nobject Scanner { final case class Span(start: Int, end: Int) }"
@@ -271,8 +249,8 @@ class NamespaceSpec extends Specification {
   // 2^64·ω², the ωⁿ tier (it read ω). `Other.W` is the object's member, Unit: 1 — not the class's `W = Boolean`. Before, the
   // companion overwrote the class's members (then `X = p.X` captured itself: 0), and `Other.W`
   // read the class's 2.
-  def membersByOwner = {
-    val found = rows(
+  def membersByOwner = stored(
+    rows(
       """|final class Prism[A](val steps: List[A]) { type X = (Array[Byte], (Array[Byte], Int, Int)) }
          |object Prism
          |final class Holder(val p: Prism[Boolean]) { type X = p.X }
@@ -280,8 +258,7 @@ class NamespaceSpec extends Specification {
          |object Other { type W = Unit }
          |""".stripMargin
     )
-    (found(("Holder#X", Alias)) === "≤2^64·ωⁿ").and(found(("Other#V", Alias)) === "1")
-  }
+  )("≤2^64·ωⁿ" -> Alias -> "Holder#X", "1" -> Alias -> "Other#V")
 
   // `b.Bytes` is `a.Bytes` = Array[Byte] = ω. Read by its last segment it named itself, and the
   // least fixed point of X = X is 0.
@@ -310,8 +287,8 @@ class NamespaceSpec extends Specification {
   // Boolean]` a finite partial function, (1 + 2)^2 = 9; `java.lang.Integer` its scalar, as `I`;
   // `java.util.Optional[Boolean]` an `Option`, 1 + 2 = 3; `K`'s `Iterator[Boolean]` the sequence
   // it yields, ω; a mutable `ArrayBuffer[Boolean]` a sequence, ω.
-  def standardSpellings = {
-    val found = rows(
+  def standardSpellings = stored(
+    rows(
       """|type I = scala.Int
          |type O = scala.Option[Boolean]
          |type S = java.lang.String
@@ -325,18 +302,14 @@ class NamespaceSpec extends Specification {
          |final case class K(it: Iterator[Boolean])
          |""".stripMargin
     )
-    (found(("I", Alias)) === "≤2^32")
-      .and(found(("O", Alias)) === "3")
-      .and(found(("S", Alias)) === "ω")
-      .and(found(("L", Alias)) === "ω")
-      .and(found(("J", Alias)) === "ω")
-      .and(found(("JS", Alias)) === "4")
-      .and(found(("JM", Alias)) === "9")
-      .and(found(("JI", Alias)) === "≤2^32")
-      .and(found(("JO", Alias)) === "3")
-      .and(found(("B", Alias)) === "ω")
-      .and(found(("K", Class)) === "ω")
-  }
+  )(
+    "≤2^32" -> Alias -> "I JI",
+    "3" -> Alias -> "O JO",
+    "ω" -> Alias -> "S L J B",
+    "ω" -> Class -> "K",
+    "4" -> Alias -> "JS",
+    "9" -> Alias -> "JM"
+  )
 
   // `My.Option[Boolean]` is the object's class, 2 · 2 = 4, not the builtin's 1 + 2 = 3.
   def namespacedBuiltinName =
@@ -347,8 +320,8 @@ class NamespaceSpec extends Specification {
   // `Shadow[Item]`'s `Item` is its parameter, not the sibling class (2^32), so the row depends on
   // the instantiation and `Shadow[Boolean]` is 2; the same for a parameter named `Int` and one
   // named `List` (a higher-kinded parameter, never the builtin).
-  def bindersShadow = {
-    val found = rows(
+  def bindersShadow = stored(
+    rows(
       """|final case class Item(n: Int)
          |final case class Shadow[Item](x: Item)
          |type S = Shadow[Boolean]
@@ -357,25 +330,24 @@ class NamespaceSpec extends Specification {
          |final case class Wrapped[List[_]](xs: List[Boolean])
          |""".stripMargin
     )
-    (found(("Shadow", Class)) === "instantiation[Item]")
-      .and(found(("S", Alias)) === "2")
-      .and(found(("Boxed", Class)) === "instantiation[Int]")
-      .and(found(("B", Alias)) === "2")
-      .and(found(("Wrapped", Class)) === "instantiation[List[_]]")
-  }
+  )(
+    "instantiation[Item]" -> Class -> "Shadow",
+    "2" -> Alias -> "S B",
+    "instantiation[Int]" -> Class -> "Boxed",
+    "instantiation[List[_]]" -> Class -> "Wrapped"
+  )
 
   // In `Q`, `A` is the top-level class (1 value): Q[Boolean] = 1 · 2 = 2, and P[Int] = |Q[Boolean]|
   // = 2 — `P`'s own parameter `A` (bound to 2^32 in `P[Int]`) is not `Q`'s to read.
-  def instantiationBinders = {
-    val found = rows(
+  def instantiationBinders = stored(
+    rows(
       """|final case class A(u: Unit)
          |final case class P[A](x: Q[Boolean])
          |final case class Q[B](y: A, z: B)
          |type T = P[Int]
          |""".stripMargin
     )
-    (found(("P", Class)) === "2").and(found(("T", Alias)) === "2")
-  }
+  )("2" -> Class -> "P", "2" -> Alias -> "T")
 
   // Inside `Inner`, `Item` is the object's class (2 values), which shadows `Outer`'s parameter.
   def innerTypeShadowsBinder =
@@ -485,9 +457,10 @@ class NamespaceSpec extends Specification {
       "C.scala" -> "package a\npackage b\ntype Y = x.T\nfinal case class UsesT(t: x.T)",
     )
     val found = rowsOf(files*)
-    (found(("a.b.Y", Alias)) === "1")
-      .and(found(("a.b.UsesT", Class)) === "1")
-      .and(constructor("a.b.UsesT.<init>", files*) === Count.Finite(1))
+    stored(found)(
+      "1" -> Alias -> "a.b.Y",
+      "1" -> Class -> "a.b.UsesT"
+    ).and(constructor("a.b.UsesT.<init>", files*) === Count.Finite(1))
   }
 
   // F1 imports `zz.Widget` (unsupplied); an explicit import outranks package `p`'s Widget from F2,
@@ -502,26 +475,19 @@ class NamespaceSpec extends Specification {
       zzWidget,
     )
     val found = rowsOf(files*)
-    (found(("q.Y", Alias)) === widget)
-      .and(found(("p.Z", Alias)) === widget)
-      .and(found(("p.HoldsUse", Class)) === widget)
-      .and(
-        constructor("p.HoldsUse.<init>", files*) === Count.Unresolved(List(s"${Missing}zz"))
-      )
+    stored(found)(widget -> Alias -> "q.Y p.Z", widget -> Class -> "p.HoldsUse")
+      .and(constructor("p.HoldsUse.<init>", files*) === Count.Unresolved(List(s"${Missing}zz")))
   }
 
   // `a.b.Chained`'s `W` is package `a`'s (chained clauses open `a`), 2 values, read from package `c`
   // too: Y = Z = UsesZ = 2 — never `unresolved: W`.
-  def libraryClauses = {
-    val found = rowsOf(
+  def libraryClauses = stored(
+    rowsOf(
       "W.scala" -> "package a\nfinal case class W(x: Boolean)",
       "C.scala" -> "package a\npackage b\nfinal case class Chained(w: W)\nobject Holder { final case class Inner(w: W) }",
       "Y.scala" -> "package c\ntype Y = a.b.Chained\ntype Z = a.b.Holder.Inner\nfinal case class UsesZ(z: a.b.Holder.Inner)",
     )
-    (found(("c.Y", Alias)) === "2")
-      .and(found(("c.Z", Alias)) === "2")
-      .and(found(("c.UsesZ", Class)) === "2")
-  }
+  )("2" -> Alias -> "c.Y c.Z", "2" -> Class -> "c.UsesZ")
 
   // `import foreign.*` names the withheld package `foreign`: scalac binds `Json` and `Obj` there,
   // not to `x`'s, so both are unsupplied declarations, `?` (v1.md §2). `import x.*` names `x`,
@@ -538,10 +504,10 @@ class NamespaceSpec extends Specification {
       "p/P1.scala" -> "package p\nfinal case class Obj(u: Unit)",
       "p/P2.scala" -> "package p\nimport x.*\nfinal case class UseBare(j: Obj)\ntype J = Json.Obj",
     )
-    (foreign(("y.J", Alias)) === missing("foreign"))
-      .and(foreign(("y.UseBare", Class)) === missing("foreign"))
-      .and(named(("p.UseBare", Class)) === "2")
-      .and(named(("p.J", Alias)) === "2")
+    stored(foreign)(
+      missing("foreign") -> Alias -> "y.J",
+      missing("foreign") -> Class -> "y.UseBare"
+    ).and(stored(named)("2" -> Class -> "p.UseBare", "2" -> Alias -> "p.J"))
   }
 
   private val wildcardTarget =
@@ -604,10 +570,8 @@ class NamespaceSpec extends Specification {
       "F2.scala" -> "package p\nfinal class Prism2(val n: Int) { type X = Unit }\nfinal class H(val n: Int) { val q = new Prism2(1); type Y = q.X }",
       "C.scala" -> "package t\nobject p { type X = Boolean }\nfinal class Other { type X = Int }\nfinal class Holder { val p = new Other; type Y = p.X }",
     )
-    (nested(("Outer#Inner.X", Alias)) === "1")
-      .and(nested(("Outer2#Inner2.X", Alias)) === "1")
-      .and(files(("p.H#Y", Alias)) === "1")
-      .and(files(("t.Holder#Y", Alias)) === "≤2^32")
+    stored(nested)("1" -> Alias -> "Outer#Inner.X Outer2#Inner2.X")
+      .and(stored(files)("1" -> Alias -> "p.H#Y", "≤2^32" -> Alias -> "t.Holder#Y"))
   }
 
   // `val p = make()` is written without a type and shadows the object `p`. scalac types it an
@@ -635,8 +599,8 @@ class NamespaceSpec extends Specification {
   // solved placeholder: both are `?` for the withheld Schema (v1.md §2), whatever their parameter;
   // the front end names the package `zz` it lacks. `Chain[A]`'s reference to
   // itself inside its own equation is its recursion: Chain = 1 + Chain, least fixed point ω.
-  def selfInstantiation = {
-    val found = rows(
+  def selfInstantiation = stored(
+    rows(
       """|import zz.Schema
          |object O { final case class P[A](a: A, s: Schema) }
          |final case class Q[A](p: O.P[A])
@@ -646,31 +610,25 @@ class NamespaceSpec extends Specification {
          |final case class Chain[A](next: Option[Chain[A]])
          |""".stripMargin + cardinality.Compiled.withheld("package zz\nclass Schema")
     )
-    (found(("Q", Class)) === missing("zz"))
-      .and(found(("Q2", Class)) === missing("zz"))
-      .and(found(("T", Class)) === missing("zz"))
-      .and(found(("Chain", Class)) === "ω")
-  }
+  )(missing("zz") -> Class -> "Q Q2 T", "ω" -> Class -> "Chain")
 
   // `K`'s and `K2`'s `X = Q.Outer[Unit]` read `Outer` at `Unit`, whose `In` holds the class's own
   // parameter: `B` in `K`, `A` in `K2` — the same spelling as `Outer`'s own `A`, which the
   // instantiation binds. Renaming a binder does not change the answer.
-  def nestedBinders = {
-    val found = rows(
+  def nestedBinders = stored(
+    rows(
       """|class K[B] { object Q { final case class In(b: B); final case class Outer[A](i: In, x: A) }; type X = Q.Outer[Unit] }
          |class K2[A] { object Q { final case class In(a: A); final case class Outer[A](i: In, x: A) }; type X = Q.Outer[Unit] }
          |""".stripMargin
     )
-    (found(("K#X", Alias)) === "instantiation[B]")
-      .and(found(("K2#X", Alias)) === "instantiation[A]")
-  }
+  )("instantiation[B]" -> Alias -> "K#X", "instantiation[A]" -> Alias -> "K2#X")
 
   // `P` is not generic: `C[A] extends P` holds an `x: A` for every `A`, so no instantiation of `P`
   // fixes it (the values range over everything): the family is not summed, `?`, and the reason
   // names the subtype parameter no slot binds, which the front end reads as the value's own choice
   // (as a path's member) — never `depends on A`, and never the ω a read of `O.P2` used to borrow.
-  def childBinders = {
-    val found = rows(
+  def childBinders = stored(
+    rows(
       """|sealed trait P
          |final case class C[A](x: A) extends P
          |object O { sealed trait P2; final case class C2[A](x: A) extends P2 }
@@ -678,27 +636,23 @@ class NamespaceSpec extends Specification {
          |final case class UsesQ(q: O.P2)
          |""".stripMargin
     )
-    (found(("P", Abstract)) === "open[C.A]")
-      .and(found(("O.P2", Abstract)) === "open[C2.A]")
-      .and(found(("Q", Alias)) === "open[C2.A]")
-      .and(found(("UsesQ", Class)) === "open[C2.A]")
-  }
+  )(
+    "open[C.A]" -> Abstract -> "P",
+    "open[C2.A]" -> Abstract -> "O.P2",
+    "open[C2.A]" -> Alias -> "Q",
+    "open[C2.A]" -> Class -> "UsesQ"
+  )
 
   // A sealed intermediate is summed in turn (A = |B| = |C| = 2), a parent extended with arguments
   // through its slots (`Opt[X]` = |X|: a function of the instantiation). An abstract subtype that
   // is not sealed is a reference to an open trait (closed world): any tuple of its members, and Mid
   // has none, so it holds one value, apart from K: O2 = 1 + 1 = 2, never the dash an open
   // abstraction reads (`OpenLevelsSpec`).
-  def unsummedFamily = {
-    val found = rows(
+  def unsummedFamily = stored(
+    rows(
       "sealed trait A\nsealed trait B extends A\nfinal case class C(b: Boolean) extends B\nsealed trait Opt[X]\nfinal case class Som[X](x: X) extends Opt[X]\nsealed trait O2\ntrait Mid extends O2\ncase object K extends O2"
     )
-    (found(("A", Abstract)) === "2")
-      .and(found(("Opt", Abstract)) === "instantiation[X]")
-      .and(
-        found(("O2", Abstract)) === "2"
-      )
-  }
+  )("2" -> Abstract -> "A O2", "instantiation[X]" -> Abstract -> "Opt")
 
   // `S(head, tail: => O.Cell)` and `O.Cell(s: S)` form a lazy cycle through the strict `s: S`; each
   // lap passes the lazy `tail`, so a lazy knot ties it (`lazy val c: O.Cell = O.Cell(new S(true,
@@ -707,8 +661,8 @@ class NamespaceSpec extends Specification {
   // lazily in one field, which the ν completion cannot tell apart: not completed, every row on or
   // above it is `?`, named by the cycle's full name. A completed lazy cycle keeps its number: St =
   // νX. 2·X = ω, read through `O`.
-  def lazyCycle = {
-    val found = rows(
+  def lazyCycle = stored(
+    rows(
       """|final class S(val head: Boolean, tail0: => O.Cell)
          |object O {
          |  final case class Cell(s: S); final class St(h: Boolean, t: => St)
@@ -721,22 +675,9 @@ class NamespaceSpec extends Specification {
          |final case class UsesKs(k: O.Ks)
          |""".stripMargin
     )
-    (found(("O.Cell", Class)) === "ω")
-      .and(found(("S", Class)) === "ω")
-      .and(found(("UsesCell", Class)) === "ω")
-      .and(found(("S2", Class)) === "ω")
-      .and(found(("Cell2", Class)) === "ω")
-      .and(
-        found(
-          ("O.Ks", Class)
-        ) === "unresolved[not read from compiled classes yet: lazy cycle not completed: O.Ks]"
-      )
-      .and(
-        found(
-          ("UsesKs", Class)
-        ) === "unresolved[not read from compiled classes yet: lazy cycle not completed: O.Ks]"
-      )
-      .and(found(("UsesSt", Class)) === "ω")
-  }
+  )(
+    "ω" -> Class -> "O.Cell S UsesCell S2 Cell2 UsesSt",
+    "unresolved[not read from compiled classes yet: lazy cycle not completed: O.Ks]" -> Class -> "O.Ks UsesKs"
+  )
 
 }

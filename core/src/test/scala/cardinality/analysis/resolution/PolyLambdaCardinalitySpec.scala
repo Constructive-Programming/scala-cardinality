@@ -2,11 +2,12 @@ package cardinality.analysis.resolution
 
 import cardinality.Compiled.withheld
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
 /** First-order beta reduction and the closed parametric identity fragment, not general rank-n. */
-class PolyLambdaCardinalitySpec extends Specification {
+class PolyLambdaCardinalitySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -31,17 +32,12 @@ class PolyLambdaCardinalitySpec extends Specification {
       refuses incomplete environments beside an identity result    $environment
   """
 
-  private def count(code: String, name: String = "use"): Count =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs("Poly.scala" -> code))(name)
+  override protected def path = "Poly.scala"
 
+  private def count(code: String): Count = count(code, "use")
   // `External`, a class the fixtures name and no source declares: they are compiled against it and
   // the analysis is not given it (`Compiled.withheld`).
   private val externalClass = withheld("class External")
-
-  private def unresolved(code: String, reason: String) =
-    count(code) must beLike {
-      case Count.Unresolved(reasons) => reasons.mkString(" ") must contain(reason)
-    }
 
   def direct =
     count("def use[A](x: A, y: A): ([x] =>> (x, x))[A] = ???") === Count.Finite(4)
@@ -60,8 +56,10 @@ class PolyLambdaCardinalitySpec extends Specification {
     count("case class C[A](x: ([x] =>> x)[A], y: A)", "C.<init>") === Count.Finite(4)
 
   def external =
-    unresolved(
-      "def use[A](x: A): ([x] =>> ZIO[Unit, Unit, x])[A] = ???" + withheld("class ZIO[R, E, A]"),
+    refused(
+      count(
+        "def use[A](x: A): ([x] =>> ZIO[Unit, Unit, x])[A] = ???" + withheld("class ZIO[R, E, A]")
+      ),
       "ZIO"
     )
 
@@ -70,8 +68,9 @@ class PolyLambdaCardinalitySpec extends Specification {
     count("def use[A](x: A): ([x <: A] =>> x)[A] = ???") === Count.Finite(1)
 
   def arity =
-    unresolved("def use: [x] =>> x = ???", "unapplied type lambda").and(
-      unresolved("def use[A](x: A): ([x] =>> x)[A, A] = ???", "type lambda argument arity")
+    bySource(count)(
+      "unapplied type lambda" -> "def use: [x] =>> x = ???",
+      "type lambda argument arity" -> "def use[A](x: A): ([x] =>> x)[A, A] = ???"
     )
 
   def aliasScope =
@@ -106,8 +105,8 @@ class PolyLambdaCardinalitySpec extends Specification {
       withheld("class Type[A]\nclass Expr[A]")
     val unnamed = count(quoted)
     val declared = count("def use: [b] => b => b ?=> b = ???")
-    unresolved(
-      quoted,
+    refused(
+      count(quoted),
       "not read from compiled classes yet: a member the classpath does not hold: Type"
     )
       .and(
@@ -124,20 +123,17 @@ class PolyLambdaCardinalitySpec extends Specification {
   }
 
   def dependency =
-    unresolved(
-      "def use: [a] => a => External[a] = ???" + withheld("class External[A]"),
+    refused(
+      count("def use: [a] => a => External[a] = ???" + withheld("class External[A]")),
       "External"
     )
 
   // The identity alone has one implementation in every environment, the unresolved one included;
   // beside a Boolean the environment decides again.
   def environment =
-    (count("def use(x: External): [a] => a => a = ???" + externalClass) === Count.Finite(1))
-      .and(
-        unresolved(
-          "def use(x: External): ([a] => a => a, Boolean) = ???" + externalClass,
-          "External"
-        )
-      )
+    bySource(count)(
+      1 -> ("def use(x: External): [a] => a => a = ???" + externalClass),
+      "External" -> ("def use(x: External): ([a] => a => a, Boolean) = ???" + externalClass)
+    )
 
 }

@@ -8,7 +8,7 @@ import org.specs2.Specification
   * class or trait with members, named by a parameter's type. Every expected count is derived in its
   * example's comment.
   */
-class RecordsSpec extends Specification {
+class RecordsSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A capability record is what a body can observe of it
@@ -194,10 +194,7 @@ class RecordsSpec extends Specification {
   private lazy val rows = TastyFrontEndSpec.rows("Records.scala" -> text)
 
   private def count(name: String): Count =
-    rows.methods
-      .find(_.name == s"rec.Use.$name")
-      .get
-      .count
+    rows.methods.find(_.name == s"rec.Use.$name").get.count
 
   // A trait is any implementation of its abstract members. `read` can only apply `get` to `s`:
   // 1; `noSource` has no S to apply it to: 0. A concrete member computes from the others: `pick`
@@ -206,12 +203,13 @@ class RecordsSpec extends Specification {
   // one of `Any`'s with other parameters is a member like any: `over` is a Boolean computed from
   // `b` (2 values) and the function `equals` holds (2^(2 × 2) = 16 values): 2^(2 × 16) = 2^32.
   private def open =
-    (count("read") === Count.Finite(1))
-      .and(count("noSource") === Count.Finite(0))
-      .and(count("pick") === Count.Finite(1))
-      .and(count("twice") === Count.Countable)
-      .and(count("ask") === Count.Finite(4))
-      .and(count("over") === Count.Finite(BigInt(2).pow(32)))
+    counted(count)(
+      1 -> "read pick",
+      0 -> "noSource",
+      Count.Countable -> "twice",
+      4 -> "ask",
+      BigInt(2).pow(32) -> "over"
+    )
 
   // A final class holds its public fields: `fromBox` returns `a` or `b`, 2, and `makeBox` builds
   // one of the 2 × 2 pairs of `x` and `y`. A parameter a public member returns as it is observed:
@@ -225,17 +223,14 @@ class RecordsSpec extends Specification {
   // functions of a Boolean => Boolean and a Boolean. `Feed` passes `n` to `Held`'s public `held`:
   // it is that Boolean, and `feed` one of 2^2.
   private def fixed =
-    (count("fromBox") === Count.Finite(2))
-      .and(count("makeBox") === Count.Finite(4))
-      .and(count("never") === Count.Finite(1))
-      .and(count("make") === Count.Finite(0))
-      .and(count("hid") === Count.Finite(4))
-      .and(count("fromHidA") === Count.Finite(1))
-      .and(count("getter") === Count.Finite(1))
-      .and(count("useGet") === Count.Finite(256))
-      .and(count("feed") === Count.Finite(4))
-      .and(count("pin") === Count.Finite(4))
-      .and(count("mkPin") === Count.Finite(16))
+    counted(count)(
+      2 -> "fromBox",
+      4 -> "makeBox hid feed pin",
+      1 -> "never fromHidA getter",
+      0 -> "make",
+      256 -> "useGet",
+      16 -> "mkPin"
+    )
 
   // A record holds what it inherits as a receiver does. `Grown` is its own `more` and the `seed` it
   // inherits: 2 × 2 values, so `grown` is one of 2^4. `Derived`'s `other` computes from `seed`:
@@ -318,21 +313,18 @@ class RecordsSpec extends Specification {
   // `hkInh` and `hkDecl` are 1 by parametricity and `ngInh` 1 (no total `∀G. G[Unit] => Nothing`,
   // so `n` is vacuous); reading `G[Unit]` as unfillable said 0. Refused, declared or inherited.
   private def polymorphic =
-    (count("get") === Count.Finite(1))
-      .and(count("noA") === Count.Finite(0))
-      .and(count("run") === Count.Finite(0))
-      .and(
-        List("hkInh", "hkDecl", "ngInh")
-          .map(count(_).toString)
-          .forall(
-            _.contains("G (a parameter instantiates the binder)")
-          ) must beTrue
-      )
+    counted(count)(1 -> "get", 0 -> "noA run").and(
+      List("hkInh", "hkDecl", "ngInh")
+        .map(count(_).toString)
+        .forall(
+          _.contains("G (a parameter instantiates the binder)")
+        ) must beTrue
+    )
 
   // Each `T` value is a `Has`, one Boolean. `Own` holds it beside `n`, `Clos` beside `eat` of its one
   // `T`, and `Kid` beside `k`, its `T <: Pr[X]` seen at `X = Boolean`: 2^2 Booleans, 2^4 methods.
-  private def boundedMember = {
-    val counts = Compiled.counts(Compiled.inputs("Bounded.scala" -> """package bnd
+  private def boundedMember = List("own", "clos", "kid").map(n =>
+    Compiled.counts(Compiled.inputs("Bounded.scala" -> """package bnd
         |trait Has { def b: Boolean }
         |trait Pr[X] { def p: X }
         |trait Own { type T <: Has; val tc: T; def n: Boolean }
@@ -344,9 +336,8 @@ class RecordsSpec extends Specification {
         |  def clos(o: Clos): Boolean = ???
         |  def kid(o: Kid): Boolean = ???
         |}
-        |""".stripMargin))
-    List("own", "clos", "kid").map(n => counts(s"bnd.U.$n")) === List.fill(3)(Count.Finite(16))
-  }
+        |""".stripMargin))(s"bnd.U.$n")
+  ) === List.fill(3)(Count.Finite(16))
 
   private def later = {
     val prefix = s"${TastyFrontEnd.Uncovered}: "

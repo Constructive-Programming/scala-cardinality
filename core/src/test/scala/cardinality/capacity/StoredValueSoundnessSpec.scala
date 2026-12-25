@@ -11,7 +11,7 @@ import org.specs2.Specification
 // type stuck on the definition's own parameters wait for the instantiation; a floating-point
 // stand-in stays marked; and a row's reasons render by class. Each number is derived beside it
 // (fixtures checked with scalac 3.9.0).
-class StoredValueSoundnessSpec extends Specification {
+class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
 
   import Rows.*
   import Definition.Kind.*
@@ -49,25 +49,21 @@ class StoredValueSoundnessSpec extends Specification {
 
     Reasons, evidence, containers, members, match types and marks
       a reference carries the reasons of what it reads            $taint
-      context bounds are constructor inputs                       ${Pending.knownLoss(
-      contextBounds
-    )}
+      context bounds are constructor inputs ${Pending.knownLoss(contextBounds)}
       a named context bound is the bound's evidence               $namedBound
       a finite collection keeps its element's tier                $containers
       an enclosing template's abstract member is a parameter      $abstractMember
       a match type stuck on its own parameters is theirs           ${Pending.knownLoss(stuckMatch)}
       a floating-point stand-in survives sums and products        $lossy
       a count too wide to materialize is no number, exactly      $pastWidth
-      every class of reasons renders, unresolved first             ${Pending.knownLoss(
-      reasonClasses
-    )}
+      every class of reasons renders, unresolved first ${Pending.knownLoss(reasonClasses)}
     """
 
   // |Tree| = μX. 1 + X·X = ω (Leaf and Node sit in the companion, Scala 3's usual shape): `Node`
   // is on Tree's cycle, and both settle at the sup of their unfoldings, finite at every lap, ω.
   // `Light` sums two case objects: 2.
-  def companionFamily = {
-    val found = rows(
+  def companionFamily = stored(
+    rows(
       """|sealed trait Tree
          |object Tree {
          |  case object Leaf extends Tree
@@ -79,11 +75,7 @@ class StoredValueSoundnessSpec extends Specification {
          |final case class UsesLight(l: Light)
          |""".stripMargin
     )
-    (found(("Tree", Abstract)) === "ω")
-      .and(found(("Tree.Node", Class)) === "ω")
-      .and(found(("Forest", Class)) === "ω")
-      .and(found(("UsesLight", Class)) === "2")
-  }
+  )("ω" -> Abstract -> "Tree", "ω" -> Class -> "Tree.Node Forest", "2" -> Class -> "UsesLight")
 
   // |Opt[Boolean]| = |No| + |Yes[Boolean]| = 1 + 2 (`Nothing` pins the covariant slot bottom-up).
   // `Fl[X, Y] extends Flip[Y, X]`: Flip[Boolean, Unit] binds Y = Boolean, X = Unit: 1·2 = 2.
@@ -106,11 +98,11 @@ class StoredValueSoundnessSpec extends Specification {
          |final case class UsesSum(s: Sum[Boolean])
          |""".stripMargin
     )
-    (found(("U", Class)) === "3")
-      .and(found(("UF", Class)) === "2")
-      .and(found(("UsesSum", Class)) === "3")
-      .and(found(("Opt", Abstract)) === "instantiation[A]")
-      .and(parameters(found(("Flip", Abstract))) === Set("A", "B"))
+    stored(found)(
+      "3" -> Class -> "U UsesSum",
+      "2" -> Class -> "UF",
+      "instantiation[A]" -> Abstract -> "Opt"
+    ).and(parameters(found(("Flip", Abstract))) === Set("A", "B"))
   }
 
   // An instantiation solves its own recursion from 0: |L[Nothing]| = μX. 1 + 0·X = 1,
@@ -143,11 +135,7 @@ class StoredValueSoundnessSpec extends Specification {
   def instantiationFixedPoint = {
     val code = fixedPoints
     val found = rows(code)
-    (found(("LN", Class)) === "1")
-      .and(found(("LU", Class)) === "ω")
-      .and(found(("TN", Class)) === "0")
-      .and(found(("UM", Class)) === "1")
-      .and(found(("UE", Class)) === "ω")
+    stored(found)("1" -> Class -> "LN UM", "ω" -> Class -> "LU UE", "0" -> Class -> "TN")
       .and(constructor("UM.<init>", "A.scala" -> code) === Count.Finite(1))
       .and(constructor("UE.<init>", "A.scala" -> code) === Count.Bounded(EffectiveOmega))
   }
@@ -195,17 +183,17 @@ class StoredValueSoundnessSpec extends Specification {
          |""".stripMargin
     val found = rows(code)
     def method(name: String) = constructor(s"$name.<init>", "A.scala" -> code)
-    (found(("UAB", Class)) === "3")
-      .and(found(("UBU", Class)) === "2")
-      .and(found(("UAU", Class)) === "1")
-      .and(found(("UEB", Class)) === "0")
-      .and(found(("UPr", Class)) === "0")
-      .and(found(("UT", Class)) === "16")
-      .and(found(("UTop", Class)) === "ω")
-      .and(
-        List("UAB", "UBU", "UAU", "UPr", "UT").map(method) === List(3, 2, 1, 0, 16)
-          .map(n => Count.Finite(n))
-      )
+    stored(found)(
+      "3" -> Class -> "UAB",
+      "2" -> Class -> "UBU",
+      "1" -> Class -> "UAU",
+      "0" -> Class -> "UEB UPr",
+      "16" -> Class -> "UT",
+      "ω" -> Class -> "UTop"
+    ).and(
+      List("UAB", "UBU", "UAU", "UPr", "UT").map(method) === List(3, 2, 1, 0, 16)
+        .map(n => Count.Finite(n))
+    )
   }
 
   // A class below every part's class whose type is not proven below every part as written leaves
@@ -236,8 +224,8 @@ class StoredValueSoundnessSpec extends Specification {
 
   // |E| = |Z| + |O| with the sealed intermediate O = μX. |S| + 1 = μX. X + 1 = ω: ω + 1.
   // |Pair[Boolean, Unit]| = |Both| + |Sub| = 2·1 + |Left0[Boolean, Unit]| = 2 + 2 = 4.
-  def intermediates = {
-    val found = rows(
+  def intermediates = stored(
+    rows(
       """|sealed trait E
          |sealed trait O extends E
          |final case class Z() extends E
@@ -253,8 +241,7 @@ class StoredValueSoundnessSpec extends Specification {
          |final case class UP(p: Pair[Boolean, Unit])
          |""".stripMargin
     )
-    (found(("UE", Class)) === "ω + 1").and(found(("UP", Class)) === "4")
-  }
+  )("ω + 1" -> Class -> "UE", "4" -> Class -> "UP")
 
   // `Miss[A](fst: Fst[A])` read for `Af[(Boolean, Boolean), Nothing]` reduces `Fst` on the tuple
   // as the reference wrote it, in the reference's scope: 2 at the top level, 1 inside `Inner`,
@@ -281,12 +268,13 @@ class StoredValueSoundnessSpec extends Specification {
          |final case class Stuck(a: Af[Int, Unit])
          |""".stripMargin
     )
-    (found(("UsesAf2", Class)) === "2")
-      .and(found(("Inner.UsesAf", Class)) === "1")
-      .and(found(("Pin", Class)) === "instantiation[X]")
-      .and(found(("UsePin", Class)) === "3")
-      .and(parameters(found(("Fused", Class))) === Set("S", "T", "A", "B", "M0"))
-      .and(found(("Stuck", Class)) === stuck("Int match { case Tuple2[f, s] => f }"))
+    stored(found)(
+      "2" -> Class -> "UsesAf2",
+      "1" -> Class -> "Inner.UsesAf",
+      "instantiation[X]" -> Class -> "Pin",
+      "3" -> Class -> "UsePin",
+      stuck("Int match { case Tuple2[f, s] => f }") -> Class -> "Stuck"
+    ).and(parameters(found(("Fused", Class))) === Set("S", "T", "A", "B", "M0"))
   }
 
   private def refused(code: String): String = rows(code)(("Use", Class))
@@ -408,11 +396,10 @@ class StoredValueSoundnessSpec extends Specification {
     val exported = rows(
       "sealed trait P\ncase object A extends P\nobject Other { sealed trait P }\nobject O { export Other.P; case object Z extends P }\nfinal case class Use(p: P)"
     )
-    (found(("Use", Class)) === "1")
-      .and(
-        found(("Base#P", Abstract)) === uncovered("a family nested in a class or a body: Base.P")
-      )
-      .and(constructor("Use.<init>", "A.scala" -> inherited) === Count.Finite(1))
+    stored(found)(
+      "1" -> Class -> "Use",
+      uncovered("a family nested in a class or a body: Base.P") -> Abstract -> "Base#P"
+    ).and(constructor("Use.<init>", "A.scala" -> inherited) === Count.Finite(1))
       .and(exported(("Use", Class)) === "1")
       .and(
         refused(
@@ -450,13 +437,15 @@ class StoredValueSoundnessSpec extends Specification {
       "sealed trait P[-A]\nfinal case class C[A](a: A) extends P[A]\nfinal case class Use(p: P[Boolean])"
     ) ===
       uncovered("a subtype that does not pass its own parameters on: C"))
-      .and(found(("UseQ", Class)) === "4")
       .and(
-        found(("UseR", Class)) === uncovered(
-          "a subtype that does not pass its own parameters on: E"
+        stored(found)(
+          "4" -> Class -> "UseQ",
+          uncovered(
+            "a subtype that does not pass its own parameters on: E"
+          ) -> Class -> "UseR",
+          "2ω + 1" -> Class -> "UseS"
         )
       )
-      .and(found(("UseS", Class)) === "2ω + 1")
       .and(constructor("UseR.<init>", "A.scala" -> code) must beLike {
         case Count.Unresolved(_) => ok
       })
@@ -474,19 +463,16 @@ class StoredValueSoundnessSpec extends Specification {
   // List[A] = A => Boolean` in another file of the package, `E[A](xs: List[A])` is the refused
   // `E[A](f: A => Boolean)` (scalac: `val x: R[Boolean] = E[Nothing](_ => true)` compiles), not 4.
   // A covariant `Box` the file declares holds data wherever its name denotes it.
-  def shadowedData = {
-    val shadowed = rowsOf(
-      "p/L.scala" -> "package p\ntype List[A] = A => Boolean",
-      "p/R.scala" -> "package p\nsealed trait R[+A]\nfinal case class E[A](xs: List[A]) extends R[A]\nfinal case class UseR(r: R[Boolean])",
+  def shadowedData = (rowsOf(
+    "p/L.scala" -> "package p\ntype List[A] = A => Boolean",
+    "p/R.scala" -> "package p\nsealed trait R[+A]\nfinal case class E[A](xs: List[A]) extends R[A]\nfinal case class UseR(r: R[Boolean])",
+  )(("p.UseR", Class)) ===
+    uncovered("a subtype that does not pass its own parameters on: p.E"))
+    .and(
+      rows(
+        "final case class Box[+A](a: A)\nsealed trait R[+A]\nfinal case class E[A](b: Box[A]) extends R[A]\ncase object N extends R[Nothing]\nfinal case class UseR(r: R[Boolean])"
+      )(("UseR", Class)) === "3"
     )
-    (shadowed(("p.UseR", Class)) ===
-      uncovered("a subtype that does not pass its own parameters on: p.E"))
-      .and(
-        rows(
-          "final case class Box[+A](a: A)\nsealed trait R[+A]\nfinal case class E[A](b: Box[A]) extends R[A]\ncase object N extends R[Nothing]\nfinal case class UseR(r: R[Boolean])"
-        )(("UseR", Class)) === "3"
-      )
-  }
 
   // `case Y extends E[Int]` is an `E[Int]` only (scalac: `val y: P[Boolean] = E.Y` fails): |E
   // [Boolean]| = |X[Boolean]| = 2, which a sum over every case says is 3 — directly, and as a
@@ -533,15 +519,14 @@ class StoredValueSoundnessSpec extends Specification {
          |""".stripMargin
     val found = rows(code)
     def negative(name: String) = uncovered(s"recursion through a function's domain: $name")
-    (found(("UseM", Class)) === negative("MC"))
-      .and(found(("UseN", Class)) === negative("NC"))
-      .and(
-        found(("UseK", Class)) === uncovered("a class a system reads through a type argument: Pred")
-      )
-      .and(found(("Res", Class)) === "ε₀") // each lap holds any Res at the inputs off the path
-      .and(constructor("UseN.<init>", "A.scala" -> code) must beLike {
-        case Count.Unresolved(_) => ok
-      })
+    stored(found)(
+      negative("MC") -> Class -> "UseM",
+      negative("NC") -> Class -> "UseN",
+      uncovered("a class a system reads through a type argument: Pred") -> Class -> "UseK",
+      "ε₀" -> Class -> "Res"
+    ).and(constructor("UseN.<init>", "A.scala" -> code) must beLike {
+      case Count.Unresolved(_) => ok
+    })
   }
 
   // A constructor's slots are what its declaration makes them, wherever its name is written: a
@@ -600,12 +585,9 @@ class StoredValueSoundnessSpec extends Specification {
          |final case class UInt(h: H[Int])
          |""".stripMargin
     )
-    (found(("UAny", Class)) === stuck(anyH))
-      .and(found(("UFamily", Class)) === stuck(anyH))
-      .and(
-        List("UString", "UTuple", "UFunction").map(n => found((n, Class))) === List("1", "1", "1")
-      )
-      .and(found(("UInt", Class)) === "2")
+    stored(found)(stuck(anyH) -> Class -> "UAny UFamily", "2" -> Class -> "UInt").and(
+      List("UString", "UTuple", "UFunction").map(n => found((n, Class))) === List("1", "1", "1")
+    )
   }
 
   // `x: q.X` reads class `C`'s member through the value `q`, which the solver reads over an earlier
@@ -613,22 +595,19 @@ class StoredValueSoundnessSpec extends Specification {
   // (scalac: `D(c)(_ => true)` and `D(c)(_ => false)` are values; the old reading said ω); with
   // `X = D` there is no value at all, μX. X = 0, and with `X = Option[D]` there are ω, μX. 1 + X —
   // the counts the TASTy front end gives, never the earlier solve's ω placeholder.
-  def unseenCycle = {
-    val negative = rows(
-      "final class C { type X = D => Boolean }\nfinal case class D(q: C)(x: q.X)\nfinal case class UseD(d: D)"
+  def unseenCycle = (rows(
+    "final class C { type X = D => Boolean }\nfinal case class D(q: C)(x: q.X)\nfinal case class UseD(d: D)"
+  )(("UseD", Class)) === uncovered("recursion through a function's domain: D"))
+    .and(
+      rows("final class C { type X = D }\nfinal case class D(q: C)(x: q.X)")(
+        ("D", Class)
+      ) === "0"
     )
-    (negative(("UseD", Class)) === uncovered("recursion through a function's domain: D"))
-      .and(
-        rows("final class C { type X = D }\nfinal case class D(q: C)(x: q.X)")(
-          ("D", Class)
-        ) === "0"
-      )
-      .and(
-        rows("final class C { type X = Option[D] }\nfinal case class D(q: C)(x: q.X)")(
-          ("D", Class)
-        ) === "ω"
-      )
-  }
+    .and(
+      rows("final class C { type X = Option[D] }\nfinal case class D(q: C)(x: q.X)")(
+        ("D", Class)
+      ) === "ω"
+    )
 
   // A literal pattern matches the same literal and is disjoint from another (`K[2]` = Unit, 1;
   // `K[1]` = Boolean, 2) but not from its own class (`K[Int]` is stuck); a tuple pattern is
@@ -691,16 +670,14 @@ class StoredValueSoundnessSpec extends Specification {
     )
     val found = rowsOf(files*)
     val schema = uncovered("a member the classpath does not hold: Schema")
-    (found(("b.Bar", Class)) === schema)
-      .and(found(("b.Local", Class)) === schema)
-      .and(found(("b.Nested", Class)) === schema)
-      .and(found(("b.Res", Alias)) === "open[Throwable]")
-      .and(found(("b.Res2", Alias)) === schema)
-      .and(found(("b.Zero", Class)) === schema)
-      .and(found(("b.G1", Class)) === "2")
-      .and(found(("b.G2", Class)) === "instantiation[B]")
-      .and(found(("b.UsesOpen", Class)) === "1")
-      .and(constructor("b.Local.<init>", files*) must beLike { case Count.Unresolved(_) => ok })
+    stored(found)(
+      schema -> Class -> "b.Bar b.Local b.Nested b.Zero",
+      schema -> Alias -> "b.Res2",
+      "open[Throwable]" -> Alias -> "b.Res",
+      "2" -> Class -> "b.G1",
+      "instantiation[B]" -> Class -> "b.G2",
+      "1" -> Class -> "b.UsesOpen"
+    ).and(constructor("b.Local.<init>", files*) must beLike { case Count.Unresolved(_) => ok })
   }
 
   // `C[T: TC]` stores a `TC[T]`. |Sorted[Boolean]| = |Boolean|·|Ord[Boolean]| = 2·|Boolean =>
@@ -723,13 +700,12 @@ class StoredValueSoundnessSpec extends Specification {
         "trait Traverse[F[_]]\ntrait Functor[F[_]]"
       )
     val found = rows(code)
-    (found(("TT", Class)) === uncovered("a member the classpath does not hold: Traverse"))
-      .and(found(("TB", Class)) === uncovered("a member the classpath does not hold: Functor"))
-      .and(found(("UsesSorted", Class)) === "8")
-      .and(found(("UsesTwo", Class)) === "4")
-      .and(
-        constructor("UsesTwo.<init>", "A.scala" -> code) === Count.Finite(1)
-      )
+    stored(found)(
+      uncovered("a member the classpath does not hold: Traverse") -> Class -> "TT",
+      uncovered("a member the classpath does not hold: Functor") -> Class -> "TB",
+      "8" -> Class -> "UsesSorted",
+      "4" -> Class -> "UsesTwo"
+    ).and(constructor("UsesTwo.<init>", "A.scala" -> code) === Count.Finite(1))
   }
 
   // `T: Ord as o` names the evidence `o`; the field is still an `Ord[T]`: |U3| = 1·|Ord[Unit]| = 2.
@@ -778,8 +754,8 @@ class StoredValueSoundnessSpec extends Specification {
   // tuple scalac reduces it, `Fst[Fst[((Boolean, Unit), Unit)]]` = `Fst[(Boolean, Unit)]` =
   // Boolean, so |UD| = 2 (rule T); today the front end refuses `Deep` and `UD`. A stuck match type
   // is one more instantiation reason.
-  def stuckMatch = {
-    val found = rows(
+  def stuckMatch = stored(
+    rows(
       """|type Fst[T] = T match { case (f, s) => f }
          |final class Miss[A](val fst: Fst[A])
          |type Reduced = Fst[(Boolean, Int)]
@@ -787,21 +763,21 @@ class StoredValueSoundnessSpec extends Specification {
          |final case class UD(d: Deep[((Boolean, Unit), Unit)])
          |""".stripMargin
     )
-    (found(("Fst", Alias)) === "instantiation[T, unreduced match type Fst[T]]")
-      .and(found(("Miss", Class)) === "instantiation[A]")
-      .and(found(("Reduced", Alias)) === "2")
-      .and(found(("Deep", Alias)) === "instantiation[T]")
-      .and(found(("UD", Class)) === "2")
-  }
+  )(
+    "instantiation[T, unreduced match type Fst[T]]" -> Alias -> "Fst",
+    "instantiation[A]" -> Class -> "Miss",
+    "2" -> Alias -> "Reduced",
+    "2" -> Class -> "UD",
+    "instantiation[T]" -> Alias -> "Deep"
+  )
 
   // |Double| stands in as at most 2^64 (lossy): 2^64 + 2^64 rounds to 2^65, 2^64·2^32 to 2^96,
   // both bounds, both still marked.
-  def lossy = {
-    val found = rows(
+  def lossy = stored(
+    rows(
       "enum Shape { case C(r: Double); case S(s: Double) }\nfinal case class P(a: Double, b: Int)"
     )
-    (found(("Shape", Enum)) === "≤2^65 (lossy)").and(found(("P", Class)) === "≤2^96 (lossy)")
-  }
+  )("≤2^65 (lossy)" -> Enum -> "Shape", "≤2^96 (lossy)" -> Class -> "P")
 
   // Three counts the algebra cannot materialize (`Size.bounds`, owner ruling 2026-12-21). Exactly
   // (estimates off) each row is `?` naming the bound it would be (EstimatesSpec.pastWidth shows it).
@@ -816,18 +792,18 @@ class StoredValueSoundnessSpec extends Specification {
   //   - `Endless = (Int => Int) => Option[String => String]`: `String => String` is ε₀, so this is
   //     (ε₀ + 1)^N = (2^N − 1)·ε₀ + 1, a coefficient past the width at ε₀, above which no tier is:
   //     no upper bound, `?` with estimates on too.
-  def pastWidth = {
-    val found = rows(
+  def pastWidth = stored(
+    rows(
       "type Narrow = (Int => Int) => Boolean\n" +
         "type Coefficient = Either[String, Int => Int] => Int\n" +
         "type Power = (Int => Int) => Option[String]\n" +
         "type Endless = (Int => Int) => Option[String => String]"
     )
-    (found(("Narrow", Alias)) === s"unresolved[${Size.PastWidth}]")
-      .and(found(("Coefficient", Alias)) === s"unresolved[${Size.PastCoefficient}]")
-      .and(found(("Power", Alias)) === s"unresolved[${Size.PastCoefficient}]")
-      .and(found(("Endless", Alias)) === s"unresolved[${Size.NoBound}]")
-  }
+  )(
+    s"unresolved[${Size.PastWidth}]" -> Alias -> "Narrow",
+    s"unresolved[${Size.PastCoefficient}]" -> Alias -> "Coefficient Power",
+    s"unresolved[${Size.NoBound}]" -> Alias -> "Endless"
+  )
 
   // An unknown name is not hidden behind an open abstraction, nor an open one behind a parameter:
   // every class renders, unresolved first. The open class is `Throwable` (open, register D26 (3)):

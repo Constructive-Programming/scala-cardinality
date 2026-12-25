@@ -1,10 +1,11 @@
 package cardinality.analysis.resolution
 
 import cardinality.Pending
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
-class ContextualOverrideIdentitySpec extends Specification {
+class ContextualOverrideIdentitySpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -28,24 +29,15 @@ class ContextualOverrideIdentitySpec extends Specification {
       ordinary
     )}
       a dependent contextual result is matched by the compiler         $dependent
-      keys imported evidence by the path its import binds              ${Pending.knownLoss(
-      imported
-    )}
+      keys imported evidence by the path its import binds ${Pending.knownLoss(imported)}
       preserves additional unsupported contextual modifiers            ${Pending.rejectedFixture(
       inlineParameter
     )}
   """
 
-  private def count(code: String): Count =
-    cardinality.Compiled.counts(cardinality.Compiled.inputs("Context.scala" -> code))(
-      "Instance.get"
-    )
+  override protected def path = "Context.scala"
 
-  private def identityUnresolved(code: String) =
-    count(code) must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("inherited override identity")) must beTrue
-    }
+  private def count(code: String): Count = count(code, "Instance.get")
 
   def named =
     count("""
@@ -120,12 +112,15 @@ class ContextualOverrideIdentitySpec extends Specification {
     """) === Count.Finite(2)
 
   def ordinary =
-    identityUnresolved("""
+    refused(
+      count("""
       trait Base[A] { def get(a: A)(using fallback: A): A }
       abstract class Instance[A] extends Base[A] {
         def get(a: A)(fallback: A): A = a
       }
-    """)
+    """),
+      "inherited override identity"
+    )
 
   def alias =
     count("""
@@ -201,11 +196,14 @@ class ContextualOverrideIdentitySpec extends Specification {
     """) === Count.Countable
 
   def inlineParameter =
-    identityUnresolved("""
+    refused(
+      count("""
       trait Base[A] { def get(a: A)(using fallback: A): A }
       abstract class Instance[A] extends Base[A] {
         inline def get(a: A)(using inline fallback: A): A = a
       }
-    """)
+    """),
+      "inherited override identity"
+    )
 
 }

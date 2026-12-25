@@ -5,7 +5,7 @@ import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
 /** The estimates of a type the exact reading refuses, as `EstimatesSpec` pins them. */
-class EstimatedTypesSpec extends Specification {
+class EstimatedTypesSpec extends Specification with cardinality.Tables {
 
   def is = s2"""
   A type with a fallback reading is a marked estimate
@@ -19,14 +19,14 @@ class EstimatedTypesSpec extends Specification {
   // `Bad | T`: `of` keeps `t` or makes a `Bad` of one Boolean, 3; `is` answers each `Bad` and any `T`,
   // 2^3. A guess: where `T` holds a `Bad` too, no test tells its value from a refusal.
   def openUnion = {
-    val rows = counts("""package e
+    val found = counts("""package e
       |final class Bad(val b: Boolean)
       |object U {
       |  def of[T](t: T): Bad | T = ???
       |  def is[T](r: Bad | T): Boolean = ???
       |}
       |""".stripMargin)
-    List("of", "is").map(n => rows(s"e.U.$n")) === List(3, 8).map(n =>
+    List("of", "is").map(n => found(s"e.U.$n")) === List(3, 8).map(n =>
       estimate(Count.Finite(n), "a guess, a union's alternatives read as told apart: e.Bad | T")
     )
   }
@@ -44,8 +44,10 @@ class EstimatedTypesSpec extends Specification {
       |""".stripMargin)
     def guess(part: String) =
       s"a guess, a match type read as one opaque value: (F[A] match { case scala.Tuple2[f, s] => $part })"
-    (rows("e.U.pick") === estimate(Count.Finite(2), guess("f")))
-      .and(rows("e.U.keep") === estimate(Count.Finite(1), guess("f"), guess("s")))
+    counted(rows)(
+      estimate(Count.Finite(2), guess("f")) -> "e.U.pick",
+      estimate(Count.Finite(1), guess("f"), guess("s")) -> "e.U.keep"
+    )
   }
 
   // `x` is the one `C[A]`, and its `b` gives a Boolean four ways: 1 * 2^2.

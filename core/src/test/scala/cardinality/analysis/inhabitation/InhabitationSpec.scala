@@ -2,7 +2,7 @@ package cardinality.analysis.inhabitation
 
 import org.specs2.Specification
 
-class InhabitationSpec extends Specification with cardinality.analysis.Refusals {
+class InhabitationSpec extends Specification with cardinality.Tables {
   import Inhabitation.*
   import Shape.*
   import Count.*

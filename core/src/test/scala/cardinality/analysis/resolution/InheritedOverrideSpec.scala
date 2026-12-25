@@ -1,9 +1,10 @@
 package cardinality.analysis.resolution
 
+import cardinality.analysis.InventoryFixtures
 import cardinality.analysis.inhabitation.*
 import org.specs2.Specification
 
-class InheritedOverrideSpec extends Specification {
+class InheritedOverrideSpec extends Specification with InventoryFixtures {
   import Inhabitation.Count
 
   def is = s2"""
@@ -19,12 +20,12 @@ class InheritedOverrideSpec extends Specification {
       retain an unresolved constructor rather than guessing      $unknownConstructor
   """
 
-  private def count(name: String, code: String): Count = {
-    cardinality.Compiled.counts(cardinality.Compiled.inputs("Overrides.scala" -> code))(name)
-  }
+  override protected def path = "Overrides.scala"
+
+  private def named(name: String, code: String): Count = count(code, name)
 
   def tupleAccessor =
-    count(
+    named(
       "Accessor.tupleAccessor.get",
       """trait Accessor[F[_, _]] { def get[X, A](fa: F[X, A]): A }
         |object Accessor {
@@ -36,7 +37,7 @@ class InheritedOverrideSpec extends Specification {
     ) === Count.Finite(1)
 
   def eitherReverse =
-    count(
+    named(
       "ReverseAccessor.eitherReverse.reverseGet",
       """trait ReverseAccessor[F[_, _]] { def reverseGet[X, A](a: A): F[X, A] }
         |object ReverseAccessor {
@@ -59,16 +60,16 @@ class InheritedOverrideSpec extends Specification {
        |""".stripMargin
 
   def tupleMap =
-    count("ForgetfulFunctor.instance.map", functor("Tuple2", "(X, A)", "(X, B)")) === Count.Finite(
+    named("ForgetfulFunctor.instance.map", functor("Tuple2", "(X, A)", "(X, B)")) === Count.Finite(
       1
     )
 
   def eitherMap =
-    count("ForgetfulFunctor.instance.map", functor("Either", "Either[X, A]", "Either[X, B]")) ===
+    named("ForgetfulFunctor.instance.map", functor("Either", "Either[X, A]", "Either[X, B]")) ===
       Count.Finite(1)
 
   def otherOverload =
-    count(
+    named(
       "Child.pick",
       """trait Base[A] { def pick(): A; def pick(value: A): A }
         |abstract class Child[A] extends Base[A] { def pick(value: A): A = value }
@@ -76,7 +77,7 @@ class InheritedOverrideSpec extends Specification {
     ) === Count.Finite(2)
 
   def nominalOverload =
-    count(
+    named(
       "Child.pick",
       """case class Pair[A](left: A, right: A)
         |trait Base[A] { def pick(value: Pair[A]): A; def pick(value: (A, A)): A }
@@ -85,7 +86,7 @@ class InheritedOverrideSpec extends Specification {
     ) === Count.Countable
 
   def shadowedBinders =
-    count(
+    named(
       "Child.pick",
       """trait Base[A] { def pick[B](value: B): B }
         |class Child[A](outer: A) extends Base[A] { def pick[A](value: A): A = value }
@@ -96,7 +97,7 @@ class InheritedOverrideSpec extends Specification {
   // instance has one, so the environment is vacuous and every expression is the one absurd
   // elimination — 1 (SYNTHESIS D-capabilities).
   def otherGeneric =
-    count(
+    named(
       "Child.pick",
       """trait Base[A] { def pick[B](value: B): B; def create[C](): C }
         |abstract class Child[A] extends Base[A] { def pick[B](value: B): B = value }
@@ -104,7 +105,7 @@ class InheritedOverrideSpec extends Specification {
     ) === Count.Finite(1)
 
   def unknownConstructor =
-    count(
+    named(
       "Accessor.instance.get",
       """trait Accessor[F[_, _]] { def get[X, A](fa: F[X, A]): A }
         |object Accessor {
