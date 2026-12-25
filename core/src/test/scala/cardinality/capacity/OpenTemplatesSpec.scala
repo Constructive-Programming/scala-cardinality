@@ -16,6 +16,7 @@ class OpenTemplatesSpec extends Specification {
       hold a member a parent declares again once                 $again
       are refused in a meet that is not read, which says why     $refused
       add up in a union                                          $unions
+      add nothing beside a type they are below                   $below
   """
 
   // Owner ruling 2026-12-21 (register D44): where every part is an open template, a new body may
@@ -197,6 +198,25 @@ class OpenTemplatesSpec extends Specification {
         "final case class OVW(x: V | W)\nfinal case class OAB(x: A | Bb)"
     )
     (found(("OVW", Class)) === "2").and(found(("OAB", Class)) === "4")
+  }
+
+  // An alternative below another adds no value, in either order: `S` holds `A` and `B`, 2, and
+  // `S | A.type` is `S`. `V <: P`, so `P | V` is `P`, which declares nothing: 1. `Any` is ω with or
+  // without a Boolean beside it. A declared `Null` is a value of its own: `S | Null` is 3. The constructor's row takes the same two values of its parameter.
+  def below = {
+    val code = "sealed trait S\ncase object A extends S\ncase object B extends S\ntrait P\n" +
+      "trait V extends P { def v: Boolean }\nfinal case class U1(x: S | A.type)\n" +
+      "final case class U2(x: A.type | S)\nfinal case class U3(x: P | V)\n" +
+      "final case class U4(x: Boolean | Any)\nfinal case class U5(x: S | Null | A.type)"
+    val found = rows(code)
+    (List("U1", "U2", "U3", "U4", "U5")
+      .map(n => found((n, Class))) === List("2", "2", "1", "ω", "3"))
+      .and(
+        constructor(
+          "U1.<init>",
+          "U.scala" -> code
+        ) === cardinality.analysis.inhabitation.Inhabitation.Count.Finite(2)
+      )
   }
 
 }

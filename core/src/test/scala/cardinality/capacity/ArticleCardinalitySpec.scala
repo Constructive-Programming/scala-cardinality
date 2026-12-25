@@ -25,9 +25,6 @@ class ArticleCardinalitySpec extends Specification {
     "a polymorphic count needs parametricity: the stored side does not count a polymorphic " +
       "function value through the method solver (section 6)"
 
-  private val needsSubtyping =
-    "a union or intersection count needs overlap and subtyping information (section 2)"
-
   // The article's `data Foo = Bar | Baz Bool | Baf Int`: 1 + 2 + 2^32, which the size algebra
   // rounds up to a 33-bit capacity.
   private val adt = "enum Foo { case Bar; case Baz(b: Boolean); case Baf(i: Int) }"
@@ -280,12 +277,8 @@ class ArticleCardinalitySpec extends Specification {
       ) === EffectiveOmega
     )}
 
-  Targets (section 2): overlap
-    a union with an overlapping member       ${target(
-      tpe("Boolean | true"),
-      BooleanSize,
-      needsSubtyping
-    )}
+  Overlap (section 2)
+    a union with an overlapping member       ${tpe("Boolean | true") === BooleanSize}
     the intersection of disjoint types       ${tpe("Byte & Boolean") === NothingSize}
   """
 

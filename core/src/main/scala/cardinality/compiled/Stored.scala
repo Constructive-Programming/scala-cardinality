@@ -451,12 +451,11 @@ final private[compiled] class Stored(world: World)(using Context) {
     // path denotes a value.
     case _: ConstantType         => Right(Held(UnitSize))
     case _: (TermRef | ThisType) => Right(Held(UnitSize, undecided = true))
-    // A union adds its sides, once where both are one type. An intersection is its narrowest part,
+    // A union adds its alternatives, none below another. An intersection is its narrowest part,
     // the sum of the classes of the closed world whose instances are of every part, or, where every
     // part is an open template, any tuple of the members of all of them (`World.meet`).
     case or: OrType =>
-      if (or.first.isSameType(or.second)) of(or.first, env)
-      else each(List(or.first, or.second), env).map(_.reduce(_.zip(_)(_ + _)))
+      each(Relations.widest(Relations.alternatives(or)), env).map(_.reduce(_.zip(_)(_ + _)))
     case and: AndType =>
       Relations.narrowed(Relations.narrowest(Relations.conjuncts(and)))(of(_, env)) { several =>
         // An object is one value that is built (`World.meet`), as a family's object case is.

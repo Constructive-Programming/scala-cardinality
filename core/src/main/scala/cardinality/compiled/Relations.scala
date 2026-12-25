@@ -19,7 +19,7 @@ final private[compiled] class Relations(
     of: Shapes.Reading,
     holds: (ClassSymbol, TermSymbol, Shapes.Env) => Boolean
 )(using Context) {
-  import Relations.{arity, maximal, runtimeClass, top}
+  import Relations.{arity, runtimeClass, widest}
   import Shapes.Env
   import Unread.{Refused, Uncovered}
 
@@ -33,9 +33,7 @@ final private[compiled] class Relations(
   // constants, or alternatives of runtime classes no instance has two of (the closed world,
   // `ClosedProgram.mixes`; a primitive is its box).
   def union(written: List[Type], env: Env): Either[Unread, Shape] = {
-    val kept = maximal(written.map(t => if (top(t)) defn.AnyType else t))(
-      _.isSubType(_)
-    )
+    val kept = widest(written)
     Traversals.sequence(kept.map(of(_, env))).flatMap { shapes =>
       val (types, inhabited) = kept.zip(shapes).filter(_._2 != Shape.Sum(Nil)).unzip
       val classes = types.map(runtimeClass)
@@ -209,6 +207,16 @@ private[compiled] object Relations {
     types.foldLeft(List.empty[Type]) { (kept, t) =>
       if (kept.exists(below(t, _))) kept else kept.filterNot(below(_, t)) :+ t
     }
+
+  /** The alternatives of a union that make it up, by the compiler's subtyping: a top is `Any`, and
+    * none lies below another (`S | A.type` is `S` for a case `A` of `S`). A declared `Null` lies
+    * below a top alone: the compiler's subtyping puts it below every reference type, whose values
+    * hold no `null` here.
+    */
+  def widest(alternatives: List[Type])(using Context): List[Type] =
+    maximal(alternatives.map(t => if (top(t)) defn.AnyType else t))((a, b) =>
+      a.isSubType(b) && (top(b) || !a.isSameType(defn.NullType) || b.isSameType(a))
+    )
 
   /** The parts of an intersection that bound it, by the compiler's subtyping: no top (`T & Any` is
     * `T`), and none above another (`x.type & A` is `x.type` for an `x: A`).

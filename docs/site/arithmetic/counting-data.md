@@ -611,8 +611,8 @@ The current API and representation have important limits:
   $\omega^n$, where `ω·ωⁿ` is $\omega^n$ again, the bound is $\varepsilon_0$; at $\varepsilon_0$
   no tier is above, and the row is `?`, no upper bound. A result that equals either marker is not by itself a mathematical result, and the
   $\varepsilon_0$ tier is countable, not uncountable.
-- The traversal estimates unions by addition (deduplicating identical types only), so it cannot see
-  their overlap or subtyping. An intersection is not a minimum: it is its narrowest part, by the
+- The traversal adds the alternatives of a union that lie below no other one, by the compiler's
+  subtyping (`S | A.type` is `S` for a case `A` of `S`), so it cannot see any other overlap. An intersection is not a minimum: it is its narrowest part, by the
   compiler's subtyping, or the closed world's meet of its parts (`World.meet`). That meet is the
   sum of the program's classes below every part, none where two parts share no instance, or, where
   every part is an open template (a trait or abstract class, not sealed), any tuple of the members
@@ -680,7 +680,8 @@ it separates implemented rules from executable **targets**:
 | Lazy (coinductive) recursion through recognized continuations — holes, strict `Option[X]` fields, inhabited function fields `D => X`, sealed-parent pass-throughs | Asserted: each cycle adds its per-lap label space raised to $\omega$, then lazy-type completion normalizes the combined total ($\nu X.\, X = 1$, conaturals $= \omega$, endless $\nu X.\, (2\cdot X) = \omega$, `LazyList[String]` $= \varepsilon_0$); a cycle's label space counts its choices, not its holes ($\nu X.\, X\cdot X = 1$; a second hole holds any value of its node, so Boolean-labelled binary trees are $\varepsilon_0$), an empty label space stays $0$, and a chain of consumers sees the settled value |
 | Coiteration blocked by a strict self argument (`x: X`) or a mention nested past the recognized forms (tuples, `Set[X]`, function domains, `Either`) | Totals keep the least-fixed-point value; rows on a blocked cycle a by-name or function field closes are `?` (`lazy cycle not completed`), never the under-count |
 | Unions of open templates | Asserted as the plain sum, by convention (`OpenTemplatesSpec`) |
-| Other union overlap beyond identical types | Pending: needs overlap and subtyping information |
+| A union alternative below another | Asserted: adds nothing (`OpenTemplatesSpec`) |
+| Other union overlap (two sealed families that share a case) | Pending: needs overlap information |
 | Intersections: narrowest part, the classes below every part, the tuple of open templates' members | Asserted (`StoredValueSoundnessSpec`, `OpenTemplatesSpec`); a meet it cannot decide is `?` with its reason |
 | Functions from countably infinite domains | Asserted at $\omega^{c}$ into a finite codomain over a domain $c\omega + n$, and $\varepsilon_0$ into an infinite one (§3, §4) |
 | Containers, rank-N and higher-kinded types, counts under extra laws | Targets with nothing behind them yet |
