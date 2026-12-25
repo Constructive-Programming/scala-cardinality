@@ -28,7 +28,6 @@ import tastyquery.Trees.*
   */
 final private[compiled] class Factories(world: World)(using Context) {
   import Unread.Uncovered
-  import Factories.Read
 
   /** The space of a final class's values as the site may build and observe them. */
   def space(
@@ -103,10 +102,9 @@ final private[compiled] class Factories(world: World)(using Context) {
       case d: DefDef if Factories.secondary(d, tree, site) => Some(Shapes.parameters(d))
     }
     val factories = built(tree.symbol).collect {
-      case (definition, read)
-          if !World.owners(site).contains(definition.symbol) &&
-            reached(definition.symbol, site, Some(tree.symbol)) =>
-        Factories.bound(definition, read)
+      case (factory, bound)
+          if !World.owners(site).contains(factory) && reached(factory, site, Some(tree.symbol)) =>
+        bound
     }
     secondaries ++ factories
   }
@@ -243,14 +241,15 @@ final private[compiled] class Factories(world: World)(using Context) {
       .flatMap(d => Factories.mentioned(d).map(_ -> d.symbol))
       .groupMap(_._1)(_._2)
 
-  // The definitions of the module that build `c`, each with how its body is read.
-  private val built = new Memo[ClassSymbol, List[(ValOrDefDef, Read)]](c =>
+  // The definitions of the module that build `c`, each with what it builds at most (`builders`): one
+  // read as no construction, one value; one whose body is not supplied, no known bound.
+  private val built = new Memo[ClassSymbol, List[(TermSymbol, Option[List[ValDef]])]](c =>
     definitions.flatMap { definition =>
       World.rhs(definition) match {
         case Some(body) if Factories.constructs(body, c, depth = 2) =>
-          Some(definition -> Read.Construction)
+          Some(definition.symbol -> Factories.bound(definition))
         case body if World.classNamed(World.declared(definition)).contains(c) =>
-          Some(definition -> (if (body.nonEmpty) Read.Other else Read.Unsupplied))
+          Some(definition.symbol -> body.map(_ => Nil))
         case _ => None
       }
     }
@@ -259,9 +258,7 @@ final private[compiled] class Factories(world: World)(using Context) {
   // Every method and `val` member of a template of the module that no method holds: constructors,
   // accessors and synthetic members aside.
   private lazy val definitions: List[ValOrDefDef] =
-    world.module.toList
-      .flatMap(_.tree)
-      .flatMap(World.classes)
+    world.classes
       .filter(k => World.owners(k.symbol).forall(o => o.isClass || o.isPackage))
       .flatMap(_.rhs.body.collect {
         case m: ValOrDefDef
@@ -297,26 +294,18 @@ private[compiled] object Factories {
     */
   val Unclosed = "a capability record whose observed fields' space is not read: "
 
-  /** How a definition's body is read: as a construction, as none, or not at all (not supplied). */
-  private enum Read {
-    case Construction, Other, Unsupplied
-  }
-
   // A secondary constructor of the class callable from the site.
   private def secondary(d: DefDef, tree: ClassDef, site: Symbol)(using Context): Boolean =
     World.isConstructor(d.symbol) && d.symbol != tree.rhs.constr.symbol &&
       World.callable(d.symbol, site)
 
-  // What a factory builds at most: its parameters, one value, or no known bound.
-  private def bound(definition: ValOrDefDef, read: Read): Option[List[ValDef]] =
-    (read, definition) match {
-      case (Read.Unsupplied, _)                                => None
-      case (Read.Other, _)                                     => Some(Nil)
-      case (_, d) if !World.inObjects(d.symbol)                => None
-      case (_, d: DefDef) if Shapes.typeParameters(d).nonEmpty => None
-      case (_, d: DefDef)                                      => Some(Shapes.parameters(d))
-      case (_, _: ValDef)                                      => Some(Nil)
-    }
+  // What a factory read as a construction builds at most: its parameters, one value, or no known
+  // bound.
+  private def bound(definition: ValOrDefDef): Option[List[ValDef]] = definition match {
+    case d if !World.inObjects(d.symbol) => None
+    case d: DefDef => Option.when(Shapes.typeParameters(d).isEmpty)(Shapes.parameters(d))
+    case _: ValDef => Some(Nil)
+  }
 
   // The members a name runs on a class's values: itself, or what overrides it in the class.
   final private class Runs(tree: ClassDef)(using Context) {

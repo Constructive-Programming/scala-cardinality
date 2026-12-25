@@ -1,9 +1,11 @@
 package cardinality.compiled
 
 import scala.PartialFunction.{cond, condOpt}
+import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.util.Try
 
+import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.TermSymbolKind
 import tastyquery.Names.SignedName
@@ -76,17 +78,11 @@ final private[compiled] class Reentry(world: World)(using Context) {
     // overrider's; and, where code outside the module may reach the measured member (else no such
     // body names it), a function literal's, not read, that implements a subclass of `owner` (whose
     // abstract method may redeclare `m`) or a class that does not resolve.
-    def behaviors(owner: ClassSymbol, m: TermSymbol, reach: TermSymbol => Boolean): Boolean = {
-      val others = world.overriders(owner, m)
-      others.exists(_.isEmpty) || (m :: others.flatten).exists(reach) ||
-      outward && literalFor(owner)
-    }
+    def behaviors(owner: Symbol, m: TermSymbol, reach: TermSymbol => Boolean): Boolean =
+      bodies(owner, m).forall(_.exists(reach)) || outward && literalFor(owner)
 
     def dispatched(m: TermSymbol): Boolean =
-      runs(m, measured) || (m.owner match {
-        case owner: ClassSymbol => behaviors(owner, m, reaches)
-        case _                  => reaches(m)
-      })
+      runs(m, measured) || behaviors(m.owner, m, reaches)
 
     def reaches(m: TermSymbol): Boolean =
       seen.size >= Reentry.Reach || (!cleared(m) && seen.add(m) && m.tree.exists(calls))
@@ -335,7 +331,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
       case call: Apply if flows(call, carries) => Some(true)
       case tree @ Select(qualifier, _) if !Reentry.onInstance(tree) && carries(qualifier) =>
         Option.when(called(tree).forall { m =>
-          if (own(m)) Try(selfReenters(m)).getOrElse(true)
+          if (own(m)) Try(selfReenters(m, m.owner)).getOrElse(true)
           else callsOut(m, List(qualifier))
         })(true)
       case _ => None
@@ -344,27 +340,24 @@ final private[compiled] class Reentry(world: World)(using Context) {
     // Whether `m`, or what overrides it, hands on what its parameters at `taint` are given.
     // A function literal of the module implementing an abstract `m` is a body not read.
     def passes(m: TermSymbol, taint: Set[(Int, Int)]): Boolean = {
-      val others = overridersOf(m)
-      val literal = m.isAbstractMember && m.owner.isClass && literalFor(m.owner.asClass)
-      others.exists(_.isEmpty) || literal || (m :: others.flatten).exists { d =>
+      val all = bodies(m.owner, m)
+      m.isAbstractMember && literalFor(m.owner) || all.forall(_.exists { d =>
         passing.add(d -> taint) && d.tree.exists { definition =>
           val parameters = d.paramSymss.collect { case Left(clause) => clause }
           val tainted = taint.flatMap((i, j) => parameters.lift(i).flatMap(_.lift(j)))
-          handsOn(definition, holder(reference => called(reference).exists(tainted.contains), None))
+          handsOn(definition, new Held(called(_).exists(tainted.contains), None).value)
         }
-      }
+      })
     }
 
     // Whether the behaviors of `m` on the value itself (of `owner`) hand it on to where it may
     // re-enter: as `this`, or through a member they call on it (a concrete member's body not read
     // is code outside the module given `this`).
-    def selfReenters(m: TermSymbol, owner: Option[ClassSymbol] = None): Boolean = {
-      val others = owner.fold(overridersOf(m))(world.overriders(_, m))
-      others.exists(_.isEmpty) || (m :: others.flatten).exists { d =>
+    def selfReenters(m: TermSymbol, owner: Symbol): Boolean =
+      bodies(owner, m).forall(_.exists { d =>
         val unread = d.tree.isEmpty && !d.isAbstractMember && !Reentry.silent(d.owner)
         onSelf.add(d) && (outward && unread || d.tree.exists(handsSelf))
-      }
-    }
+      })
 
     // Whether a behavior's body, run on the value itself, hands it on (`selfReenters`).
     def handsSelf(body: Tree): Boolean = handsOn(body, holdsSelf(c)) || search(body) {
@@ -379,7 +372,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
     }
 
     def selfCalls(n: TermSymbol): Boolean =
-      !Reentry.silent(n.owner) && Try(selfReenters(n)).getOrElse(true)
+      !Reentry.silent(n.owner) && Try(selfReenters(n, n.owner)).getOrElse(true)
 
     def initializesSelf(reference: TermReferenceTree): Boolean =
       called(reference).exists(_.moduleClass.exists(constructs)) && holdsSelf(c)(reference)
@@ -428,7 +421,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
     def calledBy(set: Set[Symbol])(m: TermSymbol): Boolean =
       set(m) || (!m.isMethod && set(m.owner))
 
-    def otherReenters: Boolean = selfReenters(member, Some(c)) || handsMade && {
+    def otherReenters: Boolean = selfReenters(member, c) || handsMade && {
       // What the searches before found reaching may not be found again.
       seen.clear()
       behaviors(c, member, reaches)
@@ -457,15 +450,12 @@ final private[compiled] class Reentry(world: World)(using Context) {
   private def mixes(a: ClassSymbol, b: ClassSymbol): Boolean =
     Try(world.mixes(a, b)).getOrElse(true)
 
-  // Whether a term's value holds what `named` says of a reference, or, where `self` is given,
+  // Whether a term's `value` holds what `named` says of a reference, or, where `self` is given,
   // `this` of a class that may be an instance of it: also through the result of a function
   // literal, an alias read through its body (a local, or, where `self`, a member of such a class),
   // a pattern's variable or a literal's parameter (`bound`), and, where `self`, an instance of a
-  // class nested in such a class (which holds its outer instance).
-  private def holder(named: Tree => Boolean, self: Option[ClassSymbol]): Tree => Boolean =
-    new Held(named, self).value
-
-  // One `holder`: what it found of each term and member.
+  // class nested in such a class (which holds its outer instance). It keeps what it found of each
+  // term and member.
   final private class Held(named: Tree => Boolean, self: Option[ClassSymbol]) {
     val fixed = Fixed[Boolean](false, identity)
     // Whether `this` of `k` may be an instance of `self`.
@@ -481,10 +471,9 @@ final private[compiled] class Reentry(world: World)(using Context) {
 
     def alias(reference: Tree): Boolean = called(reference).exists { m =>
       val member = !m.owner.isClass || ofSelf(m)
-      // Each body a call may run: the member's own and each overrider's (one not read, any).
-      val others = overridersOf(m)
-      world.ofModule(m) && member && (others
-        .exists(_.isEmpty) || (m :: others.flatten).exists(aliased))
+      // Each body a call may run (one not read, any).
+      val all = bodies(m.owner, m)
+      world.ofModule(m) && member && all.forall(_.exists(aliased))
     }
 
     def aliased(d: TermSymbol): Boolean =
@@ -512,9 +501,9 @@ final private[compiled] class Reentry(world: World)(using Context) {
 
   }
 
-  // Whether `this` of a class that may be an instance of `c` is part of a term's value (`holder`).
+  // Whether `this` of a class that may be an instance of `c` is part of a term's value (`Held`).
   private val holdsSelf =
-    new Memo[ClassSymbol, Tree => Boolean](c => holder(_ => false, Some(c)))
+    new Memo[ClassSymbol, Tree => Boolean](c => new Held(_ => false, Some(c)).value)
 
   // Each variable a match's pattern binds in the module, with the scrutinee and what its pattern is
   // matched against (`Matches.boundTo`)
@@ -543,10 +532,11 @@ final private[compiled] class Reentry(world: World)(using Context) {
     found.toMap
   }
 
-  // What may override `m` in the instances of its class's subclasses; none for a member of no class.
-  private def overridersOf(m: TermSymbol): List[Option[TermSymbol]] = m.owner match {
-    case k: ClassSymbol => world.overriders(k, m)
-    case _              => Nil
+  // The definitions whose body may run where `m` is called on an instance of `owner`: `m` and what
+  // may override it there (nothing for a member of no class); `None` where one is not read.
+  private def bodies(owner: Symbol, m: TermSymbol): Option[List[TermSymbol]] = owner match {
+    case k: ClassSymbol => Traversals.defined(Some(m) :: world.overriders(k, m))
+    case _              => Some(List(m))
   }
 
   // For a record value, by the measured member and the record's class: whether the module hands an
@@ -593,7 +583,8 @@ final private[compiled] class Reentry(world: World)(using Context) {
   }
 
   // Whether a function literal of the module may implement `k`.
-  private def literalFor(k: ClassSymbol): Boolean = implemented.exists(_.forall(_.isSubClass(k)))
+  private def literalFor(k: Symbol): Boolean =
+    cond(k) { case k: ClassSymbol => implemented.exists(_.forall(_.isSubClass(k))) }
 
   // The calls the compiler inserts (`Matches`), which `search` and `visit` read as written ones.
   private val matches = new Matches
@@ -603,16 +594,8 @@ final private[compiled] class Reentry(world: World)(using Context) {
   private def everyTree(f: PartialFunction[Tree, Unit]): Unit =
     visit(world.module.flatMap(_.tree))(f)
 
-  private def visit(roots: Iterable[Tree])(f: PartialFunction[Tree, Unit]): Unit = {
-    val traverser = new TreeTraverser {
-      override def traverse(tree: Tree): Unit = {
-        f.applyOrElse(tree, (_: Tree) => ())
-        super.traverse(tree)
-        matches(tree).foreach(traverse)
-      }
-    }
-    roots.foreach(traverser.traverse)
-  }
+  private def visit(roots: Iterable[Tree])(f: PartialFunction[Tree, Unit]): Unit =
+    roots.foreach(search(_) { tree => f.applyOrElse(tree, (_: Tree) => ()); None })
 
   // What a term's value may be an instance of, of the instances the module builds or names: the
   // classes of a `new` or a function literal, an object, a member whose value is one (a factory),
@@ -675,12 +658,8 @@ final private[compiled] class Reentry(world: World)(using Context) {
 
   // The terms the module's classes declare, by name.
   private lazy val ownNamed: Map[String, List[TermSymbol]] =
-    world.module.toList
-      .flatMap(_.tree)
-      .flatMap(World.classes)
-      .flatMap { definition =>
-        definition.symbol.declarations.collect { case m: TermSymbol => m }
-      }
+    world.classes
+      .flatMap(_.symbol.declarations.collect { case m: TermSymbol => m })
       .groupBy(_.name.toString)
 
   /** The definitions of the module that may call `measured`: those whose code holds a reference
@@ -691,46 +670,42 @@ final private[compiled] class Reentry(world: World)(using Context) {
     * may call (`calledOutside`), of a class that is no object (which `new` runs), or a class of the
     * module without a tree.
     */
-  private val callersOf = new Memo[TermSymbol, Option[Set[Symbol]]](new Callers(_).found)
+  private val callersOf = new Memo[TermSymbol, Option[Set[Symbol]]](measured =>
+    Option
+      .when(world.module.forall(_.tree.nonEmpty))(callers(List(measured), Set(measured), Set.empty))
+      .flatten
+  )
 
-  // One search of `callersOf`: the callers found, and the members whose referrers are still to be
-  // read.
-  final private class Callers(measured: TermSymbol) {
-    val holders = mutable.Set.empty[Symbol]
-    val targets = mutable.Queue(measured)
-    val queued = mutable.Set[Symbol](measured)
-    var open = world.module.exists(_.tree.isEmpty)
-
-    def found: Option[Set[Symbol]] = {
-      while (!open && targets.nonEmpty) {
-        val target = targets.dequeue()
-        referrers.getOrElse(target.name.toString, Nil).foreach(refer(target))
+  // The callers `found` and those the members `targets`, whose referrers are still to be read, lead
+  // to; `queued` are the members met.
+  @tailrec private def callers(
+      targets: List[TermSymbol],
+      queued: Set[TermSymbol],
+      found: Set[Symbol]
+  ): Option[Set[Symbol]] = targets match {
+    case Nil            => Some(found)
+    case target :: rest =>
+      val holders = referrers.getOrElse(target.name.toString, Nil).collect {
+        case (holder, symbol) if symbol.forall(runs(_, target)) => holder
       }
-      Option.when(!open)(holders.toSet)
-    }
-
-    def refer(target: TermSymbol)(referrer: (Option[Symbol], Option[TermSymbol])): Unit =
-      referrer match {
-        case (_, Some(symbol)) if !runs(symbol, target) => ()
-        case (Some(holder), _)                          => if (holders.add(holder)) hold(holder)
-        case (None, _)                                  => open = true
+      val fresh = holders.distinct.filterNot(_.exists(found))
+      // Read a member at a time: none is left once a holder no reference names is met.
+      Traversals.defined(fresh.map(_.flatMap(naming))) match {
+        case None       => None
+        case Some(next) =>
+          val met = next.flatten.distinct.filterNot(queued)
+          callers(met ++ rest, queued ++ met, found ++ fresh.flatten)
       }
+  }
 
-    def hold(holder: Symbol): Unit = holder match {
-      case k: ClassSymbol if k.isModuleClass =>
-        Try {
-          k.moduleValue.foreach(call)
-          k.linearization.filterNot(World.universal).flatMap(_.declarations).foreach(call)
-        }.getOrElse { open = true }
-      case t: TermSymbol if !calledOutside(t) => call(t)
-      case _                                  => open = true
-    }
-
-    def call(symbol: Symbol): Unit = symbol match {
-      case t: TermSymbol if queued.add(t) => targets += t
-      case _                              => ()
-    }
-
+  // The members a reference to which runs a holder's code; none where no reference may name it.
+  private def naming(holder: Symbol): Option[List[TermSymbol]] = holder match {
+    case k: ClassSymbol if k.isModuleClass =>
+      Try(k.moduleValue.toList ++ k.linearization.filterNot(World.universal).flatMap {
+        _.declarations.collect { case t: TermSymbol => t }
+      }).toOption
+    case t: TermSymbol if !calledOutside(t) => Some(List(t))
+    case _                                  => None
   }
 
   // Each name the module references, with the code that holds such a reference: the nearest
@@ -794,7 +769,7 @@ final private[compiled] class Reentry(world: World)(using Context) {
   // Whether a call of `m` may run its own body alone: a concrete member of the module nothing
   // overrides.
   private def soleBody(m: TermSymbol): Boolean =
-    world.ofModule(m) && !m.isAbstractMember && overridersOf(m).isEmpty
+    world.ofModule(m) && !m.isAbstractMember && bodies(m.owner, m).contains(List(m))
 
   // The class a `new` builds; none where its type does not resolve (its arguments included), which
   // may be any. (A case class's synthetic `apply` names its class through a type lambda over its
@@ -872,10 +847,7 @@ private[compiled] object Reentry {
   /** The trees directly inside `tree`. */
   private def children(tree: Tree): List[Tree] = {
     val found = List.newBuilder[Tree]
-    new TreeTraverser {
-      override def traverse(inner: Tree): Unit =
-        if (inner eq tree) super.traverse(inner) else found += inner
-    }.traverse(tree)
+    search(tree)(inner => Option.unless(inner eq tree) { found += inner; false }): Unit
     found.result()
   }
 

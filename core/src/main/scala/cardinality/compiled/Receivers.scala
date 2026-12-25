@@ -523,29 +523,20 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         Shapes.parameters(tree.rhs.constr).zipWithIndex.map { (p, index) =>
           if (Readings.anonymous(p)) s"<using#$index@${tree.symbol.displayFullName}>"
           else p.name.toString
-        } ++ supplies(tree, measured, value = false)
-          .collect {
-            case member
-                if !member.name.toString.endsWith("_=") &&
-                  // A deferred inline member is supplied to inline code alone.
-                  (measured.isInline || !member.symbol.isInline) =>
-              member.name.toString
-          } ++ inheritedOpen(tree.symbol, measured, value = false)
-          .filter(!_.name.toString.endsWith("_="))
-          .map(_.name.toString)
+        } ++ {
+          val asked = Receivers.Asked(measured, value = false)
+          // A deferred inline member is supplied to inline code alone.
+          val own =
+            supplies(tree, asked).map(_.symbol).filter(measured.isInline || !_.isInline)
+          (own ++ inheritedOpen(tree.symbol, asked)).map(_.name.toString).filter(!_.endsWith("_="))
+        }
     }
 
   // The members a template that is not fixed inherits and a subclass may supply: capabilities, as
   // its own are, the measured one aside.
-  private def inheritedOpen(
-      c: ClassSymbol,
-      measured: TermSymbol,
-      value: Boolean
-  ): List[TermSymbol] =
+  private def inheritedOpen(c: ClassSymbol, asked: Receivers.Asked): List[TermSymbol] =
     inherited(c).getOrElse(Nil).collect {
-      case member: TermSymbol
-          if varies(c, member, measured) && member != measured &&
-            !Definite(c, member, measured, value) =>
+      case member: TermSymbol if varies(c, member, asked.measured) && asked.beside(c, member) =>
         member
     }
 
@@ -580,17 +571,19 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
 
   // The members a capability record holds: those a subclass supplies, own or inherited, that the
   // site may observe.
-  private def observed(template: ClassDef, site: TermSymbol): List[TermSymbol] =
-    (supplies(template, site, value = true).map(_.symbol) ++
-      inheritedOpen(template.symbol, site, value = true)).filter(Receivers.observes)
+  private def observed(template: ClassDef, site: TermSymbol): List[TermSymbol] = {
+    val asked = Receivers.Asked(site, value = true)
+    (supplies(template, asked).map(_.symbol) ++ inheritedOpen(template.symbol, asked))
+      .filter(Receivers.observes)
+  }
 
   // The members of a template's own body a subclass supplies, the measured one aside.
-  private def supplies(tree: ClassDef, measured: TermSymbol, value: Boolean): List[ValOrDefDef] = {
+  private def supplies(tree: ClassDef, asked: Receivers.Asked): List[ValOrDefDef] = {
     val c = tree.symbol
     tree.rhs.body.collect {
       case member: ValOrDefDef
-          if (Receivers.open(member) || overridden(c, member.symbol, measured)) &&
-            member.symbol != measured && !Definite(c, member.symbol, measured, value) =>
+          if (Receivers.open(member) || overridden(c, member.symbol, asked.measured)) &&
+            asked.beside(c, member.symbol) =>
         member
     }
   }
@@ -677,7 +670,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     def held(of: ValOrDefDef, shape: Shape) =
       Binding(s"$self.${of.symbol.signedName}", shape, Some(of.name.toString))
     val parameters = Shapes.parameters(template.rhs.constr)
-    val capabilities = supplies(template, measured, value).filter(member => kept(member.symbol))
+    val capabilities = supplies(template, asked).filter(member => kept(member.symbol))
     for {
       _ <- if (evidenceFound) Right(()) else Readings.plainInputs(parameters)
       // A parameter nothing at the measured site reads is one value, or none (`DeclaredClasses.unread`);
@@ -696,7 +689,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         else shape.map(_.map(held(member, _)))
       })
       more <- Traversals.sequence(
-        inheritedOpen(template.symbol, measured, value)
+        inheritedOpen(template.symbol, asked)
           .filter(kept)
           .map(inheritedCapability(template.symbol, _, asked, env))
       )
@@ -768,14 +761,21 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         case _ => Left(Uncovered(s"a value of a method type: $name"))
       }
     else
-      Receivers.clauses(seen, Nil, own, name).flatMap { (parameters, result) =>
-        Capabilities
-          .method(member, own, env)(
-            shapes.of(result, _),
-            inside => Traversals.sequence(parameters.map(shapes.of(_, inside)))
+      // A contextual parameter, named or not, is an input the caller supplies (it may pass one
+      // explicitly with `using`): anonymity hides it from the declaring body alone. A result that
+      // names a parameter has no shape: `shapes.of` leaves it uncovered.
+      OpenRecords
+        .clauses(seen)(poly =>
+          Option.when(poly.paramNames.sizeIs == own.size)(poly.instantiate(own.map(_.localRef)))
+        )
+        .toRight(Uncovered(s"a capability with several clauses of type parameters: $name"))
+        .flatMap { signature =>
+          Capabilities.method(member, own, env)(
+            shapes.of(signature.result, _),
+            inside => Traversals.sequence(signature.inputs.map(shapes.of(_, inside)))
           )
-          .map(_.map(Binding(identity, _, Some(name))))
-      }
+        }
+        .map(_.map(Binding(identity, _, Some(name))))
   }
 
 }
@@ -862,31 +862,16 @@ private[compiled] object Receivers {
     /** The template asked about, as a reason names it. */
     def where: String = if (value) Record else "an enclosing class"
 
-  }
+    /** Whether a member of `c` is another than the measured one, and does not call it for sure. */
+    def beside(c: ClassSymbol, member: TermSymbol)(using Context): Boolean =
+      member != measured && !Definite(c, member, measured, value)
 
-  // A capability method's parameter types, all clauses in order, and its result.
-  private def clauses(
-      tpe: TypeOrMethodic,
-      read: List[Type],
-      own: List[TypeParamSymbol],
-      name: String
-  )(using Context): Either[Unread, (List[Type], Type)] =
-    tpe match {
-      case poly: PolyType if poly.paramNames.sizeIs == own.size =>
-        clauses(poly.instantiate(own.map(_.localRef)), read, own, name)
-      case _: PolyType =>
-        Left(Unread.Uncovered(s"a capability with several clauses of type parameters: $name"))
-      // A contextual parameter, named or not, is an input the caller supplies (it may pass one
-      // explicitly with `using`): anonymity hides it from the declaring body alone.
-      case method: MethodType => clauses(method.resultType, read ++ method.paramTypes, own, name)
-      // A result that names a parameter has no shape: `shapes.of` leaves it uncovered.
-      case result: Type => Right((read, result))
-    }
+  }
 
   /** Whether a member observes a value of a capability record: synthetic members, setters and
     * members restating one every value has (`World.restates`) do not.
     */
-  private def observes(member: TermSymbol)(using Context): Boolean =
+  def observes(member: TermSymbol)(using Context): Boolean =
     !member.isSynthetic && !member.name.toString.endsWith("_=") && !World.restates(member)
 
   /** A member the compiler adds to a trait for a `super` call (`superT$$m`): abstract, and
@@ -909,7 +894,7 @@ private[compiled] object Receivers {
     * the trait gives.
     */
   def open(member: ValOrDefDef)(using Context): Boolean =
-    !accessor(member.symbol) && (member.symbol.isAbstractMember || deferred(member.symbol))
+    !accessor(member.symbol) && abstractLike(member.symbol)
 
   /** A given written `= deferred`, which each class extending the trait gives. */
   def deferred(member: TermSymbol)(using Context): Boolean =

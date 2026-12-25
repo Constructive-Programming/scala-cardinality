@@ -10,7 +10,6 @@ import tastyquery.Modifiers
 import tastyquery.Modifiers.Visibility
 import tastyquery.Names.{nme, termName, Name}
 import tastyquery.Symbols.*
-import tastyquery.Traversers.TreeTraverser
 import tastyquery.Trees.*
 import tastyquery.Types.*
 
@@ -32,6 +31,9 @@ final private[compiled] class World(
     case c: ClassSymbol if module(c) => true
     case symbol                      => ofModule(symbol.owner)
   })
+
+  /** Every class the module's trees declare. */
+  lazy val classes: List[ClassDef] = module.toList.flatMap(_.tree).flatMap(World.classes)
 
   /** The fully qualified name of a top-level class of the standard library or the JDK
     * (`World.standard`) that the module does not compile itself: the only names the standard model
@@ -57,10 +59,7 @@ final private[compiled] class World(
   def templates(c: ClassSymbol): List[ClassDef] = c.linearization.filter(ofModule).flatMap(_.tree)
 
   /** Whether a class of the program extends `c`, or the classes that do are not all known. */
-  def extended(c: ClassSymbol): Boolean = {
-    val below = closed.subclasses(c)
-    below.any || !below.complete
-  }
+  def extended(c: ClassSymbol): Boolean = closed.subclasses(c) != ClosedProgram.Subclasses.Empty
 
   /** Whether a class is concrete and no class of the program extends it: written `final` or not. */
   def closedClass(c: ClassSymbol): Boolean = !c.isAbstractClass && !extended(c)
@@ -90,7 +89,7 @@ final private[compiled] class World(
     idleness.getOrElseUpdate(
       (c, site),
       below(c).exists { ks =>
-        val concrete = (c :: ks).filter(k => !k.isTrait && !k.isAbstractClass)
+        val concrete = (c :: ks).filter(World.concrete)
         concrete.nonEmpty && concrete.forall(unbuilt(_, Some(site)))
       }
     )
@@ -120,8 +119,7 @@ final private[compiled] class World(
   def shaped(symbol: Symbol): Boolean = ofModule(symbol) || !World.standard(symbol)
 
   /** What a dependency's class without TASTy is (`DependencyClasses`). */
-  def withoutTasty(c: ClassSymbol): Either[String, DependencyClasses.Declared] =
-    dependencies.of(c)
+  export dependencies.of as withoutTasty
 
   /** What extends a class, overrides a member or shares an instance (`ClosedProgram`). */
   export closed.{finalClass, mixes, overriders, overriding}
@@ -223,7 +221,8 @@ private[compiled] object World {
     case Record(parts: List[ClassSymbol])
   }
 
-  private def concrete(k: ClassSymbol): Boolean = !k.isTrait && !k.isAbstractClass
+  // `isAbstractClass` holds of a trait too.
+  private def concrete(k: ClassSymbol): Boolean = !k.isAbstractClass
 
   // Whether two superclasses of the classes (a trait's is the first class it extends) are
   // unrelated: no class extends both.
@@ -298,6 +297,10 @@ private[compiled] object World {
   def owners(symbol: Symbol): List[Symbol] =
     if (symbol == null) Nil else symbol :: owners(symbol.owner)
 
+  /** Whether a symbol is one of the classes `tops`, or inside one. */
+  def inside(symbol: Symbol, tops: Set[ClassSymbol]): Boolean =
+    owners(symbol).exists(cond(_) { case c: ClassSymbol => tops(c) })
+
   /** Whether a class is an enum, not the class of one of its cases, which carries the flag too. */
   def isEnumClass(c: ClassSymbol): Boolean = c.isEnum && !c.isCaseClass
 
@@ -334,9 +337,12 @@ private[compiled] object World {
   /** The classes a class inherits members from: `Any`, `Object`, `AnyVal` and the compiler's own
     * parents of a case class declare none a count reads.
     */
-  def ancestors(c: ClassSymbol)(using Context): List[ClassSymbol] = {
+  def ancestors(c: ClassSymbol)(using Context): List[ClassSymbol] =
     c.linearization.drop(1).filterNot(universal)
-  }
+
+  /** What a class and its ancestors declare. */
+  def members(c: ClassSymbol)(using Context): List[TermOrTypeSymbol] =
+    (c :: ancestors(c)).flatMap(_.declarations)
 
   /** Whether a class, or one it extends, reaches one parent through two of its parents with other
     * type arguments, or through parents that do not read. Reached again with the same ones, it is
@@ -502,12 +508,7 @@ private[compiled] object World {
   /** What `read` gives each tree inside a tree, itself included, in order. */
   def collected[A](tree: Tree)(read: PartialFunction[Tree, A]): List[A] = {
     val found = List.newBuilder[A]
-    new TreeTraverser {
-      override def traverse(tree: Tree): Unit = {
-        found ++= Option(tree).collect(read)
-        super.traverse(tree)
-      }
-    }.traverse(tree)
+    Reentry.search(tree) { inner => found ++= read.lift(inner); None }: Unit
     found.result()
   }
 

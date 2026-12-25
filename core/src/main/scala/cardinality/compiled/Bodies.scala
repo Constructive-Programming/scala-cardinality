@@ -18,7 +18,8 @@ private[compiled] object Bodies {
     val statement = excluded.toList.flatMap(statementOf(_, template))
     arguments(template).exists(throws) || template.rhs.body
       .filterNot(stat => statement.exists(_ eq stat))
-      .exists(Definite.statement(_)(throws))
+      .flatMap(Definite.statement)
+      .exists(throws)
   }
 
   // The values of the source statement a member is written in: itself, the other names of a
@@ -59,43 +60,25 @@ private[compiled] object Bodies {
     case plain                          => List(plain)
   }
 
-  // Whether evaluating a term always throws: `throw`, the library's `???` and `sys.error`, one of
-  // them ascribed, a conditional or match every branch of which throws, a parameter's default whose
-  // body throws (`defaulted`; a by-name parameter's too, as a by-name argument is taken as
-  // evaluated), or a part the term always evaluates that throws (`Definite`'s strict positions): a
-  // block's statements (a term, a strict `val`) and result, an `if`'s condition, a match's
-  // scrutinee (`val _ = ???`, a pattern definition's), a call's function and its arguments a
-  // parameter takes by value, and a selection's receiver.
+  // Whether evaluating a term always throws: `throw`, the library's `???` and `sys.error`, a
+  // conditional or match every branch of which throws, a parameter's default whose body throws
+  // (`defaulted`; a by-name parameter's too, as a by-name argument is taken as evaluated), or a
+  // part the term always evaluates that throws (`Definite.parts`: `val _ = ???`, a pattern
+  // definition's, is a match's scrutinee).
   private def throws(term: TermTree)(using Context): Boolean =
-    defaulted(term) || raised(term) || branches(term) || wrapped(term).exists(throws)
+    raised(term) || branches(term) || Definite.parts(term).exists(throws)
 
-  // A `throw`, `???`, and a call that throws by its function or by an argument it takes by value.
   private def raised(term: TermTree)(using Context): Boolean = term match {
     case _: Throw               => true
-    case ref: TermReferenceTree => refers(ref, "???", "scala.Predef$.???")
-    case Apply(fun, arguments)  =>
-      refers(fun, "error", "scala.sys.package$.error") || throws(fun) ||
-      arguments.zipWithIndex.exists((argument, i) => throws(argument) && Definite.byValue(fun, i))
-    case _ => false
+    case ref: TermReferenceTree => refers(ref, "???", "scala.Predef$.???") || defaulted(ref)
+    case Apply(fun, _)          => refers(fun, "error", "scala.sys.package$.error")
+    case _                      => false
   }
 
-  // A block, a conditional or a match that throws whichever branch it takes.
   private def branches(term: TermTree)(using Context): Boolean = term match {
-    case Block(statements, result) =>
-      statements.exists(Definite.statement(_)(throws)) || throws(result)
-    case If(condition, yes, no) => throws(condition) || throws(yes) && throws(no)
-    case Match(selector, cases) =>
-      throws(selector) || cases.nonEmpty && cases.forall(c => throws(c.body))
-    case _ => false
-  }
-
-  // The one term a term evaluates before anything of its own.
-  private def wrapped(term: TermTree): Option[TermTree] = term match {
-    case Select(qualifier, _)  => Some(qualifier)
-    case TypeApply(fun, _)     => Some(fun)
-    case NamedArg(_, argument) => Some(argument)
-    case Typed(inner, _)       => Some(inner)
-    case _                     => None
+    case If(_, yes, no)  => throws(yes) && throws(no)
+    case Match(_, cases) => cases.nonEmpty && cases.forall(c => throws(c.body))
+    case _               => false
   }
 
   // Whether a term is a reference to a library's member, by its written name first: resolving
@@ -107,18 +90,13 @@ private[compiled] object Bodies {
       case _ => false
     }
 
-  // Whether a term reads a parameter's default (as the argument a parent's clause leaves out) whose
-  // body always throws: the default is evaluated where it is passed (a throw supplies nothing).
-  private def defaulted(term: TermTree)(using Context): Boolean = term match {
-    case Apply(fun, _)     => defaulted(fun)
-    case TypeApply(fun, _) => defaulted(fun)
-    // The written name first: not every reference's symbol resolves (a refinement's member).
-    case ref: TermReferenceTree if Reentry.written(ref).contains("$default$") =>
-      ref.symbol.tree.exists {
-        case getter: DefDef => getter.rhs.exists(throws)
-        case _              => false
-      }
-    case _ => false
-  }
+  // Whether a reference is a parameter's default (the argument a parent's clause leaves out) whose
+  // body always throws: the default is evaluated where it is passed (a throw supplies nothing). The
+  // written name first: not every reference's symbol resolves (a refinement's member).
+  private def defaulted(ref: TermReferenceTree)(using Context): Boolean =
+    Reentry.written(ref).contains("$default$") && ref.symbol.tree.exists {
+      case getter: DefDef => getter.rhs.exists(throws)
+      case _              => false
+    }
 
 }

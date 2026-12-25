@@ -66,7 +66,7 @@ final private[compiled] class DependencyClasses(
   private def scala2Class(c: ClassSymbol): Either[String, Declared] =
     if (c.openLevel == OpenLevel.Sealed) {
       val children = c.sealedChildren
-      if (!c.isTrait && !c.isAbstractClass) Left(s"$OwnInstances: ${c.displayFullName}")
+      if (!c.isAbstractClass) Left(s"$OwnInstances: ${c.displayFullName}")
       else
         Either.cond(
           children.nonEmpty && children.forall(child => child != c && named(child)),
@@ -112,9 +112,7 @@ final private[compiled] class DependencyClasses(
   // and constants are its companion's, and what `Object` declares is every value's.
   private def record(c: ClassSymbol): Declared.Record = {
     val members = World
-      .ancestors(c)
-      .prepended(c)
-      .flatMap(_.declarations)
+      .members(c)
       .collect {
         case member: TermSymbol
             if !member.isPrivate && !World.isConstructor(member) &&

@@ -59,7 +59,7 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
     * site resolves, read as a contextual input of the method (`Inlines.Summoned`).
     */
   def summoned(method: TermSymbol): List[Type] =
-    if (inlineMethod(method)) read(method).summons else Nil
+    if (inlineMethod(method)) read(method).summons.toList else Nil
 
   // A verdict's reason, unless a fallback `reads` past it (`Verdict.fallback`).
   private def standing(method: TermSymbol, reads: String => Boolean): Option[String] =
@@ -135,39 +135,7 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
       cond(other.toType) { case _: TermRef | _: ConstantType | _: ThisType => true }
   }
 
-  // One inline method's own definition: why an expansion of it is decided at the call site, and
-  // the inline methods an expansion brings along (the ones it calls, and the inline overrides of
-  // the members it selects on a parameter or on `this`).
-  // `selected` keeps, for an override brought along, the member selected and what it is selected
-  // on.
-  // `soft` is a reason a fallback reads (a `summonInline`, a body that is one splice), and
-  // `summons` the types the body summons.
-  final private case class Body(
-      reason: Option[String],
-      brings: List[TermSymbol],
-      selected: Map[TermSymbol, (TermSymbol, String)] = Map.empty,
-      soft: Option[Verdict] = None,
-      summons: List[Type] = Nil
-  )
-
-  private val read = new Memo[TermSymbol, Body](method =>
-    method.tree match {
-      case Some(definition: DefDef) =>
-        val walk = new Walk(definition)
-        // A default argument is written in the definition, and read with it; the compiler keeps
-        // it as a method beside this one.
-        (definition :: defaults(method)).foreach(walk.traverse)
-        Body(
-          walk.reason.orElse(Option.when(method.isMacro && !walk.spliced)("is a macro")),
-          walk.brings.toList,
-          walk.selected.toMap,
-          walk.soft,
-          walk.summons.toList
-        )
-      // An inline method of a class read without its trees: nothing says what it expands to.
-      case _ => Body(Some("has no body in the classes read"), Nil)
-    }
-  )
+  private val read = new Memo[TermSymbol, Walk](new Walk(_))
 
   // The methods the compiler makes of a method's default arguments (`m$default$2`), declared where
   // the method is: in its class, or in the definition around it.
@@ -195,11 +163,8 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
   // module, which it was compiled before.
   private def overriders(member: TermSymbol): List[TermSymbol] = {
     val name = member.name.toString
-    val ofModule = World.owners(member).exists {
-      case c: ClassSymbol => own(c)
-      case _              => false
-    }
-    (inModule.getOrElse(name, Nil) ++ (if (ofModule) Nil else inDependencies.getOrElse(name, Nil)))
+    (inModule.getOrElse(name, Nil) ++ (if (World.inside(member, own)) Nil
+                                       else inDependencies.getOrElse(name, Nil)))
       .filter(candidate => candidate != member && candidate.allOverriddenSymbols.contains(member))
   }
 
@@ -212,19 +177,26 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
     case _ => false
   }
 
-  final private class Walk(definition: DefDef) extends Traversers.TreeTraverser {
+  // One inline method's own definition: why an expansion of it is decided at the call site
+  // (`reason`), and the inline methods an expansion `brings` along (the ones it calls, and the
+  // inline overrides of the members it selects on a parameter or on `this`). `selected` keeps, for
+  // an override brought along, the member selected and what it is selected on. `soft` is a reason a
+  // fallback reads (a `summonInline`, a body that is one splice), and `summons` the types the body
+  // summons.
+  final private class Walk(method: TermSymbol) extends Traversers.TreeTraverser {
     var reason: Option[String] = None
     var soft: Option[Verdict] = None
-    var spliced = false
     val summons = mutable.ListBuffer.empty[Type]
     val brings = mutable.ListBuffer.empty[TermSymbol]
     val selected = mutable.Map.empty[TermSymbol, (TermSymbol, String)]
+    private var spliced = false
+    private val definition = method.tree.collect { case d: DefDef => d }
 
     // What an expansion may type more narrowly than declared: the method's own value parameters,
     // and those of a lambda in its body, which an expansion applied in place binds to its
     // arguments. A local method's parameters keep their declared types.
     private val parameters =
-      mutable.Set.empty[Symbol] ++= Shapes.parameters(definition).map(_.symbol)
+      mutable.Set.empty[Symbol] ++= definition.toList.flatMap(Shapes.parameters).map(_.symbol)
 
     private def stop(why: String): Unit = if (reason.isEmpty) reason = Some(why)
 
@@ -236,7 +208,8 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
     private def soften(why: String, fallback: String): Unit =
       if (soft.isEmpty) soft = Some(Verdict(why, Some(fallback)))
 
-    private def whole(splice: Splice): Boolean = definition.rhs.exists(unwrapped(_) eq splice)
+    private def whole(splice: Splice): Boolean =
+      definition.flatMap(_.rhs).exists(unwrapped(_) eq splice)
 
     // A body under the ascription and inlining wrappers the compiler adds.
     private def unwrapped(body: TermTree): TermTree = body match {
@@ -348,11 +321,8 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
     // The type parameters an expansion instantiates: the method's own, and those of the classes
     // around it, which the call site's prefix binds.
     private val typeParameters: Set[Symbol] =
-      (definition.paramLists.collect { case Right(types) => types.map(_.symbol) }.flatten ++
-        World
-          .owners(definition.symbol)
-          .collect { case c: ClassSymbol => c.typeParams }
-          .flatten).toSet
+      (definition.toList.flatMap(Shapes.typeParameters) ++
+        World.owners(method).collect { case c: ClassSymbol => c.typeParams }.flatten).toSet
 
     // Whether a receiver's type differs between expansions: it names one of those type
     // parameters or a parameter (its singleton, a member of its path), itself or through the
@@ -389,6 +359,16 @@ final private[compiled] class Inlines(own: Set[ClassSymbol], dependencies: => Li
     private def reified(tpe: Type, what: String): Unit =
       if (!fixed(tpe))
         stop(s"$what ${tpe.showBasic} at run time, which each expansion instantiates")
+
+    // The walk, after every field above is set. A default argument is written in the definition, and
+    // read with it; the compiler keeps it as a method beside this one.
+    definition match {
+      case Some(d) =>
+        traverse(d :: defaults(method))
+        if (method.isMacro && !spliced) stop("is a macro")
+      // An inline method of a class read without its trees: nothing says what it expands to.
+      case None => stop("has no body in the classes read")
+    }
 
   }
 

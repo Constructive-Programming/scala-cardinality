@@ -69,10 +69,7 @@ final private[compiled] class ClosedProgram(
 
   private val ownTops = own.toSet
 
-  private def ofModule(symbol: Symbol): Boolean = World.owners(symbol).exists {
-    case c: ClassSymbol => ownTops(c)
-    case _              => false
-  }
+  private def ofModule(symbol: Symbol): Boolean = World.inside(symbol, ownTops)
 
   private lazy val module = new Part(own, ownFiles)
   private lazy val listing = dependencies
@@ -175,7 +172,7 @@ final private[compiled] class ClosedProgram(
     */
   def finalClass(c: ClassSymbol): Boolean =
     c.openLevel == OpenLevel.Final || c.isModuleClass ||
-      (!c.isTrait && !c.isAbstractClass && subclasses(c) == Subclasses.Empty)
+      (!c.isAbstractClass && subclasses(c) == Subclasses.Empty)
 
   private val overridings = mutable.Map.empty[(ClassSymbol, TermOrTypeSymbol), Overriding]
 
@@ -331,12 +328,7 @@ private[compiled] object ClosedProgram {
       found: List[ClassSymbol],
       complete: Boolean,
       unnamed: List[Unnamed] = Nil
-  ) {
-
-    /** Whether a class of the program extends it. */
-    def any: Boolean = found.nonEmpty || unnamed.nonEmpty
-
-  }
+  )
 
   object Subclasses {
 

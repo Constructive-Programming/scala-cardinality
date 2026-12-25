@@ -88,22 +88,22 @@ private[compiled] object SelfTypes {
 
   // Whether a class may be both: neither is closed to the other, and no member is one of each.
   private def apart(c: ClassSymbol, s: ClassSymbol)(using Context): Boolean = {
-    def names(k: ClassSymbol) = declared(k).collect {
-      case m: TermSymbol if !World.isConstructor(m) => m.name.toString
-      case m: TypeMemberSymbol                      => m.name.toString
-    }.toSet
+    def names(k: ClassSymbol) = World
+      .members(k)
+      .collect {
+        case m: TermSymbol if !World.isConstructor(m) => m.name.toString
+        case m: TypeMemberSymbol                      => m.name.toString
+      }
+      .toSet
     (c.isTrait || s.isTrait) && !Receivers.split(s) && !Shapes.isFinal(s) &&
     names(c).intersect(names(s)).isEmpty
   }
 
-  private def declared(k: ClassSymbol)(using Context): List[Symbol] =
-    (k :: World.ancestors(k)).flatMap(_.declarations)
-
   private def members(k: ClassSymbol)(using Context): List[TermSymbol] =
-    declared(k).collect { case m: TermSymbol => m }
+    World.members(k).collect { case m: TermSymbol => m }
 
   // Whether a class has an abstract type member, which is each instance's own.
   private def typed(k: ClassSymbol)(using Context): Boolean =
-    (k :: World.ancestors(k)).exists(a => Shapes.abstractType(a.declarations))
+    Shapes.abstractType(World.members(k))
 
 }

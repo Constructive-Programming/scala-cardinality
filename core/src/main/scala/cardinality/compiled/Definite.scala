@@ -1,5 +1,6 @@
 package cardinality.compiled
 
+import scala.PartialFunction.condOpt
 import scala.util.Try
 
 import tastyquery.Contexts.*
@@ -21,7 +22,7 @@ private[compiled] object Definite {
     * evaluates. Such a member re-enters the measured one in a receiver that overrides nothing, so
     * no implementation uses it: it supplies nothing.
     *
-    * The positions (`strict`): the body's result, and a function literal it returns as a function
+    * The positions (`parts`): the body's result, and a function literal it returns as a function
     * (every use of a function-typed member applies it); a block's statements and result, a strict
     * `val`'s value; a call's function and its arguments (named or not) a parameter takes by value
     * (not by name, and not an inline method's, whose expansion may drop it); a selection's receiver
@@ -49,13 +50,36 @@ private[compiled] object Definite {
       value: Boolean
   )(using Context): Boolean = Evaluation(c, measured, value).evaluates(member, top = true)
 
-  /** Whether `holds` of what a block's statement always evaluates: a term, or a strict `val`'s
-    * value (a lazy one runs only where something reads it, a definition not at all).
+  /** What a block's statement always evaluates: a term, or a strict `val`'s value (a lazy one runs
+    * only where something reads it, a definition not at all).
     */
-  def statement(tree: Tree)(holds: TermTree => Boolean): Boolean = tree match {
-    case local: ValDef if local.symbol.kind != TermSymbolKind.LazyVal => local.rhs.exists(holds)
-    case term: TermTree                                               => holds(term)
-    case _                                                            => false
+  def statement(tree: Tree): Option[TermTree] = tree match {
+    case local: ValDef if local.symbol.kind != TermSymbolKind.LazyVal => local.rhs
+    case term: TermTree                                               => Some(term)
+    case _                                                            => None
+  }
+
+  /** The parts a term evaluates whenever it is evaluated, in order: a block's statements and
+    * result, a conditional's condition, a match's scrutinee, a call's function and the arguments it
+    * takes by value, a selection's receiver.
+    */
+  def parts(tree: Tree)(using Context): Iterator[TermTree] = tree match {
+    case Block(statements, last)    => statements.iterator.flatMap(statement) ++ Iterator(last)
+    case Apply(function, arguments) =>
+      Iterator(function) ++ arguments.iterator.zipWithIndex.collect {
+        case (argument, i) if byValue(function, i) => argument
+      }
+    case _ => wrapped(tree).iterator
+  }
+
+  // The one part of any other term, if it has one.
+  private def wrapped(tree: Tree): Option[TermTree] = condOpt(tree) {
+    case Typed(expression, _)  => expression
+    case If(condition, _, _)   => condition
+    case Match(scrutinee, _)   => scrutinee
+    case NamedArg(_, argument) => argument
+    case TypeApply(fun, _)     => fun
+    case Select(qualifier, _)  => qualifier
   }
 
   final private class Evaluation(c: ClassSymbol, measured: TermSymbol, value: Boolean)(using
@@ -74,19 +98,13 @@ private[compiled] object Definite {
     private def result(tree: Tree, top: Boolean): Boolean = tree match {
       case Block(List(literal: DefDef), Lambda(_, None)) if top =>
         literal.rhs.exists(result(_, top))
-      case Block(statements, last) => statements.exists(statement(_)(strict)) || result(last, top)
-      case Typed(expression, _)    => result(expression, top)
-      case _                       => strict(tree)
+      case Block(statements, last) =>
+        statements.flatMap(statement).exists(strict) || result(last, top)
+      case Typed(expression, _) => result(expression, top)
+      case _                    => strict(tree)
     }
 
-    private def strict(tree: Tree): Boolean = tree match {
-      case Block(statements, last) => statements.exists(statement(_)(strict)) || strict(last)
-      case Typed(expression, _)    => strict(expression)
-      case If(condition, _, _)     => strict(condition)
-      case Match(scrutinee, _)     => strict(scrutinee)
-      case NamedArg(_, argument)   => strict(argument)
-      case _                       => reenters(tree) || strictParts(tree)
-    }
+    private def strict(tree: Tree): Boolean = reenters(tree) || parts(tree).exists(strict)
 
     // Whether the tree itself is a call on the instance of a member that evaluates the measured one.
     private def reenters(tree: Tree): Boolean =
@@ -94,16 +112,6 @@ private[compiled] object Definite {
         m == measured && again(tree) ||
         m != measured && m.owner.isClass && evaluates(effective(m), top = false)
       }
-
-    private def strictParts(tree: Tree): Boolean = tree match {
-      case Apply(function, arguments) =>
-        strict(function) || arguments.zipWithIndex.exists { (argument, i) =>
-          byValue(function, i) && strict(argument)
-        }
-      case TypeApply(function, _) => strict(function)
-      case Select(qualifier, _)   => strict(qualifier)
-      case _                      => false
-    }
 
     // Whether a call of the measured member passes it its own parameters, in order: with any
     // other arguments it may return without calling itself again. A local one also captures the
@@ -171,9 +179,9 @@ private[compiled] object Definite {
 
   // Whether a call's function takes its argument at `i` by value: its type says so, and it is no
   // inline method and no `&&` or `||`, whose operand is evaluated on one value of the left one.
-  def byValue(function: Tree, i: Int)(using Context): Boolean =
+  private def byValue(function: Tree, i: Int)(using Context): Boolean =
     !called(Reentry.unapplied(function)._1).exists { m =>
-      m.isInline || m.owner.displayFullName == "scala.Boolean" && Set("&&", "||")(m.name.toString)
+      m.isInline || Set("&&", "||")(m.name.toString) && m.owner.displayFullName == "scala.Boolean"
     } && Try(function match {
       case term: TermTree =>
         term.tpe.widenTermRef match {

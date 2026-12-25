@@ -121,7 +121,10 @@ final case class Tiered[C](epsilon: C, power: C, omega: C, finite: C)(
   def +(other: Tiered[C])(using c: Coefficients[C]): Tiered[C] = {
     val degrees = List(this, other).filterNot(p => c.isZero(p.power)).map(_.powerDegree)
     Tiers
-      .of(coordinates.zip(other.coordinates).map(c.add), degrees.maxOption.getOrElse(Tiers.MinPower))
+      .of(
+        coordinates.zip(other.coordinates).map(c.add),
+        degrees.maxOption.getOrElse(Tiers.MinPower)
+      )
       .marked(this, other)
   }
 

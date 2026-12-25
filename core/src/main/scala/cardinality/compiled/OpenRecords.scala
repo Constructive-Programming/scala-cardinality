@@ -41,8 +41,7 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
       read: (Type, Symbol, Map[Symbol, Held]) => Either[String, Held]
   ): Either[String, Held] = {
     val bound: Map[Symbol, Held] = parts
-      .flatMap((_, c) => c :: World.ancestors(c))
-      .flatMap(_.declarations)
+      .flatMap((_, c) => World.members(c))
       .collect {
         case t: TypeMemberSymbol if fixed.contains(t.name.toString) => t -> fixed(t.name.toString)
       }
@@ -178,7 +177,7 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
     a.binders
       .zip(b.binders)
       .filter((p, q) => p.paramNames.sizeIs == q.paramNames.size)
-      .flatMap((p, q) => clauses(q.instantiate(p.paramRefs), Nil))
+      .flatMap((p, q) => clauses(q.instantiate(p.paramRefs))(_ => None))
       .fold(b)(_.copy(binders = b.binders))
 
   // A member's space: a value's type, or a method's result raised to its parameters.
@@ -240,14 +239,14 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
           c.tree.forall(t => Shapes.parameters(t.rhs.constr).exists(p => field(c, p.name).isEmpty)),
         "with constructor parameters"
       )
-      _ <- line
-        .flatMap(_.declarations)
+      _ <- World
+        .members(c)
         .collectFirst {
           case t: TypeMemberSymbol if abstractType(c, t) && !fixed(t.name.toString) => t.name
         }
         .map(name => s"open class with an abstract type member: ${c.name}.$name")
         .toLeft(())
-      seen = terms(line, c)
+      seen = terms(c)
       varying <- Traversals.sequence(seen.map(varies(c, _)))
       read <- Traversals.sequence(varying.flatten.map { m =>
         signature(c, m, c.thisType).map(Member(m, _))
@@ -274,15 +273,15 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
   // The term members of the class and its ancestors as the class sees them, each once, that
   // observe a value: no constructor, synthetic member, setter (a `var` is read as a `val`), `super`
   // accessor, object or member every value has.
-  private def terms(line: List[ClassSymbol], c: ClassSymbol): List[TermSymbol] =
-    line
-      .flatMap(_.declarations)
+  private def terms(c: ClassSymbol): List[TermSymbol] =
+    World
+      .members(c)
       .collect { case m: TermSymbol => Receivers.resolved(m, c) }
       .collect { case m: TermSymbol => m }
       .distinct
       .filter { m =>
-        !m.isPrivate && !m.isSynthetic && !World.isConstructor(m) && !m.isModuleVal &&
-        !Receivers.accessor(m) && !m.name.toString.endsWith("_=") && !World.restates(m)
+        !m.isPrivate && !World.isConstructor(m) && !m.isModuleVal && !Receivers.accessor(m) &&
+        Receivers.observes(m)
       }
 
   // A type member no alias in the class's line fixes.
@@ -301,15 +300,9 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
     else
       (m.typeAsSeenFrom(as) match {
         case value: Type    => Some(Signature(None, value))
-        case poly: PolyType => clauses(poly.resultType, Nil).map(_.copy(binders = Some(poly)))
-        case methodic       => clauses(methodic, Nil)
+        case poly: PolyType => clauses(poly.resultType)(_ => None).map(_.copy(binders = Some(poly)))
+        case methodic       => clauses(methodic)(_ => None)
       }).toRight(s"open class with a member of two type parameter clauses: $name")
-  }
-
-  private def clauses(tpe: TypeOrMethodic, read: List[Type]): Option[Signature] = tpe match {
-    case method: MethodType => clauses(method.resultType, read ++ method.paramTypes)
-    case _: PolyType        => None
-    case result: Type       => Some(Signature(Some(read), result))
   }
 
 }
@@ -335,6 +328,17 @@ private[compiled] object OpenRecords {
   /** A member that varies, as its class sees it. */
   final case class Member(symbol: TermSymbol, inside: Signature) {
     def name: String = symbol.name.toString
+  }
+
+  /** A method's parameters, all clauses in order after those `read`, and its result, a clause of
+    * type parameters read as `applied` says; none where it does not.
+    */
+  def clauses(tpe: TypeOrMethodic, read: List[Type] = Nil)(
+      applied: PolyType => Option[TypeOrMethodic]
+  ): Option[Signature] = tpe match {
+    case method: MethodType => clauses(method.resultType, read ++ method.paramTypes)(applied)
+    case poly: PolyType     => applied(poly).flatMap(clauses(_, read)(applied))
+    case result: Type       => Some(Signature(Some(read), result))
   }
 
 }
