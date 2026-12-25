@@ -3,8 +3,7 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
-import cardinality.capacity.Tiers.{Algebra, Tiered}
-import cardinality.capacity.{FinitePart, Kleene, Size}
+import cardinality.capacity.{Coefficients, FinitePart, Kleene, Tiered, Tiers}
 import cardinality.types.Graphs
 
 import Inhabitation.Count
@@ -28,11 +27,11 @@ final private[inhabitation] case class Rule(
   /** Its count in the algebra `read` takes a card to: exactly in `Card`'s own, or in the capacity
     * algebra, whose coefficients round instead of outgrowing a literal.
     */
-  def count[V <: Tiered[C], C](values: Int => V)(read: Card => V)(using a: Algebra[V, C]): V = {
-    val product = children.distinct.foldLeft(a.one) { (p, id) =>
-      a.times(p, a.pow(values(id), read(Card.exact(children.count(_ == id)))))
+  def count[C: Coefficients](values: Int => Tiered[C])(read: Card => Tiered[C]): Tiered[C] = {
+    val product = children.distinct.foldLeft(Tiers.one[C]) { (p, id) =>
+      p * values(id).pow(read(Card.exact(children.count(_ == id))))
     }
-    a.times(read(weight), a.pow(product, read(exponent)))
+    read(weight) * product.pow(read(exponent))
   }
 
 }
@@ -96,10 +95,10 @@ final private[inhabitation] class Live(
   private def throughCycle(root: Int, quotients: List[String]): Count =
     if (quotients.nonEmpty && !unbounded(root)) nested(quotients)(certain(root))
     else {
-      val read = Natural.attempt(unfolded[Card, Natural](root)(identity).map(Count.of)) match {
+      val read = Natural.attempt(unfolded[Natural](root)(identity).map(Count.of)) match {
         case Right(count) => Right(count)
         case Left(_)      =>
-          Natural.attempt(unfolded[Size, FinitePart](root)(_.size).map(Count.estimated))
+          Natural.attempt(unfolded[FinitePart](root)(Card.size).map(Count.estimated))
       }
       read match {
         case Left(reason) => Count.Unresolved(List(reason))
@@ -134,9 +133,9 @@ final private[inhabitation] class Live(
     case _                                   =>
       val sure =
         if (unmerged.cyclic(id))
-          unmerged.unfolded[Card, Natural](id)(identity).getOrElse(Card.zero)
+          unmerged.unfolded[Natural](id)(identity).getOrElse(Card.zero)
         else Live.count((unmerged, id, 0))
-      if (!sure.isFinite) sure
+      if (sure.hasInfinite) sure
       else if (unbounded(id)) Card.Omega
       else if (sure.isZero) Card.one
       else sure
@@ -151,16 +150,14 @@ final private[inhabitation] class Live(
 
   // The Kleene iteration of the goals the root reaches, each the sum of its rules' counts from
   // nothing; None when the budget ends before it settles.
-  private def unfolded[V <: Tiered[C], C](root: Int)(read: Card => V)(using
-      a: Algebra[V, C]
-  ): Option[V] = {
+  private def unfolded[C: Coefficients](root: Int)(read: Card => Tiered[C]): Option[Tiered[C]] = {
     val nodes = mutable.LinkedHashSet(root)
     walk(root, Step.Cycle, rules)(nodes ++= _.children)
     val successors = nodes.iterator.map(id => id -> rules(id).flatMap(_.children).toSet).toMap
     val reaches =
       nodes.iterator.map(id => id -> Graphs.reachable(successors, successors(id))).toMap
-    def value(values: Map[Int, V], id: Int) = values.getOrElse(id, a.zero)
-    val end = Kleene.iterate(new Kleene.Groups(nodes, reaches), Map.empty[Int, V])(
+    def value(values: Map[Int, Tiered[C]], id: Int) = values.getOrElse(id, Tiers.zero)
+    val end = Kleene.iterate(new Kleene.Groups(nodes, reaches), Map.empty[Int, Tiered[C]])(
       value,
       _ ++ _,
       (values, limited) =>
@@ -168,9 +165,8 @@ final private[inhabitation] class Live(
           .filterNot(limited)
           .map { id =>
             inspect("solver count")
-            id -> rules(id).foldLeft(a.zero)((sum, rule) =>
-              a.plus(sum, rule.count(value(values, _))(read))
-            )
+            id -> rules(id)
+              .foldLeft(Tiers.zero[C])((sum, rule) => sum + rule.count(value(values, _))(read))
           }
           .toMap
     )

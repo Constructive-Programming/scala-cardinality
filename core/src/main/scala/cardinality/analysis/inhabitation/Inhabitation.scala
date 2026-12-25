@@ -4,7 +4,7 @@ import scala.PartialFunction.cond
 
 import cardinality.analysis.Estimates
 import cardinality.analysis.resolution.TopTypes
-import cardinality.capacity.{FinitePart, Size, Tier, Tiers}
+import cardinality.capacity.{FinitePart, Size, Tier}
 import cardinality.types.Traversals
 import dev.constructive.eo.generics.prism
 import dev.constructive.eo.optics.{Getter, Plated}
@@ -260,7 +260,7 @@ object Inhabitation {
     def render: String = this match {
       case Finite(value)   => Natural.Lit(value).render
       case Symbolic(value) => value.render
-      case Infinite(card)  => Count.render(card)
+      case Infinite(card)  => card.render
       case Bounded(size)   => size.render
       case Unresolved(_)   => "?"
       case Estimate(c, _)  => "~" + c.render
@@ -269,7 +269,7 @@ object Inhabitation {
     /** At most this count, each number in it short (`Natural.leading`). */
     private[inhabitation] def leading: Count = this match {
       case Symbolic(value)      => Count.of(Card.Exact(Natural.leading(value)))
-      case Infinite(card)       => Infinite(card.leading)
+      case Infinite(card)       => Infinite(Card.leading(card))
       case Estimate(c, reasons) => Estimate(c.leading, reasons)
       case other                => other
     }
@@ -335,17 +335,6 @@ object Inhabitation {
       case infinite                       => Infinite(infinite)
     }
 
-    /** `a·ε₀ + b·ωⁿ + c·ω + n`: zero terms drop out, a unit coefficient too, and a symbolic one
-      * prints in parentheses before its tier.
-      */
-    def render(card: Card): String =
-      card.terms(if (card.finite == Natural.Zero) "" else card.finite.render)(term)
-
-    private def term(coefficient: Natural, tier: String): String = coefficient match {
-      case Natural.Lit(n) => Tiers.term(n, tier)
-      case symbolic       => s"(${symbolic.render})·$tier"
-    }
-
     /** The count a constructor admits: the product of its positions' value spaces. Exact spaces
       * multiply exactly with the shape model's count of the remaining positions; the positions only
       * the estimate read multiply as the size algebra multiplies spaces — `2 × ω = ω`, a tier
@@ -382,13 +371,12 @@ object Inhabitation {
     // An exact space as the size algebra multiplies it by the estimated ones. Estimate: beside an
     // infinite one, a coefficient past the literal width is read as one, a lower bound.
     private def sized(card: Card, estimated: List[Size]): Option[Size] =
-      card.literalTiers.orElse(
-        if (estimated.exists(_.hasInfinite))
-          Estimates.fallback(
-            s"${Estimates.Lower}, a coefficient too wide for the size algebra read as one"
-          )(card.floor)
-        else None
-      )
+      if (Card.literal(card)) Some(Card.size(card))
+      else if (estimated.exists(_.hasInfinite))
+        Estimates.fallback(
+          s"${Estimates.Lower}, a coefficient too wide for the size algebra read as one"
+        )(Card.floor(card))
+      else None
 
     // The solver answers with an exact count, ω or a reason, never with an estimate's bound.
     private def cardOf(count: Count): Card = count match {

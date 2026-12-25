@@ -4,7 +4,7 @@ import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.analysis.inhabitation.Natural
 import cardinality.analysis.inhabitation.NaturalSyntax.pow
-import cardinality.capacity.{Definition, FinitePart, Size}
+import cardinality.capacity.{Definition, FinitePart, Size, Tiers}
 import org.specs2.Specification
 
 /** The estimates that replace a refusal (docs/plans/estimates.md): one fixture per fallback, read
@@ -168,7 +168,7 @@ class EstimatesSpec extends Specification {
       estimate(Count.Finite(6), "an upper bound, a sum read as the product of its alternatives: e"))
       .and(
         rows("e.S.<init>") === estimate(
-          Count.Bounded(Size.of(Vector(0, 6, 0, 0).map(FinitePart.exact(_)))),
+          Count.Bounded(Tiers.of(Vector(0, 6, 0, 0).map(FinitePart.exact(_)))),
           "an upper bound, a sum read as the product of its alternatives: e"
         )
       )

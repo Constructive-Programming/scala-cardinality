@@ -33,17 +33,12 @@ object Entry {
       compiled.toScala.map(own =>
         CompiledClasses(own.getKey.asScala.toSeq, own.getValue.asScala.toSeq)
       )
-    val (rendered, errors) =
-      if (names.isEmpty) {
-        val found = Report.of(paths, classes)
-        (found.render, found.errors.size)
-      } else {
-        val found = Report.query(paths, names.asScala.toSet, classes)
-        (found.render, found.report.errors.size)
-      }
+    val all = names.isEmpty
+    val found =
+      if (all) Report.of(paths, classes) else Report.query(paths, names.asScala.toSet, classes)
     Option(out.toAbsolutePath.getParent).foreach(Files.createDirectories(_))
-    val _ = Files.writeString(out, rendered)
-    errors
+    val _ = Files.writeString(out, if (all) found.render else found.renderSelected)
+    found.errors.size
   }
 
 }

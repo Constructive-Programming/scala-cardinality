@@ -387,7 +387,7 @@ private[compiled] object Constructors {
       case Right(space) if size.exists(!comparable(shape, _)) =>
         Unresolved(size.toList.map(Spaces.disagreement(name, space, _)))
       // An infinite space takes the estimate's tier, unless the two sides read it differently.
-      case Right(space) if !space.isFinite =>
+      case Right(space) if space.hasInfinite =>
         Estimated(size.filterNot(_ => Spaces.divergent(shape)).getOrElse(Spaces.estimate(shape)))
       case Right(space) => Exact(space)
     }

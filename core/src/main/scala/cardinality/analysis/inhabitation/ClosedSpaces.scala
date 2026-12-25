@@ -1,7 +1,7 @@
 package cardinality.analysis.inhabitation
 
 import cardinality.analysis.resolution.{LiteralTypes, TopTypes}
-import cardinality.capacity.{EffectiveOmega, FinitePart, Size, Tier, Tiers}
+import cardinality.capacity.{Coefficients, EffectiveOmega, FinitePart, Size, Tier, Tiered, Tiers}
 
 import Inhabitation.Shape
 import Shape.*
@@ -13,8 +13,8 @@ import Shape.*
   * `1 => B` carries what `Unit => B` does), and a union of literals the sum of its constants.
   * Products multiply, sums add, a function space is its codomain raised to its domain, a sequence
   * is ω (1 if its element is empty). Infinite operands follow `Card`'s four tiers, nothing rounded:
-  * a finite base over an infinite exponent takes the exponent's tier (`Tiers.overInfinite`: `2^ω`
-  * is ω, `2^(ω + ω)` is ωⁿ), and an infinite base over an infinite exponent is ε₀ (`ω → ω`).
+  * a finite base over an infinite exponent takes the exponent's tier (`Tiered.pow`: `2^ω` is ω,
+  * `2^(ω + ω)` is ωⁿ), and an infinite base over an infinite exponent is ε₀ (`ω → ω`).
   */
 private[cardinality] object ClosedSpaces {
 
@@ -79,25 +79,28 @@ private[cardinality] object ClosedSpaces {
   // codomain raised to its domain, a sequence is ω unless its element is empty — and differ only in
   // algebra and in how a ground leaf enters it; the constructor reading compares them, so they must
   // not drift apart.
-  private def reading[V <: Tiers.Tiered[C], C](algebra: Tiers.Algebra[V, C])(ground: Card => V) =
-    Shape.cata[V] { (node, kids) =>
-      import algebra.{coefficients, one, zero}
-      def product(factors: Iterable[V]) = factors.foldLeft(one)(algebra.times)
+  private def reading[C: Coefficients](ground: Card => Tiered[C]) =
+    Shape.cata[Tiered[C]] { (node, kids) =>
+      def one = Tiers.one[C]
+      def product(factors: Iterable[Tiered[C]]) = factors.foldLeft(one)(_ * _)
       node match {
         case Ground(_, size)                                 => ground(size)
         case Singleton(id, None) if LiteralTypes.literal(id) => one
         case Product(_)                                      => product(kids)
-        case Sum(_)                                          => kids.foldLeft(zero)(algebra.plus)
-        case Function(_, _) => algebra.pow(kids.last, product(kids.init))
-        case Repeated(_)    => if (kids.head.isZero) one else algebra.unit(Tier.Omega)
-        case open           => unclosed(open)
+        case Sum(_)                                          => kids.foldLeft(Tiers.zero[C])(_ + _)
+        case Function(_, _)                                  => kids.last.pow(product(kids.init))
+        case Repeated(_) => if (kids.head.isZero) one else Tiers.unit(Tier.Omega)
+        case open        => unclosed(open)
       }
     }
 
-  private val exact = reading(Card)(identity)
+  private val exact = reading[Natural](identity)
 
   // A ground size is a word-sized literal or ω.
-  private val tiers = reading(Size)(_.literalSize.getOrElse(EffectiveOmega))
+  private val tiers = reading[FinitePart] {
+    case Card.Exact(Natural.Lit(value)) => Tiers.finite(FinitePart.exact(value))
+    case _                              => EffectiveOmega
+  }
 
   /** Whether a stored-size estimate of a position agrees with its finite value space: the size
     * algebra reads the method side's type as the estimate reads its own, the same count up to 127,

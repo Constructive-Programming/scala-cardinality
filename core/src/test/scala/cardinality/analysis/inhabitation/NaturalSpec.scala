@@ -2,6 +2,7 @@ package cardinality.analysis.inhabitation
 
 import scala.util.Random
 
+import cardinality.capacity.Tiered
 import org.specs2.mutable.Specification
 
 class NaturalSpec extends Specification {
@@ -144,16 +145,16 @@ class NaturalSpec extends Specification {
       val two = Card.exact(2)
       ((Omega * zero) === zero)
         .and((zero * Omega) === zero)
-        .and((Omega * many) === Card(Natural.Zero, Natural.Zero, Natural(5), Natural.Zero)())
-        .and((many + Omega) === Card(Natural.Zero, Natural.Zero, Natural.One, Natural(5))())
+        .and((Omega * many) === Tiered(Natural.Zero, Natural.Zero, Natural(5), Natural.Zero)())
+        .and((many + Omega) === Tiered(Natural.Zero, Natural.Zero, Natural.One, Natural(5))())
         .and(((Omega * two) * (Omega * Card.exact(3))) === Power * Card.exact(6))
-        .and(((Omega + one) ^ two) === Power + Omega * two + one)
-        .and((zero ^ Omega) === zero)
-        .and((one ^ Omega) === one)
-        .and((Omega ^ zero) === one)
-        .and((Omega ^ many) === Power)
-        .and((Omega ^ Omega) === Epsilon)
-        .and((many ^ two) === Card.exact(25))
+        .and((Omega + one).pow(two) === Power + Omega * two + one)
+        .and(zero.pow(Omega) === zero)
+        .and(one.pow(Omega) === one)
+        .and(Omega.pow(zero) === one)
+        .and(Omega.pow(many) === Power)
+        .and(Omega.pow(Omega) === Epsilon)
+        .and(many.pow(two) === Card.exact(25))
     }
 
     "raise a finite base over an infinite exponent by its omega coefficient" in {
@@ -161,11 +162,11 @@ class NaturalSpec extends Specification {
       val many = Card.exact(5)
       val two = Card.exact(2)
       // b^(cω + n) = ω^c · b^n: b^ω = ω, b^(ω + 2) = b²·ω, b^(2ω) = ω², and b^(ω²) the ε₀ tier.
-      ((many ^ Omega) === Omega)
-        .and((many ^ (Omega + two)) === Omega * Card.exact(25))
-        .and((many ^ (Omega * two)) === Power)
-        .and((two ^ (Omega * two)) === (two ^ Omega) * (two ^ Omega))
-        .and((many ^ Power) === Epsilon)
+      (many.pow(Omega) === Omega)
+        .and(many.pow(Omega + two) === Omega * Card.exact(25))
+        .and(many.pow(Omega * two) === Power)
+        .and(two.pow(Omega * two) === two.pow(Omega) * two.pow(Omega))
+        .and(many.pow(Power) === Epsilon)
     }
   }
 

@@ -1,6 +1,7 @@
 package cardinality
 
-import cardinality.CardinalityTool.Classes
+import cardinality.CardinalityTool.nio
+import cardinality.loader.Calculator.Classes
 import sbt.*
 import sbt.Keys.*
 
@@ -31,7 +32,7 @@ object CardinalityPlugin extends AutoPlugin {
     // dependencies.
     cardinalityReportOf := {
       val sources = CardinalityTool.paths.parsed.map(file)
-      run.value.report(sources, Classes(Some(Nil), cardinalityDependencyClasspath.value))
+      run.value.report(sources, Classes(Some(Nil), nio(cardinalityDependencyClasspath.value)))
     },
     cardinalityReportSelected :=
       run.value.selected(CardinalityTool.names.parsed, (Compile / sources).value, compiled.value)
@@ -43,10 +44,10 @@ object CardinalityPlugin extends AutoPlugin {
   // `exportedProducts` compiles first, so the classes match the sources the report reads. Sources
   // that do not compile hand no classes, and the report refuses every one of them.
   private val compiled = Def.task {
-    val classpath = cardinalityDependencyClasspath.value
+    val classpath = nio(cardinalityDependencyClasspath.value)
     val log = streams.value.log
     (Compile / exportedProducts).result.value match {
-      case Value(products) => Classes(Some(products.files), classpath)
+      case Value(products) => Classes(Some(nio(products.files)), classpath)
       case Inc(_)          =>
         log.warn("sources do not compile: the report reads none of them")
         Classes(None, classpath)

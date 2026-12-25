@@ -59,6 +59,13 @@ final case class Report(
     path => locations.getOrElse(path, shared(path))
   }
 
+  /** A selected report's text (`Report.query`): its method rows alone. */
+  def renderSelected: String =
+    (List("Selected implementation analysis (no stored-value estimates)") ++
+      Report.methods(models, located) ++
+      errors.map(Report.failed(_, located)) ++
+      Report.warned(warnings)).mkString("\n")
+
   // The method and constructor rows, ordered by file so a reader can walk the sources.
   private def models: List[(Report.Source, Report.Entry)] =
     sources
@@ -69,25 +76,14 @@ final case class Report(
 
 object Report {
 
-  final case class QueryResult(report: Report) {
-
-    def render: String =
-      (List("Selected implementation analysis (no stored-value estimates)") ++
-        Report.methods(report.models, report.located) ++
-        report.errors.map(Report.failed(_, report.located)) ++
-        Report.warned(report.warnings)).mkString("\n")
-
-  }
-
   /** A selected report: the method rows of `targets`' report whose qualified name is one of
-    * `targetNames` (all of them when none is given), without the stored-value estimates. `classes`
-    * is read as `of` reads it.
+    * `targetNames`, without the stored-value estimates. `classes` is read as `of` reads it.
     */
   def query(
       targets: Seq[Path],
       targetNames: Set[String],
       classes: Option[CompiledClasses]
-  ): QueryResult = {
+  ): Report = {
     val report =
       try of(targets, classes)
       catch {
@@ -95,20 +91,17 @@ object Report {
         case scala.util.control.NonFatal(error) =>
           Report(Nil, List(Error("", s"query acquisition failed: ${error.getClass.getSimpleName}")))
       }
-    def chosen(entry: Entry) =
-      targetNames.isEmpty || targetNames(entry.name)
     // A name is not found only where every source was read: a refused source may hold it.
     val missing = targetNames -- report.methods.map(_.name)
     val notFound =
       Option.when(missing.nonEmpty && report.errors.isEmpty)(
         Error("", s"selected targets not found: ${missing.toList.sorted.mkString(", ")}")
       )
-    QueryResult(
-      report.copy(
-        sources =
-          report.sources.map(source => Source(source.path, Nil, source.methods.filter(chosen))),
-        errors = report.errors ++ notFound
-      )
+    report.copy(
+      sources = report.sources.map(source =>
+        Source(source.path, Nil, source.methods.filter(row => targetNames(row.name)))
+      ),
+      errors = report.errors ++ notFound
     )
   }
 

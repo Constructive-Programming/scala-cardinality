@@ -1,10 +1,11 @@
 package cardinality.analysis.inhabitation
 
+import scala.PartialFunction.condOpt
 import scala.annotation.tailrec
 import scala.math.Ordering.Implicits.seqOrdering
 import scala.util.DynamicVariable
 
-import cardinality.capacity.Tiers
+import cardinality.capacity.{Coefficients, Tiered}
 
 /** An exact natural number, kept symbolic once it outgrows a literal.
   *
@@ -13,7 +14,7 @@ import cardinality.capacity.Tiers
   * sum of monomials, each an odd-or-unabsorbable literal coefficient times powers of distinct bases
   * (2, other literal roots, or symbolic sums). Every symbolic node is at least 2 — sums and
   * products of positives and powers of bases ≥ 2 never fall below — so zero and one are exactly
-  * `Lit(0)` and `Lit(1)`, which is what the solver's tests for zero and one (`Card.^`'s fixed
+  * `Lit(0)` and `Lit(1)`, which is what the solver's tests for zero and one (`Tiered.pow`'s fixed
   * points, an empty or one-valued goal) need.
   *
   * The form is canonical for the values the solver builds: literal bases are reduced to their
@@ -70,11 +71,20 @@ object Natural {
   val Zero: Natural = Lit(0)
   val One: Natural = Lit(1)
 
-  given Tiers.Coefficients[Natural] with {
+  given Coefficients[Natural] with {
     def zero: Natural = Zero
     def one: Natural = One
     def add(a: Natural, b: Natural): Natural = a + b
     def mul(a: Natural, b: Natural): Natural = a * b
+    def pow(base: Natural, exponent: Natural): Option[Natural] = Some(base ^ exponent)
+    def literal(a: Natural): Option[BigInt] = condOpt(a) { case Lit(value) => value }
+
+    // A symbolic exponent is wider than any literal, so its powers are past the budget.
+    def bounded(base: Tiered[Natural], exponent: Natural): Tiered[Natural] =
+      throw new Exceeded(Breach.Literal)
+
+    def render(a: Natural): String = Natural.render(a)
+    def term(a: Natural, tier: String): String = s"(${Natural.render(a)})·$tier"
   }
 
   def apply(value: BigInt): Natural = {

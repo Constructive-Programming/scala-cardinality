@@ -1,5 +1,6 @@
 package cardinality
 
+import cardinality.loader.Calculator.Classes
 import cardinality.loader.{Calculator, Skill}
 import java.nio.file.Path as NioPath
 import lmcoursier.{CoursierConfiguration, CoursierDependencyResolution}
@@ -47,11 +48,6 @@ private[cardinality] object CardinalityTool {
       )
       .fold(warning => throw warning.resolveException, _.toSeq)
 
-  /** The classes a report reads: the sources' compiled `output` (`None` when they did not compile,
-    * and every source is refused), and the dependency `classpath` its types refer to.
-    */
-  final case class Classes(output: Option[Seq[File]], classpath: Seq[File])
-
   /** A report task's calculator, the file it writes the report to, and its log. */
   final case class Run(calculator: Calculator, output: File, log: Logger) {
 
@@ -71,7 +67,7 @@ private[cardinality] object CardinalityTool {
       val errors = calculator.report(
         nio(sources),
         names,
-        Calculator.Classes(classes.output.map(nio), nio(classes.classpath)),
+        classes,
         output.toPath
       )
       log.info(IO.read(output))
@@ -98,6 +94,6 @@ private[cardinality] object CardinalityTool {
     output
   }
 
-  private def nio(files: Seq[File]): Seq[NioPath] = files.map(_.getAbsoluteFile.toPath)
+  private[cardinality] def nio(files: Seq[File]): Seq[NioPath] = files.map(_.getAbsoluteFile.toPath)
 
 }

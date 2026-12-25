@@ -16,29 +16,6 @@ private[cardinality] object ExistentialInputs {
   val callableBoundary =
     "existential callable result elimination requires scoped witness-generation analysis"
 
-  final private case class RewriteEnv(
-      replacements: Map[String, Shape],
-      inserted: Set[String],
-      freshName: () => String
-  )
-
-  private val mappedAtoms =
-    Shape.cata[(RewriteEnv, Map[String, String]) => Shape] { (node, kids) => (env, bound) =>
-      node match {
-        case atom @ Atom(id) =>
-          bound.get(id).map(Atom(_)).getOrElse(env.replacements.getOrElse(id, atom))
-        case Existential(witnesses, _) =>
-          val renamings =
-            witnesses.map(id => id -> (if (env.inserted(id)) env.freshName() else id))
-          Existential(renamings.map(_._2), kids.head(env, bound ++ renamings))
-        // A member's binders are unique to it, so they are bound without renaming.
-        case Poly(binders, _) =>
-          Poly(binders, kids.head(env, bound ++ binders.map(b => b.id -> b.id)))
-        case _ =>
-          Shape.rebuild(node, kids)(_(env, bound))
-      }
-    }
-
   /** Capture-avoiding rewriting of free atoms. Renaming is deterministic and scoped. */
   def mapAtoms(shape: Shape)(rewrite: Atom => Shape): Shape = {
     val replacements = shape.free.map(id => id -> rewrite(Atom(id))).toMap
@@ -53,7 +30,21 @@ private[cardinality] object ExistentialInputs {
       reserved += name
       name
     }
-    mappedAtoms.get(shape)(RewriteEnv(replacements, inserted, () => freshName()), Map.empty)
+    Shape
+      .cata[Map[String, String] => Shape] { (node, kids) => bound =>
+        node match {
+          case atom @ Atom(id) =>
+            bound.get(id).map(Atom(_)).getOrElse(replacements.getOrElse(id, atom))
+          case Existential(witnesses, _) =>
+            val renamings = witnesses.map(id => id -> (if (inserted(id)) freshName() else id))
+            Existential(renamings.map(_._2), kids.head(bound ++ renamings))
+          // A member's binders are unique to it, so they are bound without renaming.
+          case Poly(binders, _) =>
+            Poly(binders, kids.head(bound ++ binders.map(b => b.id -> b.id)))
+          case _ => Shape.rebuild(node, kids)(_(bound))
+        }
+      }
+      .get(shape)(Map.empty)
   }
 
 }

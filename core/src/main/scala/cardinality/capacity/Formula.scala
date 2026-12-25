@@ -82,7 +82,7 @@ object Formula {
       .toList
       .map((part, copies) =>
         if (copies.size == 1) part
-        else times(part, Lit(Size.finite(FinitePart.Exact(BigInt(copies.size)))))
+        else times(part, Lit(Tiers.finite(FinitePart.Exact(BigInt(copies.size)))))
       )
       .sortBy(_.render)
 

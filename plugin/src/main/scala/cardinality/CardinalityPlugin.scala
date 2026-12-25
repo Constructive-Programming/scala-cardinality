@@ -1,6 +1,6 @@
 package cardinality
 
-import cardinality.CardinalityTool.Classes
+import cardinality.loader.Calculator.Classes
 import sbt.*
 import sbt.Keys.*
 import sbt.util.CacheImplicits.given
@@ -26,7 +26,7 @@ object CardinalityPlugin extends AutoPlugin {
 
   override def projectSettings: Seq[Setting[?]] = CardinalityTool.defaults(autoImport) ++ Seq(
     // The project's own Compile dependencies, never `fullClasspath`: dependency paths stay explicit.
-    // Kept as sbt 2's content-addressed refs; `dependencies` converts them to files.
+    // Kept as sbt 2's content-addressed refs; `dependencies` converts them to paths.
     cardinalityDependencyClasspath := (Compile / dependencyClasspath).value.map(_.data),
     // `Def.uncached`: seeding must re-check the target file every run, never be served stale.
     cardinalitySeedSkill := Def.uncached {
@@ -59,7 +59,7 @@ object CardinalityPlugin extends AutoPlugin {
   // sbt 2 hands out content-addressed jars, so each entry goes through the file converter.
   private val dependencies = Def.task {
     val converter = fileConverter.value
-    cardinalityDependencyClasspath.value.map(ref => converter.toPath(ref).toFile)
+    cardinalityDependencyClasspath.value.map(ref => converter.toPath(ref))
   }
 
   // The project's compiled classes and the jars their types refer to, which the report reads.
@@ -71,7 +71,7 @@ object CardinalityPlugin extends AutoPlugin {
     val log = streams.value.log
     (Compile / exportedProducts).result.value.toEither match {
       case Right(products) =>
-        Classes(Some(products.map(entry => converter.toPath(entry.data).toFile)), classpath)
+        Classes(Some(products.map(entry => converter.toPath(entry.data))), classpath)
       case Left(_) =>
         log.warn("sources do not compile: the report reads none of them")
         Classes(None, classpath)

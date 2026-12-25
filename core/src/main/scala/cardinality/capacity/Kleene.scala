@@ -2,8 +2,6 @@ package cardinality.capacity
 
 import scala.annotation.tailrec
 
-import Tiers.{Algebra, Tiered}
-
 /** The limit of a Kleene iteration that does not settle (omega-polynomials.md, "Decided rules"):
   * each counting algebra iterates its own system and hands every round's growth here.
   *
@@ -57,14 +55,11 @@ private[cardinality] object Kleene {
     * cycle may grow every other round: a track is kept between, and restarts only while an input
     * from outside the group moves (`moving`: grown this round or the last).
     */
-  def round[K, V <: Tiered[C], C](
+  def round[K, C: Coefficients](
       groups: Groups[K],
-      lap: Lap[K, V],
-      tracks: Map[Set[K], Track[K, V]]
-  )(using
-      algebra: Algebra[V, C]
-  ): (Map[Set[K], Track[K, V]], Map[K, V]) = {
-    import algebra.coefficients
+      lap: Lap[K, Tiered[C]],
+      tracks: Map[Set[K], Track[K, Tiered[C]]]
+  ): (Map[Set[K], Track[K, Tiered[C]]], Map[K, Tiered[C]]) = {
     import lap.{after, before, grown}
     val moving = grown ++ lap.grewLastRound
     // The members of a cycle reach the same names.
@@ -89,9 +84,9 @@ private[cardinality] object Kleene {
       .toMap
     val limits = updated.toList.flatMap { (g, t) =>
       val window = 2 * (g.size + 1)
-      def moved(from: Map[K, V]) = g.filter(n => from(n) != after(n))
+      def moved(from: Map[K, Tiered[C]]) = g.filter(n => from(n) != after(n))
       if (t.rises > window)
-        moved(t.origin).map(n => n -> algebra.keep(after(n), algebra.unit(Tier.Epsilon)))
+        moved(t.origin).map(n => n -> Tiers.unit[C](Tier.Epsilon).marked(after(n)))
       else if (t.steady >= window) moved(t.start).map(n => n -> limit(t.start(n), after(n)))
       else Nil
     }.toMap
@@ -106,20 +101,19 @@ private[cardinality] object Kleene {
   /** The iteration of a system from `start`, each cycle's limit read from its iterates and kept:
     * `evaluate` gives each name but those with a limit its next value in a state.
     */
-  def iterate[K, V <: Tiered[C], C, S](groups: Groups[K], start: S)(
-      value: (S, K) => V,
-      update: (S, Map[K, V]) => S,
-      evaluate: (S, Set[K]) => Map[K, V]
-  )(using algebra: Algebra[V, C]): End[K, V, S] = {
-    import algebra.coefficients
+  def iterate[K, C: Coefficients, S](groups: Groups[K], start: S)(
+      value: (S, K) => Tiered[C],
+      update: (S, Map[K, Tiered[C]]) => S,
+      evaluate: (S, Set[K]) => Map[K, Tiered[C]]
+  ): End[K, Tiered[C], S] = {
     @tailrec
     def step(
         state: S,
         grewLastRound: Set[K],
-        tracks: Map[Set[K], Track[K, V]],
+        tracks: Map[Set[K], Track[K, Tiered[C]]],
         limited: Set[K],
         budget: Int
-    ): End[K, V, S] = {
+    ): End[K, Tiered[C], S] = {
       val evaluated = evaluate(state, limited)
       val before = value(state, _: K)
       val grown = evaluated.keySet.filter { name =>
@@ -141,23 +135,21 @@ private[cardinality] object Kleene {
     * under that tier goes (`2ω + n` to `3ω`). At `ωⁿ` and ε₀ the tier is its own limit, normalized
     * to one unit (policy B), an `ωⁿ` one degree higher.
     */
-  def limit[V <: Tiered[C], C](before: V, after: V)(using algebra: Algebra[V, C]): V = {
-    val c = algebra.coefficients
+  def limit[C](before: Tiered[C], after: Tiered[C])(using c: Coefficients[C]): Tiered[C] = {
     val (was, now) = (before.coordinates, after.coordinates)
     val growing =
       Tier.falling.find(i => i.of(was) != i.of(now)).getOrElse(Tier.Power)
     val target = Tiers.above(growing)
     val coefficient = if (target == growing) c.one else c.add(target.of(now), c.one)
-    algebra.keep(
-      after,
-      algebra.of(
+    Tiers
+      .of(
         Tier.rising.map(i =>
           if (i.ordinal > target.ordinal) i.of(now) else if (i == target) coefficient else c.zero
         ),
         if (growing == Tier.Power) Tiers.saturated(BigInt(after.powerDegree) + 1)
         else after.powerDegree
       )
-    )
+      .marked(after)
   }
 
 }

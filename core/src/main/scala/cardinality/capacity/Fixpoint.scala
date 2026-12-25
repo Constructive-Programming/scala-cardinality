@@ -348,7 +348,7 @@ private[cardinality] object Fixpoint {
       group.toList
         .map { name =>
           ctx.parents.get(name) match {
-            case Some(children) => Size.finite(FinitePart.exact(children.count(group)))
+            case Some(children) => Tiers.finite(FinitePart.exact(children.count(group)))
             case None           =>
               ctx
                 .arms(name)
