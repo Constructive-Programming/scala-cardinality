@@ -1,7 +1,6 @@
 package cardinality.capacity
 
 import cardinality.Pending
-import cardinality.analysis.inhabitation.Inhabitation.Count
 import org.specs2.Specification
 
 // A throwable on the stored side (register D26): a JDK class outside the closed world (register
@@ -68,12 +67,8 @@ class ThrowableSlotsSpec extends Specification with cardinality.Tables {
         "final class Chain(e: Throwable, next: Option[Chain])")
     )
     (constructor("a.K1.<init>", files*).render === "ω")
-      // A recursive position the method side refuses stays refused, with its own reason: the
-      // estimate's size stands for it only where it gave no reason, and the open one is not shown.
-      .and(constructor("a.Chain.<init>", files*) must beLike {
-        case Count.Unresolved(reasons) =>
-          reasons must contain(beMatching("recursive type not read: .*"))
-      })
+      // A chain is a list of throwables, ε₀: ω·(1 + ε₀).
+      .and(constructor("a.Chain.<init>", files*).render === "ε₀ + ω")
       .and(constructor("f.FailureException.<init>", files*).render === "ω + ≤2^32")
       .and(constructor("a.K7.<init>", files*).render === "2ω")
   }

@@ -38,11 +38,13 @@ The rules below follow Alex Knvl's
 - A recursive type is a least fixed point:
   $\forall a.\, (a \to a) \to a \to a \sim \mu x.\, 1 + x \sim \aleph_0$, and
   only when a starting inhabitant exists: $\forall a.\, (a \to a) \to a \sim 0$,
-  $\forall a.\, (a, a) \to a \sim 2$.
+  $\forall a.\, (a, a) \to a \sim 2$. Declared data over no type parameter is its fixed point as a
+  value space: $\mathit{Nat} = \mu x.\, 1 + x \sim \omega$, so $\mathit{Nat} \to \mathit{Bool} \sim 2^\omega = \omega$
+  (register D51).
 - Method counts are not capped at $\omega$. They use the four tiers of the stored side,
   $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$ with exact coefficients:
-  $(\mathit{Nat}, \mathit{Nat}) \to (\mathit{Nat}, \mathit{Nat})$ counts $\omega^n$. A recursion settles at its Kleene sup
-  with its degree tracked ([counting data](counting-data.md) §8); one whose coefficients
+  $1 \to (\mathit{Nat}, \mathit{Nat})$ counts $\omega^n$ and
+  $\mathit{Nat} \to \mathit{Nat}$ counts $\varepsilon_0$. A recursion settles at its Kleene sup with its degree tracked ([counting data](counting-data.md) §8); one whose coefficients
   outgrow the exact budget is read in the stored side's capacity arithmetic and reported
   as a bound. A cycle reached through a rule that carries a reason is `?`.
 - Negation: $x \to 0$ has at most one inhabitant, and $\mathit{Set}\ a$ is a predicate $a \to \mathit{Bool}$, so

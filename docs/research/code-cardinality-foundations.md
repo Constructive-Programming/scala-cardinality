@@ -2604,3 +2604,29 @@ fixed parameter, and a callable already called that the proof changes, unless it
 
 *Evidence.* `PinnedSlotsSpec`, `StoredValueSoundnessSpec` (`|W[Boolean]|` is 0 for `IntW extends
 W[Int]`, `|E[Boolean]|` 2 without `Y extends E[Int]`). No row of the corpora has such a case.
+
+## D51. Recursive data over no type parameter is one value space
+
+**Decision** (method side; a consequence of v1.md §2, the closed-value rule). `enum Nat { case Z; case
+S(n: Nat) }` is a value space, the least fixed point of its declaration, as the stored side reads it.
+A goal of it is one of its values and an input of it one branch raised to them.
+
+**Derivation.** A value of such a type holds closed values alone, so code that has one has nothing it
+could not build without it: it can only choose by it. What it can choose by is which value it is,
+and a pure total function may answer each value differently. The number of values is the least
+solution of the equations its declarations state (`Nat = 1 + Nat`, ω; `Str = 1 + ω·Str`, ε₀; `Rose`,
+lists of itself, 1, ω, ε₀), since each value is built in finitely many steps. An equation is the
+class read from the site as any class is, so a field nothing there reads is one value (rule B):
+`Sec(private val s: String, val next: Option[Sec])` is its length, ω, and not ε₀. Two types of one
+number of values are two types: `Tree[Boolean]` and `Tree[Two]` have an equation each, by the types
+written.
+
+**Boundary.** `recursive type not read` stays for a class over a type parameter, whose values hold
+supplied ones; for a cycle through a by-name or function type or an open template's member, which a
+value may tie lazily, so that its space is a greatest fixed point; for one through a set, a map or a
+function's domain; for data that holds a top type, which counts by its place; for a system with an
+empty class, since a field nothing reads is taken as one value; and past 1000 classes.
+
+*Evidence.* `RecursiveDataSpec`, `ReceiversSpec` (`Rose`, `Thorn`, `Bush`), `ThrowableSlotsSpec`
+(`Chain`). Corpus: no row of the six libraries moves, whose recursive types all have a type parameter
+or a function member; 354 rows of this project go from an estimate to a count.

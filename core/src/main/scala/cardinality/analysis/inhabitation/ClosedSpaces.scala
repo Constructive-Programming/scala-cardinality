@@ -1,7 +1,7 @@
 package cardinality.analysis.inhabitation
 
 import cardinality.analysis.resolution.{LiteralTypes, TopTypes}
-import cardinality.capacity.{Coefficients, EffectiveOmega, FinitePart, Size, Tier, Tiered, Tiers}
+import cardinality.capacity.{Coefficients, FinitePart, Size, Tier, Tiered, Tiers}
 import dev.constructive.eo.optics.Plated
 
 import Inhabitation.Shape
@@ -14,9 +14,9 @@ import Shape.*
   * `1 => B` carries what `Unit => B` does), and a union of literals the sum of its constants.
   * Products multiply, sums add, a function space is its codomain raised to its domain, a sequence
   * is ω, 1 if its element is empty and ε₀ if it is infinite (`sequences`). Infinite operands follow
-  * `Card`'s four tiers, nothing rounded: a finite base over an infinite exponent takes the
-  * exponent's tier (`Tiered.pow`: `2^ω` is ω, `2^(ω + ω)` is ωⁿ), and an infinite base over an
-  * infinite exponent is ε₀ (`ω → ω`).
+  * `Card`'s four tiers, nothing rounded: a finite base over an infinite exponent is a factor ω for
+  * each ω of it (`Tiered.pow`: `2^ω` is ω, `2^(ω + ω)` is ωⁿ, `2^(ω·ω)` is ε₀), and an infinite
+  * base over an infinite exponent is ε₀ (`ω → ω`).
   */
 private[cardinality] object ClosedSpaces {
 
@@ -48,7 +48,11 @@ private[cardinality] object ClosedSpaces {
     * same type when it can read it, finite counts as the capacities it keeps (`count` is exact);
     * `ω^ω` is `ε₀` in both. Used only where the estimate could not read the position itself.
     */
-  def estimate(shape: Shape): Size = tiers.get(shape)
+  def estimate(shape: Shape): Size = sized(shape, _ => None)
+
+  /** `estimate` with some ground types' sizes given by name. */
+  def sized(shape: Shape, sizes: String => Option[Size]): Size =
+    reading[FinitePart](ground => sizes(ground.name).getOrElse(Card.size(ground.size))).get(shape)
 
   /** The value space of a shape whose only open nodes are singleton types, each a stable path's one
     * value; None for any other open shape. A constructor position read on the method side alone
@@ -84,12 +88,12 @@ private[cardinality] object ClosedSpaces {
   // codomain raised to its domain, a sequence the sum of its lengths' — and differ only in
   // algebra and in how a ground leaf enters it; the constructor reading compares them, so they must
   // not drift apart.
-  private def reading[C: Coefficients](ground: Card => Tiered[C]) =
+  private def reading[C: Coefficients](ground: Ground => Tiered[C]) =
     Shape.cata[Tiered[C]] { (node, kids) =>
       def one = Tiers.one[C]
       def product(factors: Iterable[Tiered[C]]) = factors.foldLeft(one)(_ * _)
       node match {
-        case Ground(_, size)                                 => ground(size)
+        case leaf: Ground                                    => ground(leaf)
         case Singleton(id, None) if LiteralTypes.literal(id) => one
         case Product(_)                                      => product(kids)
         case Sum(_)                                          => kids.foldLeft(Tiers.zero[C])(_ + _)
@@ -99,13 +103,7 @@ private[cardinality] object ClosedSpaces {
       }
     }
 
-  private val exact = reading[Natural](identity)
-
-  // A ground size is a word-sized literal or ω.
-  private val tiers = reading[FinitePart] {
-    case Card.Exact(Natural.Lit(value)) => Tiers.finite(FinitePart.exact(value))
-    case _                              => EffectiveOmega
-  }
+  private val exact = reading[Natural](_.size)
 
   /** Whether a stored-size estimate of a position agrees with its finite value space: the size
     * algebra reads the method side's type as the estimate reads its own, the same count up to 127,

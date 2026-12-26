@@ -391,13 +391,10 @@ class ReceiversSpec extends Specification with cardinality.Tables {
   // A sealed family or an enum is one value of its sum as a receiver: which case, and what the
   // case holds. `Fam` has the one case `One`, so `get` is one of 2 Booleans; `Color` has two
   // cases, so `f` is one of the 2^2 functions of them. The row captures the receiver as a whole.
-  // A sum receiver that is not read (`Rose` is recursive) is refused, a `String` goal included:
-  // the String may be any function of the receiver's ω trees, ω^ω = ε₀, which the unread sum does
-  // not show (C11, decided 2026-12-03; it read ω, the String literals alone). Left uncovered, as
-  // the old front end left them: `Rose.name`, a finite goal (`Rose.flag`), an enum whose only case has a recursive field (`Thorn`; the reading
-  // does not show `Node(Nil)` built from nothing), a generic enum, whose case may be of one
-  // instantiation alone (`Gadt`: no `Gadt[A]` but at `A = Int`, where `g` is absurd, so the count
-  // is 1, not ω) and a sealed trait (`Bush`).
+  // `Rose`, `Thorn` and `Bush` are recursive data, ε₀ trees of lists (register D51), so `name` is a
+  // String for each, ω^ε₀ = ε₀, and `flag` a Boolean for each, 2^ε₀ = ε₀. Left uncovered: a generic
+  // enum, whose case may be of one instantiation alone (`Gadt`: no `Gadt[A]` but at `A = Int`, where
+  // `g` is absurd, so the count is 1, not ω).
   // A sum's abstract type member is what each case sets it to, which the case's fields already
   // hold: `Opt` is `ByBool(b) + ByUnit(c)`, two Booleans either way, so `get`, whose signature
   // does not name `M`, is one of the 2^(2 + 2) = 16 functions of them. A signature that names it
@@ -417,11 +414,7 @@ class ReceiversSpec extends Specification with cardinality.Tables {
       16 -> "recv.Impl.show recv.Half.get recv.Never.get recv.Wide.get recv.Opt.get",
       16 -> "recv.Boxed.same",
       2 -> "recv.Fam.get recv.Pack.get recv.Exp.P.<init>",
-      Count.Unresolved(
-        List(
-          "not read from compiled classes yet: an enclosing sum not read: recursive type not read: recv.Rose"
-        )
-      ) -> "recv.Rose.name"
+      Count.Epsilon -> "recv.Rose.name recv.Rose.flag recv.Thorn.name recv.Bush.name"
     ).and(entry("recv.Color.f").captures === List("<receiver recv.Color>"))
 
   // A local method counts over its own parameters and those of the methods around it: `Loc`'s
@@ -680,10 +673,7 @@ class ReceiversSpec extends Specification with cardinality.Tables {
       "Twice.Again.both" -> "Finite(1)",
       "TwiceLow.Again.get" -> "a bounded abstract type member two enclosing instances hold",
       "Mixed.get" -> "an abstract type member another declaration of its name bounds or hides",
-      "Rose.flag" -> "an enclosing sum not read",
-      "Thorn.name" -> "an enclosing sum not read",
       "Gadt.name" -> "an enclosing sum not read",
-      "Bush.name" -> "an enclosing sum not read",
       "Opt.back" -> "a type"
     )
     val prefix = s"${TastyFrontEnd.Uncovered}: "

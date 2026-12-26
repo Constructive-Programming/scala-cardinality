@@ -17,7 +17,8 @@ import tastyquery.Types.*
   * instance's abstract type members where two instances hold one declaration (`binders` keeps one).
   * `fixed` holds the abstract type members a refinement of the class being read sets to a type
   * (`Ops[F] { type T = G[F] }`), for that class's members alone. `omitted` holds the members the
-  * record read next leaves out, which another part of an intersection holds.
+  * record read next leaves out, which another part of an intersection holds. In a `tied` one a
+  * class is read as an equation, each class it names a variable (`RecursiveData`).
   */
 final private[compiled] case class ShapeEnv(
     binders: Map[Symbol, Shape],
@@ -33,7 +34,8 @@ final private[compiled] case class ShapeEnv(
     // its environment.
     tagged: Set[Shape] = Set.empty,
     fixed: Map[Symbol, (Type, ShapeEnv)] = Map.empty,
-    omitted: Set[Symbol] = Set.empty
+    omitted: Set[Symbol] = Set.empty,
+    tied: Boolean = false
 ) {
 
   /** A member of the value being read that a refinement sets (`this.T` in its class), as the type

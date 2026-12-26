@@ -21,14 +21,15 @@ class ExpansionsSpec extends Specification with cardinality.Tables {
   private def counts(code: String): Map[String, Count] =
     Compiled.counts(List(Compiled.Input("E.scala", code)))
 
-  // A recursive occurrence is one value (`EstimatesSpec.recursive`). Reading `a`, the `B` inside
-  // holds `Option` of a cut `A`, 2 values, so `A` has 3; reading `b`, `B` has 3 likewise and not the
+  // Each cycle goes through a function, whose recursion has no exact reading (`RecursiveData`). A
+  // recursive occurrence is one value (`EstimatesSpec.recursive`). Reading `a`, the `B` inside
+  // holds an `Option` of a cut `A`, 2 values, so `A` has 3; reading `b`, `B` has 3 likewise and not the
   // 2 it had inside `A`. Boolean^(3·3) = 2^9.
   def cut =
     Estimates.estimating(
       counts("""package e
-        |final case class A(b: Option[B])
-        |final case class B(a: Option[A])
+        |final case class A(b: Option[() => B])
+        |final case class B(a: Option[() => A])
         |object U { def f(a: A, b: B): Boolean = ??? }
         |""".stripMargin)
     )("e.U.f") === Count.Estimate(
@@ -79,9 +80,9 @@ class ExpansionsSpec extends Specification with cardinality.Tables {
       |final case class Z(z: Z)
       |sealed trait P[A]
       |final case class C(q: Q) extends P[Int]
-      |final case class Q(p: P[Boolean], q: Option[Q])
+      |final case class Q(p: P[Boolean], q: Option[() => Q])
       |final case class V(a: W, b: W)
-      |final case class W(v: Option[V])
+      |final case class W(v: Option[() => V])
       |object U { def f(z: Z): Boolean = ???; def g(q: Q): Boolean = ???; def h(v: V): Boolean = ??? }
       |""".stripMargin))
     def why(name: String) = found(s"e.U.$name") match {
@@ -103,7 +104,8 @@ class ExpansionsSpec extends Specification with cardinality.Tables {
   private def classes(size: Int): String = {
     val names = List.tabulate(size)(i => s"C$i")
     val declared = names.map { name =>
-      val fields = names.filter(_ != name).map(other => s"${other.toLowerCase}: Option[$other]")
+      val fields =
+        names.filter(_ != name).map(other => s"${other.toLowerCase}: Option[() => $other]")
       s"final case class $name(${fields.mkString(", ")})"
     }
     s"package e\n${declared.mkString("\n")}"

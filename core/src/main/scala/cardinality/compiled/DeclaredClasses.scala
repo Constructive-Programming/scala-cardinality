@@ -27,6 +27,13 @@ final private[compiled] class DeclaredClasses(
 
   private val sums = new Sums(world, this)
   private lazy val factories = new Factories(world)
+
+  private val recursion =
+    new RecursiveData(
+      shapes.key,
+      (c, arguments, env) => Shapes.tree(c).flatMap(byKind(_, arguments, env))
+    )
+
   private lazy val observers = new Observers(of, factories.observed(_, _))
 
   /** What a class holds with its type parameters bound to `arguments`, read in `env`; `own` where
@@ -41,10 +48,14 @@ final private[compiled] class DeclaredClasses(
     Shapes.tree(c).flatMap { tree =>
       if (!World.inObjects(c) && !nestedReadable(tree, env, own))
         Left(Uncovered(s"a class nested in a class or a body: ${c.displayFullName}"))
+      else if (env.tied) recursion.variable(c, arguments, env)
       else if (expansions.visiting(c, env)) expansions.recursive(c)
       else if (c.typeParams.sizeIs != arguments.size)
         Left(Uncovered(s"a type constructor: ${c.displayFullName}"))
-      else expansions.once(c, arguments, env)(byKind(tree, arguments, _))
+      else
+        recursion
+          .space(c, arguments, env)
+          .fold(expansions.once(c, arguments, env)(byKind(tree, arguments, _)))(Right(_))
     }
 
   private def byKind(tree: ClassDef, arguments: List[Shape], inside: Env) =
