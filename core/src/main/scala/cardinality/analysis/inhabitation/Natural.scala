@@ -6,6 +6,8 @@ import scala.math.Ordering.Implicits.seqOrdering
 import scala.util.DynamicVariable
 
 import cardinality.capacity.{Coefficients, Tiered}
+import dev.constructive.eo.generics
+import dev.constructive.eo.optics.Plated
 
 /** An exact natural number, kept symbolic once it outgrows a literal.
   *
@@ -43,6 +45,8 @@ object Natural {
   final case class Pow(base: Natural, exponent: Natural) extends Natural
   final case class Prod(factors: List[Natural]) extends Natural
   final case class Sum(terms: List[Natural]) extends Natural
+
+  given Plated[Natural] = generics.plate[Natural]
 
   /** The representation bound an arithmetic step breached. */
   enum Breach(val limit: String) {
@@ -116,12 +120,7 @@ object Natural {
       case Sum(terms) => terms.map(_.render).mkString(" + ")
     }
 
-    def nodes: Int = a match {
-      case Lit(_)              => 1
-      case Pow(base, exponent) => 1 + base.nodes + exponent.nodes
-      case Prod(factors)       => 1 + factors.map(_.nodes).sum
-      case Sum(terms)          => 1 + terms.map(_.nodes).sum
-    }
+    def nodes: Int = Plated.universe(a).size
 
     /** The depth of the power tower: a literal exponent is one level. */
     def height: Int = a match {

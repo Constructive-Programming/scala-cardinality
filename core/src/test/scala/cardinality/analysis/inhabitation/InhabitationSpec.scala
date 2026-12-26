@@ -21,6 +21,9 @@ class InhabitationSpec extends Specification with cardinality.Tables {
 
     The rule graph should
       be walked once per goal                                                       $walkedOnce
+
+    A shape should
+      list its children in the written order, and stay itself over unchanged ones   $children
   """
 
   private val a = Atom("A")
@@ -173,6 +176,28 @@ class InhabitationSpec extends Specification with cardinality.Tables {
         inspect = s => if (s == "solver reasons") reads += 1
       )
     (found === Finite(1)).and(reads must beLessThan(1000))
+  }
+
+  // The plate is derived: its order is the fields', which `rebuild` and each fold of it rely on.
+  def children = {
+    val nodes = List(
+      Singleton("s", Some(a)) -> List(a),
+      Product(List(a, b)) -> List(a, b),
+      Sum(List(a, b)) -> List(a, b),
+      Function(List(a, b), c) -> List(a, b, c),
+      Repeated(a) -> List(a),
+      Evidence(a, b, equality = true) -> List(a, b),
+      Existential(List("W"), a) -> List(a),
+      Applied(Head.Rigid("F"), List(a)) -> List(a),
+      Poly(List(Binder("m", "M")), a) -> List(a),
+      a -> Nil
+    )
+    forall(nodes) { (node, kids) =>
+      val fresh = kids.indices.map(i => Atom(s"N$i")).toList
+      (Shape.children(node) === kids)
+        .and(Shape.children(Shape.rebuild(node, fresh)(identity)) === fresh)
+        .and(Shape.descend(node)(identity) must be(node))
+    }
   }
 
 }

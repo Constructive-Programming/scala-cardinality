@@ -405,7 +405,7 @@ private[cardinality] object PolymorphicMembers {
   private def valued(shape: Shape, ids: Set[String]): Shape = shape match {
     case Atom(id) if ids(id)      => Atom(valueOf(id))
     case _: Applied | _: Evidence => shape
-    case other                    => Shape.rebuild(other, Shape.children(other))(valued(_, ids))
+    case other                    => Shape.descend(other)(valued(_, ids))
   }
 
   private def valueOf(binder: String): String = s"$binder#value"

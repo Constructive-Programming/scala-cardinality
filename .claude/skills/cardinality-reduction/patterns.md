@@ -310,6 +310,17 @@ Entry shape:
 - Fix: the plain data it reads and writes (`Fixpoint.Values`).
 - Evidence: 2026-12-26, `Fixpoint.Store`.
 
+### S12 Children or rebuild of a tree written by hand — confirmed
+- Signal (source): a match on a recursive enum whose cases only list the parts of that same type, or
+  put new ones back; a walk whose every case is `f` of its parts.
+- Fix: `given Plated[T] = generics.plate[T]` (`eo-generics`), then `Plated.children`,
+  `Plated.universe(t).collect { … }`, `mapChildren`.
+- Boundary: `mapChildren` always builds a new node; keep the old one by hand where it caches
+  (`Shape.descend`). A walk that stops at some nodes (`occurs`, `exposed`) stays a match, and so does
+  a prism's `collect { case x: T => x }`. `generics.lens` pays in `map(Binding.typed.modify(f))`,
+  not in a `copy` of several fields.
+- Evidence: 2026-12-26, `Shape`, `Formula`, `Natural`: 21 lines less, no count moved, same speed.
+
 ## CPD (C)
 
 ### C1 Over-gate duplicate — confirmed

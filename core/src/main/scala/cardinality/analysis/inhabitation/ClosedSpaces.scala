@@ -133,7 +133,7 @@ private[cardinality] object ClosedSpaces {
   def stored(shape: Shape): Shape = shape match {
     case Ground(name, _) if TopTypes.top(name) => Ground(name, Card.Omega)
     case Function(parameters, _) if exact.get(Product(parameters)).isZero => Sum(Nil)
-    case other => Shape.rebuild(other, Shape.children(other))(stored)
+    case other => Shape.descend(other)(stored)
   }
 
   /** Whether a closed shape holds a construct the two sides read differently on purpose (`stored`).

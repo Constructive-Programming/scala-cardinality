@@ -6,7 +6,7 @@ import cardinality.analysis.Estimates
 import cardinality.analysis.resolution.TopTypes
 import cardinality.capacity.{FinitePart, Size, Tier}
 import cardinality.types.Traversals
-import dev.constructive.eo.generics.prism
+import dev.constructive.eo.generics
 import dev.constructive.eo.optics.{Getter, Plated}
 import dev.constructive.eo.schemes.Schemes
 
@@ -116,23 +116,7 @@ object Inhabitation {
     /** The intersection of abstract types `parts`, in one order whatever the written one. */
     def meet(parts: List[Shape]): Shape = Applied(Meet, parts.distinct.sortBy(_.toString))
 
-    // A node's children, and the same node over new ones.
-    private val parts: Shape => (List[Shape], List[Shape] => Shape) = {
-      case Singleton(id, Some(u))       => List(u) -> (kids => Singleton(id, Some(kids.head)))
-      case Product(fields)              => fields -> Product.apply
-      case Sum(alternatives)            => alternatives -> Sum.apply
-      case Function(parameters, result) =>
-        (parameters :+ result) -> (kids => Function(kids.take(parameters.size), kids.last))
-      case Repeated(element)         => List(element) -> (kids => Repeated(kids.head))
-      case Evidence(left, right, eq) =>
-        List(left, right) -> (kids => Evidence(kids.head, kids(1), eq))
-      case Existential(w, body) => List(body) -> (kids => Existential(w, kids.head))
-      case Poly(binders, body)  => List(body) -> (kids => Poly(binders, kids.head))
-      case Applied(head, args)  => args -> (kids => Applied(head, kids))
-      case leaf                 => Nil -> (_ => leaf)
-    }
-
-    given platedShape: Plated[Shape] = cardinality.types.Traversals.plated(parts)
+    given plate: Plated[Shape] = generics.plate[Shape]
 
     /** A rigid binder applied to its arguments' keys. */
     def rigid(binder: String, keys: List[Shape]): Shape = Applied(Head.Rigid(binder), keys)
@@ -140,24 +124,28 @@ object Inhabitation {
     def cata[A](alg: (Shape, Iterable[A]) => A): Getter[Shape, A] =
       Schemes.untyped.cata[Shape, A]((node, kids) => alg(node, kids.toList))
 
-    /** `node` over new children: `node` itself, with what it keeps, where they are its own. */
-    def rebuild[A](node: Shape, kids: Iterable[A])(f: A => Shape): Shape = {
-      val (own, over) = parts(node)
-      val made = kids.iterator.map(f).toList
-      if (made.corresponds(own)(_ eq _)) node else over(made)
+    def children(shape: Shape): List[Shape] = Plated.children(shape)
+
+    /** `node` with `f` applied to each child: `node` itself, with what it keeps, where none
+      * changes.
+      */
+    def descend(node: Shape)(f: Shape => Shape): Shape = {
+      var same = true
+      val made = plate.mapChildren(
+        node,
+        kid => {
+          val next = f(kid)
+          same &&= next eq kid
+          next
+        }
+      )
+      if (same) node else made
     }
 
-    def children(shape: Shape): List[Shape] = shape match {
-      case Singleton(_, Some(u))      => List(u)
-      case Product(fields)            => fields
-      case Sum(alternatives)          => alternatives
-      case Function(parameters, rest) => parameters :+ rest
-      case Repeated(element)          => List(element)
-      case Evidence(left, right, _)   => List(left, right)
-      case Existential(_, body)       => List(body)
-      case Poly(_, body)              => List(body)
-      case Applied(_, args)           => args
-      case _                          => Nil
+    /** `node` over new children, as `descend`. */
+    def rebuild[A](node: Shape, kids: Iterable[A])(f: A => Shape): Shape = {
+      val next = kids.iterator
+      descend(node)(_ => f(next.next()))
     }
 
     // The atoms a node binds over its body: an existential's witnesses, a member's own binders.
@@ -170,9 +158,6 @@ object Inhabitation {
     /** How deep each head of an application nests in the deepest of these shapes. */
     def nesting(shapes: List[Shape]): Map[Head, Int] =
       shapes.flatMap(_.nesting).groupMapReduce(_._1)(_._2)(math.max)
-
-    /** Every shape in a shape, itself first. */
-    def universe(shape: Shape): List[Shape] = shape :: children(shape).flatMap(universe)
 
     /** Whether a shape or one in it satisfies `predicate`; one it has no case for does not. */
     def exists(shape: Shape)(predicate: PartialFunction[Shape, Boolean]): Boolean =
@@ -188,10 +173,10 @@ object Inhabitation {
       case Applied(Head.Rigid(id), _) => names(id)
     }
 
-    val atomPrism = prism[Shape, Atom]
-    val functionPrism = prism[Shape, Function]
-    val sumPrism = prism[Shape, Sum]
-    val evidencePrism = prism[Shape, Evidence]
+    val atomPrism = generics.prism[Shape, Atom]
+    val functionPrism = generics.prism[Shape, Function]
+    val sumPrism = generics.prism[Shape, Sum]
+    val evidencePrism = generics.prism[Shape, Evidence]
 
     def tryRebuild(node: Shape, kids: Iterable[Either[String, Shape]]): Either[String, Shape] =
       Traversals.sequence(kids).map(rebuild(node, _)(identity))
@@ -226,6 +211,10 @@ object Inhabitation {
     * (none for a value the analysis introduces).
     */
   case class Binding(id: String, shape: Shape, label: Option[String] = None)
+
+  object Binding {
+    val typed = generics.lens[Binding](_.shape)
+  }
 
   enum Count {
     case Finite(value: BigInt)
@@ -435,7 +424,7 @@ object Inhabitation {
   ): Count = {
     // Arguments before the method (v1.md §2): an output top in an argument is one value, so the
     // count is the result's choices.
-    val placed = bindings.map(b => b.copy(shape = TopTypes.argument(b.shape)))
+    val placed = bindings.map(Binding.typed.modify(TopTypes.argument))
     def run = solved(placed, result, maxStates, inspect, maxDepth, values)
     inspect("solver preparation")
     limited(run) {

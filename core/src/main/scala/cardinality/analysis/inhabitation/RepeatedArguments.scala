@@ -53,7 +53,7 @@ private[cardinality] object RepeatedArguments {
     }
 
   def prepare(bindings: List[Binding], result: Shape): Either[Count, Prepared] = {
-    val prepared = bindings.map(b => b.copy(shape = normalized.get(b.shape)._1))
+    val prepared = bindings.map(Binding.typed.modify(normalized.get(_)._1))
     val target = normalized.get(result)._1
     val hasSequence =
       bindings.exists(b => b.shape.kinds(classOf[Repeated])) || result.kinds(classOf[Repeated])
@@ -70,7 +70,7 @@ private[cardinality] object RepeatedArguments {
                 s"$Ignored: ${stranded.filter(Unread).distinct.mkString(", ")}"
               ) =>
           prepare(
-            bindings.map(b => b.copy(shape = ignoring(b.shape, read = true))),
+            bindings.map(Binding.typed.modify(ignoring(_, read = true))),
             ignoring(result, read = false)
           )
         case Some(place) => Left(Count.Unresolved(List(s"$Refused $place")))
@@ -211,7 +211,7 @@ private[cardinality] object RepeatedArguments {
   // `f` on the children of a shape that is no existential or proof, each read on its own.
   private def below(shape: Shape)(f: Shape => Shape): Shape = shape match {
     case _: Existential | _: Evidence => shape
-    case other                        => Shape.rebuild(other, Shape.children(other))(f)
+    case other                        => Shape.descend(other)(f)
   }
 
   // The place, when the program reads parts holding an opaque sequence below no other boundary.

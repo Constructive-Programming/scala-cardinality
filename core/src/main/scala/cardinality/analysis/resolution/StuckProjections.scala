@@ -2,6 +2,7 @@ package cardinality.analysis.resolution
 
 import cardinality.analysis.inhabitation.Inhabitation.Shape
 import cardinality.analysis.model.Atoms
+import dev.constructive.eo.optics.Plated
 
 /** Stuck tuple projections (members MT3).
   *
@@ -57,7 +58,7 @@ private[cardinality] object StuckProjections {
     val bound = proofs.flatMap(_.atoms).toSet
     val equated =
       shapes
-        .flatMap(Shape.universe)
+        .flatMap(Plated.universe(_))
         .flatMap(Shape.evidencePrism.getOption)
         .flatMap(_.atoms)
         .toSet

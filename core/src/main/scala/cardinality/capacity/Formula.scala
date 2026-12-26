@@ -1,5 +1,8 @@
 package cardinality.capacity
 
+import dev.constructive.eo.generics
+import dev.constructive.eo.optics.Plated
+
 /** A stored size as a formula in the sizes of its type parameters (docs/plans/estimates.md, slice
   * 8): `Holder[A]` is `≤2^32·|A|`, `Getter[S, A]` is `|A|^|S|`. Built by the size algebra's sums,
   * products and powers over literal sizes and parameters (`Var`), normalized as it is built: sums
@@ -18,13 +21,7 @@ enum Formula {
   def symbolic: Boolean = variables.nonEmpty
 
   /** The parameters the formula names. */
-  def variables: Set[Var] = this match {
-    case Lit(_)         => Set.empty
-    case v: Var         => Set(v)
-    case Sum(terms)     => terms.flatMap(_.variables).toSet
-    case Prod(factors)  => factors.flatMap(_.variables).toSet
-    case Pow(base, exp) => base.variables ++ exp.variables
-  }
+  def variables: Set[Var] = Plated.universe(this).collect { case v: Var => v }.toSet
 
   def render: String = this match {
     case Lit(size)      => size.render
@@ -38,6 +35,8 @@ enum Formula {
 }
 
 object Formula {
+
+  given Plated[Formula] = generics.plate[Formula]
 
   // A part printed inside a product (`sums`) or a power (`products` too), bracketed where it would
   // otherwise read apart: a literal size prints as a sum (`ω + 1`), a product or power (`≤2^32`).

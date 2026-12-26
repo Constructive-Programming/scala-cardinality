@@ -36,7 +36,7 @@ private[cardinality] object TopTypes {
   def keyed(key: Shape): Shape = key match {
     case Shape.Ground("Any", size) => Shape.Ground(Keyed, size)
     case _: Shape.Function         => key
-    case other                     => Shape.rebuild(other, Shape.children(other))(keyed)
+    case other                     => Shape.descend(other)(keyed)
   }
 
   /** A shape with its tops read by position (v1.md §2): each arrow on its own, innermost first, a
@@ -63,7 +63,7 @@ private[cardinality] object TopTypes {
   // any other shape has its children read by `f`.
   private def values(shape: Shape)(f: Shape => Shape): Shape = shape match {
     case _: (Shape.Applied | Shape.Evidence | Shape.Singleton) => shape
-    case other => Shape.rebuild(other, Shape.children(other))(f)
+    case other                                                 => Shape.descend(other)(f)
   }
 
   private def tier(positive: Boolean): Card = if (positive) Card.Omega else Card.one
