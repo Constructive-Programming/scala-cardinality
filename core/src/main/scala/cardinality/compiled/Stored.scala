@@ -649,6 +649,7 @@ final private[compiled] class Stored(world: World)(using Context) {
     World.proper(arguments).flatMap(types => each(types, env).map(types -> _)).flatMap {
       (types, sizes) =>
         world.library(c) match {
+          case Some(_) if world.effects(c)        => Right(Held(UnitSize))
           case Some(name)                         => Algebra.standard(name, sizes, env.input)
           case None if world.readByDeclaration(c) =>
             declared(c, sizes, naming(c, types, env))

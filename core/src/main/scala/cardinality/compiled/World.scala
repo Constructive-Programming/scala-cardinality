@@ -42,6 +42,19 @@ final private[compiled] class World(
   def library(c: ClassSymbol): Option[String] =
     Option.when(c.owner.isPackage && !module(c) && World.standard(c))(c.displayFullName)
 
+  /** Whether a library trait only has effects (`ExecutionContext`, `Runnable`, `AutoCloseable`):
+    * each member gives `Unit`, or the trait again (`prepare`, `andThen`). Effects are outside the
+    * model, so every value of it is one, whatever a class of the program overrides.
+    */
+  def effects(c: ClassSymbol): Boolean =
+    World.standard(c) && c.isTrait && c.openLevel != Modifiers.OpenLevel.Sealed && {
+      val members = World.members(c).collect {
+        case m: TermSymbol if !m.isPrivate && !World.isConstructor(m) => m
+      }
+      members.exists(_.isAbstractMember) &&
+      members.forall(World.gives(_, c :: World.ancestors(c)))
+    }
+
   /** Whether a template is never built (register D26): it, or a template of the module it extends,
     * evaluates something that always throws. The measured member's own initializer, `site`'s, is
     * the choice being counted, and is not read.
@@ -64,8 +77,8 @@ final private[compiled] class World(
   /** Whether a class is concrete and no class of the program extends it: written `final` or not. */
   def closedClass(c: ClassSymbol): Boolean = !c.isAbstractClass && !extended(c)
 
-  /** Whether a type is the singleton of a static object that is built: one value, whatever the
-    * object holds.
+  /** Whether a type is the singleton of a static object that is built, or a `Some` or a tuple of
+    * such types: one value, whatever the objects hold.
     */
   def oneObject(tpe: Type, site: Symbol): Boolean = tpe.dealias match {
     case path: TermRef =>
@@ -76,7 +89,8 @@ final private[compiled] class World(
           case c: ClassSymbol => !unbuilt(c, Some(site))
           case _              => true
         })
-    case _ => false
+    case World.Applied(World.Wrapper(), parts) => parts.forall(oneObject(_, site))
+    case _                                     => false
   }
 
   /** Whether no instance of `c` is ever built: there is at least one concrete class among `c` and
@@ -462,6 +476,19 @@ private[compiled] object World {
     case t: Type =>
       classNamed(t).exists(_.displayFullName.matches("scala\\.(Context)?Function\\d+"))
     case _ => false
+  }
+
+  // The library's classes that hold one value of each of their type arguments.
+  private val Wrapper = """scala\.(?:Some|Tuple\d+)""".r
+
+  // Whether a member gives `Unit` or a value of one of `classes`, whatever it takes.
+  private def gives(member: TermSymbol, classes: List[ClassSymbol])(using Context): Boolean = {
+    def result(tpe: TypeOrMethodic): Boolean = tpe match {
+      case method: MethodType => result(method.resultType)
+      case poly: PolyType     => result(poly.resultType)
+      case value: Type        => instanceClass(value).exists((defn.UnitClass :: classes).contains)
+    }
+    result(member.declaredType)
   }
 
   // A class applied to type arguments, by its full name.

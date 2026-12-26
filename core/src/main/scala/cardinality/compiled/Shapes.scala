@@ -508,9 +508,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     world.ofModule(c) && !c.isEnum && !Shapes.isFamily(c)
 
   // A class the standard model does not hold that is not read by its declaration: from its symbols;
-  // one of the standard library, estimated (`Fallbacks.standard`).
+  // one of the standard library, one value where it only has effects (`World.effects`), else
+  // estimated (`Fallbacks.standard`).
   private def elsewhere(c: ClassSymbol, arguments: List[Type], env: Env) =
-    if (World.standard(c))
+    if (world.effects(c)) Right(Shape.Product(Nil))
+    else if (World.standard(c))
       Fallbacks
         .standard(c.displayFullName, arguments.map(key(_, env)))
         // The type is met as a key, so a proof beside it knows it for one opaque value.

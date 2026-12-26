@@ -2425,6 +2425,16 @@ still refuses such a union: no class test tells its alternatives apart.
 member each, 4. `MethodUnionNullabilitySpec.openTraits`: `pick(c: Boolean): V | W` 2^2 = 4,
 `pick(x: A | B): Boolean` 2^4 = 16.
 
+**Library traits that only have effects** (both sides). A trait of the standard library or the JDK
+is not read by its declaration, except where every member gives `Unit`, or the trait again
+(`ExecutionContext.prepare`, `Consumer.andThen`). Its tuple is then $1^P \cdot X^Q$ with $X$ the trait
+itself, and reading $X$ coinductively, as an object observed through its members, no observation
+tells two values apart: $\nu X.\, X^Q = 1$. What an implementation does is an effect, outside the
+model. A program's override of a concrete member changes nothing, since it gives the same types.
+
+*Evidence.* `EffectTraitsSpec`: a class of a `Boolean` and an `ExecutionContext` is 2 on both sides,
+with or without a supplied `prepare`; `Callable[Boolean]` stays `?`.
+
 ## D45. A generic stored row is a formula in its parameters' sizes
 
 **Decision** (slice 8, docs/plans/estimates.md; v1.md §2, definitions table). A stored-value row

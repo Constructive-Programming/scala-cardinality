@@ -606,6 +606,8 @@ The current API and representation have important limits:
   (each value picks its own; `Carrier { type X = Boolean }` reads its members at `Boolean`),
   a member hidden at a use site, an inline or polymorphic member and overriders it cannot settle
   are each the row's reason. An open class of the JDK (`Exception`) stays open to implementations.
+  A library trait whose every member gives `Unit`, or the trait again, is one value
+  (`ExecutionContext`, `Runnable`): what its members do is an effect.
 - `EffectiveOmega` conflates unresolved and unsupported types and countable infinity;
   `EffectiveEpsilon0` ($\varepsilon_0$) is the tier marker above it and is coarse in the same way. A
   count too wide to materialize is never one of them unmarked (owner rulings 2026-12-21): a finite
