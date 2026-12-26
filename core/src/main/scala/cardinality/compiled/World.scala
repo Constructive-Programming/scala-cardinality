@@ -35,6 +35,9 @@ final private[compiled] class World(
   /** Every class the module's trees declare. */
   lazy val classes: List[ClassDef] = module.toList.flatMap(_.tree).flatMap(World.classes)
 
+  /** What shows a member the code outside its class may not select. */
+  val hidden = new HiddenMembers
+
   /** The fully qualified name of a top-level class of the standard library or the JDK
     * (`World.standard`) that the module does not compile itself: the only names the standard model
     * and the base types are asked.

@@ -2353,7 +2353,7 @@ overridden (`OverImpl`); a curried member is 2^(2·2); `CanModify[Boolean, Boole
 
 **Boundary.** Each of these is the row's reason, not a count: a polymorphic or inline member, an
 abstract type member no refinement fixes (each value picks its own, `∃X`), a member hidden at a use
-site, constructor parameters (state), a self type, a parent the reading does not take, overriders it
+site that something shows (D48), constructor parameters (state), a self type, a parent the reading does not take, overriders it
 cannot settle. A polymorphic member over the row's parameters has an implementation count that
 depends on the instantiation's types, not their sizes, so no formula exists for it (owner decision,
 2026-12-09: not pursued).
@@ -2527,3 +2527,29 @@ verification level as defined above, and the boundary past which it must not be 
 *decision* earns an entry only when it can name at least one source or one executable artifact
 in this repository as evidence. Assertions that cannot meet either bar do not belong in the
 register; they belong in the [plan's open-decisions list](../plans/v1.md#_8-boundaries-and-decisions-still-open).
+
+## D48. A hidden member that nothing shows is one value
+
+**Decision** (a consequence of D39, D44 and rule B; v1.md §2). A concrete `protected` or
+`protected[this]` member of an open class is left out of what a value of the class holds, on both
+sides, where the only code that reads it is in members a subclass supplies. cats' `Semigroup` is
+`combine`, `combineN` and its other overridden members, without `repeatedCombineN`.
+
+**Derivation.** A value is what the code outside the class's line can observe of it. That code may
+not select the member, so it sees the member only through another one it may select. A member a
+subclass supplies is any function of its type already (D39): two values that agree on it are not
+told apart by what its code here would have read. A member that is the same code in every value does
+show what it reads, directly, through a hidden member, or through the member it replaces and calls
+on `super`. The class's companions may select a `protected` member too. Where none of these reads
+it, two values that differ in it alone are one. The class has a body for it, so leaving it out
+gives no value to a class that has none.
+
+**Boundary.** Something that shows it keeps the row `?`, or the member read as observable where a
+row estimates: `Group.combineN` is overridden by nothing and calls `repeatedCombineN`. So do an
+abstract hidden member, whose type may have no value; a site in the class's line or a companion,
+which may select it; and a member private or protected to a package, which any code there may read.
+Readers are matched by simple name, so an unrelated member of that name refuses too.
+
+*Evidence.* `HiddenMembersSpec`: `Semi` (`op`, `many` and a hidden `rep`) is 4 × 4 = 16, and
+`def ask(s: Semi): Boolean` 2^16; seven classes that show theirs stay `?`. Corpus: the estimate's
+lines go from 2925 to 279, and 40 stored rows held back by it to 2.

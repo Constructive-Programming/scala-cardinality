@@ -18,10 +18,10 @@ import tastyquery.Types.*
   * Not read yet, each a reason of the row under `TastyFrontEnd.Uncovered`, as the stored side's own
   * gaps are: a parent the reading does not take, a self type, state a constructor holds that is no
   * public field of the class itself (a plain parameter, or one of a parent), an abstract type
-  * member no refinement fixes (each value picks its own: `∃X`), a member hidden at a use site, an
-  * inline or polymorphic member, overriders the classes read do not settle, and parts of an
-  * intersection that declare a member apart. The model counts each of them; the reading does not
-  * take it yet.
+  * member no refinement fixes (each value picks its own: `∃X`), a hidden member something shows
+  * (`HiddenMembers`), an inline or polymorphic member, overriders the classes read do not settle,
+  * and parts of an intersection that declare a member apart. The model counts each of them; the
+  * reading does not take it yet.
   *
   * The open templates of an intersection (`World.meet`) are read the same way at once (owner ruling
   * 2026-12-21, register D44): a new body may implement them all, so a value is any tuple of the
@@ -283,8 +283,12 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
       .distinct
       .filter { m =>
         !m.isPrivate && !World.isConstructor(m) && !m.isModuleVal && !Receivers.accessor(m) &&
-        Receivers.observes(m)
+        Receivers.observes(m) && !unshown(c, m)
       }
+
+  // Whether no code outside the class's line may select a member, and nothing it may shows it.
+  private def unshown(c: ClassSymbol, m: TermSymbol): Boolean =
+    world.hidden.quiet(c, m)(d => varies(c, d).exists(_.nonEmpty))
 
   // A type member no alias in the class's line fixes.
   private def abstractType(c: ClassSymbol, t: TypeMemberSymbol): Boolean =

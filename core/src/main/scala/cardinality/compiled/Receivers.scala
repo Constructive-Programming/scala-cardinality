@@ -263,7 +263,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     * beside the members, which the solver opens per value. Not read yet: a parent this reading does
     * not take (`inherits`, `inherited`), an abstract type member of another kind than a type, one
     * `atoms` would not read or one a receiver around the site holds too, a member the site may not
-    * call, and overriders the classes read do not settle.
+    * call that something shows (`HiddenMembers`), and overriders the classes read do not settle.
     */
   def record(template: ClassDef, site: TermSymbol, env: Shapes.Env): Either[Unread, Shape] = {
     val c = template.symbol
@@ -319,7 +319,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
         template,
         Receivers.Asked(site, value = true),
         inside,
-        member => Receivers.observes(member) && !env.omitted(member)
+        member => Receivers.observes(member) && !env.omitted(member) && !unshown(c, member, site)
       )
       // Estimate: the constructor taken as one rigid constructor every value shares, where each
       // value may pick its own (docs/plans/estimates.md).
@@ -574,8 +574,14 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   private def observed(template: ClassDef, site: TermSymbol): List[TermSymbol] = {
     val asked = Receivers.Asked(site, value = true)
     (supplies(template, asked).map(_.symbol) ++ inheritedOpen(template.symbol, asked))
-      .filter(Receivers.observes)
+      .filter(member => Receivers.observes(member) && !unshown(template.symbol, member, site))
   }
+
+  // Whether the site may not select a member, and nothing it may select shows it.
+  private def unshown(c: ClassSymbol, member: TermSymbol, site: TermSymbol): Boolean =
+    HiddenMembers.from(site, member) && world.hidden.quiet(c, member)(m =>
+      Receivers.abstractLike(m) || overridden(c, m, site)
+    )
 
   // The members of a template's own body a subclass supplies, the measured one aside.
   private def supplies(tree: ClassDef, asked: Receivers.Asked): List[ValOrDefDef] = {

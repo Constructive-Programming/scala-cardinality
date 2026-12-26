@@ -83,7 +83,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a recursive occurrence (`trait R { def self: R }`, `enum Rose { case Node(kids: List[Rose]) }`) | the inner occurrence read as one value: the type observed one level deep | lower bound where the class surely has a value (`Inhabited`), else guess |
 | a constructor's position of a recursive type over a type parameter, which the size algebra has no size for | the same, as a method's input is read | likewise |
 | a class past 1000 others in one class's reading (`Expansions`) | one value | likewise |
-| a capability record with a member hidden at the use site | the member read as observable | guess |
+| a capability record with a member hidden at the use site that other code shows (one nothing shows is one value, exact: register D48) | the member read as observable | guess |
 | a capability record with a parameter that is no public field | the public fields and members alone | lower bound |
 | a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |
 | a record its factories build whose observed fields name a type parameter (no closed space) | the record read as its fields, as a public constructor builds them (rule B's ceiling) | upper bound |
@@ -476,7 +476,7 @@ After the third round, the remaining buckets are taken one by one (exact reading
   abstract member, or a concrete one a supplied template overrides), each its result raised to its
   parameters (`OpenRecords`, `OpenRecordsSpec`). What the reading does not take is the row's
   reason, no longer "open to implementations": a polymorphic or inline member, an abstract type
-  member, a hidden member, constructor parameters (a public field of the class itself is read as a
+  member, a hidden member something shows (register D48), constructor parameters (a public field of the class itself is read as a
   member since 2026-12-23), a self type, a parent not read, unsettled
   overriders. A memberless trait's field is now one value, so pins over `trait Open` moved (each
   derived in its spec); JDK throwables stay open. eo core: `CanModify[S, A]` is `(|S|^|S|)^(|A|^|A|)·
