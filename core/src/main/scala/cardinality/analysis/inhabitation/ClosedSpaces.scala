@@ -2,6 +2,7 @@ package cardinality.analysis.inhabitation
 
 import cardinality.analysis.resolution.{LiteralTypes, TopTypes}
 import cardinality.capacity.{Coefficients, EffectiveOmega, FinitePart, Size, Tier, Tiered, Tiers}
+import dev.constructive.eo.optics.Plated
 
 import Inhabitation.Shape
 import Shape.*
@@ -53,15 +54,11 @@ private[cardinality] object ClosedSpaces {
     * (one holding a top type) is such a value space.
     */
   def pointed(shape: Shape): Option[Shape] = {
-    val read = Shape
-      .cata[Shape] { (node, kids) =>
-        node match {
-          case Singleton(id, None) if LiteralTypes.literal(id) => node
-          case _: Singleton                                    => Product(Nil)
-          case _ => Shape.rebuild(node, kids)(identity)
-        }
-      }
-      .get(shape)
+    val read = Plated.transform[Shape] {
+      case literal @ Singleton(id, None) if LiteralTypes.literal(id) => literal
+      case _: Singleton                                              => Product(Nil)
+      case other                                                     => other
+    }(shape)
     Option.when(closed(read))(read)
   }
 

@@ -314,12 +314,17 @@ Entry shape:
 - Signal (source): a match on a recursive enum whose cases only list the parts of that same type, or
   put new ones back; a walk whose every case is `f` of its parts.
 - Fix: `given Plated[T] = generics.plate[T]` (`eo-generics`), then `Plated.children`,
-  `Plated.universe(t).collect { … }`, `mapChildren`.
+  `Plated.universe(t).collect { … }`, `mapChildren`. A fold that rebuilds each node and then rewrites
+  it is `Plated.transform { case … }`.
 - Boundary: `mapChildren` always builds a new node; keep the old one by hand where it caches
   (`Shape.descend`). A walk that stops at some nodes (`occurs`, `exposed`) stays a match, and so does
   a prism's `collect { case x: T => x }`. `generics.lens` pays in `map(Binding.typed.modify(f))`,
   not in a `copy` of several fields.
+- Also kept: a fold that reads a node as it was before its children changed
+  (`EvidenceAnalysis.discharged`, whose proofs are matched as written), and the walks over the
+  compiler's types, each of which refuses the forms it does not name.
 - Evidence: 2026-12-26, `Shape`, `Formula`, `Natural`: 21 lines less, no count moved, same speed.
+  Then `transform` for two folds, `universe` for two walks: 13 less.
 
 ## CPD (C)
 

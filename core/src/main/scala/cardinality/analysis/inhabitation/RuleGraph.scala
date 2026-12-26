@@ -5,6 +5,8 @@ import scala.collection.mutable
 import cardinality.analysis.Estimates
 import cardinality.capacity.{Coefficients, FinitePart, Kleene, Tiered, Tiers}
 import cardinality.types.Graphs
+import dev.constructive.eo.data.PSVec
+import dev.constructive.eo.schemes.Schemes
 
 import Inhabitation.Count
 
@@ -274,23 +276,25 @@ private[inhabitation] object Live {
   // With no cycle behind it the reachable graph is a DAG, so a memo-aware hylomorphism counts
   // each goal as the sum of its rules' counts, exactly.
   val count: ((Live, Int, Int)) => Card =
-    cardinality.types.Traversals.hylo[(Live, Int, Int), Card](
-      (live, id, depth) => {
-        live.inspect("solver count")
-        if (depth >= live.maxDepth)
-          throw new Inhabitation.Limit(Inhabitation.Budget.TraversalDepth)
-        if (live.totals.contains(id)) Nil
-        else live.rules(id).flatMap(_.children).map(child => (live, child, depth + 1))
-      },
-      (seed, kids) => {
-        val (live, id, _) = seed
-        live.totals.getOrElseUpdate(
-          id, {
-            val values = live.rules(id).flatMap(_.children).zip(kids).toMap
-            live.rules(id).foldLeft(Card.zero)((sum, rule) => sum + rule.count(values)(identity))
-          }
-        )
-      }
-    )
+    Schemes.untyped
+      .hylo[(Live, Int, Int), Card](
+        (live, id, depth) => {
+          live.inspect("solver count")
+          if (depth >= live.maxDepth)
+            throw new Inhabitation.Limit(Inhabitation.Budget.TraversalDepth)
+          if (live.totals.contains(id)) PSVec.empty
+          else PSVec.from(live.rules(id).flatMap(_.children).map(child => (live, child, depth + 1)))
+        },
+        (seed, kids) => {
+          val (live, id, _) = seed
+          live.totals.getOrElseUpdate(
+            id, {
+              val values = live.rules(id).flatMap(_.children).zip(kids.toList).toMap
+              live.rules(id).foldLeft(Card.zero)((sum, rule) => sum + rule.count(values)(identity))
+            }
+          )
+        }
+      )
+      .get
 
 }

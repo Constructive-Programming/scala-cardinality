@@ -6,7 +6,7 @@ import scala.collection.mutable
 import cardinality.analysis.resolution.TopTypes
 import cardinality.types.{Graphs, Traversals}
 import cats.syntax.foldable.toFoldableOps
-import dev.constructive.eo.optics.Getter
+import dev.constructive.eo.optics.Plated
 
 import GoalSolver.Producer
 import Inhabitation.{Binder, Head, Shape}
@@ -110,7 +110,7 @@ private[cardinality] object PolymorphicMembers {
       ids.forall(b => polarities(reduced, b, positive = true).exists(_.forall(identity)))
     ) {
       val sums = ids.map(b => b -> alternatives(generators.collect { case (`b`, d) => d })).toMap
-      normalized.get(ExistentialInputs.mapAtoms(reduced)(atom => sums.getOrElse(atom.id, atom)))
+      normalized(ExistentialInputs.mapAtoms(reduced)(atom => sums.getOrElse(atom.id, atom)))
     }
   }
 
@@ -162,13 +162,11 @@ private[cardinality] object PolymorphicMembers {
     Traversals.defined(parts).map(_.flatten.toSet)
 
   // A Unit parameter adds nothing (`1 → A ≅ A`), and a callable of none is its result.
-  private val normalized: Getter[Shape, Shape] = Shape.cata[Shape] { (node, kids) =>
-    Shape.rebuild(node, kids)(identity) match {
-      case Function(parameters, result) =>
-        val kept = parameters.filterNot(_ == Product(Nil))
-        if (kept.isEmpty) result else Function(kept, result)
-      case other => other
-    }
+  private val normalized: Shape => Shape = Plated.transform {
+    case Function(parameters, result) =>
+      val kept = parameters.filterNot(_ == Product(Nil))
+      if (kept.isEmpty) result else Function(kept, result)
+    case other => other
   }
 
   /** What a polymorphic input's producer path offers a goal (PB2–PB4). */

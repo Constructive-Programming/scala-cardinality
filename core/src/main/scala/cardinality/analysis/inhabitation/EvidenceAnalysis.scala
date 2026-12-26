@@ -6,6 +6,7 @@ import scala.annotation.tailrec
 import cardinality.analysis.*
 import cardinality.analysis.resolution.TopTypes
 import cardinality.types.{Graphs, Traversals}
+import dev.constructive.eo.optics.Plated
 
 import Inhabitation.Shape
 import Inhabitation.Shape.*
@@ -88,7 +89,7 @@ private[cardinality] object EvidenceAnalysis {
   }
 
   private def keys(shape: Shape): List[Shape] =
-    Option.when(declared(shape))(shape).toList ++ Shape.children(shape).flatMap(keys)
+    Plated.universe(shape).filter(declared)
 
   // Whether the values a key names hold a proof, at any depth; past `Hidden` keys, they may.
   @tailrec private def hidden(

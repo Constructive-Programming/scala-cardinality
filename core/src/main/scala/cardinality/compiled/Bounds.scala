@@ -4,6 +4,7 @@ import cardinality.analysis.inhabitation.EvidenceAnalysis
 import cardinality.analysis.inhabitation.Inhabitation.{Binding, Count, Shape}
 import cardinality.analysis.resolution.{StuckProjections, TopTypes}
 import cardinality.types.{Graphs, Traversals}
+import dev.constructive.eo.optics.Plated
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
 import tastyquery.Types.*
@@ -52,10 +53,8 @@ final private[compiled] class Bounds(shapes: Shapes)(using Context) {
       }
       .filter { case (_, (bounds, _)) => !Shapes.unbounded(bounds) }
       .toMap
-    def atoms(shape: Shape): List[Shape.Atom] = shape match {
-      case atom: Shape.Atom => List(atom).filter(bounded.contains)
-      case other            => Shape.children(other).flatMap(atoms)
-    }
+    def atoms(shape: Shape): List[Shape.Atom] =
+      Plated.universe(shape).collect { case atom: Shape.Atom if bounded.contains(atom) => atom }
     // Each parameter's proofs, read for the parameters mentioned and, in turn, for those their
     // bounds mention.
     def reach(
