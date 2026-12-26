@@ -71,10 +71,10 @@ class EstimatedTypesSpec extends Specification with cardinality.Tables {
       "a guess, a class nested in a class or a body read by itself: e.Around.In"
     )
 
-  // `Same` passes X to two slots, S and T: read as S, the first. `f(s)` and `g(s)` give an A, 2.
+  // `Same` passes X to two contravariant slots, S and T, each below X: read as S, the first. `f(s)` and `g(s)` give an A, 2.
   def namedSlot =
     counts("""package e
-      |sealed trait Q[S, T, A]
+      |sealed trait Q[-S, -T, A]
       |final case class Same[X, Y](f: X => Y, g: X => Y) extends Q[X, X, Y]
       |object U { def get[S, T, A](q: Q[S, T, A], s: S): A = ??? }
       |""".stripMargin)("e.U.get") === estimate(

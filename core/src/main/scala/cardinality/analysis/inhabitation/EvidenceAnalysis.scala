@@ -80,12 +80,16 @@ private[cardinality] object EvidenceAnalysis {
     Shape.declared(proof.left) || Shape.declared(proof.right)
 
   // Whether a proof is among what a shape gives where it is `supplied`, now or once a callable is
-  // applied; or among what a body building it is given.
-  private def gives(shape: Shape, supplied: Boolean): Boolean = shape match {
+  // applied; or among what a body building it is given. The solver splits a supplied sum before
+  // anything is built, and one a callable gives once the call exists (`isCased`), so a proof in a
+  // case is judged when the case is read.
+  private def gives(shape: Shape, supplied: Boolean, isCased: Boolean): Boolean = shape match {
     case _: Evidence                  => supplied
+    case _: Sum if isCased            => false
     case Function(parameters, result) =>
-      gives(result, supplied) || parameters.exists(gives(_, !supplied))
-    case other => Shape.children(other).exists(gives(_, supplied))
+      gives(result, supplied, isCased) || parameters.exists(gives(_, !supplied, isCased = false))
+    case Poly(_, body) => gives(body, supplied, isCased = false)
+    case other         => Shape.children(other).exists(gives(_, supplied, isCased))
   }
 
   private def keys(shape: Shape): List[Shape] =
@@ -127,7 +131,7 @@ private[cardinality] object EvidenceAnalysis {
         rewrite,
         shape =>
           rewrite(shape).filterOrElse(
-            read => !read.holdsEvidence || !gives(read, supplied = true),
+            read => !read.holdsEvidence || !gives(read, supplied = true, isCased = true),
             Unproved
           ),
         {

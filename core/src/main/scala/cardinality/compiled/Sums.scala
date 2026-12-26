@@ -175,12 +175,12 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
       else if (Sums.isLevel(world, cls))
         instantiated(cls).flatMap(read =>
           new Level(below, read, passed(cls)).familyCases
-            .map(_.map((c, fields) => c -> packed(cls, read)(fields)))
+            .map(_.map((c, fields) => c -> packed(cls, read)(proofs(cls) ++ fields)))
         )
       else if (Sums.isChildless(world, cls))
         instantiated(cls)
           .flatMap(classes.declared(cls, _, passed(cls)))
-          .map(record => List(cls -> List(record)))
+          .map(record => List(cls -> (proofs(cls) :+ record)))
       else if (cls.isAbstractClass)
         Left(Uncovered(s"a sealed family with an abstract subtype: ${cls.displayFullName}"))
       else summand(cls, List(below))
@@ -197,7 +197,11 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
               .orElse(accessRefusal(cls, below))
               .toLeft(())
               .flatMap(_ => instantiated(cls))
-              .flatMap(read => classes.fields(below, read, passed(cls)).map(packed(cls, read)))
+              .flatMap(read =>
+                classes
+                  .fields(below, read, passed(cls))
+                  .map(fields => packed(cls, read)(proofs(cls) ++ fields))
+              )
           }
       }
 
@@ -252,11 +256,20 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
       else None
     }
 
+    // What a case holds beside its fields: that the arguments of this level one parameter of `cls`
+    // stands for are one type (`Sums.equated`), none where a proof is not read.
+    private def equalities(cls: ClassSymbol | TermSymbol): Option[List[Shape]] =
+      Traversals.defined(
+        Sums.equated(cls, symbol).map((a, b) => classes.equality(tree, arguments, env)(a -> b))
+      )
+
+    private def proofs(cls: ClassSymbol): List[Shape] = equalities(cls).toList.flatten
+
     // The arguments this level was named with, carried to a subtype's own type parameters as its
     // parent clause passes them (`Shapes.Env.written`).
     private def passed(child: ClassSymbol): Env = {
       val carried =
-        Sums.carried(child, symbol, symbol.typeParams.map(env.written.get), Some(_ => None))
+        Sums.proved(child, symbol)(symbol.typeParams.map(env.written.get), _ => Some(None))
       env.copy(written = env.written ++ child.typeParams.zip(carried.getOrElse(Nil)).collect {
         case (parameter, Some(argument)) => parameter -> argument
       })
@@ -266,7 +279,8 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
     // `arguments`.
     private def instantiated(child: ClassSymbol | TermSymbol): Either[Unread, List[Shape]] =
       Sums
-        .carried(child, symbol, arguments, Some(p => Shape.Atom(Sums.witness(p))))
+        .proved(child, symbol)(arguments, p => Some(Shape.Atom(Sums.witness(p))))
+        .filter(_ => equalities(child).nonEmpty)
         // Estimate: each of the subtype's own parameters as the type parameter in the first slot of
         // the parent that names it, else as the argument in its place where as many line up, else
         // one opaque value (docs/plans/estimates.md).
@@ -505,6 +519,17 @@ private[compiled] object Sums {
       parent: ClassSymbol,
       arguments: List[A],
       free: Option[ClassTypeParamSymbol => A] = None
+  )(using Context): Option[List[A]] =
+    Option
+      .when(equated(child, parent).isEmpty)(proved(child, parent)(arguments, p => free.map(_(p))))
+      .flatten
+
+  /** As `carried`, a parameter several slots carry read too: a member of `P[a, b]` only where the
+    * arguments there are one type, which the caller must hold beside it (`equated`).
+    */
+  def proved[A](child: ClassSymbol | TermSymbol, parent: ClassSymbol)(
+      arguments: List[A],
+      free: ClassTypeParamSymbol => Option[A]
   )(using Context): Option[List[A]] = {
     val (parents, parameters) = clause(child)
     val (passed, own) = (Sums.passed(parents, parent), parent.typeParams)
@@ -516,19 +541,40 @@ private[compiled] object Sums {
     )
     val fits = bound.forall {
       case (parameter, List(at)) => single.fits(child, parameter, own(at))
-      case (parameter, Nil)      => free.isDefined && hidden(parameter, passed)
-      case _                     => false
+      case (parameter, Nil)      => hidden(parameter, passed)
+      case (parameter, several)  => equates(parameter :: several.map(own))
     }
     val settled = passed.toList.flatten.zip(own).forall { (argument, slot) =>
       pinned(argument, slot) || parameters.exists(carries(argument, _))
     }
-    Option.when(passed.exists(_.sizeIs == own.size) && settled && fits)(
-      bound.map {
-        case (parameter, Nil) => free.fold(arguments.head)(_(parameter))
-        case (_, carriers)    => arguments(carriers.head)
-      }
-    )
+    Option
+      .when(passed.exists(_.sizeIs == own.size) && settled && fits)(
+        Traversals.defined(
+          bound.map((parameter, at) =>
+            at.headOption.fold(free(parameter))(slot => Some(arguments(slot)))
+          )
+        )
+      )
+      .flatten
   }
+
+  /** The slots of `parent` a subtype's clause passes one of its parameters to, by pairs: the
+    * arguments there are one type in each of its values, where `equates` holds (`SimpleLens[S, A]
+    * extends Lens[S, S, A, A]` is in `Lens[S, T, A, B]` where `S` is `T` and `A` is `B`).
+    */
+  def equated(child: ClassSymbol | TermSymbol, parent: ClassSymbol)(using
+      Context
+  ): List[(Int, Int)] =
+    slots(child, parent)
+      .filter((parameter, at) => equates(parameter :: at.map(parent.typeParams)))
+      .flatMap((_, at) => at.zip(at.drop(1)))
+
+  // Whether a parameter several slots carry only says that their arguments are one type: it and
+  // they are invariant and unbounded.
+  private def equates(related: List[ClassTypeParamSymbol])(using Context): Boolean =
+    related.forall(p =>
+      p.declaredVariance == Variance.Invariant && Shapes.unbounded(p.declaredBounds)
+    )
 
   // A parameter the clause does not mention, unbounded and invariant, is one the value was built
   // at and keeps hidden: the caller's witness of it, where it reads one (`C[A, M] extends P[A]` in

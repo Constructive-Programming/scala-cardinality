@@ -251,6 +251,15 @@ final private[compiled] class DeclaredClasses(
     })
   }
 
+  /** That two of the arguments a class is named with are one type (`Shapes.equality`). */
+  def equality(tree: ClassDef, arguments: List[Shape], env: Env)(
+      slots: (Int, Int)
+  ): Option[Shape] = {
+    val (a, b) = slots
+    val parameters = tree.symbol.typeParams
+    shapes.equality(parameters(a), parameters(b), bind(tree, arguments, env))
+  }
+
   private def plainCase(tree: ClassDef): Boolean =
     tree.symbol.isCaseClass && !tree.symbol.isAbstractClass && bare(tree) &&
       tree.rhs.constr.paramLists.count(_.isLeft) == 1 &&

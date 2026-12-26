@@ -413,9 +413,13 @@ final private[inhabitation] class GoalSolver(
   private def ordinaryRules(recorded: Recorded, refused: Refusals): List[Rule] = {
     import recorded.{env, id, target}
     target match {
-      case Existential(bound, body) =>
+      case opened: Existential =>
         Estimates
-          .fallback(Packages.Reason)(Packages.choices(recorded.reads.shapes, target, bound, body))
+          .fallback(Packages.Reason)(
+            Packages.choices(recorded.reads.shapes, opened)(
+              rewriting(recorded.evidence)
+            )
+          )
           .fold(List(Rule(Nil, Some(ExistentialInputs.resultBoundary))))(
             _.map(chosen => Rule(List(goal(env, chosen))))
           )

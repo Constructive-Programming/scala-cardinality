@@ -91,7 +91,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a record's type constructor member beside held values, or one the receiver holds too | one rigid constructor every value (and the receiver) shares | guess |
 | an anonymous contextual parameter of the measured method | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
-| a sealed subtype that does not pass its own parameters to its parent | each parameter as the type parameter in the parent's first slot that names it, else as the argument in its place where as many line up, else an opaque atom; that two slots are one type is not used | guess |
+| a sealed subtype that does not pass its own parameters to its parent | each parameter as the type parameter in the parent's first slot that names it, else as the argument in its place where as many line up, else an opaque atom; one passed to several unbounded invariant slots is read exactly where the solver reads the proof (register D49) | guess |
 | a sealed family with named and local or anonymous subclasses (both sides) | its named cases | lower bound |
 | a sealed family, or an open template under one, that no named class extends (both sides) | any tuple of its members, as a template that is not sealed | guess |
 | a union whose alternatives no runtime class tells apart (`Rejection[E] \| T`, method side) | the sum of its alternatives | guess |
@@ -369,8 +369,25 @@ After the third round, the remaining buckets are taken one by one (exact reading
   1 of each. `Fused` has the same read, and its `to` over the witness `M0` (a guess): `S`, `A`, `B`
   give 2 + 2 + 1 = 5, and 3 + 3 + 1 + 3 = 10 with the lens's own `XA`. So 2 + 2·5 = 12 and
   3 + 3·10 = 33; the `SimpleLens` factor is `(ω + 1)(ω + 3)` as before; 12·33 = 396 (was 4·5 = 20).
+  Since D49 (below) the `SimpleLens` factor is `2ω + 2`, so the row is `~792ω + 792`.
   The writes `(S, D) => S` do have a `D`: `pick(mend(enplace(a, d)))` iterates without end, ω
   bodies each, still read as 1. The number stays a lower bound there, as its reason says.
+- A sealed case that passes one of its parameters to two slots proves their arguments one type
+  (register D49, 2026-12-26). eo's `SimpleLens[S, A, XA] extends SplitCombineLens[S, S, A, A, XA]` is
+  a `PLens[S, T, A, B]` where `S` is `T` and `A` is `B`; read without that, its branch built no `T`
+  and the whole row fell to `~1`. `PLens.andThen(inner: PLens)` is now `~128ωⁿ`: a read `S => C` and
+  a write `(S, D) => T` for each pair of lens classes. A `SplitCombineLens` reads its focus in 2 ways
+  (`read`, `split`), a `GetReplaceLens` in 1; without a `SimpleLens` the pairs give
+  1 · 2 · 4 · 8 = 64. Under a `SimpleLens` the write builds a source to read again, so its read and
+  write are ω each, and an outer `SimpleLens` over an inner `SplitCombineLens` reads its `C` in 2
+  ways: 64 · 2. `replace` is `~ω`, `modifyAt` and `modify` `~2ω`, `andThen(BijectionIso)` and
+  `BijectionIso.andThen(PLens)` `~2ωⁿ`, `MendTearPrism.andThen(PLens)` `~1404ωⁿ` (3 · 26 · 18, as
+  above). The overloads whose result is an `Optional` and whose inner is a prism or an `Optional`
+  stay `~1`: they pass the state budget. cats' `Eval.Many.<init>` and `Eval.evaluate.loop`, held back
+  by the `A <:< B` in `FnStack`'s case `Ident`, are read (were `?`).
+- A package's witness is one choice for all the types the proofs make one (`Packages.choices`):
+  chosen as `A` and as `B` where `A =:= B`, one package was counted twice. eo 1.3's
+  `Traversal.andThen(inner: PickMendPrism)(using ev: A =:= B)` is `~5ω` (was `~6ω`).
 - A record whose type constructor member the receiver holds too (`ReadCompose.compose` meets a
   `ReadCompose` through `Optic.andThen(using rc): rc.Out[S, C]`) refused. It now takes the guess
   a record with held values already takes: one rigid constructor its values and the receiver

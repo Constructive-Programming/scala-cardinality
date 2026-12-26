@@ -2553,3 +2553,25 @@ Readers are matched by simple name, so an unrelated member of that name refuses 
 *Evidence.* `HiddenMembersSpec`: `Semi` (`op`, `many` and a hidden `rep`) is 4 × 4 = 16, and
 `def ask(s: Semi): Boolean` 2^16; seven classes that show theirs stay `?`. Corpus: the estimate's
 lines go from 2925 to 279, and 40 stored rows held back by it to 2.
+
+## D49. A case that passes one parameter to two slots proves their arguments one type
+
+**Decision** (method side; a consequence of v1.md §2, "sealed families"). `Refl[X] extends Same[X, X]`
+is a case of `Same[A, B]` as its fields beside the proof `A =:= B`. The proof is a value of the case:
+code that reads the case has it, and code that builds the case must give it.
+
+**Derivation.** The values of `Same[A, B]` built by `Refl` are those of `Refl[X]` for an `X` with
+`Same[X, X]` the type `Same[A, B]`. In invariant slots that is `X = A` and `X = B`, so the summand is
+`(A =:= B) × fields(A)`: the encoding of an indexed family by equality, whose proof has one value at
+most. A function out of a sum is one function per case, so the equation holds in that case's branch
+alone. Two type parameters nothing relates have no proof, so no value of the case is built at them.
+Two closed types are compared as the compiler compares them, never by their number of values.
+
+**Boundary.** The reason stays (`a sealed subtype that does not pass its own parameters to its
+parent`) where the parameter or a slot is bounded, variant or a type constructor; where the proof
+would fix a type parameter to a declared type (`Same[A, Boolean]`) or relate two applications of one
+(`Same[Option[A], Option[B]]`), which the solver does not read; and where a slot is pinned
+(`extends G[Int]`). The stored side keeps its reading. A proof a supplied sum holds is read once the
+sum is split, a sum a callable returns included; one a callable returns by itself is still refused.
+
+*Evidence.* `EqualSlotsSpec`. Corpus: eo's `PLens` rows (docs/plans/estimates.md).

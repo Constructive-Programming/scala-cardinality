@@ -569,7 +569,8 @@ class TastyFrontEndSpec extends Specification with cardinality.Tables {
   //   - A member of an enum nested in a class may read the
   //     instance around it (`key` reads `k`).
   //   - A case that pins its parent's parameter to a type holds values of `Index[Int]` only; one
-  //     that passes a parameter to two slots equates them; `Any` in a covariant slot is no bottom
+  //     that passes a parameter to two slots is in `Two[A, B]` where they are one type, never
+  //     in `Two[Boolean, Unit]`, so `twice` is the one function from the empty type; `Any` in a covariant slot is no bottom
   //     pin; a case with a bounded parameter is no case at other types.
   //   - A case under two sealed levels is one case: `Diamond` is `Both`'s 2. An enum's value case under a family
   //     is the enum's to read first (the enum itself reads it: `mixed` is one of 2). A case with a private constructor
@@ -598,7 +599,7 @@ class TastyFrontEndSpec extends Specification with cardinality.Tables {
       "veiled" -> "Finite(4)",
       "nested" -> "a class nested in a class or a body",
       "index" -> slots,
-      "twice" -> slots,
+      "twice" -> "Finite(1)",
       "inv" -> "Finite(2)",
       "whole" -> slots,
       "small" -> slots,

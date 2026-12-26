@@ -467,6 +467,22 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     }
   }
 
+  /** The proof that what two parameters of a class stand for is one type, where the solver reads it
+    * as a value: not one that fixes a type parameter to a declared type (`EvidenceAnalysis`). The
+    * types written for them are read where they are written: there `A` may be a class's own
+    * parameter, which `env` binds to another argument (`inner: Lens[A, B, C, D]` in `Lens`).
+    */
+  def equality(a: ClassTypeParamSymbol, b: ClassTypeParamSymbol, env: Env): Option[Shape] = {
+    val written = env.written.get(a).zip(env.written.get(b)).collect {
+      case ((left, at), (right, other)) if at == other => List(left, right) -> at
+    }
+    val (sides, at) = written.getOrElse(List(a.localRef, b.localRef) -> env)
+    evidence("scala.=:=", sides, at).filter {
+      case Shape.Evidence(left, right, _) => !List(left, right).exists(Shape.declared)
+      case _                              => true
+    }
+  }
+
   // The type a class's parameter was named with, any other type itself.
   private def standing(tpe: Type, env: Env): Type =
     Some(tpe)
