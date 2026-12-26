@@ -28,15 +28,15 @@ final private[inhabitation] class GoalSolver(
   // The context each absurdity goal reads, and whether a context has a model (`ContextModels`).
   private val absurdContexts = mutable.Map.empty[Int, List[Value]]
   private val models = mutable.Map.empty[List[Shape], Boolean]
-  // The goals left without constructions by a cut: past the state budget (`StateCut`), past the
-  // depth budget (`DepthBudgetCut`) or nesting too deep (`DepthCut`).
+  // The goals left without constructions by a cut: past the state budget (`StateCut`, `FamilyCut`),
+  // past the depth budget (`DepthBudgetCut`) or nesting too deep (`DepthCut`).
   private val cuts = mutable.Set.empty[Int]
   private val witnesses = mutable.Map.empty[(List[String], Int), Atom]
   private val reservedAtoms = mutable.Set.empty[String]
   // A neutral's place in a path: its structure, numbered once per solver run.
   private val neutrals = mutable.Map.empty[NeutralSaturation.Neutral, Int]
   // The path of the value each spent marker calls.
-  private val callers = mutable.Map.empty[List[String], List[String]]
+  private val cased = mutable.Map.empty[List[String], NeutralSaturation.Neutral]
   // The source name of each binding the measurement named, by id.
   private val labels = mutable.Map.empty[String, String]
   // An instance's place in a path: its shape, numbered once per solver run.
@@ -207,7 +207,11 @@ final private[inhabitation] class GoalSolver(
   // the cases of an argument, it would be counted beside the calls already split. One that takes
   // nothing is its one call; any other is refused.
   private def uncounted(env: List[Value], evidence: EvidenceAnalysis.Context): List[Value] = {
-    val called = env.collect { case Value(path, _, Reading.Spent) => callers.get(path) }.flatten
+    val called =
+      spentIn(env).collect {
+        case NeutralSaturation.Neutral.Call(callee, _)   => callee.value
+        case NeutralSaturation.Neutral.Family(callee, _) => callee.value
+      }
     env.filterNot {
       case Value(path, shape: (Function | Poly), reading) if reading != Reading.Spent =>
         val again = called.contains(path) &&
@@ -341,13 +345,15 @@ final private[inhabitation] class GoalSolver(
   // context with a model has no such proof, so only the absurdity goals of the others are read.
   private def hidesAbsurdity: Boolean = cuts.nonEmpty && {
     val absurd = absurdContexts.collect {
-      case (id, env)
-          if !models
-            .getOrElseUpdate(env.map(_.shape), ContextModels.satisfiable(env.map(_.shape))) =>
+      case (id, env) if !modelled(env.map(_.shape)) =>
         id
     }
     Graphs.reachable((id: Int) => nodes(id).flatMap(_.children).toSet, absurd.toSet).exists(cuts)
   }
+
+  // Whether a two-valued model of a context is found: it is then not absurd.
+  private def modelled(shapes: List[Shape]): Boolean =
+    models.getOrElseUpdate(shapes, ContextModels.satisfiable(shapes))
 
   private def absurdRule(env: List[Value], shape: Shape, id: Int): List[Rule] =
     shape match {
@@ -369,24 +375,67 @@ final private[inhabitation] class GoalSolver(
     split(recorded.env, recorded.target).map(List(_)).getOrElse(saturated(recorded))
 
   private def saturated(recorded: Recorded): List[Rule] = {
+    import recorded.{env, target}
     val plan = saturation(recorded)
-    val spent = recorded.env.collect { case Value(path, _, Reading.Spent) => path }.toSet
-    val fresh = plan.neutrals.filterNot((neutral, _) => spent(spentPath(neutral)))
-    if (fresh.nonEmpty) {
-      val added = fresh.flatMap { (neutral, output) =>
-        val _ = tick()
-        val spent = spentPath(neutral)
-        neutral match {
-          case NeutralSaturation.Neutral.Call(callee, _) => callers(spent) = callee.value
-          case _                                         => ()
-        }
-        List(Value(neutralPath(neutral), output), Value(spent, output, Reading.Spent))
-      }
-      List(Rule(List(goal(recorded.env ++ added, recorded.target))))
-    } else
-      measured(recorded.env, recorded.target)
+    val (families, calls) = plan.neutrals.partition(isOpenFamily)
+    if (calls.nonEmpty)
+      List(
+        Rule(
+          List(
+            goal(
+              env ++ calls.flatMap { (neutral, output) =>
+                List(Value(neutralPath(neutral), output), spent(neutral, output))
+              },
+              target
+            )
+          )
+        )
+      )
+    else
+      // Estimate: the calls left out may be what makes the context absurd, as a cut goal's are.
+      val left = families.nonEmpty && spare(FamilyCut)
+      if (left) cuts += recorded.id
+      Option
+        .unless(left || families.isEmpty)(divided(env, families, target))
+        .orElse(measured(env, target))
         .map(List(_))
         .getOrElse(ordinaryRules(recorded, plan.refused))
+  }
+
+  private def isOpenFamily(neutral: NeutralSaturation.Neutral, output: Shape): Boolean =
+    neutral.isInstanceOf[NeutralSaturation.Neutral.Family] && !ClosedSpaces.closed(output)
+
+  // Callables called infinitely often, split by the cases their calls take.
+  private def divided(
+      env: List[Value],
+      families: List[(NeutralSaturation.Neutral, Shape)],
+      target: Shape
+  ): Rule = {
+    def under(choice: Family.Choice) = env ++ choice.flatMap { (index, parts) =>
+      val (neutral, output) = families(index)
+      spent(neutral, output) ::
+        parts.map(part => Value(neutralPath(neutral) :+ s"case:$part", part))
+    }
+    val (least, others, ways) = Family.split(families.map((_, output) => Family.of(output)))(
+      choice => modelled(live(flatten(under(choice))).map(_.shape))
+    )
+    Rule(
+      (least ++ others).map(choice => goal(under(choice), target)),
+      exponent = ways,
+      once = least.size
+    )
+  }
+
+  // The neutrals an environment is cased on already.
+  private def spentIn(env: List[Value]): List[NeutralSaturation.Neutral] =
+    env.collect { case Value(path, _, Reading.Spent) => cased.get(path) }.flatten
+
+  // The mark of a neutral that is cased on.
+  private def spent(neutral: NeutralSaturation.Neutral, output: Shape): Value = {
+    val _ = tick()
+    val path = "spent" :: neutralPath(neutral).tail
+    cased(path) = neutral
+    Value(path, output, Reading.Spent)
   }
 
   // The name a reason gives a callable: the source name of the binding it was read from — an
@@ -410,16 +459,14 @@ final private[inhabitation] class GoalSolver(
   private def neutralPath(neutral: NeutralSaturation.Neutral): List[String] =
     List("neutral", neutrals.getOrElseUpdate(neutral, neutrals.size).toString)
 
-  private def spentPath(neutral: NeutralSaturation.Neutral): List[String] =
-    "spent" :: neutralPath(neutral).tail
-
   // A goal with one construction whatever the context holds needs no case analysis. An existential
   // goal needs none either: it is refused (`resultBoundary`), or each package choice is a goal of
-  // its own, which saturates.
+  // its own, which saturates. A function is taken apart first: its body saturates.
   private def saturation(recorded: Recorded): NeutralSaturation.Plan =
     recorded.target match {
-      case Product(Nil) | _: Singleton | _: Existential => NeutralSaturation.Plan.empty
-      case _                                            =>
+      case Product(Nil) | _: Singleton | _: Existential | _: Function =>
+        NeutralSaturation.Plan.empty
+      case _ =>
         val env = live(recorded.env)
         val polymorphic = env.collect { case Value(_, poly: Poly, _) => poly }
         val shapes = env.map(_.shape)
@@ -437,7 +484,8 @@ final private[inhabitation] class GoalSolver(
             callees(value).map { (callee, producer) =>
               NeutralSaturation.Path(callee, name(value.path), producer.parameters, producer.output)
             }
-          }
+          },
+          spentIn(recorded.env).toSet
         )
     }
 
@@ -507,7 +555,8 @@ final private[inhabitation] class GoalSolver(
   private def measured(env: List[Value], target: Shape): Option[Rule] =
     opened(env, target, "length") { case sequence: Repeated => lengths(sequence) }.map { children =>
       sequences = true
-      Rule(children, lengths = children.sizeIs > 1)
+      if (children.sizeIs > 1) Rule(children, exponent = Card.Omega, once = children.size - 1)
+      else Rule(children)
     }
 
   // The first value `cases` reads, split: the target with each of its shapes in its place.
@@ -524,7 +573,7 @@ final private[inhabitation] class GoalSolver(
   // The environments a sequence is split to. Estimate: with half the state budget spent, the empty
   // one alone, a lower bound (`EmptyCut`).
   private def lengths(sequence: Repeated): List[Shape] =
-    if (work * 2 > maxStates && !Estimates.refuses(EmptyCut)) List(sequence.end)
+    if (spare(EmptyCut)) List(sequence.end)
     else Sequences.lengths(sequence, reach.getOrElse(1))
 
   // Closed values are split uniformly: every branch is the same goal without them, once per
@@ -661,6 +710,10 @@ final private[inhabitation] class GoalSolver(
     work > maxStates && estimated(StateCut)
   }
 
+  // Whether half the state budget is spent, and the rest is kept for a lower bound (`reason`).
+  private def spare(reason: String): Boolean =
+    work * 2 > maxStates && !Estimates.refuses(reason)
+
   // Whether a reading past the state budget is estimated as `reason` says; refused where it is not.
   private def estimated(reason: String): Boolean =
     !Estimates.refuses(reason) ||
@@ -755,6 +808,9 @@ private[inhabitation] object GoalSolver {
 
   val EmptyCut =
     "a lower bound, the terms that read a sequence past half the state budget left out"
+
+  val FamilyCut =
+    "a lower bound, the terms that call a value infinitely often past half the state budget left out"
 
   val ProvedAfterCall =
     "unsupported evidence constraint: a proof a call gives, beside a callable already called"

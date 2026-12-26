@@ -127,19 +127,35 @@ neg: A => Nothing` beside an `a: A` admits no instance, count 1), which this rea
 abstract `def` does: a capability (owner decision, revising the refusal `deferred inline member
 resolved at each expansion: C.m`).
 
-**C10 — callable sums.** For every supplied producer path `p : P̄ → R` with `R` a nonempty sum or a
-ground type, the solver adds each new neutral `p(t̄)` to the context once per argument tuple and path
+**C10 — callable sums.** For every supplied producer path `p : P̄ → R` with `R` a nonempty sum, a
+sequence or a ground type, the solver adds each new neutral `p(t̄)` to the context once per argument tuple and path
 (an eliminated neutral leaves a marker, so a branch never cases on it again) and its existing split
-— the uniform closed split for a ground result — counts the cases. Arguments range over the
-neutral terms of first-order argument types: variables, and applications of producers that are not
-themselves eliminated, enumerated per type. A sum-valued neutral is never also an answer: that is
+— the uniform closed split for a closed result — counts the cases. Arguments are the terms of
+first-order argument types in constructor form (`ArgumentSpaces`): variables, applications of
+producers that are not themselves eliminated, and the products, cases and sequences built from them.
+A closed part of an argument is every value of its type, so `p(n)` over an `n: Int` is one function
+of the Ints. A sum-valued neutral is never also an answer: that is
 the η-case of its split. A path is refused when:
 
-- what its cases bind leads back, through any producer, to its own argument types, or an argument
-  type is built by a cycle of producers: `sum elimination over an unbounded argument space: p`;
-- an argument type is ground, a sum, a sequence, has a structural lower bound or may be built by a
-  polymorphic input: `sum elimination over an argument space not enumerated: p`;
+- what its cases bind leads back, through any producer, to its own arguments, and these are
+  finitely many before and after its first calls are cased on: `sum elimination over an unbounded
+  argument space: p` (so are more than two such first calls at once, each of which at least doubles
+  the contexts);
+- an argument type has a structural lower bound or may be built by a polymorphic input, or the
+  cases are too many to split (`Family.MaxCases`, `NeutralSaturation.MaxCalls`): `sum elimination
+  over an argument space not enumerated: p`;
 - an argument is higher-order or a package: the existing `Elimination of an opaque … unsupported`.
+
+**C10, infinitely many arguments (`Family`).** An argument type holds infinitely many terms where
+some producer takes a term of it to another of it (`step: S => S`), and a sequence of anything
+built does. The calls are then one value: a function from ω indices to the result.
+
+- A closed result is a closed value, `|R|^ω`, split as any other: `p: List[A] => Boolean` beside an
+  `a: A` is `2^ω = ω` supplies.
+- An open result `Σᵢ Yᵢ` is split by the set of cases some call takes. Taken by one call or by
+  infinitely many, a case `Yᵢ` gives as many values as wanted, `ω → Yᵢ`, and a closed case gives
+  nothing to build with. One case alone is taken in one way, two or more in ω ways, and a case with
+  infinitely many closed values in ε₀.
 
 A reason names the callable by the source name of the binding it is read from (`g:h` stays `g:h`),
 and by the fields that lead to it when it is a member of a record or a field of a product:
@@ -224,8 +240,23 @@ exactly once, as soon as its arguments exist: the saturated normal forms of focu
 Distinct neutral terms are distinct values for some supply of the free producers, so their cases
 combine independently; a case that makes the context absurd is collapsed by the solver's per-node
 absurd rule (crosscheck X8: the empty-type part rests on that rule, never on an at-most-two
-cutoff). Finiteness is checked, not assumed: the argument enumeration and the case-to-argument
-graph refuse every unbounded family.
+cutoff). Finiteness is checked, not assumed: the argument enumeration tells infinitely many terms
+from finitely many, and the case-to-argument graph refuses a callable that gives itself new
+arguments without end.
+
+*C10, infinitely many arguments.* A supply assigns each argument a case, and the count is the
+product, over the assignments, of the count beside what their calls give. Write `c(S)` for the count
+where the set `S` of cases is taken. An assignment that takes a case finitely often differs from one
+that takes it infinitely often only in how many values it gives, and the assignments that take every
+case of `S` infinitely often are already as many as all of `S`: the product is `Π_S c(S)^{ways(S)}`,
+`ways` 1 for one case and ω (ε₀ over infinitely many closed values) for more. Where the context with
+every case has a two-valued model no context here is absurd, so weakening is injective and `c` grows
+with `S`: the product is zero exactly where a least `S` has zero, is one exactly where `c` of every
+case is one, and is otherwise `c(all)^ω`, which absorbs the finitely many others. Only the least
+sets and the whole one are read, for all such callables together. Without that model each `S` is
+read. `first[S, A](s: S, step: S => S, test: S => Option[A]): Option[A]`: `c({None}) = 1`,
+`c({None, Some}) = ω` (None or one of the values given), so `ω^ω = ε₀` (owner ruling 2026-12-26).
+`FamilySpec` compares the solver with the full product over listed systems.
 
 *C11.* Lower bound: the cycle's terms are pairwise distinct terms of every rule along the path, and
 each sibling has a real term, so there are infinitely many. They stay distinct: further producers
@@ -247,10 +278,9 @@ finite (register D2).
   instantiation search over the constructors the environment can witness is the open boundary.
 - PB1 does not see through rigid constructors (no functorial action), sequences, proofs or other
   members' binders, and does not uncurry a curried generator (`A => B => M`): those stay PB2–PB4.
-- Callable sums over ground, sum, sequence or lower-bounded arguments, over arguments a polymorphic
-  input may build, and over unbounded families (reasons above); ω for them needs C11's conditions,
-  which a cycle behind a reason-carrying rule never meets (`sums1.U.first` stays `?` though its
-  model count is ω).
+- Callable sums over lower-bounded arguments, over arguments a polymorphic input may build, and of a
+  callable whose cases give it new arguments without end (reasons above): `p: S => Option[S]` beside
+  an `s: S`.
 - C11 never fires through a polymorphic instantiation, a reason-carrying rule, or a goal whose
   context may be absurd.
 - A context holding a member whose result is a bare binder PB5 does not fix has no finite count,

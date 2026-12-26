@@ -107,7 +107,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a number the solver's symbolic form cannot hold (a literal past 65,536 bits, more than 256 nodes) | each such literal rounded down to a power of two, one term kept of each sum; asked only where the count has no exact reading | lower bound |
 | a constructor's exact factor with a symbolic coefficient, beside an infinite position the estimate read | the coefficient read as one | lower bound |
 | a constructor position's sum mixing type parameters with stored values | the product of its alternatives, each optional, split field by field | upper bound |
-| solver rules that carry a reason (higher-order application, unbounded or unenumerated sum elimination, polymorphic binders, …) | the rules without a reason | lower bound |
+| solver rules that carry a reason (higher-order application, a callable that gives itself new arguments without end, an argument a lower bound or a polymorphic member builds, polymorphic binders, …) | the rules without a reason | lower bound |
 | a result package (`∃X. B(X)`: a record with an abstract `type X`, a wildcard) | its body summed over the witnesses the inputs and the result name (`Packages`) | guess |
 | a standard-library class the standard model does not hold (`scala.math.Numeric`) | one opaque value of its name over its arguments (`a standard-library class the standard model does not hold read as one opaque value: …`) | guess |
 | a capability whose result or parameter instantiates its own binder (`traverse[G[_]]`) | the member left out of its record (`a polymorphic capability read as absent from its record: …`) | guess |
@@ -122,6 +122,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a goal cut (the state budget, the depth budget or nesting) that an absurdity proof reaches, from a context with no two-valued model found | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | sequences whose elements give more types than are told apart (3), or a type of a polymorphic member's own | the count at the lengths read (each longer length has an answer, the lengths choose apart) | lower bound |
 | a sequence met with half the solver's state budget spent | the empty one alone, the terms that read its elements left out | lower bound |
+| a callable with infinitely many arguments, met with half the solver's state budget spent | its calls left out; then at most one implementation where they may make the context absurd, as for a cut goal | lower bound |
 | a restricted constructor's builder with no known bound (a method on the class's own values) | the observed fields' space, which every builder builds at most (stored side) | upper bound |
 | a class whose restricted constructor no builder at the site calls (stored side) | the fields that may tell two of its values apart: those the site observes, and those passed to a parent | upper bound |
 | a class its factories build that passes a parameter to a parent (whose members may show it) | the parameter read as observed (both sides) | upper bound |
@@ -338,6 +339,12 @@ After the third round, the remaining buckets are taken one by one (exact reading
   the cap, each `~1` before it too. cats-core: 123 of the 148 it had lowered read as before it; the
   other 25 stay `~1`, a true lower bound, because no model is found for their context (`Comonad`
   and `NonEmptyReducible` members, `AbstractNonEmptyInstances`). No exact count changed.
+- A supplied callable is cased on at arguments of every first-order type, infinitely many included
+  (register D25, amended 2026-12-27): `test: S => Option[A]` beside `step: S => S` is read exactly,
+  ε₀. In the corpora 165 rows go from an estimate to a count, about 800 estimates move, most of
+  them up a tier, and no exact count does. Five fall, four past the state budget. A lower bound past
+  an application that nests without end rounds a number too large to write down
+  (`Natural.rounding`), where it used to count the whole row as 1.
 - A supplied sequence is split by its length wherever it sits (register D17, amended 2026-12-26), and
   the length that settles the longer ones is known where at most three types are told apart, so
   `f(xs: List[A], b: B): B` is exactly 1 and `g(a, b: A, xs: List[A => Nothing]): A` exactly 2. Past

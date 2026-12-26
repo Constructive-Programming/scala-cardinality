@@ -1141,15 +1141,18 @@ it together with the rest is not decided).
 
 ## D25. A supplied sum is eliminated once per argument and path
 
-**Decision.** A supplied callable whose result is a nonempty sum or a ground value is cased on once
-for each tuple of arguments the context can build, as soon as they exist, and never again on that
-path; its cases are counted independently by the solver's split, and answering with the call itself
-is the η-case of that split. Arguments range over the neutral terms of first-order argument types —
-variables and applications of producers that are not themselves eliminated. A callable whose cases
-lead back to its own argument types, or whose argument types a producer cycle builds, is `sum
-elimination over an unbounded argument space: p`; ground, sum, sequence or lower-bounded argument
-types, and types a polymorphic input may build, are `sum elimination over an argument space not
-enumerated: p`; higher-order arguments keep the elimination reason. A root whose rules carry
+**Decision** (amended 2026-12-27: arguments of every first-order type, infinitely many included). A
+supplied callable whose result is a nonempty sum, a sequence or a ground value is cased on once for
+each tuple of arguments the context can build, as soon as they exist, and never again on that path;
+its cases are counted independently by the solver's split, and answering with the call itself is the
+η-case of that split. Arguments are terms in constructor form: variables, applications of producers
+that are not themselves eliminated, and the products, cases and sequences built from them; a closed
+part is every value of its type, counted and not listed. Infinitely many arguments are split by the
+cases the calls take: `p` is as many values of each case taken as wanted, once for each of the
+infinitely many ways to take them. A callable whose cases lead back to its own arguments, these
+staying finitely many at each step, is `sum elimination over an unbounded argument space: p`;
+lower-bounded argument types, and types a polymorphic input may build, are `sum elimination over an
+argument space not enumerated: p`; higher-order arguments keep the elimination reason. A root whose rules carry
 reasons is `?` with those reasons, even when it reaches a reason-free cycle: such a cycle proves
 only "at least ω", and the reasoned rules may add a higher tier (C11, option 1, ruled 2026-12-03;
 it replaces the restricted ω of crosscheck X3). Details: [polymorphic members and
@@ -1171,19 +1174,23 @@ saturation](polymorphic-members-and-saturation.md).
 - **Compiler fixtures** (Scala 3.9.0, `probes/b4/spec` sums1 and c11, `probes/b4fix/spec` sat,
   low and keys; `research/xprobe/c11`): every `NeutralSaturationSpec` fixture compiles.
 - **Executable**: `NeutralSaturationSpec` (composed getters 2, `FromFunctions` 2, prism modify 1 and
-  replace 2, built arguments 16, Boolean results 16 and 4, an absurd case 1; unbounded, payload
-  cycle, literal, sum, lower-bounded, polymorphically built and higher-order refusals, a record's
+  replace 2, built arguments 16, Boolean results 16 and 4, an absurd case 1, a sum argument 16, a
+  literal's 2^(2^(2^37 + 37)), infinitely many arguments ε₀, ω and 0; payload cycle,
+  lower-bounded, polymorphically built and higher-order refusals, a record's
   callable named by its field; neutrals identified by structure, not by spelled names: 2^(2^16)
   however the values are named; `branchCycle` ω, `branchAbsurd` and `reasonedAbsurd` never ω,
-  `branchAbsurdPlain` 1, `siblingZero` never ω, `siblingEmpty` 0, `reasonedCycle` `?`, a cycle
+  `branchAbsurdPlain` 1, `siblingZero` 0, `siblingEmpty` 0, `reasonedCycle` `?`, a cycle
   through a polymorphic instantiation never ω),
-  `OpaqueSumForwardingSpec` (one opaque sum forwarded: 2, 1, 1, 2, and 2, 12, 2, 3 beside a callable
+  `FamilySpec` (a callable against its results supplied one by one: at each argument where they are
+  finitely many, at each set of cases where they are not), `OpaqueSumForwardingSpec` (one opaque sum forwarded: 2, 1, 1, 2, and 2, 12, 2, 3 beside a callable
   that is never applied; 12, 12, 4, 1, ω, 6, 6, 2, 2, 2), `InhabitationSpec`, `GroundTypesSpec.groundCallable`,
   `TopTypesUnionSpec.callableSum` (27), `EnvironmentCompletenessSpec.opaqueCallable` (4).
 
-**Boundary.** Arguments over ground (literal) spaces, sums, sequences, lower-bounded types or
-polymorphic producers are not enumerated, and unbounded families are not counted; ω for them is
-never claimed beside a reason-carrying rule (C11, option 1).
+**Boundary.** Arguments over lower-bounded types or polymorphic producers are not enumerated, nor
+are infinitely many calls of a result with more than six open cases, nor more than four values of a
+closed argument under an open result. A callable whose cases give new arguments without end is not
+counted, nor are more than two at once whose first calls may. ω for them is never claimed beside a
+reason-carrying rule (C11, option 1).
 
 ## D26. Code has no side effects: a `var` is its value, a throw supplies nothing, a throwable is data
 

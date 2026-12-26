@@ -3,7 +3,7 @@ package cardinality.analysis.inhabitation
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
-import cardinality.capacity.{Coefficients, FinitePart, Kleene, Tiered, Tiers}
+import cardinality.capacity.{Coefficients, FinitePart, Kleene, Tier, Tiered, Tiers}
 import cardinality.types.Graphs
 import dev.constructive.eo.data.PSVec
 import dev.constructive.eo.schemes.Schemes
@@ -16,9 +16,9 @@ import Inhabitation.Count
   * uniform split is one child raised to the split value's space. `quotient` marks an application of
   * a polymorphic input at the instantiation a goal fixes (capabilities PB2): a genuine term, so it
   * proves productivity and absurdity, but free theorems may merge it with others, so a count it
-  * contributes to is exact only at 0 or 1. `lengths` marks a split of a sequence by its length, the
-  * last child every length past the others, raised to ω: where that is infinite it is the count,
-  * since the ω of closed sequences has the shorter ones too (`Sequences`).
+  * contributes to is exact only at 0 or 1. The first `once` children are not raised: finitely many
+  * branches beside the ones `exponent` counts, the shorter lengths of a sequence (`Sequences`) or
+  * the least a callable's calls give (`Family`). Infinitely many others absorb them.
   */
 final private[inhabitation] case class Rule(
     children: List[Int],
@@ -26,7 +26,7 @@ final private[inhabitation] case class Rule(
     weight: Card = Card.one,
     exponent: Card = Card.one,
     quotient: Option[String] = None,
-    lengths: Boolean = false
+    once: Int = 0
 ) {
 
   /** Its count in the algebra `read` takes a card to: exactly in `Card`'s own, or in the capacity
@@ -36,11 +36,14 @@ final private[inhabitation] case class Rule(
     def product(ids: List[Int]) = ids.distinct.foldLeft(Tiers.one[C]) { (p, id) =>
       p * values(id).pow(read(Card.exact(ids.count(_ == id))))
     }
-    if (lengths) {
-      val shorter = product(children.init)
-      val longer = values(children.last).pow(read(Card.Omega))
-      if (shorter.isZero || !longer.hasInfinite) shorter * longer else longer
-    } else read(weight) * product(children).pow(read(exponent))
+    val few = product(children.take(once))
+    val rest = product(children.drop(once)).pow(read(exponent))
+    val absorbs = rest.top match {
+      case Tier.Finite  => false
+      case Tier.Epsilon => true
+      case _            => !few.hasInfinite
+    }
+    if (absorbs && !few.isZero) rest else read(weight) * few * rest
   }
 
 }
@@ -125,7 +128,7 @@ final private[inhabitation] class Live(
       .fallback(
         "a lower bound, polymorphic applications that nest without end left out: " +
           quotients.head
-      )(Natural.attempt(least).fold(_ => Count.Finite(1), Count.of))
+      )(Natural.attempt(Natural.rounding(least)).fold(_ => Count.Finite(1), Count.of))
       .getOrElse(Count.Unresolved(quotients))
 
   private def keeping(rule: Rule => Boolean) =

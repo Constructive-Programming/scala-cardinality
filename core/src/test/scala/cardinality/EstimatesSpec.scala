@@ -35,6 +35,7 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     or where the method builds the package                        $builtPackage
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
+    calls without end past half the state budget are left out     $familyCut
     a goal past the depth budget is not built                     $depthCut
     a cut below a context with a model hides no absurdity         $modelledCut
     a context with no model found keeps the cap                   $unmodelledCut
@@ -168,14 +169,14 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       "an upper bound, a transparent inline method read at its declared result: scala.Option[scala.Boolean]"
     )
 
-  // `test(s)`, `test(step(s))`, … is an unbounded family the solver does not eliminate: without
-  // it, `None` alone, ~1; exactly, each of them may be returned, ω.
+  // `p(s)` gives nothing, answered by None or Some(s), or an `s1`, which `p` takes again without
+  // end: without those calls None, Some(s) or Some(s1), so 2 · 3 = 6.
   def unvouched =
     counts("""package e
-      |object U { def first[S, A](s: S, step: S => S, test: S => Option[A]): Option[A] = test(s) }
-      |""".stripMargin)("e.U.first") === estimate(
-      Count.Finite(1),
-      "a lower bound, the constructions the solver does not vouch for left out: sum elimination over an unbounded argument space: test"
+      |object U { def again[S](p: S => Option[S], s: S): Option[S] = p(s) }
+      |""".stripMargin)("e.U.again") === estimate(
+      Count.Finite(6),
+      "a lower bound, the constructions the solver does not vouch for left out: sum elimination over an unbounded argument space: p"
     )
 
   // `o` repackaged: its own witness `X` and `to`, one package (exact 1, `= o`). Another witness the
@@ -439,6 +440,21 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       .and(solve(Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))) === capped)
       .and(solve(Binding("p", Shape.Poly(List(p), Shape.Atom(p.id)))) === capped)
       .and(solve(extract, Binding("fa", f(a))) === (Count.Finite(4) -> List(budget)))
+  }
+
+  // `p(s)`, `p(step(s))`, …: ω^ω answers, ε₀. Past half the budget `None` alone, 1.
+  def familyCut = {
+    import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
+    import Shape.*
+    val (s, a) = (Atom("S"), Atom("A"))
+    val option = Sum(List(Product(Nil), a))
+    val bindings = List(s, Function(List(s), s), Function(List(s), option)).zipWithIndex
+      .map((shape, i) => Binding(s"x$i", shape))
+    def read(states: Int) =
+      Estimates.estimating(Estimates.collecting(count(bindings, option, maxStates = states)))
+    (read(10) === (Count.Finite(1) -> List(
+      "a lower bound, the terms that call a value infinitely often past half the state budget left out"
+    ))).and(read(20) === (Count.Epsilon -> Nil))
   }
 
   // The elements give four types, more than are told apart: the lengths 0 and 1 are read, each with

@@ -22,21 +22,26 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
       a Boolean result is a two-valued case                         $ground
       an absurd case collapses to one                               $absurdCase
       neutrals are told apart by structure, not by spelled names    $structuredKeys
-    Argument spaces not enumerated keep a reason
+      an argument of a sum type is each of its cases                $sumArgument
+      an argument built from a ground value is one for each literal $literals
+    Infinitely many arguments, by the cases the calls take
       a producer cycle feeds the arguments                          $unbounded
+      a sequence argument is one of every length                    $sequenceArgument
+      a sequence result is empty or not                             $sequenceResult
+      cases count the same however their sum nests                  $nestedCases
+      cases that may all give nothing leave a sibling empty         $siblingZero
+    Argument spaces not enumerated keep a reason
       the cases feed back the callable's own argument               $payloadCycle
-      a ground argument space is not enumerated                     $literals
       a higher-order argument keeps the opaque reason               $higherOrder
-      a sum argument space is not enumerated                        $sumArgument
       an argument type a lower bound builds is not enumerated       $lowerBoundArgument
       an argument type a polymorphic member builds is not enumerated $polymorphicArgument
+      values or cases too many to split are not enumerated          $tooMany
       a record's callable is named by its field                     $recordField
       a callable is named by its source name, whatever it spells    $sourceNames
     ω with reasons elsewhere (C11, restricted by X3)
       a reason-free cycle beside a reasoned producer is refused     $reasonedCycle
       the same below a split and below a product                    $vouchedBelow
       a branch absurd only through a reasoned rule is never ω       $branchAbsurd
-      a sibling that may truly be empty is never ω                  $siblingZero
       a context absurd through a reasoned rule is never ω           $reasonedAbsurd
       a cycle through a polymorphic instantiation is never ω        $quotientCycle
     The same shapes without reasons (X3's controls)
@@ -63,6 +68,11 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
     |  def first[S, A](s: S, step: S => S, test: S => Option[A]): Option[A] = test(s)
     |  def again[S](p: S => Option[S], s: S): Option[S] = p(s)
     |  def literal[A](g: A => Int, h: Int => A, a: A): Int = g(a)
+    |  def lists[A, B](p: List[A] => Option[B], a: A): Option[B] = p(Nil)
+    |  def told[A](p: List[A] => Boolean, a: A): Boolean = p(Nil)
+    |  def four[S, A, B, C, D](s: S, step: S => S, p: S => Either[Either[A, B], Either[C, D]]): Boolean = true
+    |  def head[S, A](s: S, step: S => S, p: S => List[A]): A = p(s).head
+    |  def headOption[S, A](s: S, step: S => S, p: S => List[A]): Option[A] = p(s).headOption
     |  def higher[A, B](p: (A => A) => Option[B]): Option[B] = p(identity)
     |}
     |""".stripMargin)
@@ -91,20 +101,32 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
   // p(a) is Left(_: Nothing), absurd (1), or Right(b), answered by b (1) — 1.
   def absurdCase = sums("sums1.U.right") === Count.Finite(1)
 
-  // Memo A14: test(s), test(step(s)), … is an unbounded family of neutrals.
-  def unbounded =
-    refused(sums("sums1.U.first"), "sum elimination over an unbounded argument space: test")
+  // Memo A14: test(s), test(step(s)), … are infinitely many calls, each None or Some. For each of
+  // the infinitely many ways to take these, None or one of the values given: where infinitely many
+  // calls give one, ω answers. So ω^ω, which is ε₀ (owner ruling 2026-12-26).
+  def unbounded = sums("sums1.U.first") === Count.Epsilon
+
+  // p at Nil, List(a), List(a, a), …: ω^ω for the Option, as above. A Boolean at every length is
+  // one of 2^ω = ω supplies, and a Boolean for each of these is 2^ω = ω.
+  def sequenceArgument =
+    counted(sums)(Count.Epsilon -> "sums1.U.lists", Count.Countable -> "sums1.U.told")
+
+  // 4^ω = ω ways to take the four cases, a Boolean for each: 2^ω = ω. Two cases taken at each of two
+  // levels would be ω^ω.
+  def nestedCases = sums("sums1.U.four") === Count.Countable
+
+  // Where every call gives Nil there is no A; None is always an answer, and a call that gives an A
+  // is one of infinitely many.
+  def sequenceResult =
+    counted(sums)(0 -> "sums1.U.head", Count.Epsilon -> "sums1.U.headOption")
 
   // p(s) binds an S in its Some case, which p takes again.
   def payloadCycle =
     refused(sums("sums1.U.again"), "sum elimination over an unbounded argument space: p")
 
-  // g's arguments include h(n) for every Int literal n.
-  def literals =
-    refused(
-      sums("sums1.U.literal"),
-      "sum elimination over an argument space not enumerated: g"
-    )
+  // g's arguments are a and h(n) for every Int literal n, 2^32 + 1 of them: an Int for each choice
+  // of as many Ints, (2^32)^((2^32)^(2^32 + 1)) = 2^(2^(2^37 + 37)).
+  def literals = sums("sums1.U.literal").render === "2^(2^137438953509)"
 
   def higherOrder =
     refused(
@@ -131,6 +153,7 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
   private lazy val sat = rows("""package sat
     |trait Wrap[F[_]] { def wrap[M](m: M): F[M] }
     |trait Lift[F[_]] { def lift[M](m: M): F[M] }
+    |type Seven[A, B] = Either[Either[A, Option[A]], Either[Either[B, Option[B]], Either[List[A], A]]]
     |final class Picker[S, A](val pick: S => Option[A], val mend: A => S)
     |object U {
     |  def lowOption[A, B >: Option[A]](p: B => Boolean, a: A): Boolean = true
@@ -138,13 +161,14 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
     |  def built[F[_], A](w: Wrap[F], p: F[A] => Boolean, a: A): Boolean = true
     |  def optArg[A](p: Option[A] => Boolean, a: A): Boolean = true
     |  def loop[F[_], A](k: Lift[F], g: F[A] => A, a: A): F[A] = k.lift(a)
+    |  def cases[S, A, B, C, D](s: S, step: S => S, p: S => Either[Seven[A, B], Either[C, D]]): Boolean = true
+    |  def values[A, B](p: (A, Byte) => Option[B], a: A): Boolean = true
     |  def field[S, A](inner: Picker[S, A], s: S): Option[A] = None
     |}
     |""".stripMargin)
 
-  // p's arguments are the Option[A] terms None and Some(a), built, not neutral: 16 in truth, refused.
-  def sumArgument =
-    refused(sat("sat.U.optArg"), "sum elimination over an argument space not enumerated: p")
+  // p's arguments are the Option[A] terms None and Some(a): a Boolean of two Booleans, 2^4 = 16.
+  def sumArgument = sat("sat.U.optArg") === Count.Finite(16)
 
   // B's values are built through its lower bound (None, Some(a); (a, a)): 16 and 4 in truth.
   def lowerBoundArgument =
@@ -157,6 +181,12 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
   def polymorphicArgument =
     refused(sat("sat.U.built"), "sum elimination over an argument space not enumerated: p")
 
+  // An Option[B] for each of the 256 Bytes is 256 calls, each a split. The sum has eight open cases.
+  def tooMany =
+    counted(sat)(
+      "sum elimination over an argument space not enumerated: p" -> "sat.U.values sat.U.cases"
+    )
+
   // pick's Some(a) reaches mend's S, which pick takes again; the reason names the callable as the
   // record field it is read from: `inner`'s first field.
   def recordField =
@@ -164,17 +194,17 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
 
   private lazy val named = rows("""package named
     |object U {
-    |  def first[S, A](s: S, step: S => S, `te:st`: S => Option[A]): Option[A] = None
-    |  def lit[A](`g:h`: A => Int, h: Int => A, a: A): Int = 0
+    |  def again[S](`te:st`: S => Option[S], s: S): Option[S] = None
+    |  def low[A, B >: Option[A]](`g:h`: B => Boolean, a: A): Boolean = true
     |}
     |""".stripMargin)
 
-  // As `unbounded` and `literals`: the reason names the eliminated callable as its source spells
+  // As `payloadCycle` and `lowerBoundArgument`: the reason names the eliminated callable as its source spells
   // it, never a piece of its binding's identity (which `g:h`'s colon once split, naming `h`).
   def sourceNames =
     counted(named)(
-      Exactly("sum elimination over an unbounded argument space: te:st") -> "named.U.first",
-      Exactly("sum elimination over an argument space not enumerated: g:h") -> "named.U.lit"
+      Exactly("sum elimination over an unbounded argument space: te:st") -> "named.U.again",
+      Exactly("sum elimination over an argument space not enumerated: g:h") -> "named.U.low"
     )
 
   // lift(a), lift(g(lift(a))), … is a cycle through an instantiation of lift at M := A, which free
@@ -212,10 +242,8 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
   // With u: C ⇒ A and c the solver proves Left absurd: 1 · 1.
   def branchAbsurdPlain = c11("c11.T.branchAbsurdPlain") === Count.Finite(1)
 
-  // Right's only B comes from an unbounded family of eliminations, which may never answer Left
-  // (true count 0): ω · 0 is never claimed.
-  def siblingZero =
-    refused(c11("c11.T.siblingZero"), "sum elimination over an unbounded argument space")
+  // Right's only B comes from infinitely many calls, which may never answer Left: ω · 0 = 0.
+  def siblingZero = c11("c11.T.siblingZero") === Count.Finite(0)
 
   // Right has no B: ω · 0 = 0.
   def siblingEmpty = c11("c11.T.siblingEmpty") === Count.Finite(0)

@@ -293,13 +293,16 @@ class GroundTypesSpec extends Specification with InventoryFixtures {
     )
 
   // `g(a)` is eliminated once by its literals (capabilities C10): an Int-valued function of one Int,
-  // (2^32)^(2^32) = 2^(2^37). With `h: Int => A` the arguments of `g` include `h(n)` for every
-  // literal `n`, an argument space this does not enumerate. A String result splits into countably
+  // (2^32)^(2^32) = 2^(2^37). With `h: Int => A` the arguments of `g` are `a` and `h(n)` for every
+  // literal `n`, 2^32 + 1 of them: an Int of 2^32 + 1 Ints, (2^32)^((2^32)^(2^32 + 1)), which is
+  // 2^(2^5 · 2^(2^37 + 2^5)) = 2^(2^(2^37 + 37)). A String result splits into countably
   // many literals, and a String of one String is (ω)^ω = ε₀.
   def groundCallable =
     bySource(count)(
       Count.Symbolic(pow(2, pow(2, 37))) -> "def f[A](g: A => Int, a: A): Int = g(a)",
-      "sum elimination over an argument space not enumerated: g" -> "def f[A](g: A => Int, h: Int => A, a: A): Int = g(a)",
+      Count.Symbolic(
+        pow(2, pow(2, N(two37 + 37)))
+      ) -> "def f[A](g: A => Int, h: Int => A, a: A): Int = g(a)",
       Count.Epsilon -> "def f[A](a: A, h: A => String): String = h(a)"
     )
 

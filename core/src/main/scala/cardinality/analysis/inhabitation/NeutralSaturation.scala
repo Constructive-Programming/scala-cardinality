@@ -1,10 +1,11 @@
 package cardinality.analysis.inhabitation
 
-import scala.collection.mutable
+import scala.PartialFunction.cond
 
-import cardinality.types.{Graphs, Traversals}
-import cats.syntax.traverse.toTraverseOps
+import cardinality.types.Graphs
+import cats.syntax.all.*
 
+import ArgumentSpaces.{Refusal, Space, Terms}
 import Inhabitation.Shape
 import Shape.*
 
@@ -20,12 +21,14 @@ import Shape.*
   * split and needs no rule of its own. A ground result is a closed sum of literals, eliminated the
   * same way by the uniform closed split.
   *
-  * Exactness needs the argument tuples to be finite and known: every argument is first-order data
-  * whose inhabitants here are neutral terms — variables, and applications of producers that are not
-  * eliminated themselves — and no chain of producers leads from what a neutral's cases bind back to
-  * its own arguments (else `p(x)`, `p(step(x))`, … is an unbounded family). Distinct neutral terms
-  * are distinct values for some supply of the free producers, so their branches combine freely; an
-  * absurd branch is collapsed by the solver's per-node absurd rule, as for any split.
+  * The arguments are the terms in constructor form (`ArgumentSpaces`): variables, applications of
+  * producers that are not eliminated themselves, and what is built from them. Distinct neutral
+  * terms are distinct values for some supply of the free producers, so their branches combine
+  * freely; an absurd branch is collapsed by the solver's per-node absurd rule, as for any split.
+  *
+  * Infinitely many arguments are one more closed value the callable is read at: `p` stands for a
+  * function from ω indices to its result, a closed value over a closed result, and otherwise split
+  * by the cases some of its calls take (`Family`), as a sequence is by its length.
   */
 private[cardinality] object NeutralSaturation {
 
@@ -33,20 +36,24 @@ private[cardinality] object NeutralSaturation {
   final case class Callee(value: List[String], index: Int)
 
   /** A neutral term, by structure: two distinct terms never share an identity, whatever the names
-    * of the values they read.
+    * of the values they read. `Every` is each value of a closed type in turn, and `Family` the
+    * infinitely many calls of a callable, with the values of a function's own that they may read.
     */
   enum Neutral {
     case Variable(path: List[String])
     case Constant(id: String)
+    case Every(shape: Shape)
     case Tuple(parts: List[Neutral])
+    case Case(index: Int, value: Neutral)
     case Call(callee: Callee, arguments: List[Neutral])
+    case Family(callee: Callee, bound: Set[List[String]])
   }
 
   /** One producer path of a supplied callable: who it is, the name a reason gives it, its type. */
   final case class Path(callee: Callee, name: String, parameters: List[Shape], output: Shape)
 
-  /** The neutrals a goal may eliminate (each with its result), and why each eliminable path that is
-    * not saturated here keeps a reason.
+  /** The neutrals a goal may eliminate and has not yet (each with its result), and why each
+    * eliminable path that is not saturated here keeps a reason.
     */
   final case class Plan(neutrals: List[(Neutral, Shape)], refused: Map[Callee, String])
 
@@ -68,11 +75,6 @@ private[cardinality] object NeutralSaturation {
     case _         => "Elimination of an opaque sum-producing callable is unsupported"
   }
 
-  // Why an argument space is not enumerated.
-  private enum Refusal {
-    case HigherOrder, Unbounded, Unenumerated
-  }
-
   private def reason(refusal: Refusal, path: Path): String = refusal match {
     case Refusal.HigherOrder  => opaque(path.output)
     case Refusal.Unbounded    => s"sum elimination over an unbounded argument space: ${path.name}"
@@ -92,36 +94,105 @@ private[cardinality] object NeutralSaturation {
       polymorphic: Shape => Boolean
   ) {
 
-    /** Every neutral the first-order `values` and the callables' `paths` make available, eliminated
-      * or not yet, and the refusals.
+    /** Every neutral the first-order `values` and the callables' `paths` make available that is not
+      * among the ones `cased` on already, and the refusals.
       */
-    def plan(values: List[(List[String], Shape)], supplied: List[Path]): Plan = {
+    def plan(
+        values: List[(List[String], Shape)],
+        supplied: List[Path],
+        cased: Set[Neutral]
+    ): Plan = {
       val built = (shape: Shape) => lowers(shape).nonEmpty || polymorphic(shape)
       val paths = callable(values, supplied, built)
-      val terms = new Terms(
-        values,
-        paths.filterNot(p => eliminable(p.output)),
-        built,
-        unprovable
-      )
-      val graph = new Graph(paths, views)
-      val readings = paths.filter(p => eliminable(p.output)).map { path =>
-        val arguments =
-          if (graph.unbounded(path)) Left(Refusal.Unbounded)
-          else Traversals.sequence(path.parameters.map(terms.of(_, Set.empty))).map(tuples)
-        path -> arguments
+      val terms = new Terms(values, paths.filterNot(p => eliminable(p.output)), built, unprovable)
+      val graph = new Graph(values, paths, views)
+      val read = paths
+        .filter(p => eliminable(p.output))
+        .map(path => path -> fresh(path, terms, graph, cased))
+      // A first call that may lead to more, of a callable whose cases lead back to its arguments.
+      def leading(path: Path, calls: List[(Neutral, Shape)]) =
+        calls.filter((call, _) => call.isInstanceOf[Neutral.Call] && graph.unbounded(path))
+      val many =
+        read.flatMap((path, calls) => calls.foldMap(leading(path, _))).sizeIs > MaxLeading
+      val (refused, found) = read.partitionMap {
+        case (path, Right(calls)) if !many || leading(path, calls).isEmpty => Right(calls)
+        case (path, calls)                                                 =>
+          Left(path.callee -> reason(calls.left.getOrElse(Refusal.Unbounded), path))
       }
-      Plan(
-        readings.collect {
-          case (path, Right(found)) =>
-            found.map(args => Neutral.Call(path.callee, args) -> path.output)
-        }.flatten,
-        readings.collect {
-          case (path, Left(refusal)) => path.callee -> reason(refusal, path)
-        }.toMap
-      )
+      Plan(found.flatten, refused.toMap)
     }
 
+    // A callable cased on infinitely often is done with, unless a function's own value gives it
+    // arguments it had not. One whose cases lead back to its arguments is cased on once: where that
+    // does not make its arguments infinitely many, the calls go on without end.
+    private def fresh(
+        path: Path,
+        terms: Terms,
+        graph: Graph,
+        cased: Set[Neutral]
+    ): Either[Refusal, List[(Neutral, Shape)]] = {
+      val family = Neutral.Family(path.callee, graph.bound(path))
+      def before(known: Neutral) = cond(known) {
+        case Neutral.Call(path.callee, _) => true
+      }
+      if (cased(family)) Right(Nil)
+      else if (cased.exists(cond(_) { case Neutral.Family(path.callee, _) => true }))
+        Left(Refusal.Unbounded)
+      else
+        calls(path, family, terms.arguments(path))
+          .map(_.filterNot((call, _) => cased(call)))
+          .filterOrElse(
+            calls =>
+              calls.isEmpty || !graph.unbounded(path) || !cased.exists(before) ||
+                calls.exists(_._1 == family),
+            Refusal.Unbounded
+          )
+    }
+
+  }
+
+  private val MaxCalls = 4
+
+  // More such first calls at once are not split: each doubles the contexts, at the least.
+  private val MaxLeading = 2
+
+  // The calls of a path at each of its arguments. A closed result is a closed value for each choice
+  // of the closed parts of the arguments; an open one is a call for each value of them.
+  private def calls(
+      path: Path,
+      family: Neutral,
+      arguments: Either[Refusal, Space]
+  ): Either[Refusal, List[(Neutral, Shape)]] = {
+    val closed = ClosedSpaces.closed(path.output)
+    lazy val endless =
+      if (closed) Right(List(family -> Function(List(Family.Endless), path.output)))
+      else
+        Either.cond(
+          Family.of(path.output).all.sizeIs <= Family.MaxCases,
+          List(family -> path.output),
+          Refusal.Unenumerated
+        )
+    def call(argument: Neutral) = Neutral.Call(path.callee, List(argument))
+    arguments.flatMap {
+      case Space.Infinite                => endless
+      case Space.Finite(terms) if closed =>
+        Right(terms.map { term =>
+          call(term.neutral) -> (if (term.every.isEmpty) path.output
+                                 else Function(term.every, path.output))
+        })
+      case Space.Finite(terms) =>
+        val sizes = terms.map(term => ClosedSpaces.space(Product(term.every)))
+        if (sizes.exists(_.hasInfinite)) endless
+        else
+          terms.zip(sizes).flatTraverse { (term, size) =>
+            (1 to MaxCalls)
+              .find(Card.exact(_) == size)
+              .toRight(Refusal.Unenumerated)
+              .map(count =>
+                List.tabulate(count)(i => call(Neutral.Case(i, term.neutral)) -> path.output)
+              )
+          }
+    }
   }
 
   // The paths whose arguments may exist: a path that needs an atom nothing here builds is never
@@ -142,69 +213,34 @@ private[cardinality] object NeutralSaturation {
     })
   }
 
-  private def tuples(arguments: List[List[Neutral]]): List[List[Neutral]] =
-    arguments.sequence
-
-  // The neutral terms of a first-order type: its variables, and the applications of the producers
-  // that build it. A type met again while it is being enumerated has an unbounded family unless it
-  // has no term at all (a cycle with no base builds nothing).
-  final private class Terms(
-      values: List[(List[String], Shape)],
-      producers: List[Path],
-      built: Shape => Boolean,
-      unprovable: Shape => Boolean
-  ) {
-    private val known = mutable.Map.empty[Shape, Either[Refusal, List[Neutral]]]
-    private val cyclic = mutable.Set.empty[Shape]
-
-    def of(shape: Shape, open: Set[Shape]): Either[Refusal, List[Neutral]] = shape match {
-      case Product(fields) =>
-        Traversals.sequence(fields.map(of(_, open))).map(tuples(_).map(Neutral.Tuple(_)))
-      case Singleton(id, _)                    => Right(List(Neutral.Constant(id)))
-      case _: Atom | _: Applied if open(shape) =>
-        cyclic += shape
-        Right(Nil)
-      case _: Atom | _: Applied                   => known.getOrElse(shape, atomic(shape, open))
-      case _: Function | _: Existential | _: Poly => Left(Refusal.HigherOrder)
-      case proof: Evidence if unprovable(proof)   => Right(Nil)
-      case _                                      => Left(Refusal.Unenumerated)
-    }
-
-    // Only a reading made outside every cycle is final: one inside reads its ancestor as empty.
-    private def atomic(shape: Shape, open: Set[Shape]): Either[Refusal, List[Neutral]] =
-      if (built(shape)) Left(Refusal.Unenumerated)
-      else {
-        val variables = values.collect { case (path, `shape`) => Neutral.Variable(path) }
-        val applications = producers.filter(_.output == shape).map { producer =>
-          Traversals
-            .sequence(producer.parameters.map(of(_, open + shape)))
-            .map(tuples(_).map(Neutral.Call(producer.callee, _)))
-        }
-        val found = Traversals.sequence(applications).map(variables ++ _.flatten).flatMap { terms =>
-          Either.cond(terms.isEmpty || !cyclic(shape), terms, Refusal.Unbounded)
-        }
-        if (open.isEmpty) known.update(shape, found)
-        found
-      }
-
-  }
-
   // Which first-order types a path's arguments lead to: its result, or what an eliminated result's
   // cases bind; a callable it returns or binds leads to its own result.
-  final private class Graph(paths: List[Path], views: Shape => List[Shape]) {
+  final private class Graph(
+      values: List[(List[String], Shape)],
+      paths: List[Path],
+      views: Shape => List[Shape]
+  ) {
 
     private val leads = Graphs
       .fromEdges(paths.flatMap { path =>
-        val targets = results(path)
+        val targets = results(path.output)
         path.parameters.flatMap(reached).flatMap(source => targets.map(source -> _))
       })
       .withDefaultValue(Set.empty)
 
     // A path is unbounded when what its cases bind leads back to its own argument types.
-    def unbounded(path: Path): Boolean =
-      Graphs.reachable(leads, results(path).toSet).exists(path.parameters.flatMap(reached).toSet)
+    def unbounded(path: Path): Boolean = feeds(path.output, path)
 
-    private def results(path: Path): List[Shape] = reached(path.output).flatMap(views)
+    // The values a function the goal builds binds that lead to the path's arguments.
+    def bound(path: Path): Set[List[String]] =
+      (values ++ paths.map(p => p.callee.value -> p.output)).collect {
+        case (value @ ("bound" :: _), shape) if feeds(shape, path) => value
+      }.toSet
+
+    private def feeds(shape: Shape, path: Path): Boolean =
+      Graphs.reachable(leads, results(shape).toSet).exists(path.parameters.flatMap(reached).toSet)
+
+    private def results(shape: Shape): List[Shape] = reached(shape).flatMap(views)
 
     private def reached(shape: Shape): List[Shape] = shape match {
       case _: Atom | _: Applied              => List(shape)
