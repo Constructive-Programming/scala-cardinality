@@ -112,7 +112,9 @@ as at least two. The limit is read from how the iterates grow:
 
 - They stop changing: the last iterate, exact.
 - The degree grows without bound: `ε₀`, which is `ω^ω` and above. This covers `List[String]`
-  (`1 + ω + ω² + …`), a `String`-labelled tree and `μX. ω + X·X`.
+  (`1 + ω + ω² + …`), a `String`-labelled tree and `μX. ω + X·X`. So is a function of an infinite
+  type into one, `String => String` or `Nat => Nat`: `ωⁿ` is a finite power alone (owner ruling
+  2026-12-26).
 - The degree settles at `d` while the top coefficient grows: one unit of the tier above `d`. A
   finite top gives `ω` (`μX. 1 + X`, `List[Boolean]`, `μX. 1 + X·X`). An `ω` top gives `P`
   (`μX. 1 + ω + X`, whose values are `ℕ × (1 + ω)`). A `P` or `ε₀` top keeps its tier, since
