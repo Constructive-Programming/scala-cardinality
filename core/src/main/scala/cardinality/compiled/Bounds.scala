@@ -6,6 +6,7 @@ import cardinality.analysis.resolution.{StuckProjections, TopTypes}
 import cardinality.types.{Graphs, Traversals}
 import dev.constructive.eo.optics.Plated
 import tastyquery.Contexts.*
+import tastyquery.Modifiers.OpenLevel
 import tastyquery.Symbols.*
 import tastyquery.Types.*
 
@@ -17,6 +18,10 @@ import tastyquery.Types.*
   * where its shape reads (a capability record's values are read through its members). A bound to a
   * structural type that is none of them needs coercion analysis: the model's refusal. A bound is
   * read only for a parameter the shapes mention, and for the parameters its bounds mention in turn.
+  *
+  * A bound that names its parameter again (`A <: Comparable[A]`) is no view the solver could read
+  * to its end. To an open trait or abstract class it is the functions its members are, each taking
+  * the value first (`(A, A) => Int`): any type with such functions is a type below it.
   *
   * A class bound (`Object`, `AnyVal`) admits no type unless every structural lower bound below it
   * is an instance of that class (`[A >: Flag <: AnyVal]`: Scala rejects every call, E057). Which
@@ -71,7 +76,8 @@ final private[compiled] class Bounds(shapes: Shapes)(using Context) {
     reach(mentioned.flatMap(atoms), Map.empty).flatMap { found =>
       val proofs = found.toList.sortBy(_._1.id).flatMap(_._2)
       // An upper bound whose values hold its parameter again (`A <: P[A]`), directly or through
-      // other upper bounds, describes a type by a fixpoint: whether any value exists is not read.
+      // other upper bounds, describes a type by a fixpoint: of a final or sealed `P`, whether any
+      // value exists is not read (`Bounds.opened`).
       val recursive = Graphs.cyclic(found.map {
         case (atom, proofs) =>
           atom.id -> proofs
@@ -89,10 +95,11 @@ final private[compiled] class Bounds(shapes: Shapes)(using Context) {
           classes.exists(!bounded(atom)._1.low.isSubType(_))
         case _ => false
       }
-      if (recursive.nonEmpty)
-        Left(Refused(s"recursive bound not read: ${recursive.toList.sorted.mkString(", ")}"))
-      else if (lowerBesideClass) Left(Uncovered("a structural lower bound beside a class bound"))
-      else Right(proofs.zipWithIndex.map((proof, index) => Binding(s"<bound#$index>", proof)))
+      if (lowerBesideClass) Left(Uncovered("a structural lower bound beside a class bound"))
+      else
+        (if (recursive.isEmpty) Right(proofs)
+         else Bounds.opened(proofs, recursive, mentioned)(bounded(_)._1))
+          .map(_.zipWithIndex.map((proof, index) => Binding(s"<bound#$index>", proof)))
     }
   }
 
@@ -150,6 +157,46 @@ private object Bounds {
       case ref: TypeRef => ref.optSymbol.filter(s => ClassBounds(s.displayFullName))
       case _            => None
     }
+
+  /** The proofs of a clause whose parameters `recursive` have bounds that lead back to them, each
+    * structural one of those read as what it gives (`members`). Refused where one is not open,
+    * beside a structural lower bound, whose values the program knows, and where the signature asks
+    * for a proof, which the functions are not.
+    */
+  private def opened(proofs: List[Shape], recursive: Set[String], mentioned: List[Shape])(
+      bounds: Shape.Atom => TypeBounds
+  )(using Context): Either[Unread, List[Shape]] = {
+    val read = proofs.map {
+      case Shape.Evidence(atom: Shape.Atom, bound, _)
+          if recursive(atom.id) && !EvidenceAnalysis.endpoint(bound) =>
+        Option.when(open(bounds(atom)))(members(atom, bound))
+      case proof @ Shape.Evidence(lower, _, _) =>
+        Option.when(EvidenceAnalysis.endpoint(lower))(List(proof))
+      case proof => Some(List(proof))
+    }
+    Traversals
+      .defined(read)
+      .filterNot(_ => mentioned.exists(_.holdsEvidence))
+      .map(_.flatten)
+      .toRight(
+        Unread.Refused(s"recursive bound not read: ${recursive.toList.sorted.mkString(", ")}")
+      )
+  }
+
+  // Whether an upper bound is a trait or an abstract class anything may extend: a type below it is
+  // any type with functions to what its members give. A type below a final or a sealed class has
+  // values of that class alone, or none.
+  private def open(bounds: TypeBounds)(using Context): Boolean =
+    World
+      .classNamed(bounds.high)
+      .exists(c => (c.isTrait || c.isAbstractClass) && c.openLevel != OpenLevel.Sealed)
+
+  // What the values of an atom give through a bound, each a function of the value.
+  private def members(atom: Shape, bound: Shape): List[Shape] = bound match {
+    case Shape.Product(parts)               => parts.flatMap(members(atom, _))
+    case Shape.Function(parameters, result) => List(Shape.Function(atom :: parameters, result))
+    case value                              => List(Shape.Function(List(atom), value))
+  }
 
   /** Whether the upper bound is a class not every type is an instance of: `Object` or `AnyVal`
     * (every class is `Matchable`).

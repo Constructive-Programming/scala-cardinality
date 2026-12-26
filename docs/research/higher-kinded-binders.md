@@ -105,7 +105,7 @@ call (E057). A bounded binder's evidence is never provably unrelated to another 
 Subtyping with bounded quantification is undecidable in full F<: (Pierce 1994); this fragment is a
 finite graph of binder edges plus closed views.
 
-Bounds that refer back to their binder are never read. Where the compiler follows bounds alone
+Bounds that refer back to their binder are read in one case, an open class (below). Where the compiler follows bounds alone
 back to the binder — a binder an upper bound names, itself or as a union or intersection
 component, and every binder a lower bound mentions — the clause is no program (E140: `[A <: B, B <:
 A]`, `[A >: B, B >: A]`, `[A >: Option[A]]`), refused as invalid whether or not the binder is read
@@ -117,6 +117,17 @@ describes A as a fixpoint — every value of A holds a smaller one — which for
 carry that inhabitation argument, so a bound whose structure holds its binder again, directly, via
 other bounds (`[B <: Option[A], A <: B]`) or via a proof (`using A <:< B` beside `B <: P[A]`), is
 refused; a binder held only as an application's argument (`A <: F[A]`) is a view and stays read.
+
+An F-bound to an open trait or abstract class (`A <: Comparable[A]`, `A <: Node[A]`) has no such
+question. Any type with a function to each member is below it: a class whose instances carry the
+value and answer each member by that function. So the clause ranges over what
+`[A](compareTo: (A, A) => Int)` does, and is read as those functions, each member taking the value
+first, with no view left to unfold (`Bounds.opened`). `[A <: Comparable[A]](x: A, y: A): Int` reads
+`compareTo` at four pairs: 2^(32·2^128). It stays refused beside a structural lower bound
+(`[A >: Flag <: Asks[A]]`), since the program knows how a `Flag` answers, and where the signature
+asks for or supplies a proof, which functions do not give. Evidence: `RecursiveBoundsSpec`, which
+also checks that rows of ω values count as the same functions passed as parameters; cats-kernel's
+`Order.fromComparable` is 2^(9·2^131), `Order.from`'s count.
 
 Structural lower and upper bounds are never read together. Where a binder bounded below by a
 structural type and one bounded above by one share a supertype in the graph (either may be it),
@@ -137,7 +148,7 @@ either, so the meeting is refused.
 | upper bound to an open trait or abstract class | `upper bound requires capability analysis` |
 | bound to a type the solver cannot eliminate (paths, proofs, a sequence or a package as its data) | `bound to a structural type requires coercion analysis` |
 | foreign bound or evidence type | the foreign name's own reason |
-| a bound whose structure holds its binder again (`A <: P[A]`, `[B <: Option[A], A <: B]`), as a function's argument too (`A <: Comparable[A]`, read as `A => Int`) | `recursive bound not read` |
+| a bound to a final or sealed class whose structure holds its binder again (`A <: P[A]`, `[B <: Option[A], A <: B]`), or to an open one beside a structural lower bound or a proof | `recursive bound not read` |
 | the same through a subtype proof (`using A <:< B`, `B <: P[A]`) | `… a structural view holds a value of its own type` |
 | bounds referring back through bounds alone (invalid: E140), used or not, a `Unit` result too | `cyclic type bound (an invalid program)` |
 | `AnyRef` / `AnyVal` / `Matchable` above a structural lower bound whose class is not fixed or differs (`A >: Flag <: AnyVal`: every call E057) | `structural lower bound under a class bound requires class analysis` |
