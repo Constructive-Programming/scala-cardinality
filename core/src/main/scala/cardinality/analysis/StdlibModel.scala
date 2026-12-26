@@ -279,6 +279,15 @@ private[cardinality] object StdlibModel {
       Equivalent.sequences.map(sequence) ++ (finiteMap :: Equivalent.maps).map(map) ++
       (finiteSet :: Equivalent.sets).map(set) ++ Equivalent.boxed.map(boxed) ++ List(
         optional("java.util.Optional"),
+        // Where it is not defined it gives nothing: `isDefinedAt` and `apply` are one `A => Option[B]`.
+        Entry(
+          "scala.PartialFunction",
+          List("A", "B"),
+          Structural(types =>
+            Shape.Function(types.init, Shape.Sum(List(Shape.Product(Nil), types.last)))
+          ),
+          "A => 1 + B"
+        ),
         Entry(
           "java.util.function.Function",
           List("T", "R"),

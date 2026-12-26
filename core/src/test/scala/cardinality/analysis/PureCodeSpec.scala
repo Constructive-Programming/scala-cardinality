@@ -556,8 +556,8 @@ class PureCodeSpec extends Specification with InventoryFixtures {
 
   // A match mixing a throwing and a returning case, a `try`, a parameter named `sys` and a source
   // `Predef` are not recognized as throws: scalac types each an Int — `mixed` split over its Boolean
-  // c, (2^32)^2 = 2^64, `caught` and `Pre.f` 2^32 — never 0. `param`'s singleton parameter is a
-  // module whose members this reading does not resolve: refused, as with the result written.
+  // c, (2^32)^2 = 2^64, `caught` and `Pre.f` 2^32 — never 0. `param`'s singleton parameter is the
+  // one value of its object, whose members any body reaches: 2^32.
   def throwLimits = {
     val found = rows("""object Rebound { object sys { def error(s: String): Int = 1 } }
       |object Limits {
@@ -566,8 +566,10 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |  def param(sys: Rebound.sys.type) = sys.error("e")
       |}
       |object Pre { object Predef { def ??? : Int = 1 }; def f = Predef.??? }""".stripMargin)
-    counted(found)(BigInt(2).pow(64) -> "Limits.mixed", BigInt(2).pow(32) -> "Limits.caught Pre.f")
-      .and(refused(found("Limits.param"), "singleton module member environment not resolved"))
+    counted(found)(
+      BigInt(2).pow(64) -> "Limits.mixed",
+      BigInt(2).pow(32) -> "Limits.caught Limits.param Pre.f"
+    )
   }
 
   // Every instance must implement an abstract `boom: Nothing`, which no pure code can: the receiver

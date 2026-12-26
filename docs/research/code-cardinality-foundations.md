@@ -2433,7 +2433,8 @@ tells two values apart: $\nu X.\, X^Q = 1$. What an implementation does is an ef
 model. A program's override of a concrete member changes nothing, since it gives the same types.
 
 *Evidence.* `EffectTraitsSpec`: a class of a `Boolean` and an `ExecutionContext` is 2 on both sides,
-with or without a supplied `prepare`; `Callable[Boolean]` stays `?`.
+with or without a supplied `prepare`, and so is one of a `Boolean` and a `Consumer[?]`;
+`Callable[Boolean]` stays `?`.
 
 ## D45. A generic stored row is a formula in its parameters' sizes
 

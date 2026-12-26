@@ -88,11 +88,9 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
         terminal(result, Shapes.Env.of(Nil, tree.symbol)).contains(true)
       }
 
-  // Whether a result type has one value, a static object's singleton whatever the object holds.
+  // Whether a result type has one value.
   private def terminal(result: Type, env: Shapes.Env): Either[Unread, Boolean] =
-    if (world.oneObject(result, env.site)) Right(true)
-    else
-      shapes.of(result, env).map(goal => TopTypes.terminalGoal(TopTypes.polarized(goal, true)))
+    shapes.of(result, env).map(goal => TopTypes.terminalGoal(TopTypes.polarized(goal, true)))
 
   private def measured(tree: ValOrDefDef): Either[String, (Count, List[String])] = {
     // A constructor, primary or secondary, runs where its class is declared: the instance it

@@ -91,8 +91,9 @@ subclass, override or implementation exists outside them.
   the members a subclass supplies (abstract ones, and concrete ones a supplied template
   overrides), each its result raised to its parameters (`compiled.OpenRecords`, user decision
   2026-12-09). A trait with no members holds one value, and so does a library trait whose every
-  member gives `Unit` or the trait again (`ExecutionContext`, `Runnable`), on both sides. Never report such a reference as "open
-  to implementations"; what the reading does not take yet is a specific reason.
+  member gives `Unit` or the trait again (`ExecutionContext`, `Runnable`), on both sides. Never
+  report such a reference as "open to implementations"; what the reading does not take yet is a
+  specific reason.
 - In a sealed family, a subtype that is itself an open trait or abstract class is the sum of the
   supplied classes that extend it (owner ruling 2026-12-22, `OpenLevelsSpec`), not the tuple of its
   members it is by itself. One that no supplied class extends is that tuple there too (owner ruling

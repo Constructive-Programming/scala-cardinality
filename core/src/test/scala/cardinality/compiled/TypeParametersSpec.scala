@@ -241,8 +241,8 @@ class TypeParametersSpec extends Specification with cardinality.Tables {
   // and members are the compiler's: no member a body reads). `Tok` holds the one value of
   // `Token.type`: one Tok. `Either.type` is one value, so `either` is one of 2^2 functions of
   // `b`. `Dep.f`'s `y` is `x` itself, nothing more: the 2^2 functions of `x`. An object with
-  // members is one value as a result too (`full`, `alias`); as an input (`taken`) what its members
-  // supply is not read, nor is the value of one whose initializer throws (`broken`).
+  // members is one value too, as a result (`full`, `alias`) and as an input: `taken` is one of the
+  // 2^2 functions of `b`. One whose initializer throws has none to give (`broken`).
   private def singletons =
     (List(
       "Sing.pick",
@@ -252,12 +252,11 @@ class TypeParametersSpec extends Specification with cardinality.Tables {
       "Sing.either",
       "Dep.f",
       "Sing.full",
-      "Sing.alias"
-    ).map(count) === List(1, 1, 1, 1, 4, 4, 1, 1).map(Count.Finite(_)))
+      "Sing.alias",
+      "Sing.taken"
+    ).map(count) === List(1, 1, 1, 1, 4, 4, 1, 1, 4).map(Count.Finite(_)))
       .and(
-        List("Sing.taken", "Sing.broken")
-          .map(count(_).toString)
-          .must(contain(contain("singleton module member environment")).forall)
+        count("Sing.broken").toString must contain("singleton module member environment")
       )
 
   // `lits`: two constants in, two out, 2^2. `same`: one Boolean, 2^2. `tagged`: a Boolean or the

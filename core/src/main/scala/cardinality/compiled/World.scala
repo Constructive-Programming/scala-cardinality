@@ -6,12 +6,12 @@ import scala.collection.mutable
 import cardinality.types.Traversals
 import cats.syntax.traverse.toTraverseOps
 import tastyquery.Contexts.*
-import tastyquery.Modifiers
 import tastyquery.Modifiers.Visibility
 import tastyquery.Names.{nme, termName, Name}
 import tastyquery.Symbols.*
 import tastyquery.Trees.*
 import tastyquery.Types.*
+import tastyquery.{Modifiers, SourceLanguage}
 
 /** The classes of the module (the top-level ones it compiles, and what is inside them) and which
   * classes outside it are read by their declarations. What extends a class and what overrides a
@@ -42,18 +42,31 @@ final private[compiled] class World(
   def library(c: ClassSymbol): Option[String] =
     Option.when(c.owner.isPackage && !module(c) && World.standard(c))(c.displayFullName)
 
-  /** Whether a library trait only has effects (`ExecutionContext`, `Runnable`, `AutoCloseable`):
-    * each member gives `Unit`, or the trait again (`prepare`, `andThen`). Effects are outside the
-    * model, so every value of it is one, whatever a class of the program overrides.
+  /** A library trait that only has effects (`ExecutionContext`, `Runnable`, `AutoCloseable`): each
+    * member gives `Unit`, or the trait again (`prepare`, `andThen`). Effects are outside the model,
+    * so every value of it is one, whatever it is applied to and whatever overrides its members.
     */
-  def effects(c: ClassSymbol): Boolean =
-    World.standard(c) && c.isTrait && c.openLevel != Modifiers.OpenLevel.Sealed && {
-      val members = World.members(c).collect {
-        case m: TermSymbol if !m.isPrivate && !World.isConstructor(m) => m
+  object Effects {
+
+    def unapply(tpe: Type): Boolean = condOpt(tpe) {
+      case World.Named(ref, _) => ref.optSymbol
+    }.flatten
+      .exists(symbol => cond(symbol) { case c: ClassSymbol => only(c) })
+
+    // A marker, which has no member to supply, is left to the standard model.
+    private val only = new Memo[ClassSymbol, Boolean](c =>
+      World.standard(c) && c.isTrait && c.openLevel != Modifiers.OpenLevel.Sealed && {
+        val line = c :: World.ancestors(c)
+        val members = World.members(c).collect {
+          case m: TermSymbol if !m.isPrivate && !World.isConstructor(m) => m
+        }
+        members.exists(_.isAbstractMember) && members.forall(World.gives(_, line)) &&
+        // Only the class file of a Java interface says it is sealed.
+        (c.sourceLanguage != SourceLanguage.Java || dependencies.of(c).isRight)
       }
-      members.exists(_.isAbstractMember) &&
-      members.forall(World.gives(_, c :: World.ancestors(c)))
-    }
+    )
+
+  }
 
   /** Whether a template is never built (register D26): it, or a template of the module it extends,
     * evaluates something that always throws. The measured member's own initializer, `site`'s, is
@@ -77,8 +90,8 @@ final private[compiled] class World(
   /** Whether a class is concrete and no class of the program extends it: written `final` or not. */
   def closedClass(c: ClassSymbol): Boolean = !c.isAbstractClass && !extended(c)
 
-  /** Whether a type is the singleton of a static object that is built, or a `Some` or a tuple of
-    * such types: one value, whatever the objects hold.
+  /** Whether a type is the singleton of a static object that is built: one value, whatever the
+    * object holds.
     */
   def oneObject(tpe: Type, site: Symbol): Boolean = tpe.dealias match {
     case path: TermRef =>
@@ -89,8 +102,7 @@ final private[compiled] class World(
           case c: ClassSymbol => !unbuilt(c, Some(site))
           case _              => true
         })
-    case World.Applied(World.Wrapper(), parts) => parts.forall(oneObject(_, site))
-    case _                                     => false
+    case _ => false
   }
 
   /** Whether no instance of `c` is ever built: there is at least one concrete class among `c` and
@@ -478,15 +490,17 @@ private[compiled] object World {
     case _ => false
   }
 
-  // The library's classes that hold one value of each of their type arguments.
-  private val Wrapper = """scala\.(?:Some|Tuple\d+)""".r
-
   // Whether a member gives `Unit` or a value of one of `classes`, whatever it takes.
   private def gives(member: TermSymbol, classes: List[ClassSymbol])(using Context): Boolean = {
     def result(tpe: TypeOrMethodic): Boolean = tpe match {
       case method: MethodType => result(method.resultType)
-      case poly: PolyType     => result(poly.resultType)
-      case value: Type        => instanceClass(value).exists((defn.UnitClass :: classes).contains)
+      case self: ThisType     => classes.contains(self.cls)
+      case value: Type        =>
+        cond(value.dealias) {
+          case Named(ref, _) =>
+            ref.optSymbol.exists((defn.UnitClass :: classes).contains)
+        }
+      case _ => false
     }
     result(member.declaredType)
   }

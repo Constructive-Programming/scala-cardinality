@@ -75,6 +75,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case _: NothingType              => standard("scala.Nothing", Nil).getOrElse(uncovered(tpe))
       case repeated: RepeatedType      => of(repeated.elemType, parts).map(Shape.Repeated(_))
       case env.Set(alias, at)          => of(alias, at)
+      case world.Effects()             => Right(Shape.Product(Nil))
       case World.Named(ref, arguments) =>
         paths
           .existential(ref, arguments, env)
@@ -177,11 +178,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   // A written `p.type` has the one value p (v1.md §2): its goal is terminal. A method's parameter
   // is that value of its declared type, under the identity its binding has (`Readings`). A static
-  // object read by its declaration is one value only where it is written without a parent and
-  // declares types alone, so nothing it holds tells it apart (the compiler's own members and
-  // parents aside); as a member's whole result it is one whatever it holds (`World.oneObject`). Any
-  // other static path (an object or value of the standard library, an enum's value case) is a value
-  // of its own name. A constructor's `val`, a local value and a path through an instance are not
+  // object that is built is one value whatever it holds (`World.oneObject`): its members are code
+  // every body reaches without it. So is any other static path (a value of the standard library, an
+  // enum's value case), under its own name. A constructor's `val`, a local value and a path through an instance are not
   // read yet.
   private def singleton(path: TermRef, env: Env): Either[Unread, Shape] =
     path.optSymbol match {
@@ -194,16 +193,8 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
           case _ => uncovered(path)
         }
       case Some(term: TermSymbol) if World.inObjects(term) =>
-        val typesAlone =
-          term.moduleClass.filter(world.readByDeclaration).flatMap(_.tree).forall { template =>
-            Shapes.parentless(template) && template.rhs.body.forall {
-              case _: TypeMember       => true
-              case member: ValOrDefDef => member.symbol.isSynthetic
-              case _                   => false
-            }
-          }
         Either.cond(
-          typesAlone,
+          term.moduleClass.isEmpty || world.oneObject(path, env.site),
           Shape.Singleton(s"path:${term.displayFullName}", None),
           Refused(s"singleton module member environment not resolved: ${term.name}")
         )
@@ -508,11 +499,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     world.ofModule(c) && !c.isEnum && !Shapes.isFamily(c)
 
   // A class the standard model does not hold that is not read by its declaration: from its symbols;
-  // one of the standard library, one value where it only has effects (`World.effects`), else
-  // estimated (`Fallbacks.standard`).
+  // one of the standard library, estimated (`Fallbacks.standard`).
   private def elsewhere(c: ClassSymbol, arguments: List[Type], env: Env) =
-    if (world.effects(c)) Right(Shape.Product(Nil))
-    else if (World.standard(c))
+    if (World.standard(c))
       Fallbacks
         .standard(c.displayFullName, arguments.map(key(_, env)))
         // The type is met as a key, so a proof beside it knows it for one opaque value.

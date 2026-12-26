@@ -27,7 +27,7 @@ class SingletonIntersectionMethodSpec extends Specification with InventoryFixtur
       count a shared member a part implements and a class overrides $sharedConcrete
       count a shared member once as the narrower part has it        $sharedNarrower
       count a shared member with type parameters of its own once    $sharedPolymorphic
-      preserve module member environment diagnostics                $members
+      count an object with members as one value                     $members
       reject inaccessible paths and alias leaks ${Pending.rejectedFixture(access)}
       reject forward references; a missing path is terminal         ${Pending.knownLoss(negative)}
       reject a var's singleton ${Pending.rejectedFixture(negativeVar)}
@@ -233,10 +233,13 @@ class SingletonIntersectionMethodSpec extends Specification with InventoryFixtur
       .and(entry(both).count === Count.Finite(4))
   }
 
-  // An object with members or a parent is not read as an input; as the result, only Token has the
-  // type `Token.type`, whatever Token holds: 1.
+  // An object with members or a parent is one value: as an input it leaves the 2 Booleans, since any
+  // body reaches its members without it; as the result, only Token has the type `Token.type`: 1.
   def members =
-    unknown("object Token { def produce[A](): A = ??? }; def pick(x: Token.type): Boolean = true")
+    entry(
+      "object Token { def produce[A](): A = ??? }; def pick(x: Token.type): Boolean = true"
+    ).count
+      .===(Count.Finite(2))
       .and(
         entry("trait Base\nobject Token extends Base\ndef pick(): Token.type = Token").count ===
           Count.Finite(1)

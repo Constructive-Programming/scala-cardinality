@@ -1,7 +1,7 @@
 package cardinality.compiled
 
 import cardinality.capacity.Definition.Unbound
-import cardinality.capacity.EffectiveOmega
+import cardinality.capacity.{EffectiveOmega, UnitSize}
 import cardinality.types.Traversals
 import tastyquery.Contexts.Context
 import tastyquery.Names.TermName
@@ -180,14 +180,16 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
       .flatMap((p, q) => clauses(q.instantiate(p.paramRefs))(_ => None))
       .fold(b)(_.copy(binders = b.binders))
 
-  // A member's space: a value's type, or a method's result raised to its parameters.
+  // A member's space: a value's type, or a method's result raised to its parameters. A result of one
+  // value is one whatever the parameters are.
   private def space(m: Member, at: Type => Either[String, Held]): Either[String, Held] =
-    for {
-      result <- at(m.inside.result)
-      parameters <- Traversals.sequence(m.inside.inputs.map(at))
-    } yield
-      if (m.inside.parameters.isEmpty) result
-      else Algebra.arrow(result, Algebra.product(parameters).domain)
+    at(m.inside.result).flatMap { result =>
+      if (m.inside.parameters.isEmpty || result == Held(UnitSize)) Right(result)
+      else
+        Traversals
+          .sequence(m.inside.inputs.map(at))
+          .map(parameters => Algebra.arrow(result, Algebra.product(parameters).domain))
+    }
 
   /** The open class a chain of refinements names, its arguments, and the type members it sets to a
     * type (`Optic[…] { type X = Xo }`): a class of the module, or one of a dependency read by its

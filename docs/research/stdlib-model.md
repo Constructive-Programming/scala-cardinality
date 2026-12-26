@@ -39,6 +39,7 @@ goal of `E.A.type` is 1.
 | function | `Function0`…`Function22` ≡ the arrow they spell | `Function` |
 | finite sequence | `List`, `Vector`, `IndexedSeq`, `Seq`, `immutable.ArraySeq`, `Array[E]`; the single-pass `Iterator`, `IterableOnce`, `java.util.Iterator` (reading is no effect, v1.md §2) | `Repeated(E)` |
 | byte sequence | `java.nio.ByteBuffer`, `java.io.InputStream`: the bytes they yield (single-pass, as above) | `Repeated(Byte)` |
+| partial function | `PartialFunction[A, B]` = `A => 1 + B`: where it is not defined it gives nothing, so `isDefinedAt` and `apply` are one function, as the stored side counts it (`(1 + B)^A`) | `Function` of a `Sum` |
 | finite map, finite set | `Map[K, V]`, `Set[E]` under lawful key equality (v1.md §2): the finite partial function or finite subset, read over closed arguments as the function it tabulates, a top among the keys taking the container's place (top-types-unions.md Rule P); over an open argument, refused | `Function(K, 1 + V)`, `Function(E, 2)`; refused: `<fqn> over an open type is not read (…)` |
 | same value space, other name | `scala.collection.{Seq, IndexedSeq, Iterable}`, `immutable.Iterable`, `mutable.{Seq, IndexedSeq, Iterable, Buffer, ArrayBuffer, ListBuffer}`, `java.lang.Iterable`, `java.util.{Collection, List, ArrayList, LinkedList, Vector}`, `java.util.stream.Stream` (sequences); `collection.Map`, `mutable.Map`, `concurrent.Map`, `java.util.{Map, HashMap, LinkedHashMap, TreeMap}`, `java.util.concurrent.{ConcurrentMap, ConcurrentHashMap}` (maps); `collection.Set`, `mutable.Set`, `java.util.{Set, HashSet, LinkedHashSet, TreeSet}` (sets); `java.lang.{Boolean, Byte, Short, Character, Integer, Long, Float, Double}` (their scalars); `java.util.Optional` (`Option`); `java.util.function.Function` (`Function1`) — mutability is a `var` read as a `val`, order and representation are not observed | the modelled type's shape, under its own name as a rigid constructor's argument |
 | type constructor | any of the above unapplied: in a higher-kinded position (`Box[Either]`) an operator of the higher-kinded reading, applied where it is read; read as a proper type (no Scala program) | operator ([higher-kinded binders](higher-kinded-binders.md) R3); refused: `higher-kinded argument: scala.util.Either (type constructor [L, R] =>> L + R, needs higher-kinded instantiation)` |
@@ -399,8 +400,8 @@ constructor slots it reads (the method side reads it); a foreign
 parent of an open owner; SE beyond its three element types and
 lengths ≤ 2, and the places listed under Rule SE; every name the sources and the table do not
 declare — a written `p.type`'s path excepted, which its own spelling decides
-([Singleton terms](#singleton-terms)). Not modelled: `PartialFunction`, `LazyList`,
-`collection.Seq`, `Iterable`, `scala.Symbol`; dependency declarations are not read (no
+([Singleton terms](#singleton-terms)). Not modelled: `LazyList`, `collection.Seq`, `Iterable`,
+`scala.Symbol`; dependency declarations are not read (no
 dependency-sources mode).
 
 ## Evidence

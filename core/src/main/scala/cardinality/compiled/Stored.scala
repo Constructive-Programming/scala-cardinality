@@ -447,10 +447,11 @@ final private[compiled] class Stored(world: World)(using Context) {
     case annotated: AnnotatedType => of(annotated.typ, env)
     case repeated: RepeatedType   => of(repeated.elemType, env).map(_.map(Algebra.linear))
     case _: NothingType           => Right(Held(NothingSize))
-    // A literal type has one value. A singleton is read as one too, which does not say that its
-    // path denotes a value.
-    case _: ConstantType         => Right(Held(UnitSize))
-    case _: (TermRef | ThisType) => Right(Held(UnitSize, undecided = true))
+    // A literal type has one value, as a static object that is built has. Any other singleton is
+    // read as one too, which does not say that its path denotes a value.
+    case _: ConstantType                                  => Right(Held(UnitSize))
+    case path: TermRef if world.oneObject(path, env.site) => Right(Held(UnitSize))
+    case _: (TermRef | ThisType)                          => Right(Held(UnitSize, undecided = true))
     // An intersection is its narrowest part, the sum of the classes of the closed world whose
     // instances are of every part, or, where every part is an open template, any tuple of the
     // members of all of them (`World.meet`).
@@ -463,6 +464,7 @@ final private[compiled] class Stored(world: World)(using Context) {
           .map(Algebra.sum)
       }
     case refined: RefinedType        => refinement(refined, env)
+    case world.Effects()             => Right(Held(UnitSize))
     case World.Named(ref, arguments) => named(ref, arguments, env)
     // A type lambda applied is its body at the arguments, as the compiler reduces it.
     case applied: AppliedType if applied.tycon.isInstanceOf[TypeLambda] => of(applied.dealias, env)
@@ -649,7 +651,6 @@ final private[compiled] class Stored(world: World)(using Context) {
     World.proper(arguments).flatMap(types => each(types, env).map(types -> _)).flatMap {
       (types, sizes) =>
         world.library(c) match {
-          case Some(_) if world.effects(c)        => Right(Held(UnitSize))
           case Some(name)                         => Algebra.standard(name, sizes, env.input)
           case None if world.readByDeclaration(c) =>
             declared(c, sizes, naming(c, types, env))
