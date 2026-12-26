@@ -70,11 +70,14 @@ class NaturalSpec extends Specification {
         .and(n(BigInt(3) * BigInt(2).pow(200)).render === "3·2^200")
         .and(n((BigInt(2).pow(32) + 1).pow(64) * 4).render === "4294967297^64·4")
         // Rendering keeps the normal form's root policy: an odd part wider than 4,096 bits is its
-        // own root, so it prints in digits.
-        .and(
-          n((BigInt(2).pow(32) + 1).pow(256) * 4).render ===
-            s"${(BigInt(2).pow(32) + 1).pow(256)}·4"
-        )
+        // own root, so it prints in digits, the middle ones left out past 100.
+        .and {
+          val odd = (BigInt(2).pow(32) + 1).pow(256)
+          n(odd * 4).render ===
+            s"${odd.toString.take(12)}…${odd % BigInt(10).pow(12)} (2467 digits)·4"
+        }
+        .and(n(BigInt(10).pow(99) + 1).render === s"1${"0" * 98}1")
+        .and(n(BigInt(10).pow(100) + 1).render === "100000000000…000000000001 (101 digits)")
         .and(n(BigInt(2).pow(101) + 1).render === (BigInt(2).pow(101) + 1).toString)
         .and(Inhabitation.Count.Finite(BigInt(2).pow(2048)).render === "2^2048")
         .and((pow(2, pow(2, 37)) + n(2)).render === "2^(2^37) + 2")

@@ -255,7 +255,23 @@ private[cardinality] object Tiers {
 
   /** One tier's term with an exact coefficient: nothing at zero, the tier alone at one. */
   def term(n: BigInt, tier: String): String =
-    if (n == 0) "" else if (n == 1) tier else s"$n$tier"
+    if (n == 0) ""
+    else if (n == 1) tier
+    else {
+      val shown = digits(n)
+      if (shown.forall(_.isDigit)) s"$shown$tier" else s"($shown)·$tier"
+    }
+
+  /** An exact count in decimal digits. One past `MaxDigits` shows its first and last ones and how
+    * many there are: the count is exact, its spelling short.
+    */
+  def digits(n: BigInt): String = {
+    val all = n.toString
+    if (all.length <= MaxDigits) all
+    else s"${all.take(12)}…${all.takeRight(12)} (${all.length} digits)"
+  }
+
+  private val MaxDigits = 100
 
   /** The tier of a product of two tiers: one is the identity, `ε₀` absorbs every infinite tier, and
     * any other two infinite tiers make a finite power above one, `ωⁿ`.

@@ -102,6 +102,10 @@ class SizeSpec extends Specification {
     an exact finite part prints as digits      ${(EffectiveOmega + TinySize(
       3
     )).toString === "ω + 3"}
+    a coefficient past 100 digits prints short ${Tiers.term(
+      BigInt(10).pow(100) + 1,
+      "ω"
+    ) === "(100000000000…000000000001 (101 digits))·ω"}
     a capacity prints as its marker            ${(EffectiveOmega + IntSize).toString === "ω + FiniteSize(32)"}
     a finite size keeps its own rendering      ${(TinySize(2) + TinySize(
       3

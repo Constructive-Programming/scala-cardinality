@@ -44,6 +44,8 @@ object Tower:
   val One: Tower  = Tower(0, 1)
   private val Cap = math.pow(2, 53)
 
+  private val Elided = """…\d+\((\d+)digits\).*""".r
+
   given ordering: Ordering[Tower] = Ordering.by(t => (t.height, t.top))
 
   def normal(height: Int, top: Double): Tower =
@@ -80,8 +82,12 @@ object Tower:
         at += digits.length
         // A number past 300 digits leaves Double's range: read its first 300 and the power of ten left.
         val (lead, rest) = digits.splitAt(300)
-        val first        = normal(0, lead.toDouble)
-        if rest.isEmpty then first else first * Tower(0, rest.length * lg(10)).exp2
+        // One past 100 digits is printed short: `121505395106…648510764813 (19729 digits)`.
+        val left = src.drop(at) match
+          case Elided(length) => at = src.indexOf("digits)", at) + 7; length.toInt - lead.length
+          case _              => rest.length
+        val first = normal(0, lead.toDouble)
+        if left == 0 then first else first * Tower(0, left * lg(10)).exp2
     val result = sum()
     if at != src.length then sys.error(s"unread size: $text")
     result
@@ -144,6 +150,8 @@ def selfCheck(): Unit =
   shows("3·4", "12")
   shows("2^320", "≈2^320.00")
   shows(BigInt(2).pow(4000).toString, "≈2^4000.00")
+  shows("131820409343…706910949376 (1205 digits)·2", "≈2^4001.00")
+  shows("(131820409343…706910949376 (1205 digits))", "≈2^4000.00")
   shows("2^(2^103)", "≈2^(2^103.00)")
   shows("2^(2^33)·4294967297^(2^32)", "≈2^146028888065.44")
   shows("2^(2^32·3^(2^32)·4294967297^(2^32))", "≈2^(2^144246315611.43)")

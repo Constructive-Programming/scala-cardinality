@@ -215,7 +215,9 @@ Entry shape:
 - Signal (M): `report-diff.scala` never ends, or ends in `unread size`.
 - Cause: a number past 308 digits is `Infinity` as a `Double`; a formula row (`2^|A|·|A|`) is no
   number.
-- Fix: long digits are read by their logarithm; formula rows are counted beside the `?` rows.
+- Fix: long digits are read by their logarithm; formula rows are counted beside the `?` rows. A
+  report prints a number past 100 digits as its first and last twelve and their count
+  (`121505395106…648510764813 (19729 digits)`), which is read the same way.
 
 ### M13 A type parameter bounded by a trait of several members reads `?` — confirmed
 - Signal (M): rows turn `?` with "a callable produces a value its bound views as a structural type"

@@ -5,7 +5,7 @@ import scala.annotation.tailrec
 import scala.math.Ordering.Implicits.seqOrdering
 import scala.util.DynamicVariable
 
-import cardinality.capacity.{Coefficients, Tiered}
+import cardinality.capacity.{Coefficients, Tiered, Tiers}
 import dev.constructive.eo.generics
 import dev.constructive.eo.optics.Plated
 
@@ -105,7 +105,8 @@ object Natural {
     def ^(b: Natural): Natural = checked(power(a, b))
 
     /** Decimal digits up to 100 bits, `2^k` for a power of two from 2^8 up, a wider literal as its
-      * odd root's power times its power of two; `·` between factors.
+      * odd root's power times its power of two (a wide root short: `Tiers.digits`); `·` between
+      * factors.
       */
     def render: String = a match {
       case Lit(value)          => literalText(value)
@@ -168,7 +169,7 @@ object Natural {
       // The normal form's own root policy, so a rendered literal spells the factors `roots` finds.
       val (twos, odd) = roots(value).partition(_._1 == 2)
       (odd.map((root, multiplicity) =>
-        if (multiplicity == 1) root.toString else s"${operand(Lit(root))}^$multiplicity"
+        if (multiplicity == 1) Tiers.digits(root) else s"${operand(Lit(root))}^$multiplicity"
       ) ++ twos.map((_, power) => literalText(BigInt(2).pow(power.toInt)))).mkString("·")
     }
 
