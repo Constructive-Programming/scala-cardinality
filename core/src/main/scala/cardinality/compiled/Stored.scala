@@ -188,9 +188,7 @@ final private[compiled] class Stored(world: World)(using Context) {
 
   /** What one position of a class's constructor stores, as the method side's value space of it is
     * compared with (slice S3): the position's written type is read as an input, so a top type in it
-    * is one value, and with the method side's saturation, so a collection is not lifted to its
-    * element's tier. An alias is transparent to that; a class of the module the type names is read
-    * as it stores.
+    * is one value. A class of the module the type names is read as it stores.
     */
   def position(tree: ClassDef, tpe: Type, observer: Option[Symbol] = None): Either[String, Row] =
     solved(positionEnv(tree).copy(observer = observer))(of(tpe, _)).map(_.row)

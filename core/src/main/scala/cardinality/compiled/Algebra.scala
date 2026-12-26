@@ -1,12 +1,12 @@
 package cardinality.compiled
 
 import cardinality.analysis.StdlibModel
+import cardinality.analysis.inhabitation.ClosedSpaces
 import cardinality.capacity.Definition.Unbound
 import cardinality.capacity.{
   BaseTypes,
   BooleanSize,
   ByteSize,
-  EffectiveEpsilon0,
   EffectiveOmega,
   Formula,
   NothingSize,
@@ -96,10 +96,7 @@ private[compiled] object Algebra {
   // a map is a function into Boolean or an option, read by `Size.pow`: `Set[String]` is `2^ω`, ω.
   // An element marked as an upper bound (`Size.bounds`) marks the list: its infinite tier may
   // stand for a finite element type.
-  def linear(element: Size): Size =
-    (if (element == NothingSize) UnitSize
-     else if (element.hasInfinite) EffectiveEpsilon0
-     else EffectiveOmega).marked(element)
+  def linear(element: Size): Size = ClosedSpaces.sequences(element).marked(element)
 
   // The base types of `BaseTypes` that are classes, by fully qualified name.
   private val Based: Map[String, Size] =

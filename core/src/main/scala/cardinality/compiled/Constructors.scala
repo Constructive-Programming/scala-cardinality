@@ -333,24 +333,19 @@ private[compiled] object Constructors {
   }
 
   // A sequence of mixed elements, each read field by field as a tuple is (ruling 2026-12-08): a
-  // list of any length of them, ω, its own elements supplying each type parameter's values; only
-  // the empty list where a closed field is empty. A closed field past ω (a list of functions of
-  // Strings) is not read.
+  // list of any length of them, its own elements supplying each type parameter's values, as many as
+  // its closed fields' values make (`ClosedSpaces.sequences`).
   private def sequence(element: Shape): Option[Card] = {
     def fields(shape: Shape): List[Shape] = shape match {
       case Shape.Product(parts) => parts.flatMap(fields)
       case other                => List(other)
     }
-    val spaces = fields(element).filter(Spaces.closed).map(Spaces.counted)
-    if (spaces.exists(_.exists(_.isZero))) Some(Card.one)
-    else
-      Option.when(
-        spaces.forall(
-          _.exists(space => space.power == Natural.Zero && space.epsilon == Natural.Zero)
+    Traversals.sequence(fields(element).filter(Spaces.closed).map(Spaces.counted)).toOption.map {
+      spaces =>
+        Spaces.sequences(
+          spaces.find(_.isZero).orElse(spaces.find(_.hasInfinite)).getOrElse(Card.one)
         )
-      )(
-        Card.Omega
-      )
+    }
   }
 
   // Whether a position holds both what the caller supplies (an atom) and a value space: ground

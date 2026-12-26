@@ -13,9 +13,10 @@ import Shape.*
   * to its value space. A literal type is one point, like `Unit` (its constant is a literal,
   * `1 => B` carries what `Unit => B` does), and a union of literals the sum of its constants.
   * Products multiply, sums add, a function space is its codomain raised to its domain, a sequence
-  * is ω (1 if its element is empty). Infinite operands follow `Card`'s four tiers, nothing rounded:
-  * a finite base over an infinite exponent takes the exponent's tier (`Tiered.pow`: `2^ω` is ω,
-  * `2^(ω + ω)` is ωⁿ), and an infinite base over an infinite exponent is ε₀ (`ω → ω`).
+  * is ω, 1 if its element is empty and ε₀ if it is infinite (`sequences`). Infinite operands follow
+  * `Card`'s four tiers, nothing rounded: a finite base over an infinite exponent takes the
+  * exponent's tier (`Tiered.pow`: `2^ω` is ω, `2^(ω + ω)` is ωⁿ), and an infinite base over an
+  * infinite exponent is ε₀ (`ω → ω`).
   */
 private[cardinality] object ClosedSpaces {
 
@@ -72,8 +73,15 @@ private[cardinality] object ClosedSpaces {
   def valued(shape: Shape): Boolean =
     !closed(shape) && !shape.kinds.exists(Atomic) && shape.kinds.exists(Choice)
 
+  /** The sequences of values of a space, `Σₙ Xⁿ`: the empty one alone where it is empty, ω where it
+    * is finite, and ε₀ where it is not, the degree growing with the length.
+    */
+  def sequences[C: Coefficients](element: Tiered[C]): Tiered[C] =
+    if (element.isZero) Tiers.one
+    else Tiers.unit(if (element.hasInfinite) Tier.Epsilon else Tier.Omega)
+
   // The two readings share one structure — products multiply, sums add, a function space is its
-  // codomain raised to its domain, a sequence is ω unless its element is empty — and differ only in
+  // codomain raised to its domain, a sequence the sum of its lengths' — and differ only in
   // algebra and in how a ground leaf enters it; the constructor reading compares them, so they must
   // not drift apart.
   private def reading[C: Coefficients](ground: Card => Tiered[C]) =
@@ -86,8 +94,8 @@ private[cardinality] object ClosedSpaces {
         case Product(_)                                      => product(kids)
         case Sum(_)                                          => kids.foldLeft(Tiers.zero[C])(_ + _)
         case Function(_, _)                                  => kids.last.pow(product(kids.init))
-        case Repeated(_) => if (kids.head.isZero) one else Tiers.unit(Tier.Omega)
-        case open        => unclosed(open)
+        case Repeated(_)                                     => sequences(kids.head)
+        case open                                            => unclosed(open)
       }
     }
 

@@ -219,13 +219,16 @@ bounds onto a case.
 
 `|List[A]| = Σₙ |A|ⁿ` (type-arithmetic §4). The n = 1 term alone is `|A|`, so a finite
 collection is never below its element's tier:
-- over an element with an ε₀ term (`String => String`), `List`, `Vector`, `Seq`, `Array`, `Set`, a
-  `Map`'s keys or values, and repeated parameters are ε₀;
-- over any other non-empty element they are ω (`Set[Boolean]` keeps 2² = 4; `Array[Any]` is ω,
-  `Any` being ω on this side, v1.md §2);
+- over an infinite element (`String`, `String => String`), `List`, `Vector`, `Seq`, `Array` and
+  repeated parameters are ε₀, the degree growing with the length (`Array[Any]` too, `Any` being ω
+  on this side, v1.md §2);
+- over a finite non-empty element they are ω;
 - over `Nothing` they are 1.
 
-The method side keeps its own saturating reading: its constructor slots follow its own model.
+A `Set` or a `Map` is a function into `Boolean` or an option: `Set[Boolean]` is 2² = 4 and
+`Set[String]` is `2^ω`, ω.
+
+The method side reads a supplied sequence at the same tier (`ClosedSpaces.sequences`).
 
 ## Template members and stuck match types wait for the instantiation
 

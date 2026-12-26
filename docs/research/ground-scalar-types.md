@@ -47,7 +47,8 @@ Write `#(Γ ⊢ τ)` for the implementations of goal `τ` in environment `Γ`.
 - **Closed values.** A value whose shape mentions no atom (a ground value, `Int => Int`, a declared
   `def n: Int`, a closed sum or sequence) only ever yields closed values, each a literal the empty
   environment builds. It splits the same way, with exponent its value space: products multiply, sums
-  add, `|A => B| = |B|^|A|`, a sequence is ω (1 if its element is empty). So `def f(g: Int => Int,
+  add, `|A => B| = |B|^|A|`, a sequence is ω, 1 if its element is
+  empty and ε₀ if it is infinite (its degree grows with its length). So `def f(g: Int => Int,
   x: Int): Int` is the finite `(2^32)^(2^(2^37)·2^32) = 2^(2^(2^37 + 37))`, never the ω a producer
   cycle would claim. An empty closed value (`Int => Nothing`) makes the context absurd: 1.
 - **One value per member.** The split multiplies exponents, so every closed value in the

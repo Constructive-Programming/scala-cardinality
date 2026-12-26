@@ -44,6 +44,7 @@ class GroundTypesSpec extends Specification with InventoryFixtures {
       a finite function position stays finite                      $finiteFunctionPosition
       an infinite closed position keeps the estimate's tier         $infinitePosition
       a mixed position is read field by field                       $mixed
+      a supplied list is one of every length's values               $suppliedList
     Boundary
       a ground-result callable on an atom is split by its literals $groundCallable
       a closed Int callable is never ω                             $closedCallable
@@ -261,7 +262,7 @@ class GroundTypesSpec extends Specification with InventoryFixtures {
   // has no exact reading (`E`; `EstimatesSpec.mixedSum`). A sequence's element is split as a
   // tuple: a list of any length of them, its own elements supplying the `A`s, ω (`L`, of Booleans;
   // `I`, of Ints), as `Rest[A](xs: Ph[A]*)` is; one whose element has an empty field holds only
-  // the empty list, 1 (`N`). A polymorphic member is a function too: `S`'s record holds
+  // the empty list, 1 (`N`), and one with an infinite field more at each length, ε₀ (`T`). A polymorphic member is a function too: `S`'s record holds
   // `size[A]: F[A] => Long`, and the one built from the supplied `s` is a Long of `s.size(fa)`,
   // (2^64)^(2^64) = 2^(2^70).
   def mixed =
@@ -278,6 +279,17 @@ class GroundTypesSpec extends Specification with InventoryFixtures {
         "trait Sz[F[_]] { def size[A](fa: F[A]): Long }\ncase class S[F[_]](s: Sz[F])"
     ).and(count("case class I[A](l: List[(A, Int)])", "I.<init>").render === "ω")
       .and(count("case class L[A](l: List[(A, Boolean)])", "L.<init>").render === "ω")
+      .and(count("case class T[A](l: List[(A, String)])", "T.<init>").render === "ε₀")
+
+  // A supplied list is one of `Σₙ |X|ⁿ`: ω of Booleans, `2^ω = ω`; of Strings `1 + ω + ω² + …`, whose
+  // degree has no bound, ε₀, as `def g: List[String]` is, and `2^ε₀ = ε₀`.
+  def suppliedList =
+    bySource(count)(
+      Count.Countable -> "def f(xs: List[Boolean]): Boolean = true",
+      Count.Epsilon -> "def f(xs: List[String]): Boolean = true",
+      Count.Epsilon -> "def f(xs: List[List[Boolean]]): Boolean = true",
+      1 -> "def f(xs: List[Nothing], u: Unit): Unit = u"
+    )
 
   // `g(a)` is eliminated once by its literals (capabilities C10): an Int-valued function of one Int,
   // (2^32)^(2^32) = 2^(2^37). With `h: Int => A` the arguments of `g` include `h(n)` for every

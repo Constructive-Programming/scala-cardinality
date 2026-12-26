@@ -177,8 +177,9 @@ After the third round, the remaining buckets are taken one by one (exact reading
 - A constructor position mixing type parameters with stored values (ruling 2026-12-08) is read
   field by field: a tuple's fields each on their own, a closed field as its value space, a
   function, an application or a polymorphic member over a type parameter as the choice the
-  supplied values build, a sequence of such elements as a list of any length of them (ω). A sum
-  mixing them is an estimate: the product of its alternatives, each optional, an upper bound.
+  supplied values build, a sequence of such elements as a list of any length of them (ω,
+  or ε₀ where a closed field is infinite). A sum mixing them is an estimate: the product of its
+  alternatives, each optional, an upper bound.
   This counts `C[A](p: (A, Boolean), y: A)` as 8, as `(a: A, b: Boolean, y: A)` is (it was 64,
   the Boolean read as a function of the input). Core `?`: 68 to 55 (eo's given instances over
   cats records); no exact eo count changed.

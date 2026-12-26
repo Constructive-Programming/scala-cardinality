@@ -63,7 +63,9 @@ cardinal difference. A method count may therefore exceed ω. `def f(b: Byte): St
 plus a default (`GroundTypesSpec.stringGoal`, `TopTypesUnionSpec.containers`). The earlier saturation of every method power at
 ω is withdrawn. A finite base over an infinite exponent `cω + n` is `ω^c · b^n`, so
 `b^(x + y) = b^x · b^y` holds over the tiers. Recursion settles at the Kleene sup with its degree
-tracked (docs/plans/omega-polynomials.md, "Decided rules").
+tracked (docs/plans/omega-polynomials.md, "Decided rules"). A sequence is that recursion too, on
+both sides and wherever it stands: `Σₙ |X|ⁿ` is ω over a finite `X` and ε₀ over an infinite one, so
+`def f(xs: List[String]): Boolean` is `2^ε₀ = ε₀` (it read ω; corrected 2026-12-26).
 
 **Evidence.**
 
