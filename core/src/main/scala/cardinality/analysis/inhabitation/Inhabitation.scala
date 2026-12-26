@@ -37,7 +37,9 @@ object Inhabitation {
     case Product(fields: List[Shape])
     case Sum(alternatives: List[Shape])
     case Function(parameters: List[Shape], result: Shape)
-    case Repeated(element: Shape)
+    // An `end` after any number of elements, `μX. end + element·X`: with an `end` of one value, a
+    // sequence.
+    case Repeated(element: Shape, end: Shape = Product(Nil))
     case Evidence(left: Shape, right: Shape, equality: Boolean)
     case Existential(witnesses: List[String], body: Shape)
     // A transparent scalar: every value is a literal and the type's own equality tells them apart,

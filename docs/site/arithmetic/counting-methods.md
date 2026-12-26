@@ -40,7 +40,9 @@ The rules below follow Alex Knvl's
   only when a starting inhabitant exists: $\forall a.\, (a \to a) \to a \sim 0$,
   $\forall a.\, (a, a) \to a \sim 2$. Declared data over no type parameter is its fixed point as a
   value space: $\mathit{Nat} = \mu x.\, 1 + x \sim \omega$, so $\mathit{Nat} \to \mathit{Bool} \sim 2^\omega = \omega$
-  (register D51).
+  (register D51). Over a type parameter it is a list of its nodes before a leaf:
+  $\mathit{Tree}\ a = \mu x.\, a + x^2$ is an $a$ after a list of $a$, so
+  $\forall a.\, \mathit{Tree}\ a \to a \sim \omega$ (register D52).
 - Method counts are not capped at $\omega$. They use the four tiers of the stored side,
   $a\cdot\varepsilon_0 + b\cdot\omega^n + c\cdot\omega + n$ with exact coefficients:
   $1 \to (\mathit{Nat}, \mathit{Nat})$ counts $\omega^n$ and

@@ -67,6 +67,13 @@ private[cardinality] object ClosedSpaces {
     Option.when(closed(read))(read)
   }
 
+  /** A shape with each value the caller supplies, an atom or an application of one, as one value.
+    */
+  def alone(shape: Shape): Shape = shape match {
+    case _: Atom | _: Applied => Product(Nil)
+    case other                => Shape.descend(other)(alone)
+  }
+
   /** Atoms beside ground values: neither a value space nor a choice of supplied values. */
   def mixed(shape: Shape): Boolean =
     !closed(shape) && shape.kinds(classOf[Ground]) && shape.kinds.exists(Atomic)
@@ -77,12 +84,13 @@ private[cardinality] object ClosedSpaces {
   def valued(shape: Shape): Boolean =
     !closed(shape) && !shape.kinds.exists(Atomic) && shape.kinds.exists(Choice)
 
-  /** The sequences of values of a space, `Σₙ Xⁿ`: the empty one alone where it is empty, ω where it
-    * is finite, and ε₀ where it is not, the degree growing with the length.
+  /** The sequences of values of a space before an `end`, `Σₙ Xⁿ·end`: the end alone where the space
+    * is empty, one unit of the tier above the end's where it is finite, ω for a finite end, and ε₀
+    * where it is not, the degree growing with the length.
     */
-  def sequences[C: Coefficients](element: Tiered[C]): Tiered[C] =
-    if (element.isZero) Tiers.one
-    else Tiers.unit(if (element.hasInfinite) Tier.Epsilon else Tier.Omega)
+  def sequences[C: Coefficients](element: Tiered[C], end: Tiered[C]): Tiered[C] =
+    if (element.isZero || end.isZero) end
+    else Tiers.unit(if (element.hasInfinite) Tier.Epsilon else Tiers.above(end.top))
 
   // The two readings share one structure — products multiply, sums add, a function space is its
   // codomain raised to its domain, a sequence the sum of its lengths' — and differ only in
@@ -98,7 +106,7 @@ private[cardinality] object ClosedSpaces {
         case Product(_)                                      => product(kids)
         case Sum(_)                                          => kids.foldLeft(Tiers.zero[C])(_ + _)
         case Function(_, _)                                  => kids.last.pow(product(kids.init))
-        case Repeated(_)                                     => sequences(kids.head)
+        case Repeated(_, _)                                  => sequences(kids.head, kids.last)
         case open                                            => unclosed(open)
       }
     }

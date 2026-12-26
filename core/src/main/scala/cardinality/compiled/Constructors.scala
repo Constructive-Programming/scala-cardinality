@@ -313,9 +313,11 @@ private[compiled] object Constructors {
           .map(Parts(_))
       case _ if !mixes(shape)                               => Right(Shaped(name, leaf(shape)))
       case _: (Shape.Function | Shape.Applied | Shape.Poly) => Right(Shaped(name, leaf(shape)))
-      case Shape.Repeated(element)                          =>
+      case _: Shape.Repeated                                =>
         Right(
-          sequence(element).fold(mixing)(space => Exact(if (optional) space + Card.one else space))
+          Spaces
+            .count(Spaces.alone(shape))
+            .fold(mixing)(space => Exact(if (optional) space + Card.one else space))
         )
       case Shape.Sum(List(alone))  => split(name, alone, optional)
       case Shape.Sum(alternatives) =>
@@ -332,22 +334,6 @@ private[compiled] object Constructors {
     }
   }
 
-  // A sequence of mixed elements, each read field by field as a tuple is (ruling 2026-12-08): a
-  // list of any length of them, its own elements supplying each type parameter's values, as many as
-  // its closed fields' values make (`ClosedSpaces.sequences`).
-  private def sequence(element: Shape): Option[Card] = {
-    def fields(shape: Shape): List[Shape] = shape match {
-      case Shape.Product(parts) => parts.flatMap(fields)
-      case other                => List(other)
-    }
-    Traversals.sequence(fields(element).filter(Spaces.closed).map(Spaces.counted)).toOption.map {
-      spaces =>
-        Spaces.sequences(
-          spaces.find(_.isZero).orElse(spaces.find(_.hasInfinite)).getOrElse(Card.one)
-        )
-    }
-  }
-
   // Whether a position holds both what the caller supplies (an atom) and a value space: ground
   // values anywhere (`Spaces.mixed`), or a closed part of more than one value a field or an
   // alternative stores directly, outside a function (`(A, Boolean)`, `Either[A, Boolean]`), where
@@ -355,10 +341,10 @@ private[compiled] object Constructors {
   private def mixes(shape: Shape): Boolean = Spaces.mixed(shape) || stored(shape)
 
   private def stored(shape: Shape): Boolean = shape match {
-    case Shape.Product(parts) => beside(parts)
-    case Shape.Sum(parts)     => beside(parts)
-    case Shape.Repeated(part) => stored(part)
-    case _                    => false
+    case Shape.Product(parts)      => beside(parts)
+    case Shape.Sum(parts)          => beside(parts)
+    case Shape.Repeated(part, end) => stored(part) || beside(List(part, end))
+    case _                         => false
   }
 
   private def beside(parts: List[Shape]): Boolean =

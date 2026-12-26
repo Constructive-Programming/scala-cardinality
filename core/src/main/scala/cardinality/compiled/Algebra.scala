@@ -11,6 +11,7 @@ import cardinality.capacity.{
   Formula,
   NothingSize,
   Size,
+  Tiers,
   UnitSize
 }
 
@@ -96,7 +97,7 @@ private[compiled] object Algebra {
   // a map is a function into Boolean or an option, read by `Size.pow`: `Set[String]` is `2^ω`, ω.
   // An element marked as an upper bound (`Size.bounds`) marks the list: its infinite tier may
   // stand for a finite element type.
-  def linear(element: Size): Size = ClosedSpaces.sequences(element).marked(element)
+  def linear(element: Size): Size = ClosedSpaces.sequences(element, Tiers.one).marked(element)
 
   // The base types of `BaseTypes` that are classes, by fully qualified name.
   private val Based: Map[String, Size] =

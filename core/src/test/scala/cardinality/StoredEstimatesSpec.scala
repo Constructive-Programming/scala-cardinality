@@ -185,17 +185,17 @@ class StoredEstimatesSpec extends Specification with cardinality.Tables {
   }
 
   // The size algebra has no size for a recursion over a type parameter, so a constructor's position
-  // of one is read as a method's input is: `Tree[A]` one level deep is A + 1 (`Leaf(a)`, or a
+  // of one is read as a method's input is. Its cycle goes through a function, so it has no exact
+  // reading (register D52): `Tree[A]` one level deep is A + 1 (`Leaf(a)`, or a
   // `Node` of two values read as one), a mixed sum: an optional A times an optional `Node`.
-  // `One`: from the one `t`, an A or none is 2 at an A and 1 at none, 2; times 2 is 4. `Node`: each
-  // position is 3 at two supplied As, 2 at one (twice) and 1 at none, 12, times 2: 24^2 = 576.
+  // `One`: from the one `t`, an A or none is 2 at an A and 1 at none, 2; times 2 is 4.
   // `Wide`: the four objects are optional apart, 2^4, beside the optional A, 2, and Boolean, 3: 96,
   // above the 7 values at an A (the objects read as 1 each gave 6).
   def recursivePosition = {
     val found = counts("""package e
       |sealed trait Tree[A]
       |final case class Leaf[A](a: A) extends Tree[A]
-      |final case class Node[A](l: Tree[A], r: Tree[A]) extends Tree[A]
+      |final case class Node[A](l: () => Tree[A], r: () => Tree[A]) extends Tree[A]
       |final class One[A](t: Tree[A])
       |sealed trait Sort[A]
       |case class Has[A](a: A) extends Sort[A]
@@ -211,7 +211,6 @@ class StoredEstimatesSpec extends Specification with cardinality.Tables {
       s"an upper bound, a sum read as the product of its alternatives: $name"
     counted(found)(
       estimate(Count.Finite(4), level, split("t")) -> "e.One.<init>",
-      estimate(Count.Finite(576), level, split("l"), split("r")) -> "e.Node.<init>",
       estimate(Count.Finite(96), split("s")) -> "e.Wide.<init>"
     )
   }

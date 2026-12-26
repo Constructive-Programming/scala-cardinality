@@ -43,9 +43,9 @@ import tastyquery.Types.*
   * or a stuck projection's atom (`matchType`). Paths, refinements and the polymorphic identity are
   * read by `PathTypes`.
   *
-  * A type that reaches itself is refused (`recursive type not read`), but for data over no type
-  * parameter (`RecursiveData`). What the reading does not cover yet stays `Uncovered`, each by its
-  * reason.
+  * A type that reaches itself is refused (`recursive type not read`), but for data made of sums,
+  * products and sequences (`RecursiveData`). What the reading does not cover yet stays `Uncovered`,
+  * each by its reason.
   */
 final private[compiled] class Shapes(world: World, receivers: => Receivers)(using Context) {
   import Shapes.Env
@@ -214,7 +214,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     keyOf(tpe, env).map { key =>
       keyed
         .getOrElseUpdate(env.site, mutable.LinkedHashMap.empty)
-        .getOrElseUpdate(key, (tpe, env.copy(visiting = Set.empty)))
+        .getOrElseUpdate(key, (tpe, env.copy(visiting = Set.empty, tied = false)))
       key
     }
 

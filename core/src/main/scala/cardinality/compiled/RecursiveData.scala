@@ -13,10 +13,11 @@ import tastyquery.Symbols.*
 
 import Inhabitation.Shape
 
-/** Recursive data over no type parameter (`enum Nat { case Z; case S(n: Nat) }`): one value space
-  * (register D51). A closed value yields closed values alone, so what a body does with one is a
-  * choice for each value, whatever its cases hold (`ClosedSpaces`); how many there are is the least
-  * fixed point of the classes' equations (`Fixpoint`).
+/** Recursive data. Over no type parameter (`enum Nat { case Z; case S(n: Nat) }`) it is one value
+  * space (register D51). A closed value yields closed values alone, so what a body does with one is
+  * a choice for each value, whatever its cases hold (`ClosedSpaces`); how many there are is the
+  * least fixed point of the classes' equations (`Fixpoint`). Over one (`enum Tree[A]`) it is a
+  * sequence before an end (`RegularData`, register D52).
   *
   * An equation is the class read as any class is, from the site, with every class it names a
   * variable (`ShapeEnv.tied`). Not read: a cycle a value may tie lazily, through a by-name or
@@ -53,8 +54,7 @@ final private[compiled] class RecursiveData(
   private def named(c: ClassSymbol, arguments: List[Shape], env: ShapeEnv): Option[String] =
     for {
       written <- Traversals.defined(c.typeParams.map(env.written.get))
-      if World.inObjects(c) && arguments.forall(ClosedSpaces.closed) &&
-        !c.typeParams.exists(env.unread.contains)
+      if World.inObjects(c) && !c.typeParams.exists(env.unread.contains)
       types <- Traversals.sequence(written.map(key(_, _))).toOption
     } yield names.getOrElseUpdate(
       Instance(c, arguments, types), {
@@ -72,9 +72,10 @@ final private[compiled] class RecursiveData(
         Estimates
           .exact(byKind(c, arguments, env.copy(site = site, visiting = Set(c), tied = true)))
           .toOption
-          .filter(shape =>
-            ClosedSpaces.closed(shape) && !ClosedSpaces.divergent(shape) && !TopTypes.holds(shape)
-          )
+          .filter(shape => {
+            val alone = ClosedSpaces.alone(shape)
+            ClosedSpaces.closed(alone) && !ClosedSpaces.divergent(alone) && !TopTypes.holds(shape)
+          })
       }
     )
 
@@ -88,7 +89,7 @@ final private[compiled] class RecursiveData(
       )
       values = Fixpoint.solve[String](
         system.toList.map((k, shape) =>
-          k -> (values => ClosedSpaces.sized(shape, values.sizes.get))
+          k -> (values => ClosedSpaces.sized(ClosedSpaces.alone(shape), values.sizes.get))
         ),
         Fixpoint.Lazy(Map.empty, Map.empty),
         reaches
@@ -96,8 +97,26 @@ final private[compiled] class RecursiveData(
       // An empty class is read as one that holds a value where nothing at the site reads a field of
       // it (`DeclaredClasses.unread`).
       if values.blocked.isEmpty && !system.keySet.exists(values.value(_).isZero)
-      space <- Card.ofSize(values.value(root))
-    } yield Shape.Ground(variables(root)._1.c.displayFullName, space)
+      space <- settled(root, system)(name =>
+        Card.ofSize(values.value(name)).map(Shape.Ground(variables(name)._1.c.displayFullName, _))
+      )
+    } yield space
+
+  // A class over closed arguments is its value space; one over type parameters, the least solution
+  // of the equations of all such, each other class in them its space.
+  private def settled(root: String, system: Map[String, Shape])(
+      space: String => Option[Shape]
+  ): Option[Shape] = {
+    val (ground, open) =
+      system.keys.toList.partition(k => variables(k)._1.arguments.forall(ClosedSpaces.closed))
+    if (ground.contains(root)) space(root)
+    else
+      Traversals.defined(ground.map(space)).flatMap { spaces =>
+        val known = ground.zip(spaces)
+        def read(k: String) = known.foldLeft(system(k))((s, g) => RegularData.at(g._1, g._2)(s))
+        RegularData.least(root, open.map(k => k -> read(k)).toMap)
+      }
+  }
 
   // Every class those of `next` lead to, each with its equation; none where one is not read, or
   // where they are more than `Limit`: a class named with ever new arguments has no end.

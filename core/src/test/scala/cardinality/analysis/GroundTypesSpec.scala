@@ -280,6 +280,7 @@ class GroundTypesSpec extends Specification with InventoryFixtures {
     ).and(count("case class I[A](l: List[(A, Int)])", "I.<init>").render === "ω")
       .and(count("case class L[A](l: List[(A, Boolean)])", "L.<init>").render === "ω")
       .and(count("case class T[A](l: List[(A, String)])", "T.<init>").render === "ε₀")
+      .and(count("case class S[A](l: List[Either[A, String]])", "S.<init>").render === "ε₀")
 
   // A supplied list is one of `Σₙ |X|ⁿ`: ω of Booleans, `2^ω = ω`; of Strings `1 + ω + ω² + …`, whose
   // degree has no bound, ε₀, as `def g: List[String]` is, and `2^ε₀ = ε₀`.

@@ -50,7 +50,7 @@ private[inhabitation] object ContextModels {
         case Sum(alternatives)        => alternatives.exists(truth(_, valuation))
         case Function(parameters, to) =>
           !parameters.forall(truth(_, valuation)) || truth(to, valuation)
-        case Repeated(_)        => true
+        case Repeated(_, end)   => truth(end, valuation)
         case Ground(_, size)    => !size.isZero
         case Singleton(_, None) => true
         // A reference's own type holds, and so must the value it is read as.

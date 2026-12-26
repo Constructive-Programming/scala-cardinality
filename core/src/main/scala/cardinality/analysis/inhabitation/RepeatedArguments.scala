@@ -33,11 +33,12 @@ private[cardinality] object RepeatedArguments {
     Shape.cata[(Shape, Boolean)] { (node, kids) =>
       val rebuilt = Shape.rebuild(node, kids)(_._1)
       node match {
-        case Repeated(_) if kids.head._2 => Product(Nil) -> false
-        case Sum(_)                      => rebuilt -> kids.forall(_._2)
-        case Product(_)                  => rebuilt -> kids.exists(_._2)
-        case proof: Evidence             => proof -> false
-        case _                           => rebuilt -> false
+        case Repeated(_, _) if kids.head._2 => kids.last
+        case Repeated(_, _)                 => rebuilt -> kids.last._2
+        case Sum(_)                         => rebuilt -> kids.forall(_._2)
+        case Product(_)                     => rebuilt -> kids.exists(_._2)
+        case proof: Evidence                => proof -> false
+        case _                              => rebuilt -> false
       }
     }
 
@@ -85,7 +86,8 @@ private[cardinality] object RepeatedArguments {
   }
 
   /** One environment value split for elimination: the value with Unit in place of each opaque
-    * sequence it holds, those sequences as values of their own, and the places of any other.
+    * sequence it holds, the end of one kept, those sequences as values of their own, and the places
+    * of any other.
     */
   final case class Extracted(kept: Shape, sequences: List[Sequence], stranded: List[String])
 
@@ -123,7 +125,8 @@ private[cardinality] object RepeatedArguments {
   private def extract(id: String, shape: Shape): Extracted =
     shape match {
       case sequence: Repeated if opaque(sequence) =>
-        Extracted(Product(Nil), List(Sequence(id, sequence)), Nil)
+        val end = extract(s"$id.end", sequence.end)
+        end.copy(sequences = Sequence(id, sequence) :: end.sequences)
       // An existential value the environment holds is its body at fresh rigid witnesses, as the
       // solver opens it (`GoalSolver.flatten`): `∃X. B(X)` supplied is `B(x)` for an `x` of its own.
       case Existential(bound, body) if holdsOpaque(body) =>
@@ -203,7 +206,7 @@ private[cardinality] object RepeatedArguments {
   }
 
   private def blank(shape: Shape): Shape = shape match {
-    case sequence: Repeated if opaque(sequence) => Product(Nil)
+    case sequence: Repeated if opaque(sequence) => blank(sequence.end)
     case _: Sum | _: Function                   => shape
     case other                                  => below(other)(blank)
   }

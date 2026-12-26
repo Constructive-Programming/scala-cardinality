@@ -185,7 +185,7 @@ class InhabitationSpec extends Specification with cardinality.Tables {
       Product(List(a, b)) -> List(a, b),
       Sum(List(a, b)) -> List(a, b),
       Function(List(a, b), c) -> List(a, b, c),
-      Repeated(a) -> List(a),
+      Repeated(a, b) -> List(a, b),
       Evidence(a, b, equality = true) -> List(a, b),
       Existential(List("W"), a) -> List(a),
       Applied(Head.Rigid("F"), List(a)) -> List(a),

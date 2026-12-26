@@ -2622,7 +2622,7 @@ number of values are two types: `Tree[Boolean]` and `Tree[Two]` have an equation
 written.
 
 **Boundary.** `recursive type not read` stays for a class over a type parameter, whose values hold
-supplied ones; for a cycle through a by-name or function type or an open template's member, which a
+supplied ones (D52 reads the regular ones); for a cycle through a by-name or function type or an open template's member, which a
 value may tie lazily, so that its space is a greatest fixed point; for one through a set, a map or a
 function's domain; for data that holds a top type, which counts by its place; for a system with an
 empty class, since a field nothing reads is taken as one value; and past 1000 classes.
@@ -2630,3 +2630,35 @@ empty class, since a field nothing reads is taken as one value; and past 1000 cl
 *Evidence.* `RecursiveDataSpec`, `ReceiversSpec` (`Rose`, `Thorn`, `Bush`), `ThrowableSlotsSpec`
 (`Chain`). Corpus: no row of the six libraries moves, whose recursive types all have a type parameter
 or a function member; 354 rows of this project go from an estimate to a count.
+
+## D52. Recursive data over a type parameter is a list of its nodes before a leaf
+
+**Decision** (method side; a consequence of D51 and of rule SE, docs/research/stdlib-model.md). A class
+`X = P(X)` made of sums, products and sequences is `B` after any number of `P'(B)`: `B = P(0)`, its
+values with no `X` inside, and `P'` the derivative of `P`, its one-hole contexts. `enum L[A] { case E();
+case C(h: A, t: L[A]) }` is `List[A]`, `Tree[A] = A + Tree[A]²` an `A` after a list of `A`s.
+
+**Derivation.** Read a value from its root: each inner node, one hole where a subtree goes and a leaf
+in each other hole, then the last leaf. A tree of `nᵢ` nodes of kind `i`, each of `kᵢ` subtrees, has
+`1 + Σ nᵢ(kᵢ - 1)` leaves, and so has the list. For each choice of the `nᵢ` both hold the same
+supplied values, in at least one arrangement and finitely many (the cycle lemma counts them, and
+one-hole contexts are the derivative of a type: both **classical**, no source inspected here). A function out of either is a product over the
+arrangements and a goal of either a sum over them, so neither is moved to another tier, and with no
+inner node there is one arrangement on both sides: what is finite is the same number. A supplied one
+is then eliminated by length (rule SE), its leaf a value of every environment.
+
+The limit is one unit of its tier, as every cycle's is (docs/plans/omega-polynomials.md). Where each
+cycle goes through a sequence's elements (`R = A·R*`), the tier is reached in finitely many steps and
+the solution is `P` of it, with its coefficients.
+
+**Boundary.** `recursive type not read` stays where a case holds a proof (`Expr[A]`), for D51's lazy
+cycles, set, map and top cases, for a class that names itself with ever new arguments, where a system
+has both kinds of cycle, whose coefficient depends on what is supplied, and where one class of a
+system is a list of its own inside another (`X = Y + 1, Y = X + Y`): a list of lists would be a tier
+too high. A tree inside a supplied sum, or one a callable returns, is refused as a sequence there is.
+
+*Evidence.* `RegularDataSpec` (6,547 closed systems of one or two equations, each the size
+`Fixpoint` solves it to, and 142 not read), `RecursiveDataSpec`. Reading an equation no longer names the
+values of a type a proof mentions (`Up[E]`, 16). A constructor's list of mixed elements is now read
+with a sum's closed alternatives too: `List[Either[A, String]]` is ε₀, where it was ω. Corpus: 123 rows
+move, each one an estimate before and after, 122 of them on cats' `Chain`.

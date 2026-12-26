@@ -520,10 +520,10 @@ final private[inhabitation] class GoalSolver(
     // Every literal, and nothing the environment adds: its transparent values were split away
     // and a producer of a ground result is eliminated (or carries a reason).
     case Ground(_, size) => List(Rule(Nil, weight = size))
-    // Nil is a base case. Cons is productive only when an element can be constructed; the
-    // ordinary productive-cycle proof then establishes infinitely many distinct lengths.
-    case Repeated(element) =>
-      List(Rule(Nil), Rule(List(goal(env, element), goal(env, target))))
+    // The end, Nil, is the base case. Cons is productive only when an element can be constructed;
+    // the ordinary productive-cycle proof then establishes infinitely many distinct lengths.
+    case Repeated(element, end) =>
+      List(Rule(List(goal(env, end))), Rule(List(goal(env, element), goal(env, target))))
     case _ => Nil
   }
 
@@ -579,7 +579,7 @@ final private[inhabitation] class GoalSolver(
     val eliminable = NeutralSaturation.eliminable(value.output)
     val opaque = value.output match {
       case _ if eliminable => refusal
-      case Repeated(_) => Some("Elimination of an opaque callable's sequence result is unsupported")
+      case _: Repeated => Some("Elimination of an opaque callable's sequence result is unsupported")
       case Existential(_, _) => Some(ExistentialInputs.callableBoundary)
       case _                 => None
     }
@@ -589,7 +589,7 @@ final private[inhabitation] class GoalSolver(
     // proves the context absurd: no rule toward the empty goal.
     val idle = opaque.isEmpty && (eliminable || value.output != target)
     val noAbsurdRule = target == Sum(Nil) &&
-      cond(value.output) { case Ground(_, _) | Repeated(_) => true }
+      cond(value.output) { case Ground(_, _) | _: Repeated => true }
     if (idle || noAbsurdRule) Nil
     else {
       val certified = recorded.reads.certified
