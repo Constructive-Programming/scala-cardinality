@@ -3,10 +3,9 @@ package cardinality.analysis.inhabitation
 import cardinality.analysis.InventoryFixtures
 import org.specs2.Specification
 
-/** Supplied sequences eliminated by length (`SequenceElimination`): `0` when the empty sequence
-  * leaves the goal empty, `1` for a one-valued goal, `ω` when some nonempty length already admits
-  * two answers, `?` otherwise and wherever a sequence sits that no length test reaches. Every
-  * expected number is derived in its comment; the fixtures are valid Scala 3.9.0.
+/** Supplied sequences eliminated by length (`Sequences`): the product of the counts at every
+  * length, wherever the sequence sits. Every expected number is derived in its comment; the
+  * fixtures are valid Scala 3.9.0.
   */
 class SequenceEliminationSpec extends Specification with InventoryFixtures {
   import Inhabitation.{Binding, Count, Shape}
@@ -26,23 +25,24 @@ class SequenceEliminationSpec extends Specification with InventoryFixtures {
       singleton references share one sequence                       $sharedReference
       a singleton alias of a product is the product itself          $singletonAlias
       three sequences are within the budget                         $threeSequences
-      sequences of one element type count by their total            $alike
+      sequences of one element type each have a length              $alike
       an absurd element type beside a branch keeps the other's choice $absurdBranch
       a rigid constructor's application is no element of a sequence $rigidGoal
-    Refused with a reason
-      two answers only at length 0 decide nothing                   $absurdLonger
+      two answers only at length 0 are the count                    $absurdLonger
       an element type with no instance makes longer lengths absurd  $absurdElement
       one answer at every length counted                            $unique
       a longer length read only by the capacity algebra            $boundedLonger
+      functions of a sequence iterate                               $endomaps
       a callable's sequence result                                  $callableResult
       a closed sequence a callable returns                          $closedCallableResult
       a sequence inside a supplied sum                              $insideSum
       a sequence parameter of a built function                      $builtFunction
-      sequences of more than three element types                    $budget
+      four sequences of four element types                          $four
       a private constructor is callable in its own class             $constrainedReceiver
       a non-public or local class is built by its constructors      $scopedReceivers
       a sequence under an existential or a proof                    $hiddenSequence
-      a sequence in a package the method builds                      $builtPackage
+    Refused with a reason
+      a package the method builds, whatever sequence it holds        $builtPackage
   """
 
   override protected def path = "Seq.scala"
@@ -52,9 +52,8 @@ class SequenceEliminationSpec extends Specification with InventoryFixtures {
   // eo's `MultiFocusFromList`: with `F` rigid (hkt R1) nothing builds an `F[A]` from the empty list,
   // so no total implementation exists: 0. The concrete sibling delegates to the target and is not
   // read as a second producer of it (the owner-reviewed reading of `CanPlace.place`). In the twin,
-  // the polymorphic sibling `seed[A]: F[A]` is instantiated at the goal (capabilities PB2): every
-  // length has the one implementation `seed`, which sequence elimination does not prove for all
-  // lengths (`F[A]` is no structural singleton), so it stays `?`.
+  // the polymorphic sibling `seed[A]: F[A]` is instantiated at the goal (capabilities PB2): `seed`
+  // is the one implementation at every length, 1.
   def rigidGoal = counted(rows("""trait FromList[F[_]]:
       |  def fromList[A](xs: List[A]): F[A]
       |  def fromSlice[A](arr: Array[Any], from: Int, size: Int): F[A] =
@@ -64,7 +63,7 @@ class SequenceEliminationSpec extends Specification with InventoryFixtures {
       |  def seed[A]: F[A]
       |""".stripMargin))(
     0 -> "FromList.fromList",
-    "sequence elimination: goal unique up to length" -> "Seeded.fromList"
+    1 -> "Seeded.fromList"
   )
 
   // No A at length 0, so no total implementation: from a List, from varargs, from a Seq that may
@@ -134,8 +133,8 @@ class SequenceEliminationSpec extends Specification with InventoryFixtures {
   }
 
   // `q: p.type` is `p` (two aliases are one value): the only A is `p._2` and the list's elements
-  // are Bs, so every length has one answer — the true count is 1, never ω (two copies of the A
-  // field would give c(0) = c(1) = 2). Without a sequence the product is 1 outright.
+  // are Bs, so every length has one answer: 1, never ω (two copies of the A field would give
+  // c(0) = c(1) = 2).
   def singletonAlias = {
     val code = """final case class Box[A, B](xs: List[B], a: A)
       |object T {
@@ -143,8 +142,7 @@ class SequenceEliminationSpec extends Specification with InventoryFixtures {
       |  def boxAlias[A, B](p: Box[A, B], q: p.type): A = p.a
       |  def noSeq[A](p: (Int, A), q: p.type): A = p._2
       |}""".stripMargin
-    val unique = "sequence elimination: goal unique up to length 2"
-    counted(rows(code))(unique -> "T.pairAlias T.boxAlias", 1 -> "T.noSeq")
+    counted(rows(code))(1 -> "T.pairAlias T.boxAlias T.noSeq")
   }
 
   // `f[A](xs: List[A], s: A => A, n: Int): Option[A]`. Length 0: no A exists (s needs one), so
@@ -161,98 +159,88 @@ class SequenceEliminationSpec extends Specification with InventoryFixtures {
     count(code, "E.f") === Count.Epsilon
   }
 
-  // None at length 0 of all three; None or Some(e) once any one holds an element: ω, at the budget.
+  // None at length 0 of all three; None or Some(e) once any one holds an element. The three lengths
+  // are ω³ inputs, so `2^(ω³)`: ε₀, as for three closed lists (docs/plans/omega-polynomials.md).
   def threeSequences =
     count(
       "object E { def three[A](a: List[A], b: List[A], c: List[A]): Option[A] = ??? }",
       "E.three"
-    ) === Count.Countable
+    ) === Count.Epsilon
 
-  // Only how many `A`s the lists hold between them reaches a body. `four`: None at a total of 0,
-  // None or Some(a) at 1: ω. `none`: no A at a total of 0: 0. `zip` (cats' `zwRev`): Nil at a total
-  // of 0, and one A beside one B give `f(a, b)`, so lists of every length: ω there, ε₀ in all.
+  // Lists of one type are told apart by the length of each. `four`: None where all are empty, None or
+  // Some(a) for every other four lengths: ε₀. `none`: no A where all are empty: 0. `zip` (cats'
+  // `zwRev`): Nil where all are empty, and one A beside one B give `f(a, b)`, so lists of every
+  // length: ε₀.
   def alike = counted(rows("""object E {
       |  def four[A](a: List[A], b: List[A], c: List[A], d: List[A]): Option[A] = ???
       |  def none[A](a: List[A], b: List[A], c: List[A], d: List[A]): A = ???
       |  def zip[A, B, C](p: List[A], q: List[B], f: (A, B) => C, as: List[A], bs: List[B], acc: List[C]): List[C] = ???
-      |}""".stripMargin))(Count.Countable -> "E.four", 0 -> "E.none", Count.Epsilon -> "E.zip")
+      |}""".stripMargin))(0 -> "E.none", Count.Epsilon -> "E.four E.zip")
 
   // `A => Nothing` elements beside an A make every nonempty length absurd (one answer), so only
-  // length 0 has a choice: the true count is 2 (a or b), not ω — refused rather than overcounted.
-  def absurdElems =
+  // length 0 has a choice: 2 (a or b), not ω.
+  def absurdLonger =
     count(
       "object E { def f[A](a: A, b: A, xs: List[A => Nothing]): A = ??? }",
       "E.f"
-    )
-
-  def absurdLonger =
-    refused(
-      absurdElems,
-      "sequence elimination: two answers only for empty sequences up to length 2"
-    )
+    ) === Count.Finite(2)
 
   // Cross-check X2 (`xprobe/se`). `n: A => Nothing` makes every nonempty length absurd: c(0) = 2,
-  // c(1) = c(2) = 1, and only the empty sequence can be passed, so the true count is 2 — never ω.
+  // c(1) = 1, and only the empty sequence can be passed: 2, never ω.
   // With `Int` elements the sequence is closed data and `n(0)` already proves the context absurd: 1.
   def absurdElement = counted(rows("""object T {
       |  def varAbsurd[A](n: A => Nothing, xs: A*): Boolean = true
       |  def listAbsurd[A](xs: List[A], n: A => Nothing): Boolean = true
       |  def intsAbsurd(n: Int => Nothing, xs: Int*): Boolean = true
       |}""".stripMargin))(
-    "two answers only for empty sequences" -> "T.varAbsurd T.listAbsurd",
+    2 -> "T.varAbsurd T.listAbsurd",
     1 -> "T.intsAbsurd"
   )
 
-  // Cross-check X2: the Left branch is absurd once an element exists, the Right branch keeps
-  // true/false, so c(1) = 1 · 2 = 2 at a nonempty length — ω. Without the absurd element: the
-  // length alone (c(0) = c(1) = 2) and headOption (c(0) = 1, c(1) = 2) are ω too.
+  // Cross-check X2: the Left branch is absurd once an element exists, so it has the 2 of the empty
+  // sequence; the Right branch keeps true/false at every length, ω: 2ω. Without the absurd element:
+  // the length alone (c(0) = c(1) = 2) and headOption (c(0) = 1, c(1) = 2) are ω.
   def absurdBranch = counted(rows("""object T {
       |  def varBranch[A](y: Either[A => Nothing, Unit], xs: A*): Boolean = true
       |  def varPlain[A](xs: A*): Boolean = true
       |  def varHead[A](xs: A*): Option[A] = None
-      |}""".stripMargin))(Count.Countable -> "T.varBranch T.varPlain T.varHead")
+      |}""".stripMargin))(
+    Count.Infinite(Card.Omega * Card.exact(2)) -> "T.varBranch",
+    Count.Countable -> "T.varPlain T.varHead"
+  )
 
-  // b at every length counted: the elements reach no B.
+  // b at every length: the elements reach no B.
   def unique =
-    refused(
-      count("object E { def f[A, B](xs: List[A], b: B): B = ??? }", "E.f"),
-      "sequence elimination: goal unique up to length 2 but not structurally singleton"
-    )
+    count("object E { def f[A, B](xs: List[A], b: B): B = ??? }", "E.f") === Count.Finite(1)
 
+  // `f(a)` is a list of Bs: headOption's ω.
   def callableResult =
-    refused(
-      count("object E { def f[A, B](f: A => List[B], a: A): Option[B] = ??? }", "E.f"),
-      "Repeated-argument sequence elimination is unsupported: a sequence a supplied callable returns"
-    )
+    count("object E { def f[A, B](f: A => List[B], a: A): Option[B] = ??? }", "E.f") ===
+      Count.Countable
 
-  // `f(a).length` is no constant: a callable's sequence result needs elimination too.
+  // An Int for each of the ω lists `f(a)` may be.
   def closedCallableResult =
-    refused(
-      count("object E { def f[A](f: A => List[Int], a: A): Int = ??? }", "E.f"),
-      "Elimination of an opaque callable's sequence result is unsupported"
-    )
+    count("object E { def f[A](f: A => List[Int], a: A): Int = ??? }", "E.f") === Count.Countable
 
+  // x with no function; x, f(x), f(f(x)), … with one, ω at every other length: ε₀.
+  def endomaps =
+    count("object E { def use[A](x: A)(fs: (A => A)*): A = ??? }", "E.use") === Count.Epsilon
+
+  // None for None, times headOption's ω.
   def insideSum =
-    refused(
-      count("object E { def f[A](o: Option[List[A]]): Option[A] = ??? }", "E.f"),
-      "Repeated-argument sequence elimination is unsupported: a sequence inside a supplied sum"
-    )
+    count("object E { def f[A](o: Option[List[A]]): Option[A] = ??? }", "E.f") === Count.Countable
 
-  // The returned function's sequence is an input of another environment than the method's.
+  // The returned function has no B for an empty list.
   def builtFunction =
-    refused(
-      Inhabitation.count(List(Binding("x", a)), Product(List(a, Function(List(Repeated(b)), b)))),
-      "Repeated-argument sequence elimination is unsupported: a sequence parameter of a built function"
-    )
+    Inhabitation.count(List(Binding("x", a)), Product(List(a, Function(List(Repeated(b)), b)))) ===
+      Count.Finite(0)
 
-  def budget =
-    refused(
-      count(
-        "object E { def f[A, B, C, D](a: List[A], b: List[B], c: List[C], d: List[D]): Option[A] = ??? }",
-        "E.f"
-      ),
-      "sequence elimination budget exceeded: sequences of 4 element types (at most 3)"
-    )
+  // Two answers wherever the first list has an element, for each three lengths of the others: ε₀.
+  def four =
+    count(
+      "object E { def f[A, B, C, D](a: List[A], b: List[B], c: List[C], d: List[D]): Option[A] = ??? }",
+      "E.f"
+    ) === Count.Epsilon
 
   // Inside `NonEmpty` its private constructor is callable (rule B), and it admits Nil, where no A
   // exists: 0, as for `Open`'s public one. (`NonEmpty.of` never builds Nil; factories are not read.)

@@ -242,14 +242,15 @@ class RecursiveDataSpec extends Specification with cardinality.Tables {
     Count.Epsilon -> "rose"
   )
 
-  // A tree of n leaves gives one of n As, two at two: ω. An empty tree has none: 0, for `Ev`, whose
+  // A tree of n leaves gives one of n As, two at two: ω. Two trees are ω² inputs, `2^(ω²)`: ε₀, as
+  // for two `Nat`s. An empty tree has none: 0, for `Ev`, whose
   // `Od` has one or more, too. A Boolean of each tree is ω for finitely many of each size, `K[A]`,
   // one tree at each depth, included, and ε₀ where the leaves (`S`) or the nodes (`Lab`) hold
   // ω values, as for `R[A]`. A Unit is one.
   def treesGiven = counted(opened)(
-    Count.Countable -> "first both flag depth odd",
+    Count.Countable -> "first flag depth odd",
     0 -> "root even",
-    Count.Epsilon -> "top name label",
+    Count.Epsilon -> "both top name label",
     1 -> "unit"
   )
 

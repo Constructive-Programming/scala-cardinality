@@ -17,15 +17,15 @@ import dev.constructive.eo.schemes.Schemes
   * eta-expanded; Unit has one implementation. Sum contexts are exhaustively split, with independent
   * implementations in each branch. Provenance distinguishes opaque values.
   *
-  * Sequences use finite sequence introduction (Nil/Cons); a supplied one is eliminated by length
-  * (`SequenceElimination`) where it is a value of the environment, and refused elsewhere.
+  * Sequences use finite sequence introduction (Nil/Cons); a supplied one is split by its length
+  * (`Sequences`), as a sum is by its alternatives.
   *
-  * A supplied callable with a sum or ground result is eliminated once per argument tuple and path
-  * (`NeutralSaturation`). A supplied member's own type parameters are read by `PolymorphicMembers`.
-  * TerminalHigherOrder certifies terminal atomic higher-order outputs and first-order functional
-  * arguments. Other elimination and higher-order application remain unresolved when potentially
-  * relevant. No equations on opaque functions, effects, recursion, or casts are assumed. The search
-  * itself is `GoalSolver`; its rule graph is counted by `Live`.
+  * A supplied callable with a sum, sequence or ground result is eliminated once per argument tuple
+  * and path (`NeutralSaturation`). A supplied member's own type parameters are read by
+  * `PolymorphicMembers`. TerminalHigherOrder certifies terminal atomic higher-order outputs and
+  * first-order functional arguments. Other elimination and higher-order application remain
+  * unresolved when potentially relevant. No equations on opaque functions, effects, recursion, or
+  * casts are assumed. The search itself is `GoalSolver`; its rule graph is counted by `Live`.
   */
 object Inhabitation {
 
@@ -419,7 +419,7 @@ object Inhabitation {
   def count(
       bindings: List[Binding],
       result: Shape,
-      maxStates: Int = 1024,
+      maxStates: Int = 4096,
       inspect: String => Unit = _ => (),
       maxDepth: Int = Int.MaxValue,
       values: Shape => Option[Shape] = _ => None
@@ -454,17 +454,7 @@ object Inhabitation {
       maxDepth: Int,
       values: Shape => Option[Shape]
   ): Count =
-    RepeatedArguments.prepare(bindings, TopTypes.polarized(result, true)) match {
-      case Left(count)                                                  => count
-      case Right(RepeatedArguments.Prepared.Direct(normalized, target)) =>
-        new GoalSolver(maxStates, inspect, maxDepth, values).run(normalized, target)
-      case Right(RepeatedArguments.Prepared.Eliminate(rest, sequences, target)) =>
-        SequenceElimination.count(
-          rest,
-          sequences,
-          target,
-          count(_, _, maxStates, inspect, maxDepth, values)
-        )
-    }
+    new GoalSolver(maxStates, inspect, maxDepth, values)
+      .run(bindings, TopTypes.polarized(result, true))
 
 }

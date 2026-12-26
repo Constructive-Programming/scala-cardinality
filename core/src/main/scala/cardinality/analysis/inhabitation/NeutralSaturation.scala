@@ -8,7 +8,7 @@ import cats.syntax.traverse.toTraverseOps
 import Inhabitation.Shape
 import Shape.*
 
-/** Elimination of supplied callables with a sum or ground result (capabilities C10).
+/** Elimination of supplied callables with a sum, sequence or ground result (capabilities C10).
   *
   * A goal whose environment holds `p : P̄ → Σᵢ Yᵢ` may case on `p(t̄)` for any arguments `t̄` it
   * can build. In a pure, total calculus a case commutes with everything around it, and casing twice
@@ -54,10 +54,11 @@ private[cardinality] object NeutralSaturation {
     val empty: Plan = Plan(Nil, Map.empty)
   }
 
-  /** A result the goal eliminates by cases: a nonempty sum or a ground value. */
+  /** A result the goal eliminates by cases: a nonempty sum, a sequence or a ground value. */
   def eliminable(output: Shape): Boolean = output match {
     case Sum(alternatives) => alternatives.nonEmpty
     case _: Ground         => true
+    case _: Repeated       => true
     case _                 => false
   }
 
@@ -206,11 +207,11 @@ private[cardinality] object NeutralSaturation {
     private def results(path: Path): List[Shape] = reached(path.output).flatMap(views)
 
     private def reached(shape: Shape): List[Shape] = shape match {
-      case _: Atom | _: Applied => List(shape)
-      case Function(_, result)  => reached(result)
-      case Existential(_, body) => reached(body)
-      case _: Product | _: Sum  => Shape.children(shape).flatMap(reached)
-      case _                    => Nil
+      case _: Atom | _: Applied              => List(shape)
+      case Function(_, result)               => reached(result)
+      case Existential(_, body)              => reached(body)
+      case _: Product | _: Sum | _: Repeated => Shape.children(shape).flatMap(reached)
+      case _                                 => Nil
     }
 
   }

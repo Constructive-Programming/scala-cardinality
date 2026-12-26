@@ -694,10 +694,10 @@ declarations are not read; absence stays `?`. See [stdlib-model.md](stdlib-model
 
 ## D17. A supplied sequence is eliminated by length
 
-**Decision.** With `c(n̄)` the count when each opaque-element sequence (of at most three element types) is
-replaced by `nᵢ` fresh elements: `c(0̄) = 0` gives 0; a one-valued goal 1; `c(0̄) ≥ 1` and
-`c(k̄) ≥ 2` for some nonzero `k̄` with every `kᵢ ≤ 2` gives ω; anything else is `?`. A sequence the
-rule cannot reach (in a supplied sum, a callable's result, a built function's parameter) is `?`.
+**Decision** (amended 2026-12-26: the solver splits a sequence as it splits a sum, wherever one is
+supplied). With `c(n)` the count with `n` fresh elements in the sequence's place, the count is
+`Πₙ c(n)`: 0 where `c(0) = 0`; `c(r)^ω` where `c(r) ≥ 2`; the product of the shorter lengths' counts
+where `c(r) = 1`. `r` is the number of types only some case of a supplied value gives, at least 1.
 
 **Evidence.**
 
@@ -706,17 +706,25 @@ rule cannot reach (in a supplied sum, a callable's result, a built function's pa
   length, chosen by a total length test.
 - D2 (**classical**): at most ℵ₀ finite programs, so infinitely many distinct families are ω.
 - Weakening (an inhabitant ignores a new element) carries existence to every length; distinctness
-  needs a nonzero witness `kᵢ ≥ 1`, whose valuation extends by repeating an element; an absurd
-  element merging the answers is the analyzer's own derivation (`varAbsurd`).
+  needs a nonzero length, whose valuation extends by repeating an element; an absurd element merging
+  the answers is the analyzer's own derivation (`varAbsurd`).
+- One answer at `r` is one at every longer length, the analyzer's own derivation: an answer that uses
+  elements still uses them when two that give one type are taken to be one element, so no more than
+  one element for each type is needed to find a second answer.
 - Related work, **metadata-verified**: Scherer & Rémy 2015 (ICFP) report that the simply typed
   λ-calculus with sums has 0, 1 or ≥ 2 inhabitants under βη, decided by saturating focused search;
   Scherer 2017 (POPL) reports that βη-equivalence with sums and the empty type is decidable and
   coincides with contextual equivalence.
-- **Executable**: `SequenceEliminationSpec` (`varAbsurd` is never ω;
-  `varBranch` is ω), `RepeatedParameterFragmentSpec`.
+- **Executable**: `SequencesSpec` (each of 504 systems against its elements supplied one by one, and
+  the same sequence as a callable's result, in a sum and as a built function's parameter),
+  `SequenceEliminationSpec` (`varAbsurd` is 2, `varBranch` 2ω), `RepeatedParameterFragmentSpec`.
 
-**Boundary.** Lengths up to 2 decide only ω or 0; a count that stays finite and above 1 (the true 2
-of `varAbsurd`) is `?`. Premise (1) needs the empty sequence to be an admissible input: the fields
+**Consequence.** Two opaque sequences are told apart by both lengths, as two closed ones are:
+`(List[A], List[A]) => Boolean` is `2^(ω²)`, ε₀, and `(List[A], Boolean) => Boolean` `2^(2ω)`, ωⁿ
+(docs/plans/omega-polynomials.md). Both read ω before, by the total length alone.
+
+**Boundary.** `r` past 3, or a case that gives a type of a polymorphic member's own, leaves the lengths
+undecided: 0 and ε₀ stand, anything else is `?`. Premise (1) needs the empty sequence to be an admissible input: the fields
 of a receiver whose class has a non-public constructor are what its factories build (D42), which
 may never build one (`NonEmpty.of(a, rest*)` takes a type parameter, so its space is not compared and
 `NonEmpty.head`, true ω, stays refused). Infinite `Seq` inputs are covered by continuity (a total
@@ -2655,7 +2663,7 @@ the solution is `P` of it, with its coefficients.
 cycles, set, map and top cases, for a class that names itself with ever new arguments, where a system
 has both kinds of cycle, whose coefficient depends on what is supplied, and where one class of a
 system is a list of its own inside another (`X = Y + 1, Y = X + Y`): a list of lists would be a tier
-too high. A tree inside a supplied sum, or one a callable returns, is refused as a sequence there is.
+too high.
 
 *Evidence.* `RegularDataSpec` (6,547 closed systems of one or two equations, each the size
 `Fixpoint` solves it to, and 142 not read), `RecursiveDataSpec`. Reading an equation no longer names the

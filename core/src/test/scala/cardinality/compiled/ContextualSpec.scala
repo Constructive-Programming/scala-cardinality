@@ -194,7 +194,7 @@ class ContextualSpec extends Specification with cardinality.Tables {
   // A body is counted, not read: the given `local` and `near` declare in theirs competes with no
   // other body, `local` is ω as `Pick[A]` nests, and `near` 2, as `anon`. Two of one type at one
   // level are ambiguous (`same`). An `Option` and a `List` extend neither each other, so `wide` returns `x`,
-  // what the one may hold or any element of the other: ω. A `Show` beside a `Null`, which is below
+  // what the one may hold or any element of the other: ω for each case of the `Option`, ω², the ωⁿ tier. A `Show` beside a `Null`, which is below
   // every reference type, is not read yet (`nul`). A context-function result's binder is
   // one more candidate, deeper: `ctx`'s `A` is no `Pick[A]` (a rigid parameter relates to no class
   // type but the tops and bottoms), so the `Pick[A]` is found, and its `pick` nests: ω.
@@ -229,7 +229,7 @@ class ContextualSpec extends Specification with cardinality.Tables {
       Count.Finite(2),
       Count.Countable,
       Count.Countable,
-      Count.Countable,
+      Count.Power,
       Count.Finite(2),
       Count.Finite(2),
       Count.Finite(4294967297L),

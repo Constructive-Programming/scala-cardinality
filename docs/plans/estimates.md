@@ -118,9 +118,10 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an inline method's `summonInline[T]` | an input of type `T` (the given the call site resolves) where `T` reads, other summons left out | lower bound |
 | an inline method whose body is one splice (a macro) | a body of its signature, read as a `def` | lower bound |
 | `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
-| the solver's state budget (1024) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
+| the solver's state budget (4096) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
 | a goal cut (the state budget, the depth budget or nesting) that an absurdity proof reaches, from a context with no two-valued model found | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
-| sequences whose longer lengths are not decided by lengths 0 to 2 | the count at length 0 (each length has an answer, the lengths choose apart) | lower bound |
+| sequences whose elements give more types than are told apart (3), or a type of a polymorphic member's own | the count at the lengths read (each longer length has an answer, the lengths choose apart) | lower bound |
+| a sequence met with half the solver's state budget spent | the empty one alone, the terms that read its elements left out | lower bound |
 | a restricted constructor's builder with no known bound (a method on the class's own values) | the observed fields' space, which every builder builds at most (stored side) | upper bound |
 | a class whose restricted constructor no builder at the site calls (stored side) | the fields that may tell two of its values apart: those the site observes, and those passed to a parent | upper bound |
 | a class its factories build that passes a parameter to a parent (whose members may show it) | the parameter read as observed (both sides) | upper bound |
@@ -337,12 +338,14 @@ After the third round, the remaining buckets are taken one by one (exact reading
   the cap, each `~1` before it too. cats-core: 123 of the 148 it had lowered read as before it; the
   other 25 stay `~1`, a true lower bound, because no model is found for their context (`Comonad`
   and `NonEmptyReducible` members, `AbstractNonEmptyInstances`). No exact count changed.
-- Sequence elimination counts lengths 0 to 2. Where they do not decide the tier (one answer at
-  every length, or two at length 0 alone), it refused. Each longer length has an answer (the
-  length-0 one, weakened) and the lengths choose apart, so the count at length 0 is a lower bound
-  (`EstimatesSpec.sequenceFloor`: `f(xs: List[A], b: B): B` is `~1`, exactly 1; `g(a, b: A,
-  xs: List[A => Nothing]): A` is `~2`, exactly 2). eo's `TraversalArityMacro.tabulate`'s `from` is
-  `~1` (was `?`). Core `?`: 6 to 5; jsoniter unchanged; no counted row changed.
+- A supplied sequence is split by its length wherever it sits (register D17, amended 2026-12-26), and
+  the length that settles the longer ones is known where at most three types are told apart, so
+  `f(xs: List[A], b: B): B` is exactly 1 and `g(a, b: A, xs: List[A => Nothing]): A` exactly 2. Past
+  that the count at the lengths read is a lower bound (`EstimatesSpec.sequenceFloor`). The terms
+  that read a sequence inside a sum, from a callable or in a built function are no longer left out:
+  in the corpora about 90 rows go from an estimate to a count and about 1,100 estimates rise a tier.
+  17 estimates fall, where cases now read pass the state budget (cats' `foldM`, `foldMapK`). The
+  state budget is 4096 (was 1024), at no measured cost.
 - An intersection of abstract types alone (`S & B`: type parameters, abstract members, rigid
   applications) is a type of its own below each part, exactly: a goal of it is built only from a
   value of it, and a value of it is also each part (`Shape.meet`, read in `GoalSolver.flatten`).

@@ -39,7 +39,7 @@ class TerminalHigherOrderSpec extends Specification {
       rejects feedback into ordinary curried parameters                    $parameterFeedback
       checks all heads for cross-head feedback                              $crossHead
       rejects nested functional parameters                                $nested
-      retains unsupported capability obligations                           $unknown
+      ignores a sequence that gives nothing it takes                       $unread
       leaves opaque sum interactions unresolved                            $opaqueSum
       rejects functions inside product parameters                          $productArgument
       rejects higher-order product results                                 $productResult
@@ -162,9 +162,9 @@ class TerminalHigherOrderSpec extends Specification {
     count(List(Function(List(Function(List(argument), b)), terminalAtom)), terminalAtom) must
       beAnInstanceOf[Count.Unresolved]
 
-  def unknown =
-    count(List(modify, b, s, Repeated(a)), terminalAtom) must
-      beAnInstanceOf[Count.Unresolved]
+  // `modify(_ => b)(s)` at every length: the elements give no other B.
+  def unread =
+    count(List(modify, b, s, Repeated(a)), terminalAtom) === Count.Finite(1)
 
   def opaqueSum =
     count(List(modify, b, s, Function(List(s), Sum(List(b, r)))), terminalAtom) must

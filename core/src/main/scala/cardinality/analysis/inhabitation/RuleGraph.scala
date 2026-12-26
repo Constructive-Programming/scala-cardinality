@@ -16,24 +16,31 @@ import Inhabitation.Count
   * uniform split is one child raised to the split value's space. `quotient` marks an application of
   * a polymorphic input at the instantiation a goal fixes (capabilities PB2): a genuine term, so it
   * proves productivity and absurdity, but free theorems may merge it with others, so a count it
-  * contributes to is exact only at 0 or 1.
+  * contributes to is exact only at 0 or 1. `lengths` marks a split of a sequence by its length, the
+  * last child every length past the others, raised to ω: where that is infinite it is the count,
+  * since the ω of closed sequences has the shorter ones too (`Sequences`).
   */
 final private[inhabitation] case class Rule(
     children: List[Int],
     reason: Option[String] = None,
     weight: Card = Card.one,
     exponent: Card = Card.one,
-    quotient: Option[String] = None
+    quotient: Option[String] = None,
+    lengths: Boolean = false
 ) {
 
   /** Its count in the algebra `read` takes a card to: exactly in `Card`'s own, or in the capacity
     * algebra, whose coefficients round instead of outgrowing a literal.
     */
   def count[C: Coefficients](values: Int => Tiered[C])(read: Card => Tiered[C]): Tiered[C] = {
-    val product = children.distinct.foldLeft(Tiers.one[C]) { (p, id) =>
-      p * values(id).pow(read(Card.exact(children.count(_ == id))))
+    def product(ids: List[Int]) = ids.distinct.foldLeft(Tiers.one[C]) { (p, id) =>
+      p * values(id).pow(read(Card.exact(ids.count(_ == id))))
     }
-    read(weight) * product.pow(read(exponent))
+    if (lengths) {
+      val shorter = product(children.init)
+      val longer = values(children.last).pow(read(Card.Omega))
+      if (shorter.isZero || !longer.hasInfinite) shorter * longer else longer
+    } else read(weight) * product(children).pow(read(exponent))
   }
 
 }

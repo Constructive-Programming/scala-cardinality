@@ -21,7 +21,7 @@ class RepeatedParameterFragmentSpec extends Specification with InventoryFixtures
       eliminate repeated functions by length                      $repeatedFunctions
       count length-dependent selection beside a fallback          $fallback
       eliminate a sequence introduced under a result arrow        $negativeArrow
-      reject a sequence under a deeper arrow                      $nestedArrow
+      count a sequence under a deeper arrow                       $nestedArrow
       retain unsupported element-type diagnostics                 $unknownElement
   """
 
@@ -29,13 +29,6 @@ class RepeatedParameterFragmentSpec extends Specification with InventoryFixtures
   private val a = Atom("A")
   private val unit = Product(Nil)
   private val nothing = Sum(Nil)
-
-  private def unsupported(count: Count) =
-    count must beLike {
-      case Count.Unresolved(reasons) =>
-        reasons.exists(_.contains("Repeated-argument sequence elimination is unsupported")) must
-          beTrue
-    }
 
   def emptyIntroduction =
     (Inhabitation.count(Nil, Repeated(a)) === Count.Finite(1)).and(
@@ -89,11 +82,10 @@ class RepeatedParameterFragmentSpec extends Specification with InventoryFixtures
   def negativeArrow =
     Inhabitation.count(Nil, Function(List(Repeated(a), a), a)) === Count.Countable
 
-  // A sequence parameter of a function the goal returns is not an input of the outer environment.
+  // The returned function has `x` for the empty list, and `x` or an element for a longer one: 2^ω.
   def nestedArrow =
-    unsupported(
-      Inhabitation.count(List(Binding("x", a)), Product(List(a, Function(List(Repeated(a)), a))))
-    )
+    Inhabitation.count(List(Binding("x", a)), Product(List(a, Function(List(Repeated(a)), a)))) ===
+      Count.Countable
 
   def unknownElement =
     entry(

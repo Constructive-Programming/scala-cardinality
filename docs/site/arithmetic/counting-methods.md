@@ -95,14 +95,19 @@ estimate for Scala's `Seq` representation.
 | `case class Empty(xs: Nothing*)` constructor | `1` | The only field sequence is empty |
 | Sequence-of-`A` shape goal with no `A` producer | `1` | Only `Nil` |
 | Sequence-of-`A` shape goal with `x: A` | $\omega$ | Productive `Cons` cycle, distinct lengths |
-| `def use[A](x: A)(fs: (A => A)*): A` | `?` | Arbitrary sequence elimination is outside the fragment |
-| `case class Many[A](xs: A*)` constructor | `?` | Arbitrary input-sequence transformations are not enumerated |
+| `def use[A](x: A)(fs: (A => A)*): A` | $\varepsilon_0$ | `x` alone for no function; `x`, `f(x)`, `f(f(x))`, … at every other length |
+| `def last[A](xs: A*): A` | `0` | The empty sequence has no `A` |
+| `def head[A](xs: A*): Option[A]` | $\omega$ | `None` for the empty one, two answers at every other length |
+| `def first[A, B](xs: List[A], b: B): B` | `1` | The elements give no `B`, at any length |
 
-The solver does not enumerate total length tests, safe element selection, mapping, folds or
-recursive sequence elimination. When a supplied sequence can be present in a non-singleton
-goal, it reports:
+A supplied sequence is read by its length, as a sum is by its cases: the count is the product of the
+counts at every length, with that many elements supplied. Two answers at a nonempty length stay two at
+every longer one, which gives $\omega$ ($\varepsilon_0$ where they are infinitely many); one answer at a length whose elements give every type they
+can is the only one from there on. It holds wherever the sequence sits: a parameter, a field, a case of
+a sum, what a function returns. Where the elements give more than three types, and the lengths read do
+not settle the count, it is `?`, or a lower bound:
 
-> Repeated-argument sequence elimination is unsupported (length tests, selection and folds)
+> sequence elimination: a longer sequence than those counted may have more answers
 
 Element types still use the ordinary resolver and environment checks. General `Seq[T]`
 names, aliases and collection methods are not resolved by this feature.

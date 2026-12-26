@@ -61,15 +61,18 @@ class ExpansionsSpec extends Specification with cardinality.Tables {
     .map(_.count) must beSome(recursive)
 
   // With estimates on no path back refuses: each set of the ten classes being read has its own
-  // reading, and `C0` reaches 9! paths. Past 1000 classes the reading takes each as one value. What
-  // is left is more than the solver's state budget: no implementation found, one accepted.
+  // reading, and `C0` reaches 9! paths. Past 1000 classes the reading takes each as one value, so
+  // `C0` has at least the values left: a Boolean of it is a power of 2 too large to write out.
   def limit = Estimates.estimating(
     counts(s"${classes(10)}\nobject U { def f(c: C0): Boolean = ??? }")
   )("e.U.f") must beLike {
-    case Count.Estimate(Count.Finite(n), reasons) =>
-      (n === BigInt(1)).and(
-        reasons must contain("a lower bound, a class past 1000 others read as one value: e.C0")
-      )
+    case Count.Estimate(count, reasons) =>
+      count
+        .atLeast(2)
+        .must(beTrue)
+        .and(
+          reasons must contain("a lower bound, a class past 1000 others read as one value: e.C0")
+        )
   }
 
   // No `Z` is ever built, so one function takes it: exactly 1. As one value it is taken by 2, which

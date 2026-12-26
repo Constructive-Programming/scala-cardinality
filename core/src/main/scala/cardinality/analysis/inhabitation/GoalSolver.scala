@@ -4,6 +4,7 @@ import scala.PartialFunction.cond
 import scala.collection.mutable
 
 import cardinality.analysis.Estimates
+import cardinality.capacity.Tier
 import cardinality.types.Graphs
 
 import Inhabitation.{Binder, Binding, Count, Head, Shape}
@@ -46,6 +47,9 @@ final private[inhabitation] class GoalSolver(
   private val spaces = mutable.Map.empty[Shape, Option[Card]]
   // The values of a declared type's key, read once.
   private val keyed = mutable.Map.empty[Shape, Option[Shape]]
+  // Whether a sequence was split by its length, and the length that settles it (`Sequences`).
+  private var sequences = false
+  private var reach = Option.empty[Int]
   private var witnessNumber = 0
   private var work = 0
   private var depth = 0
@@ -56,6 +60,7 @@ final private[inhabitation] class GoalSolver(
     largest = Shape.nesting(result :: bindings.map(_.shape))
     reservedAtoms ++= bindings.flatMap(_.shape.names)
     reservedAtoms ++= result.names
+    reach = Sequences.reach(bindings, result)
     labels ++= bindings.flatMap(binding => binding.label.map(binding.id -> _))
     val env = bindings.distinct.map(binding => Value(List("input", binding.id), binding.shape))
     val root = goal(env, result)
@@ -63,8 +68,17 @@ final private[inhabitation] class GoalSolver(
     // the count is 1; else it is at least the cut count. The lesser of the two, a lower bound.
     val hidden = hidesAbsurdity && estimated(HiddenCut)
     val count = solved(root)
-    if (hidden) GoalSolver.atMostOne(count) else count
+    // Estimate: the count at the lengths read, a lower bound.
+    val decided =
+      if (settles(count) || !Estimates.refuses(s"${Estimates.Lower}, ${Sequences.Undecided}")) count
+      else Count.Unresolved(List(Sequences.Undecided))
+    if (hidden) GoalSolver.atMostOne(decided) else decided
   }
+
+  // Whether the lengths read settle a count: none is needed, or it can be no larger.
+  private def settles(count: Count): Boolean =
+    !sequences || reach.nonEmpty || count.isZero ||
+      count.tier.forall(_ == Tier.Epsilon)
 
   private def solved(root: Int): Count = {
     val productive = leastProductive(allowUnresolved = true)
@@ -369,7 +383,10 @@ final private[inhabitation] class GoalSolver(
         List(Value(neutralPath(neutral), output), Value(spent, output, Reading.Spent))
       }
       List(Rule(List(goal(recorded.env ++ added, recorded.target))))
-    } else ordinaryRules(recorded, plan.refused)
+    } else
+      measured(recorded.env, recorded.target)
+        .map(List(_))
+        .getOrElse(ordinaryRules(recorded, plan.refused))
   }
 
   // The name a reason gives a callable: the source name of the binding it was read from — an
@@ -481,15 +498,34 @@ final private[inhabitation] class GoalSolver(
   // An empty context alternative has a unique absurd eliminator, and the branch's own value
   // joins the environment.
   private def split(env: List[Value], target: Shape): Option[Rule] =
-    env.zipWithIndex
-      .collectFirst {
-        case (Value(path, Sum(alternatives), reading), at) if reading != Reading.Spent =>
-          Rule(alternatives.zipWithIndex.map {
-            case (shape, branch) =>
-              goal(env.patch(at, List(Value(path :+ s"case:$branch", shape)), 1), target)
-          })
-      }
+    opened(env, target, "case") { case Sum(alternatives) => alternatives }
+      .map(Rule(_))
       .orElse(closedSplit(env, target))
+
+  // A sequence is split by its length once no sum is left to split: what an element brings is cased
+  // on at each length, and what is there without it is not.
+  private def measured(env: List[Value], target: Shape): Option[Rule] =
+    opened(env, target, "length") { case sequence: Repeated => lengths(sequence) }.map { children =>
+      sequences = true
+      Rule(children, lengths = children.sizeIs > 1)
+    }
+
+  // The first value `cases` reads, split: the target with each of its shapes in its place.
+  private def opened(env: List[Value], target: Shape, name: String)(
+      cases: PartialFunction[Shape, List[Shape]]
+  ): Option[List[Int]] =
+    env.zipWithIndex.collectFirst {
+      case (value, at) if value.reading != Reading.Spent && cases.isDefinedAt(value.shape) =>
+        cases(value.shape).zipWithIndex.map((shape, branch) =>
+          goal(env.patch(at, List(Value(value.path :+ s"$name:$branch", shape)), 1), target)
+        )
+    }
+
+  // The environments a sequence is split to. Estimate: with half the state budget spent, the empty
+  // one alone, a lower bound (`EmptyCut`).
+  private def lengths(sequence: Repeated): List[Shape] =
+    if (work * 2 > maxStates && !Estimates.refuses(EmptyCut)) List(sequence.end)
+    else Sequences.lengths(sequence, reach.getOrElse(1))
 
   // Closed values are split uniformly: every branch is the same goal without them, once per
   // combination of their values, so the one memoised branch is raised to their joint space. An
@@ -578,18 +614,17 @@ final private[inhabitation] class GoalSolver(
     // is handled by absurd elimination above; only nonempty sum results need case analysis.
     val eliminable = NeutralSaturation.eliminable(value.output)
     val opaque = value.output match {
-      case _ if eliminable => refusal
-      case _: Repeated => Some("Elimination of an opaque callable's sequence result is unsupported")
+      case _ if eliminable   => refusal
       case Existential(_, _) => Some(ExistentialInputs.callableBoundary)
       case _                 => None
     }
     // A call with no reason is a rule only where it is the goal: an eliminable result is saturated
     // (every case of it is in the context already). Case analysis of a ground result has every
-    // literal's branch in the same environment, and a sequence result may be empty, so neither
-    // proves the context absurd: no rule toward the empty goal.
+    // literal's branch in the same environment, and proves no context absurd: no rule toward the
+    // empty goal.
     val idle = opaque.isEmpty && (eliminable || value.output != target)
     val noAbsurdRule = target == Sum(Nil) &&
-      cond(value.output) { case Ground(_, _) | _: Repeated => true }
+      value.output.isInstanceOf[Ground]
     if (idle || noAbsurdRule) Nil
     else {
       val certified = recorded.reads.certified
@@ -717,6 +752,9 @@ private[inhabitation] object GoalSolver {
 
   val StateCut =
     "a lower bound, the constructions through goals past the state budget left out"
+
+  val EmptyCut =
+    "a lower bound, the terms that read a sequence past half the state budget left out"
 
   val ProvedAfterCall =
     "unsupported evidence constraint: a proof a call gives, beside a callable already called"

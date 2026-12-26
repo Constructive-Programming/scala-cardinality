@@ -38,7 +38,7 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     a goal past the depth budget is not built                     $depthCut
     a cut below a context with a model hides no absurdity         $modelledCut
     a context with no model found keeps the cap                   $unmodelledCut
-    sequences decided at length 0 alone count as there            $sequenceFloor
+    sequences no length settles count at the lengths read         $sequenceFloor
     a map over an open key is its lookup, a bounded constructor free $guessed
     a record's constructor member is the receiver's                $sharedOut
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
@@ -230,31 +230,33 @@ class EstimatesSpec extends Specification with cardinality.Tables {
         "polymorphic capability binder: G (the result instantiates the binder)"
     )
 
-  // `run` is applied to the two constant functions only: `r` is 2·2 = 4 values, a Boolean of it
-  // 16. A function that reads the list (`_.isEmpty`) is another argument: a lower bound.
+  // `run` takes any of the ω predicates on a list (one Boolean for each length), an argument space
+  // not enumerated: without a call, a Boolean of nothing, 2. `r.run(_.isEmpty)` observes more: a
+  // lower bound.
   def builtOverSequence =
     counts("""package e
       |trait Rk[A] { def run(k: List[A] => Boolean): Boolean }
       |object U { def built[A](r: Rk[A]): Boolean = r.run(_ => true) }
       |""".stripMargin)("e.U.built") === estimate(
-      Count.Finite(16),
-      "a lower bound, the terms that read a sequence left out: a sequence parameter of a built function"
+      Count.Finite(2),
+      uncased
     )
 
-  // `all` unread: `r` is its `b`, 2 values, a Boolean of it 4. `r.all.isEmpty` observes more: a
-  // lower bound.
+  private val uncased =
+    "a lower bound, the constructions the solver does not vouch for left out: " +
+      "Elimination of an opaque sum-producing callable is unsupported"
+
+  // `r` is its `b` and the length of its `all`, 2·ω values, so a Boolean of it is `2^(2ω)`: ωⁿ,
+  // exactly.
   def returnedSequence =
     counts("""package e
       |trait Rl[A] { def all: List[A]; def b: Boolean }
       |object U { def returned[A](r: Rl[A]): Boolean = r.b }
-      |""".stripMargin)("e.U.returned") === estimate(
-      Count.Finite(4),
-      "a lower bound, the terms that read a sequence left out: a sequence a supplied callable returns"
-    )
+      |""".stripMargin)("e.U.returned") === Count.Power
 
   // `returnedSequence` and `builtOverSequence` with a type member, so each record is an existential
-  // package (eo's `Traversal`), read at one witness: `r.x` answers nothing about a Boolean. 4 and
-  // 16, lower bounds as there.
+  // package (eo's `Traversal`), read at one witness: `r.x` answers nothing about a Boolean. ωⁿ
+  // and 2, as there.
   def packagedSequence = {
     val rows = counts("""package e
       |trait Rl[A] { type X; def x: X; def all: List[A]; def b: Boolean }
@@ -262,15 +264,14 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       |final class Hl[A](r: Rl[A]) { def returned: Boolean = r.b }
       |final class Hk[A](r: Rk[A]) { def built: Boolean = r.run(_ => true) }
       |""".stripMargin)
-    val unread = "a lower bound, the terms that read a sequence left out: a sequence"
     counted(rows)(
-      estimate(Count.Finite(4), s"$unread a supplied callable returns") -> "e.Hl.returned",
-      estimate(Count.Finite(16), s"$unread parameter of a built function") -> "e.Hk.built"
+      Count.Power -> "e.Hl.returned",
+      estimate(Count.Finite(2), uncased) -> "e.Hk.built"
     )
   }
 
   // A package the method builds, `∃X. (X, List[X] => Boolean)` from `a: A`: the witness `A` and
-  // `a`, with one of the two constant functions, 2. One that reads the list is a third.
+  // `a`, with a Boolean for each length of the list, 2^ω = ω.
   def builtPackage = {
     import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
     val x = Shape.Atom("X")
@@ -283,8 +284,7 @@ class EstimatesSpec extends Specification with cardinality.Tables {
           Shape.Existential(List("X"), Shape.Product(List(x, reads)))
         )
       )
-    ) === (Count.Finite(2) -> List(
-      "a lower bound, the terms that read a sequence left out: a sequence parameter of a built function",
+    ) === (Count.Countable -> List(
       "a guess, a result package's witness chosen among the types its inputs name"
     ))
   }
@@ -441,20 +441,21 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       .and(solve(extract, Binding("fa", f(a))) === (Count.Finite(4) -> List(budget)))
   }
 
-  // Up to length 2, `f(xs: List[A], b: B): B` has one answer, `b`, at every length, but a longer
-  // one is not decided: the count at length 0, 1, a lower bound (exactly 1). `g`'s elements make
-  // every nonempty length absurd: a or b at length 0, 2, a lower bound (exactly 2).
+  // The elements give four types, more than are told apart: the lengths 0 and 1 are read, each with
+  // one answer for `f`, `e`, and with two for `g`, 2^ω. Lower bounds (exactly 1 and ω).
   def sequenceFloor = {
     val rows = counts("""package e
       |object U {
-      |  def f[A, B](xs: List[A], b: B): B = b
-      |  def g[A](a: A, b: A, xs: List[A => Nothing]): A = a
+      |  type Four[A, B, C, D] = Either[Either[A, B], Either[C, D]]
+      |  def f[A, B, C, D, E](xs: List[Four[A, B, C, D]], e: E): E = e
+      |  def g[A, B, C, D](xs: List[Four[A, B, C, D]]): Boolean = xs.isEmpty
       |}
       |""".stripMargin)
-    val floor = "a lower bound, the count at length 0, every longer length's answers left undecided"
+    val floor =
+      "a lower bound, sequence elimination: a longer sequence than those counted may have more answers"
     counted(rows)(
       estimate(Count.Finite(1), floor) -> "e.U.f",
-      estimate(Count.Finite(2), floor) -> "e.U.g"
+      estimate(Count.Countable, floor) -> "e.U.g"
     )
   }
 

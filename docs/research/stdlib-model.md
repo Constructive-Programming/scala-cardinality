@@ -6,7 +6,7 @@ The method side reads library declarations the sources do not supply through one
 `immutable.Seq`). Each entry is keyed by its fully qualified name and read one way. A name the
 table does not hold, and no source declares, is reported as absent information — never guessed at.
 This page states the readings, the sequence-elimination rule they need, where the table answers,
-and what stays `?`. Executable: `StdlibModelSpec`, `SequenceEliminationSpec`,
+and what stays `?`. Executable: `StdlibModelSpec`, `SequencesSpec`, `SequenceEliminationSpec`,
 `RepeatedParameterFragmentSpec`.
 
 ## Singleton terms
@@ -104,36 +104,38 @@ function space ω, never beyond (register D2).
 
 ## Rule SE: eliminating a supplied sequence by length
 
-A sequence of opaque elements in the environment — a parameter, a field of one, a capture, a
-vararg, the goal's own arrow parameter — is eliminated by length. With `Γ(n̄)` the environment
-with each of the `m` sequences replaced by `nᵢ` fresh elements, and `c(n̄)` the solver's count in
-it:
+A sequence of opaque elements is split by its length wherever the solver meets one: a parameter, a
+field, a capture, a vararg, a case of a sum, a callable's result, a parameter of a function the goal
+builds. With `c(n)` the solver's count with `n` fresh elements in its place, and `r` the number of
+types only some case of an element or of a callable's result gives (at least 1):
 
-- `c(0̄) = 0` → **0**: the empty sequences are an input with no answer;
-- the goal has one value → **1** (register D12);
-- `c(0̄) ≥ 1` and `c(k̄) ≥ 2` for some `k̄ ≠ 0̄` with every `kᵢ ≤ 2` → **ω**;
-- otherwise `?` (`sequence elimination: …`), and `?` past three element types (sequences of one type
-  count by their total).
+- `c(0) = 0` → **0**: the empty sequence is an input with no answer;
+- `c(r) ≥ 2` → **`c(r)^ω`** in the tiers' arithmetic (ω for a finite `c(r)`, ε₀ for an infinite one);
+- `c(r) = 1` → **`c(0) · … · c(r - 1)`**, a finite count where those are;
+- `r` past 3, or not known (a case gives a type of a polymorphic member's own): 0 and ε₀ stand,
+  anything else is `?` (`sequence elimination: …`), or a lower bound with estimates on.
 
 *Derivation.* `Seq[E] ≅ Σₙ Eⁿ`, and a function out of a sum is a product of functions
-(type-arithmetic.md §7: for `List` the shapes are lengths), so an implementation is a family
-`(f_n̄)` with `f_n̄` an inhabitant of `Γ(n̄)`, selected by a total length test and positional
-patterns. (1) The empty input is admissible, so `c(0̄) = 0` leaves no total family — which is why
-the fields of a receiver no public constructor builds are what its factories build (register
-D42), and `NonEmpty.of(a, rest*)` never builds `Nil`: its type parameter leaves its space not
-compared, so the row stays refused. (2) Weakening
-carries existence to every length: an inhabitant of `Γ(0̄)` is one of every `Γ(n̄)` that ignores the
-elements. Distinctness needs more: two inhabitants of `Γ(k̄)` told apart by some valuation stay
-apart in `Γ(k̄ + eᵢ)` when `kᵢ ≥ 1`, because the valuation extends by repeating an element `i`
-already has. So every length `k̄ + j·eᵢ` has two choices, and the families "the other choice at
-length `k̄ + j·eᵢ`, the weakened length-0 answer elsewhere" are pairwise distinct — infinitely many.
-Finite programs bound them by ℵ₀ (register D2): **ω**.
+(type-arithmetic.md §7: for `List` the shapes are lengths), so an implementation is a family `(fₙ)`,
+`fₙ` an inhabitant of the environment with `n` elements, selected by a total length test and
+positional patterns: `Πₙ c(n)`. (1) The empty input is admissible, so `c(0) = 0` leaves no total
+family — which is why the fields of a receiver no public constructor builds are what its factories
+build (register D42), and `NonEmpty.of(a, rest*)` never builds `Nil`: its type parameter leaves its
+space not compared, so the row stays refused. (2) Weakening carries existence to every length: an
+inhabitant at length 0 is one at every length that ignores the elements. Distinctness needs more: two
+inhabitants told apart at a length `n ≥ 1` stay apart at `n + 1`, because the valuation extends by
+repeating an element. So every length from `r` on has two choices, and the length is closed data of
+size ω, which says nothing else: the choices count as over a closed list, and the finitely many
+shorter lengths are absorbed. (3) One element gives every type an element can give, unless some case
+gives different ones: `Either[B, C]` asks for two. With `r` elements every type has its giver, and a
+term that uses more still uses its elements when those that give one type are taken to be one, so a
+second answer at a longer length would show at `r`.
 
-*Why not `c(0̄) ≥ 2`.* Weakening does not preserve distinctness through the empty type: a new
+*Why not `c(0) ≥ 2`.* Weakening does not preserve distinctness through the empty type: a new
 element can make the context absurd and merge every answer. `def f[A](n: A => Nothing, xs: A*):
-Boolean` has `c(0) = 2` but `c(1) = c(2) = 1`, and only the empty sequence can be passed, so its
-true count is 2 — the rule answers `?` (`two answers only for empty sequences …`), never ω. With a
-branch that survives (`y: Either[A => Nothing, Unit]`), `c(1) = 1 · 2 = 2` and the count is ω.
+Boolean` has `c(0) = 2` but `c(1) = 1`, and only the empty sequence can be passed, so its count is
+2, never ω. With a branch that survives (`y: Either[A => Nothing, Unit]`), that branch is ω and the
+count `2 · ω`.
 That an absurd element merges the answers is this page's own derivation, pinned by `varAbsurd`.
 Related work: Scherer & Rémy 2015 report that the simply typed λ-calculus with sums has 0, 1 or ≥ 2
 inhabitants under βη, decided by saturating focused search; Scherer 2017 reports that
@@ -142,12 +144,6 @@ equivalence (both **Metadata-verified**).
 
 A singleton alias of a value is that value (`q: p.type` beside `p: (List[B], A)` holds no second
 `A`): the sequences under it are the referent's own, eliminated once.
-
-A sequence the rule cannot reach stays `?` with its place: inside a supplied sum, as a supplied
-callable's result, as a parameter of a function the goal builds, under an existential or a proof
-(`Repeated-argument sequence elimination is unsupported: <place>`); a callable returning a closed
-sequence is not eliminated either (`Elimination of an opaque callable's sequence result is
-unsupported`).
 
 ## Where the table answers
 
@@ -398,8 +394,8 @@ under an unsupplied wildcard (a `given` selector, a package spelled only as a pr
 importer whose prefix is no path included), and the source names and paths' first names it may
 bind; a definition in another block of the reading file's package on the stored side and in the
 constructor slots it reads (the method side reads it); a foreign
-parent of an open owner; SE beyond its three element types and
-lengths ≤ 2, and the places listed under Rule SE; every name the sources and the table do not
+parent of an open owner; SE where more than three
+types are told apart; every name the sources and the table do not
 declare — a written `p.type`'s path excepted, which its own spelling decides
 ([Singleton terms](#singleton-terms)). Not modelled: `LazyList`, `collection.Seq`, `Iterable`,
 `scala.Symbol`; dependency declarations are not read (no

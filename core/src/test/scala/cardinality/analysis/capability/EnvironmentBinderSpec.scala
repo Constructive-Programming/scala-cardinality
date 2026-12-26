@@ -21,7 +21,7 @@ class EnvironmentBinderSpec extends Specification with cardinality.Tables {
       an open producer of the argument type keeps the refusal            $open
       a declared type's key is read at the type's values                 $declaredKeys
       a key no source writes is read as the type it names                $instanceKeys
-      an instance that reads a sequence is refused                       $unreadKeys
+      an instance that reads a sequence counts by its length                       $sequenceKey
   """
 
   private lazy val found: Map[String, Count] =
@@ -200,7 +200,7 @@ class EnvironmentBinderSpec extends Specification with cardinality.Tables {
     List("none", "pair", "noPair").map(name => keys(s"K.$name")) ===
       List(Count.Finite(1), Count.Finite(1), Count.Finite(0))
 
-  // get(fa) is a list of As, which the search eliminates only where the environment holds it.
-  def unreadKeys: Result = keys("K.get") must beLike { case Count.Unresolved(_) => ok }
+  // get(fa) is a list of As: None for the empty one, None or an element for a longer one, 2^ω.
+  def sequenceKey: Result = keys("K.get") === Count.Countable
 
 }

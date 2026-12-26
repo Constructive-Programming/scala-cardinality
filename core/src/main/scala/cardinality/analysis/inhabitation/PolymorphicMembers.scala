@@ -354,8 +354,7 @@ private[cardinality] object PolymorphicMembers {
   // its values: a path that takes or gives a value of a binder so fixed (`pure[A](a: A): F[A]` for
   // a goal `F[Boolean]`) is read at the values `values` gives the key, and refused where it gives
   // none, or where a proof or an intersection takes the binder's type. Those values may bring a top
-  // type, read by its place in the instance as in any argument, and a sequence of opaque elements,
-  // which the search builds but reads nowhere it was not eliminated before.
+  // type, read by its place in the instance as in any argument.
   private def placed(
       bound: List[Binder],
       producer: Producer,
@@ -372,11 +371,6 @@ private[cardinality] object PolymorphicMembers {
     declared
       .find(b => fixed.get(b.id).exists(valueless(b)))
       .map(reason(_, "a declared type's values are not read from its key for"))
-      .orElse(
-        declared.headOption
-          .filter(_ => RepeatedArguments.strands(instance))
-          .map(reason(_, "an instance reads a sequence of opaque elements, for"))
-      )
       .toLeft(TopTypes.argument(instance) match {
         case Function(parameters, output) => Producer(parameters, output)
         case value                        => Producer(Nil, value)
