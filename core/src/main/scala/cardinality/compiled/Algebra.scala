@@ -55,6 +55,8 @@ private[compiled] object Algebra {
         Right(power(Held(BooleanSize), element))
       case ("scala.collection.immutable.Map", List(key, value)) =>
         Right(power(plus(Held(UnitSize), value), key))
+      case (StdlibModel.Observed(arity, scalar), List(element)) =>
+        Right(arrow(Held(Based(s"scala.$scalar")), product(List.fill(arity)(element)).domain))
       case ("scala.PartialFunction", List(key, value)) =>
         Right(key.domain.zip(value)(partial))
       case ("scala.collection.immutable.List", List(element)) =>

@@ -278,8 +278,8 @@ class PureCodeSpec extends Specification with InventoryFixtures {
       |""".stripMargin))(1 -> "U.viaP U.viaQ K3.use K3a.use")
 
   // `zero[A >: Int]` has an override (`1`), and `unit[A: Ordering]` is `unit[A](using Ordering[A])`,
-  // whose evidence is `scala.math.Ordering`, a class of a dependency the front end does not read
-  // yet (v1.md §1, required work): `?` under the not-read-yet prefix. `pick[A,
+  // whose evidence is a `(A, A) => Int` (D47): no body gives an A from it, so no `Evidence` is
+  // built and `m` is vacuous, 1. `pick[A,
   // B <: A](x: B, y: B): A` returns x or y (B is an A), `first[A, B <: (A, A)](b: B): A` b._1 or
   // b._2, and `pick[A, B >: A <: A]` x or y: each is a Boolean an override chooses, so Use.g ranges
   // over all 2^(2·2) = 16 functions of (pick, a). None is dropped, so each keeps the bounded binder's
@@ -304,7 +304,7 @@ class PureCodeSpec extends Specification with InventoryFixtures {
     )
   )(
     "polymorphic capability binder" -> "Lower.m",
-    "not read from compiled classes yet: a class of a dependency: scala.math.Ordering" -> "Evidence.m",
+    1 -> "Evidence.m",
     "polymorphic capability binder: B" -> "Use.g Use.h Use.eqb RecvPick.m",
     4 -> "Mention.m AMention.m"
   )

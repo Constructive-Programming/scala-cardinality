@@ -210,6 +210,17 @@ private[cardinality] object StdlibModel {
   private def boxed(fqn: Fqn, scalar: String): Entry =
     Entry(fqn, Nil, Structural(_ => BuiltinTypes.scalarShape(scalar)), scalar)
 
+  // A trait its one abstract member decides, a function of `arity` of its argument to a scalar.
+  private def observed(fqn: Fqn, arity: Int, scalar: String): Entry =
+    Entry(
+      fqn,
+      List("T"),
+      Structural(types =>
+        Shape.Function(List.fill(arity)(types.head), BuiltinTypes.scalarShape(scalar))
+      ),
+      s"${List.fill(arity)("T").mkString("(", ", ", ")")} => $scalar"
+    )
+
   private def transparent(fqn: Fqn): Entry = Entry(fqn, Nil, Transparent, "ω")
 
   // The bytes a single-pass stream or buffer yields.
@@ -248,6 +259,18 @@ private[cardinality] object StdlibModel {
   // The arbitrary-precision numbers.
   private val Numbers = List("scala.math.BigInt", "scala.math.BigDecimal")
 
+  /** The traits their one abstract member decides, how many of its argument the member takes and
+    * the scalar it gives: what else they declare agrees with it, a library override included
+    * (register D47).
+    */
+  val Observed: Map[String, (Int, String)] = Map(
+    "scala.math.Ordering" -> (2, "Int"),
+    "java.util.Comparator" -> (2, "Int"),
+    "scala.math.Equiv" -> (2, "Boolean"),
+    "scala.util.hashing.Hashing" -> (1, "Int"),
+    "java.lang.Comparable" -> (1, "Int")
+  )
+
   private val entries: List[Entry] =
     (1 to 22).map(tuple).toList ++ (0 to 22).map(function) ++ List(
       Entry("scala.EmptyTuple", Nil, Structural(_ => Shape.Product(Nil)), "1"),
@@ -279,6 +302,12 @@ private[cardinality] object StdlibModel {
       Equivalent.sequences.map(sequence) ++ (finiteMap :: Equivalent.maps).map(map) ++
       (finiteSet :: Equivalent.sets).map(set) ++ Equivalent.boxed.map(boxed) ++ List(
         optional("java.util.Optional"),
+        Entry(
+          "java.util.concurrent.Callable",
+          List("V"),
+          Structural(types => Shape.Function(Nil, types.head)),
+          "() => V"
+        ),
         // Where it is not defined it gives nothing: `isDefinedAt` and `apply` are one `A => Option[B]`.
         Entry(
           "scala.PartialFunction",
@@ -294,7 +323,7 @@ private[cardinality] object StdlibModel {
           Structural(types => Shape.Function(types.init, types.last)),
           "T => R"
         )
-      ) ++ List(
+      ) ++ Observed.map { case (fqn, (arity, scalar)) => observed(fqn, arity, scalar) } ++ List(
         bytes("java.nio.ByteBuffer"),
         bytes("java.io.InputStream"),
         excluded(Collected)("java.lang.ref.WeakReference", 1),
@@ -311,16 +340,19 @@ private[cardinality] object StdlibModel {
 
   /** By an entry's name, the declaration the stored-value algebra models whose values are its own
     * (registers D36, D37): a sequence's `List`, a finite map's or set's immutable one, a box's
-    * scalar, `Optional`'s `Option`. One table for both sides; each name keeps its own identity as a
-    * type argument.
+    * scalar, `Optional`'s `Option`, a Java function's Scala one. One table for both sides; each
+    * name keeps its own identity as a type argument.
     */
   val counted: Map[String, String] =
     entries.collect {
       case Entry(fqn, _, Sequence(_), _)           => fqn -> "scala.collection.immutable.List"
       case Entry(fqn, List(_, _), Tabulated(_), _) => fqn -> finiteMap
       case Entry(fqn, List(_), Tabulated(_), _)    => fqn -> finiteSet
-    }.toMap ++ Equivalent.boxed.map((fqn, scalar) => fqn -> s"scala.$scalar") +
-      ("java.util.Optional" -> "scala.Option")
+    }.toMap ++ Equivalent.boxed.map((fqn, scalar) => fqn -> s"scala.$scalar") ++ List(
+      "java.util.Optional" -> "scala.Option",
+      "java.util.function.Function" -> "scala.Function1",
+      "java.util.concurrent.Callable" -> "scala.Function0"
+    )
 
   /** Estimate: code as the value it computes, `Expr[T]` as `T`, and a `Type[T]` or `Quotes` as
     * carrying nothing, a lower bound (a quote may build any code of its type, and a macro may read

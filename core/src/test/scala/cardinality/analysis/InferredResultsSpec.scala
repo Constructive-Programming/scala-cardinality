@@ -129,9 +129,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
   // scalac types `OD.f` by the dependent `x.type`: x (1); `O`'s extension `f` by `P`'s `Any`, an
   // output of an Int: ω^(2^32), the ωⁿ tier (as `D.h` above; the old pin ω left out the receiver).
   // `OB.g` is typed `Any` too, but its evidence `Ordering[A]` is an input the body observes
-  // (`compare(x, x)` is any Int), so it is at least ω^(2^32), never ω; its exact count needs
-  // `scala.math.Ordering`'s members, a class of a dependency the front end does not read yet
-  // (v1.md §1, required work): `?` under the not-read-yet prefix.
+  // (`compare(x, x)` is any Int, D47): ω^(2^32), never ω.
   def overrideRefusals = counted(rows("""trait PD { def f(x: Any): x.type }
       |object OD extends PD { def f(x: Any) = x }
       |trait P { extension (x: Int) def f: Any }
@@ -139,8 +137,7 @@ class InferredResultsSpec extends Specification with InventoryFixtures {
       |trait PB { def g[A: Ordering](x: A): Any }
       |object OB extends PB { def g[A: Ordering](x: A) = true }""".stripMargin))(
     1 -> "OD.f",
-    "not read from compiled classes yet: a class of a dependency: scala.math.Ordering" -> "OB.g",
-    Count.Power -> "O.<extension@4>.f"
+    Count.Power -> "OB.g O.<extension@4>.f"
   )
 
   def unsuppliedOverride = {

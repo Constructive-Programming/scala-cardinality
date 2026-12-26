@@ -557,13 +557,12 @@ class MethodAnalysisSpec extends Specification with InventoryFixtures {
         cardinality.Compiled.withheld("class Unknown[A]"),
       "choose"
     )
-    // Outside `Hidden`, `Id[A]` is one value (rule F): no `A` to return. `Ordering` is a class of
-    // a dependency the front end does not read yet; `Unknown` is not supplied (v1.md §2).
+    // Outside `Hidden`, `Id[A]` is one value (rule F): no `A` to return. An `Ordering[A]`
+    // is its `compare` (D47), read at the four pairs of x and y: 2^128 inputs, each giving x or y.
+    // `Unknown` is not supplied (v1.md §2).
     (representation.count === Count.Finite(0))
       .and(
-        context.count === Count.Unresolved(
-          List("not read from compiled classes yet: a class of a dependency: scala.math.Ordering")
-        )
+        context.count.render === "2^(2^128)"
       )
       .and(
         capability.count === Count.Unresolved(

@@ -200,20 +200,20 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       "a guess, a result package's witness chosen among the types its inputs name"
     )
 
-  // `Ordering[A]` read as one opaque value: nothing observes it, so a Boolean of it is one of the
-  // two constants. Exactly, `o.isReverseOf(o)` observes it: a guess. A proof or a bound beside such
-  // a type relates it as one value: `x` read as an `Ordering[A]` is all `up` and `low` return, 1.
+  // `Numeric[A]` read as one opaque value: nothing observes it, so a Boolean of it is one of the
+  // two constants. Exactly, `o.zero` and `o.compare` observe it: a guess. A proof or a bound beside such
+  // a type relates it as one value: `x` read as an `Numeric[A]` is all `up` and `low` return, 1.
   def dependencyClass = {
     val rows = counts("""package e
       |object U {
-      |  def dep[A](o: Ordering[A]): Boolean = true
-      |  def up[A, B](x: B, ev: B <:< Ordering[A]): Ordering[A] = ev(x)
-      |  def low[A, B <: Ordering[A]](x: B): Ordering[A] = x
+      |  def dep[A](o: Numeric[A]): Boolean = true
+      |  def up[A, B](x: B, ev: B <:< Numeric[A]): Numeric[A] = ev(x)
+      |  def low[A, B <: Numeric[A]](x: B): Numeric[A] = x
       |}
       |""".stripMargin)
     def guess(n: Int) = estimate(
       Count.Finite(n),
-      "a standard-library class the standard model does not hold read as one opaque value: scala.math.Ordering"
+      "a standard-library class the standard model does not hold read as one opaque value: scala.math.Numeric"
     )
     table(rows)(guess(2) -> "e.U.dep", guess(1) -> "e.U.up e.U.low")
   }

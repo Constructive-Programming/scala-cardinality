@@ -2434,7 +2434,7 @@ model. A program's override of a concrete member changes nothing, since it gives
 
 *Evidence.* `EffectTraitsSpec`: a class of a `Boolean` and an `ExecutionContext` is 2 on both sides,
 with or without a supplied `prepare`, and so is one of a `Boolean` and a `Consumer[?]`;
-`Callable[Boolean]` stays `?`.
+`Supplier[Boolean]` stays `?`.
 
 ## D45. A generic stored row is a formula in its parameters' sizes
 
@@ -2496,6 +2496,29 @@ about overriding. Not implemented yet: tasty-query cannot linearize a class whos
 classpath does not hold, and every reading that walks the class's linearization or its members
 (`World.templates`, `Scopes`, `Receivers`, member resolution through `this`) refuses with `a member
 the classpath does not hold: p`.
+
+## D47. An ordering is its `compare`
+
+**Decision** (owner ruling 2026-12-26, option a; v1.md §2). Six library traits are read as their one
+abstract member, on both sides: `Ordering[T]` and `java.util.Comparator[T]` as `(T, T) => Int`,
+`Equiv[T]` as `(T, T) => Boolean`, `Hashing[T]` and `Comparable[T]` as `T => Int`, `Callable[V]` as
+`() => V`. The other members are assumed to agree with it, a library override included, as key
+equality is assumed lawful (D36). No order law is asked of the function: a law would be another
+mode (v1.md §8).
+
+**Derivation.** A value of a trait is the tuple of the members that vary (D44). Every other member
+these traits declare is code over the abstract one, so without overrides the tuple is that member.
+The library does override some of `Ordering`'s (`Ordering.Reverse`, `Ordering.Double`), which D39
+would read as varying: the ruling sets those overrides aside as faster code for the same value.
+
+**Boundary.** The assumption is not a fact of the library: `Ordering.Double.TotalOrdering` and
+`IeeeOrdering` share `compare` and differ in `lt` at NaN, and count as one value. It holds for the
+traits named, not for every library trait of few abstract members: `PartialOrdering`, `Numeric` and
+its subtypes have several, `java.nio.file.Path` and `Future` hold state their signatures do not
+show. Those stay a guess, one opaque value (docs/plans/estimates.md).
+
+*Evidence.* `LawfulTraitsSpec`; `MethodAnalysisSpec.incomplete`: `choose[A: Ordering](x: A, y: A): A`
+is 2^(2^128), one of two answers at each of the (2^32)^4 values `compare` has on x and y.
 
 ## How to extend this register
 

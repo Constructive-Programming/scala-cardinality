@@ -76,10 +76,10 @@ class EffectTraitsSpec extends Specification {
     List("Run.<init>", "Run").map(found) === List("2", "2")
   }
 
-  // A `Callable[Boolean]` gives a Boolean. Two traits of one value are two types still: nothing
+  // A `Supplier[Boolean]` gives a Boolean. Two traits of one value are two types still: nothing
   // proves them equal, so `proof` has no input and is 1.
   def more = {
-    val found = rows("""final case class Call(c: java.util.concurrent.Callable[Boolean])
+    val found = rows("""final case class Call(c: java.util.function.Supplier[Boolean])
       |object E { def proof(e: Runnable =:= AutoCloseable, b: Boolean): Boolean = ??? }
       |""".stripMargin)
     List("Call", "E.proof").map(found) === List("?", "1")

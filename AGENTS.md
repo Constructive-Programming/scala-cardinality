@@ -35,6 +35,11 @@ Further idealizations stand beside it (v1.md §2):
   value (a finite partial function, a finite subset), counted over closed arguments; an
   `Iterator`, `IterableOnce`, `ByteBuffer` or `InputStream` is the sequence it yields. Never refuse
   one for equality-building or single-pass reading; a key over a type parameter is still refused.
+- **A library trait of one abstract member may be that member.** `Ordering[T]` and `Comparator[T]`
+  are `(T, T) => Int`, `Equiv[T]` `(T, T) => Boolean`, `Hashing[T]` and `Comparable[T]` `T => Int`,
+  `Callable[V]` `() => V`, on both sides: their other members agree with it, library overrides
+  included (owner ruling 2026-12-26, register D47). No order law is asked of the function. It holds
+  for the traits listed (`StdlibModel.Observed`), not for every library trait.
 - **Builtin names are never shadowed by what is not supplied.** An unsupplied wildcard, parent,
   self type or any unresolved reference rebinds no root-import name (`Int`, `Option`, `Any`, …). An
   explicit, resolved declaration or import still shadows it. A JDK or standard-library wildcard
