@@ -91,7 +91,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a record's type constructor member beside held values, or one the receiver holds too | one rigid constructor every value (and the receiver) shares | guess |
 | an anonymous contextual parameter of the measured method | an ordinary input | guess |
 | a sealed case with a restricted constructor, a parameter without `val` or a restricted field | its fields read as public | upper bound |
-| a sealed subtype that does not pass its own parameters to its parent | each parameter as the type parameter in the parent's first slot that names it, else as the argument in its place where as many line up, else an opaque atom; one passed to several unbounded invariant slots is read exactly where the solver reads the proof (register D49) | guess |
+| a sealed subtype that does not pass its own parameters to its parent | each parameter as the type parameter in the parent's first slot that names it, else as the argument in its place where as many line up, else an opaque atom; one passed to several unbounded invariant slots is read exactly where the solver reads the proof (register D49), and so is a slot pinned to a type (D50) | guess |
 | a sealed family with named and local or anonymous subclasses (both sides) | its named cases | lower bound |
 | a sealed family, or an open template under one, that no named class extends (both sides) | any tuple of its members, as a template that is not sealed | guess |
 | a union whose alternatives no runtime class tells apart (`Rejection[E] \| T`, method side) | the sum of its alternatives | guess |

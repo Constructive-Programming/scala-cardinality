@@ -37,7 +37,7 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
       a subtype varies as the slot it binds, or is refused        $slotVariance
       a bottom pin is the standard library's Nothing              $shadowedBottom
       a data constructor is the standard library's                $shadowedData
-      an enum case pinned to one instantiation is refused         $enumCases
+      an enum case pinned to one instantiation is in it alone         $enumCases
 
     Recursion and match types the model does not count stay unknown
       recursion through a function's domain has no count          $negativeRecursion
@@ -294,8 +294,9 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
     s"unresolved[not read from compiled classes yet: a type: ($matched)]"
 
   // `Fused[S, M0] extends W[S]` leaves M0 to range over every type; `IntW extends W[Int]` (and an
-  // invariant `Nothing`) pins a slot, a GADT index: |W[Boolean]| holds no `IntW`; `C[A <: Int]` is
-  // a member of `W[t]` only for `t <: Int`, so `W[Boolean]` holds none (the sum would say 2). Each
+  // invariant `Nothing`) pins a slot, a GADT index: |W[Boolean]| holds no `IntW`, 0, and no
+  // `Twice` is a `W[Boolean, Unit]` (register D50); `C[A <: Int]` is
+  // a member of `W[t]` only for `t <: Int`, so `W[Boolean]` holds none (the sum would say 2): it
   // is refused (stored-value-families.md), the reason naming the subtype at fault; `Fused`'s M0,
   // which no slot binds, is the value's own choice, which the front end reads as open.
   def notUniform =
@@ -305,17 +306,17 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
       .and(
         refused(
           "sealed trait W[A, B]\nfinal case class Twice[A](a: A) extends W[A, A]\nfinal case class Use(w: W[Boolean, Unit])"
-        ) === uncovered("a subtype that does not pass its own parameters on: Twice")
+        ) === "0"
       )
       .and(
         refused(
           "sealed trait W[A]\nfinal case class IntW(i: Int) extends W[Int]\nfinal case class Use(w: W[Boolean])"
-        ) === uncovered("a subtype that does not pass its own parameters on: IntW")
+        ) === "0"
       )
       .and(
         refused(
           "sealed trait W[A]\ncase object Z extends W[Nothing]\nfinal case class Use(w: W[Boolean])"
-        ) === uncovered("a subtype that does not pass its own parameters on: Z")
+        ) === "0"
       )
       .and(
         refused(
@@ -453,11 +454,11 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
 
   // With `type Nothing = Boolean`, `Z extends P[Nothing]` is a `P[Boolean]` only (scalac: `val no:
   // P[Unit] = Z` fails): |Use| = |C[Unit]| = 1, not 2. The pin is read where `Z` is written; a slot
-  // pinned by a source's `Nothing` is a GADT index, refused (stored-value-families.md).
+  // pinned by a source's `Nothing` is a GADT index (register D50).
   def shadowedBottom =
     refused(
       "type Nothing = Boolean\nsealed trait P[+A]\ncase object Z extends P[Nothing]\nfinal case class C[+A](a: A) extends P[A]\nfinal case class Use(p: P[Unit])"
-    ) === uncovered("a subtype that does not pass its own parameters on: Z")
+    ) === "1"
 
   // `List` is the standard library's data constructor only where no source binds it: with `type
   // List[A] = A => Boolean` in another file of the package, `E[A](xs: List[A])` is the refused
@@ -475,15 +476,13 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
     )
 
   // `case Y extends E[Int]` is an `E[Int]` only (scalac: `val y: P[Boolean] = E.Y` fails): |E
-  // [Boolean]| = |X[Boolean]| = 2, which a sum over every case says is 3 — directly, and as a
-  // sealed family's subtype: refused (stored-value-families.md), `?`. The front end names the case,
-  // and under a sealed family the enum it does not read there, before it reaches Y. A bottom pin is
+  // [Boolean]| = |X[Boolean]| = 2, which a sum over every case says is 3. Under a sealed family the
+  // front end names the enum it does not read there. A bottom pin is
   // a member of every instantiation: |H[Boolean]| = 1 + 2.
   def enumCases = {
     val gadt =
       "enum E[A] {\n  case X(a: A)\n  case Y extends E[Int]\n}\nfinal case class Use(e: E[Boolean])"
-    val reason = uncovered("an enum case that does not pass its own parameters on: E.Y")
-    (refused(gadt) === reason)
+    (refused(gadt) === "2")
       .and(
         refused(
           "sealed trait P[A]\nenum E[A] extends P[A] {\n  case X(a: A)\n  case Y extends E[Int]\n}\nfinal case class Use(p: P[Boolean])"

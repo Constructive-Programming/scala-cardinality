@@ -182,18 +182,22 @@ final private[inhabitation] class GoalSolver(
     // An available proof stays in the environment, so a value a later split or binder brings is
     // read under it too.
     val viewed = (value: Value) => withViews(value, evidence, rewrite)
-    val read = uncounted(flat, evidence).flatMap(viewed)
+    val impossible =
+      Option.when(evidence.fixed.contradictory)(Value(List("contradiction"), Sum(Nil)))
+    val read = uncounted(flat, evidence).flatMap(viewed) ++ impossible
     new Reads(instantiated(read.distinct, viewed), evidence)
   }
 
   // An environment without the callables whose calls say all of them. A proof met after a callable
-  // was called may leave it closed: read again, by its values, it would be counted beside the calls
-  // already split. One that takes nothing is its one call; any other is refused.
+  // was called may fix what it takes or gives, or leave it closed: read again, by its values or at
+  // the cases of an argument, it would be counted beside the calls already split. One that takes
+  // nothing is its one call; any other is refused.
   private def uncounted(env: List[Value], evidence: EvidenceAnalysis.Context): List[Value] = {
     val called = env.collect { case Value(path, _, Reading.Spent) => callers.get(path) }.flatten
     env.filterNot {
       case Value(path, shape: (Function | Poly), reading) if reading != Reading.Spent =>
-        val again = called.contains(path) && ClosedSpaces.closed(rewriting(evidence)(shape))
+        val again = called.contains(path) &&
+          (evidence.fixed.mentions(shape) || ClosedSpaces.closed(rewriting(evidence)(shape)))
         if (again && !isOneCall(shape)) throw new Inhabitation.Unsupported(ProvedAfterCall)
         again
       case _ => false

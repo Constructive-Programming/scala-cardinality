@@ -205,8 +205,8 @@ final private[compiled] class Stored(world: World)(using Context) {
   private def positionEnv(tree: ClassDef): Env = atClass(tree, rowEnv(tree)).copy(input = true)
 
   // An enum is the sum of its cases: a value case is one value, a class case what it stores, each
-  // where its clause passes the enum's parameters on (`Sums.carried`: `case Y extends E[Int]` is a
-  // member of one instantiation only). The enum's own constructor arguments are shared state, not
+  // where its clause passes the enum's parameters on (`passed`: `case Y extends E[Int]` is a member
+  // of one instantiation only). The enum's own constructor arguments are shared state, not
   // extra values.
   // A case whose construction always throws, the enum's own or that of a template building it, is
   // never built and adds nothing (register D26), as `Sums` reads it.
@@ -232,31 +232,56 @@ final private[compiled] class Stored(world: World)(using Context) {
       // An enum has a case: none means the classpath lacks the annotation that lists them.
       case Nil   => Left(s"an enum whose cases are not listed: ${enumClass.displayFullName}")
       case cases =>
-        Traversals.sequence(cases.map {
-          case single: TermSymbol => carried(single).map(_ => None)
-          case cls: ClassSymbol   =>
-            for {
-              below <- World.tree(cls)
-              bound <- carried(cls)
-            } yield Some(below -> env.copy(binders = cls.typeParams.zip(bound).toMap))
-        })
+        Traversals
+          .sequence(cases.map {
+            case single: TermSymbol => carried(single).map(_.map(_ => None))
+            case cls: ClassSymbol   =>
+              for {
+                below <- World.tree(cls)
+                bound <- carried(cls)
+              } yield bound.map(held => Some(below -> under(enumClass, cls, held, env)))
+          })
+          .map(_.flatten)
     }
   }
 
-  // The arguments a case of `parent` binds its own parameters to (`Sums.carried`).
+  // The arguments a case of `parent` binds its own parameters to (`Sums.proved`), none where it is
+  // no member at the family's (`Sums.admits`).
   private def passed(parent: ClassSymbol, env: Env, what: String)(
       child: ClassSymbol | TermSymbol
-  ): Either[String, List[Held]] =
+  ): Either[String, Option[List[Held]]] =
     Sums
-      // A parameter the clause hides (`C[A, M] extends P[A]`) is the value's own choice, which no
-      // instantiation of the row gives: open, as a path's member is.
-      .carried(
-        child,
-        parent,
-        parent.typeParams.map(env.binders),
-        Some(p => Held(EffectiveOmega, List(Unbound.Member(s"${child.name}.${p.name}", true))))
+      .admits(child, parent)(standing(_, env))
+      .flatMap(isMember =>
+        Sums
+          // A parameter the clause hides (`C[A, M] extends P[A]`) is the value's own choice, which no
+          // instantiation of the row gives: open, as a path's member is.
+          .proved(child, parent)(
+            parent.typeParams.map(env.binders),
+            p => Some(Held(EffectiveOmega, List(Unbound.Member(s"${child.name}.${p.name}", true))))
+          )
+          .map(Option.when(isMember)(_))
       )
       .toRight(s"$what that does not pass its own parameters on: ${child.displayFullName}")
+
+  // The type a class's parameter was named with, outside a system (whose variables know what an
+  // argument holds, not its type).
+  private def standing(parameter: Symbol, env: Env): Option[Type] =
+    env.written.get(parameter).filter(_ => env.system.isEmpty).map {
+      case (ref: TypeRef, at) => ref.optSymbol.flatMap(standing(_, at)).getOrElse(ref)
+      case (tpe, _)           => tpe
+    }
+
+  // Where the fields of a class under `parent` are read, its parameters holding `bound`.
+  private def under(parent: ClassSymbol, cls: ClassSymbol, bound: List[Held], env: Env): Env =
+    env.copy(
+      binders = cls.typeParams.zip(bound).toMap,
+      written = Sums
+        .proved(cls, parent)(parent.typeParams.map(env.written.get), _ => Some(None))
+        .toList
+        .flatMap(cls.typeParams.zip(_).collect { case (p, Some(w)) => p -> w })
+        .toMap
+    )
 
   // A sealed family is the sum of its subtypes: an object is one value, a concrete class what it
   // stores, a sealed level below its own sum, each where its clause passes the family's parameters
@@ -318,17 +343,18 @@ final private[compiled] class Stored(world: World)(using Context) {
           Held(NothingSize)
         )
         .toRight(s"a family with an inner or local subtype: ${parent.displayFullName}")
-    case value: TermSymbol =>
-      for {
-        unbuilt <- value.moduleClass.fold(Right(false))(c =>
-          World.tree(c).map(_ => world.unbuilt(c))
-        )
-        _ <- passed(parent, env, "a subtype")(value)
-      } yield Held(if (unbuilt) NothingSize else UnitSize)
+    case value: TermSymbol => objectCase(parent, env, value)
     // A concrete level's own values, beside those of the classes below it (`Sums.isLevel`).
     case cls: ClassSymbol if cls == parent => World.tree(cls).flatMap(constructed(_, env))
     case cls: ClassSymbol                  => classCase(parent, env, cls)
   }
+
+  // An object is one value where it is ever built and is a member at the arguments of `parent`.
+  private def objectCase(parent: ClassSymbol, env: Env, value: TermSymbol): Either[String, Held] =
+    for {
+      unbuilt <- value.moduleClass.fold(Right(false))(c => World.tree(c).map(_ => world.unbuilt(c)))
+      member <- passed(parent, env, "a subtype")(value)
+    } yield Held(if (unbuilt || member.isEmpty) NothingSize else UnitSize)
 
   private def classCase(parent: ClassSymbol, env: Env, cls: ClassSymbol): Either[String, Held] =
     builtCase(parent, env, cls)(Held(NothingSize)) { (below, bound, inside) =>
@@ -343,24 +369,17 @@ final private[compiled] class Stored(world: World)(using Context) {
     }
 
   // What `read` says of a class under `parent`, from its tree, its arguments and where its fields
-  // are read; `none` where it is never built.
+  // are read; `none` where it is never built, or is no member at the arguments of `parent`.
   private def builtCase[A](parent: ClassSymbol, env: Env, cls: ClassSymbol)(none: A)(
       read: (ClassDef, List[Held], Env) => Either[String, A]
   ): Either[String, A] =
     for {
       below <- World.tree(cls)
-      bound <- passed(parent, env, "a subtype")(cls)
-      inside = env.copy(
-        binders = cls.typeParams.zip(bound).toMap,
-        visiting = env.visiting + cls,
-        written = Sums
-          .carried(cls, parent, parent.typeParams.map(env.written.get))
-          .toList
-          .flatMap(cls.typeParams.zip(_).collect { case (p, Some(w)) => p -> w })
-          .toMap
-      )
+      member <- passed(parent, env, "a subtype")(cls)
+      bound = member.getOrElse(Nil)
+      inside = under(parent, cls, bound, env).copy(visiting = env.visiting + cls)
       held <-
-        if (world.unbuilt(cls)) Right(none)
+        if (member.isEmpty || world.unbuilt(cls)) Right(none)
         else subtypeRefusal(cls, env).toLeft(()).flatMap(_ => read(below, bound, inside))
     } yield held
 

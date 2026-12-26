@@ -73,7 +73,8 @@ private[cardinality] object EvidenceAnalysis {
       views: Shape => List[Shape],
       covered: Shape => List[Shape],
       lowers: Shape => List[Shape],
-      validate: (List[Shape], List[Shape], Shape) => Either[String, Unit]
+      validate: (List[Shape], List[Shape], Shape) => Either[String, Unit],
+      fixed: FixedTypes
   )
 
   private def named(proof: Evidence): Boolean =
@@ -116,17 +117,24 @@ private[cardinality] object EvidenceAnalysis {
 
   def context(shapes: List[Shape], values: Shape => Option[Shape]): Either[String, Context] =
     for {
-      written <- AvailableProofs.extract(shapes)
+      available <- AvailableProofs.extract(shapes)
+      (pins, written) = available.partition(FixedTypes.pin(_).nonEmpty)
       proofs <- Traversals.sequence(written.distinct.map(AvailableProofs.bounding(_, values)))
       equality = new EqualityClosure(proofs)
       subtypes = new SubtypeClosure(proofs, equality, written.toSet)
       _ <- SupportedInteractions.consistent(subtypes)
+      fixed = fixing(pins, equality, values)
+      _ <- Either.cond(written.forall(p => related(p) || !fixed.mentions(p)), (), FixedTypes.Unread)
     } yield {
       // Without a proof nothing is rewritten, and only a proof a shape asks for is judged.
       def rewrite(shape: Shape) =
-        if (proofs.isEmpty && !shape.holdsEvidence) Right(shape)
-        else equality.settle(shape).flatMap(discharged.get(_)(equality, subtypes))
-      lazy val concealed = hidden(shapes.flatMap(keys), Set.empty, values)
+        if (available.isEmpty && !shape.holdsEvidence) Right(shape)
+        else
+          fixed
+            .read(shape)
+            .flatMap(equality.settle)
+            .flatMap(discharged.get(_)(equality, subtypes))
+      lazy val concealed = hidden(shapes.diff(pins).flatMap(keys), Set.empty, values)
       Context(
         rewrite,
         shape =>
@@ -141,9 +149,27 @@ private[cardinality] object EvidenceAnalysis {
         subtypes.views,
         subtypes.covered,
         subtypes.lowers,
-        SupportedInteractions.validate(_, _, _, subtypes)
+        SupportedInteractions.validate(_, _, _, subtypes),
+        fixed
       )
     }
+
+  // The types proofs fix, each for every type parameter the others make one with the proof's.
+  private def fixing(
+      pins: List[Evidence],
+      equality: EqualityClosure,
+      values: Shape => Option[Shape]
+  ): FixedTypes = {
+    val keys = for {
+      (atom, key) <- pins.flatMap(FixedTypes.pin)
+      same <- equality.same(atom).flatMap(Shape.atomPrism.getOption)
+    } yield same.id -> key
+    new FixedTypes(keys.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap, values)
+  }
+
+  // Whether a proof says of two type parameters that they are one type.
+  private def related(proof: Evidence): Boolean =
+    cond(proof) { case Evidence(_: Atom, _: Atom, true) => true }
 
   private object AvailableProofs {
 

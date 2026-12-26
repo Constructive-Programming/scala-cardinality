@@ -125,10 +125,13 @@ subtype belongs to every instantiation of `P`. The estimate checks both conditio
   and the arguments read it: `F[Int]` written where `type Int = String`, against `F`'s `case Int`,
   is stuck (Scala takes `case _`, since `String` is disjoint from `scala.Int`), never the spelling
   match.
-- **Enum cases with their own `extends`.** A case `Y extends E[Int]` is an `E[Int]` only, so an
-  enum's sum over every case is refused for it, directly and as a family's subtype: `enum case not
-  summed: E.Y (…)`. A case bottom-pinned to the standard `Nothing` is a member of every
-  instantiation.
+- **Cases that pin a slot.** A case `Y extends E[Int]` is an `E[Int]` only, so it counts where the
+  family is named at that type, and one that passes a parameter to two slots where they are named
+  at one type: `|E[Boolean]|` is without `Y`. The types are compared as the compiler compares them
+  where both name classes alone; anywhere else (the family's own row, whose argument is a
+  parameter; `E[Option[A]]`; inside a definition that reaches itself) the case is refused, as it
+  was everywhere before 2026-12-26 (register D50). A case bottom-pinned to the standard `Nothing`
+  is a member of every instantiation.
 
 **Refusals.** The family, its row and every reference read `sealed family not summed: P (why)`.
 The reasons are:
@@ -155,8 +158,8 @@ clause spells (`StoredValueSoundnessSpec`: through an alias `|W| = 3`, through a
 `not read from compiled classes yet: <why>` (`compiled.Stored`, `compiled.Sums`), the why one
 of: `a family nested in a class or a body`, `a family with an anonymous instance`, `a family
 whose subtypes are not listed`, `a family with a given instance`, `a family with an inner or
-local subtype`, `a subtype that does not pass its own parameters on` (a pinned, bottom-pinned or
-otherwise bounded slot), `a subtype reached twice` (one two levels hold is one case, counted
+local subtype`, `a subtype that does not pass its own parameters on` (an otherwise bounded slot,
+or a pinned one where the argument is not known), `a subtype reached twice` (one two levels hold is one case, counted
 once, on both sides; refused only where the class reaches a parent at two different argument
 lists, `C[X] extends P1[X] with P2[X]` a `P[X, Nothing]` and a `P[Nothing, X]`:
 `DiamondFamiliesSpec`), `an enum case under a sealed family`, `an enum

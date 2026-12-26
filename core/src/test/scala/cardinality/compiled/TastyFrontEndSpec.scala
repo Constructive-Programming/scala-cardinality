@@ -568,7 +568,8 @@ class TastyFrontEndSpec extends Specification with cardinality.Tables {
   // What no slice reads yet, each for its own reason, and what decision D5 now counts.
   //   - A member of an enum nested in a class may read the
   //     instance around it (`key` reads `k`).
-  //   - A case that pins its parent's parameter to a type holds values of `Index[Int]` only; one
+  //   - A case that pins its parent's parameter to a type holds values of `Index[Int]` only: 2 for
+  //     `index`, whose A it fixes; `Whole` is in no `Cov[Int]`, so `whole` is the one function. One
   //     that passes a parameter to two slots is in `Two[A, B]` where they are one type, never
   //     in `Two[Boolean, Unit]`, so `twice` is the one function from the empty type; `Any` in a covariant slot is no bottom
   //     pin; a case with a bounded parameter is no case at other types.
@@ -598,10 +599,10 @@ class TastyFrontEndSpec extends Specification with cardinality.Tables {
     val expected = List(
       "veiled" -> "Finite(4)",
       "nested" -> "a class nested in a class or a body",
-      "index" -> slots,
+      "index" -> "Finite(2)",
       "twice" -> "Finite(1)",
       "inv" -> "Finite(2)",
-      "whole" -> slots,
+      "whole" -> "Finite(1)",
       "small" -> slots,
       "diamond" -> "Finite(2)",
       "under" -> "an enum case under a sealed family",

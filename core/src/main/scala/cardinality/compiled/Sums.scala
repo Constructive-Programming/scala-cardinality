@@ -190,7 +190,7 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
       child match {
         case value: TermSymbol =>
           // It has no type parameter, so what it stands for is no field either.
-          instantiated(value)
+          instantiated(value).map(proofs(value) ++ _)
         case cls: ClassSymbol =>
           Shapes.tree(cls).flatMap { below =>
             shapeRefusal(cls)
@@ -256,14 +256,15 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
       else None
     }
 
-    // What a case holds beside its fields: that the arguments of this level one parameter of `cls`
-    // stands for are one type (`Sums.equated`), none where a proof is not read.
+    // What a case holds beside its fields: what its clause says of this level's arguments
+    // (`Sums.equated`), none where a proof is not read.
     private def equalities(cls: ClassSymbol | TermSymbol): Option[List[Shape]] =
-      Traversals.defined(
-        Sums.equated(cls, symbol).map((a, b) => classes.equality(tree, arguments, env)(a -> b))
-      )
+      Traversals
+        .defined(Sums.equated(cls, symbol).map(classes.equality(tree, arguments, env)(_)))
+        .map(_.flatten)
 
-    private def proofs(cls: ClassSymbol): List[Shape] = equalities(cls).toList.flatten
+    private def proofs(cls: ClassSymbol | TermSymbol): List[Shape] =
+      equalities(cls).toList.flatten
 
     // The arguments this level was named with, carried to a subtype's own type parameters as its
     // parent clause passes them (`Shapes.Env.written`).
@@ -334,6 +335,9 @@ final private[compiled] class Sums(world: World, classes: DeclaredClasses)(using
 }
 
 private[compiled] object Sums {
+
+  /** A parameter of a level whose argument is one type with another's, or is a type. */
+  type Same = (ClassTypeParamSymbol, ClassTypeParamSymbol | Type)
 
   /** Why the stored side does not read a built subtype of a sealed family: an enum, or one whose
     * subclasses are not all known; a level below is read as its own sum.
@@ -517,15 +521,13 @@ private[compiled] object Sums {
   def carried[A](
       child: ClassSymbol | TermSymbol,
       parent: ClassSymbol,
-      arguments: List[A],
-      free: Option[ClassTypeParamSymbol => A] = None
+      arguments: List[A]
   )(using Context): Option[List[A]] =
-    Option
-      .when(equated(child, parent).isEmpty)(proved(child, parent)(arguments, p => free.map(_(p))))
-      .flatten
+    Option.when(equated(child, parent).isEmpty)(proved(child, parent)(arguments, _ => None)).flatten
 
-  /** As `carried`, a parameter several slots carry read too: a member of `P[a, b]` only where the
-    * arguments there are one type, which the caller must hold beside it (`equated`).
+  /** As `carried`, a parameter several slots carry and a slot pinned to a type read too: a member
+    * of `P[a, b]` only where the arguments there are one type, or that type, which the caller must
+    * hold beside it (`equated`).
     */
   def proved[A](child: ClassSymbol | TermSymbol, parent: ClassSymbol)(
       arguments: List[A],
@@ -545,7 +547,8 @@ private[compiled] object Sums {
       case (parameter, several)  => equates(parameter :: several.map(own))
     }
     val settled = passed.toList.flatten.zip(own).forall { (argument, slot) =>
-      pinned(argument, slot) || parameters.exists(carries(argument, _))
+      pinned(argument, slot) || parameters.exists(carries(argument, _)) ||
+      typed(argument, slot).nonEmpty
     }
     Option
       .when(passed.exists(_.sizeIs == own.size) && settled && fits)(
@@ -558,16 +561,48 @@ private[compiled] object Sums {
       .flatten
   }
 
-  /** The slots of `parent` a subtype's clause passes one of its parameters to, by pairs: the
-    * arguments there are one type in each of its values, where `equates` holds (`SimpleLens[S, A]
-    * extends Lens[S, S, A, A]` is in `Lens[S, T, A, B]` where `S` is `T` and `A` is `B`).
+  /** What a subtype's clause says of its parent's arguments beside those it passes on: the slots it
+    * passes one of its parameters to, by pairs, are one type in each of its values, where `equates`
+    * holds (`SimpleLens[S, A] extends Lens[S, S, A, A]` is in `Lens[S, T, A, B]` where `S` is `T`
+    * and `A` is `B`), and a slot pinned to a type is that type (`Lit extends Expr[Int]` is in
+    * `Expr[A]` where `A` is `Int`), or one it is below or above where the slot is variant.
     */
   def equated(child: ClassSymbol | TermSymbol, parent: ClassSymbol)(using
       Context
-  ): List[(Int, Int)] =
+  ): List[Same] =
     slots(child, parent)
-      .filter((parameter, at) => equates(parameter :: at.map(parent.typeParams)))
-      .flatMap((_, at) => at.zip(at.drop(1)))
+      .map((parameter, at) => parameter -> at.map(parent.typeParams))
+      .filter((parameter, at) => equates(parameter :: at))
+      .flatMap((_, at) => at.zip(at.drop(1))) ++
+      passed(clause(child)._1, parent).toList.flatten
+        .zip(parent.typeParams)
+        .flatMap((argument, slot) => typed(argument, slot).map(slot -> _))
+
+  /** Whether what a subtype's clause says of its parent's arguments (`equated`) holds of the types
+    * they `stand` for, where those name classes alone.
+    */
+  def admits(child: ClassSymbol | TermSymbol, parent: ClassSymbol)(
+      stand: ClassTypeParamSymbol => Option[Type]
+  )(using Context): Option[Boolean] =
+    Traversals
+      .defined(equated(child, parent).map { (slot, other) =>
+        val same = other match {
+          case tpe: Type               => Some(tpe)
+          case p: ClassTypeParamSymbol => stand(p)
+        }
+        stand(slot).zip(same).flatMap(Shapes.admits(slot.declaredVariance, _, _))
+      })
+      .map(_.forall(identity))
+
+  // The type of classes alone an unbounded slot is pinned to.
+  private def typed(argument: TypeOrWildcard, slot: ClassTypeParamSymbol)(using
+      Context
+  ): Option[Type] =
+    Some(argument).collect {
+      case tpe: Type
+          if !pinned(tpe, slot) && Shapes.unbounded(slot.declaredBounds) && Shapes.ground(tpe) =>
+        tpe
+    }
 
   // Whether a parameter several slots carry only says that their arguments are one type: it and
   // they are invariant and unbounded.

@@ -17,7 +17,7 @@ class EqualSlotsSpec extends Specification {
     is told by the types written, where they are closed            $closed
     gives a lens over its own source ω compositions                $lens
     is met once in what a callable gives                           $called
-    beside a pinned, a variant or a bounded slot is not read       $refused
+    beside a variant or a bounded slot is not read                 $refused
   A package's witness is chosen once among the types proved equal  $witness
   """
 
@@ -59,8 +59,6 @@ class EqualSlotsSpec extends Specification {
     |  def no: Same[Color, Shade] = ???
     |  def called[A, B](e: Unit => Flag[A, B]): Boolean = ???
     |  def beside[A, B](e: Unit => Flag[A, B], o: Unit => Option[A], a: A): B = ???
-    |  def fixed[A](e: Same[A, Boolean], a: A): Boolean = ???
-    |  def boxed[A, B](e: Same[Option[A], Option[B]], a: Option[A]): Option[B] = ???
     |  def variant[A, B](e: Var[A, B]): B = ???
     |  def bounded[A <: Option[Any], B <: Option[Any]](e: Lim[A, B]): B = ???
     |}
@@ -107,15 +105,14 @@ class EqualSlotsSpec extends Specification {
   // each flag.
   def called = counts("U.called", "U.beside") === List("4", "4")
 
-  // A proof that fixes A to a declared type, or one between two applications, is no value the solver
-  // reads; in a covariant slot X is only below A; and a bound says more of A than the equality.
+  // In a covariant slot X is only below A; and a bound says more of A than the equality.
   def refused = {
     val why =
       s"${TastyFrontEnd.Uncovered}: a sealed subtype that does not pass its own parameters " +
         "to its parent"
-    List("fixed", "boxed", "variant", "bounded")
+    List("variant", "bounded")
       .map(n => report.methods.filter(_.name == s"q.U.$n").head.count) ===
-      List("Same.Refl", "Same.Refl", "Var1", "Lim1")
+      List("Var1", "Lim1")
         .map(c => Count.Unresolved(List(s"$why: q.$c")))
   }
 

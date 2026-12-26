@@ -17,11 +17,16 @@ private[inhabitation] object Packages {
   val Reason = "a guess, a result package's witness chosen among the types its inputs name"
 
   /** The body of the package `target`, once per choice of its witnesses among the free atoms of
-    * `env` and of `target` itself; `rewrite` gives those the proofs make one type the same name,
-    * one choice.
+    * `env` and of `target` itself; `rewrite` gives those the proofs make one type the same key, one
+    * choice.
     */
   def choices(env: List[Shape], target: Existential)(rewrite: Shape => Shape): List[Shape] = {
-    val named = (target :: env).flatMap(_.free).distinct.sorted.map(a => rewrite(Atom(a))).distinct
+    val named = (target :: env)
+      .flatMap(_.free)
+      .distinct
+      .sorted
+      .map(Atom(_))
+      .distinctBy(atom => rewrite(Shape.rigid("", List(atom))))
     target.witnesses
       .traverse(witness => named.map(witness -> _))
       .map(_.toMap)

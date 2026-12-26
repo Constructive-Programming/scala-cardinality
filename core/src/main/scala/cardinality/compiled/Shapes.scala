@@ -9,7 +9,7 @@ import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
 import cardinality.analysis.{BuiltinTypes, Estimates}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
-import tastyquery.Modifiers.OpenLevel
+import tastyquery.Modifiers.{OpenLevel, Variance}
 import tastyquery.Symbols.*
 import tastyquery.Trees.*
 import tastyquery.Types.*
@@ -209,7 +209,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   // constructor is the type written. A class or an opaque alias is its name over its arguments'
   // keys (an alias is followed first: `Id[A]` is `A`); a literal type, its constant. A binder bound
   // to a value's shape, and any other form, is not read.
-  private def key(tpe: Type, env: Env): Either[Unread, Shape] =
+  private[compiled] def key(tpe: Type, env: Env): Either[Unread, Shape] =
     keyOf(tpe, env).map { key =>
       keyed
         .getOrElseUpdate(env.site, mutable.LinkedHashMap.empty)
@@ -227,7 +227,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   // The type a key names at `site`: one met there, or one written nowhere, which an instance makes
   // of a type met there (`opt[A](fa: F[A]): F[Option[A]]` at `B` makes `Option[B]`).
-  private def naming(site: Symbol, key: Shape): Option[(Type, Env)] =
+  private[compiled] def naming(site: Symbol, key: Shape): Option[(Type, Env)] =
     keyed.get(site).flatMap { met =>
       met.get(key).orElse {
         val size = met.size
@@ -467,24 +467,11 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
     }
   }
 
-  /** The proof that what two parameters of a class stand for is one type, where the solver reads it
-    * as a value: not one that fixes a type parameter to a declared type (`EvidenceAnalysis`). The
-    * types written for them are read where they are written: there `A` may be a class's own
-    * parameter, which `env` binds to another argument (`inner: Lens[A, B, C, D]` in `Lens`).
-    */
-  def equality(a: ClassTypeParamSymbol, b: ClassTypeParamSymbol, env: Env): Option[Shape] = {
-    val written = env.written.get(a).zip(env.written.get(b)).collect {
-      case ((left, at), (right, other)) if at == other => List(left, right) -> at
-    }
-    val (sides, at) = written.getOrElse(List(a.localRef, b.localRef) -> env)
-    evidence("scala.=:=", sides, at).filter {
-      case Shape.Evidence(left, right, _) => !List(left, right).exists(Shape.declared)
-      case _                              => true
-    }
-  }
+  /** What says that a class's arguments are one type, or a type (`Equalities`). */
+  val equalities = new Equalities(this)
 
   // The type a class's parameter was named with, any other type itself.
-  private def standing(tpe: Type, env: Env): Type =
+  private[compiled] def standing(tpe: Type, env: Env): Type =
     Some(tpe)
       .collect { case ref: TypeRef => ref }
       .flatMap(ref => ref.optSymbol.filter(Shapes.binds(ref, _, env)))
@@ -495,7 +482,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
 
   // A type whose only proofs are the ones supplied: a type parameter without bounds, or a wildcard's
   // witness bounded by such types alone, whose package supplies the proofs.
-  private def free(key: Shape, env: Env): Boolean = env.binders.exists {
+  private[compiled] def free(key: Shape, env: Env): Boolean = env.binders.exists {
     case (p: TypeParamSymbol, `key`) =>
       Shapes.unbounded(p.declaredBounds) && Shapes.binder(p.owner, p).contains(key)
     case _ => false
@@ -736,13 +723,24 @@ private[compiled] object Shapes {
   private val Evidence = Set("scala.<:<", "scala.=:=")
 
   // Whether a type names classes and nothing else: no parameter, path, opaque type or wildcard.
-  private def ground(tpe: TypeOrWildcard)(using Context): Boolean = tpe match {
+  def ground(tpe: TypeOrWildcard)(using Context): Boolean = tpe match {
     case named: Type =>
-      World.Named.unapply(named.dealias).exists { (ref, arguments) =>
-        ref.optSymbol.exists(_.isClass) && arguments.forall(ground)
+      named.dealias.isInstanceOf[NothingType] || World.Named.unapply(named.dealias).exists {
+        (ref, arguments) =>
+          ref.optSymbol.exists(_.isClass) && arguments.forall(ground)
       }
     case _ => false
   }
+
+  /** Whether what is in a class at `pinned` in a slot is in it at `argument`: where each type names
+    * classes alone, as the compiler relates them.
+    */
+  def admits(variance: Variance, argument: Type, pinned: Type)(using Context): Option[Boolean] =
+    Option.when(ground(argument) && ground(pinned))(variance match {
+      case Variance.Invariant     => argument.isSameType(pinned)
+      case Variance.Covariant     => pinned.isSubType(argument)
+      case Variance.Contravariant => argument.isSubType(pinned)
+    })
 
   /** What a type parameter of a measured definition or a receiver stands for, its identity being
     * its owner's name and its own: one atom where any type instantiates it; a rigid constructor

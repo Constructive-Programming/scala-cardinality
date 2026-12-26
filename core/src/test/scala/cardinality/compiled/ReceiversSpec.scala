@@ -682,7 +682,7 @@ class ReceiversSpec extends Specification with cardinality.Tables {
       "Mixed.get" -> "an abstract type member another declaration of its name bounds or hides",
       "Rose.flag" -> "an enclosing sum not read",
       "Thorn.name" -> "an enclosing sum not read",
-      "Gadt.name" -> "a sealed subtype that does not pass its own parameters to its parent",
+      "Gadt.name" -> "an enclosing sum not read",
       "Bush.name" -> "an enclosing sum not read",
       "Opt.back" -> "a type"
     )

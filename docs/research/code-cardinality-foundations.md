@@ -545,7 +545,8 @@ side):
   slot's, read alike (beside the parent); it varies as the slot does, holding a parameter through
   a covariant slot only by a constructor its name denotes or a standard one no source binds.
 - Otherwise the family is a refusal naming why: an anonymous or given instance; an open, inner,
-  aliased or renamed subtype; a subtype whose parent name a scope may rebind; a GADT pin; an
+  aliased or renamed subtype; a subtype whose parent name a scope may rebind; a GADT pin (read
+  since D50 where the argument's type is known); an
   unpinned, bounded or wrongly varying parameter (the reason names the subtype and the parameter);
   an overlap. The parent's name is read where each clause is written, inherited members and
   exports included.
@@ -2568,13 +2569,36 @@ alone. Two type parameters nothing relates have no proof, so no value of the cas
 Two closed types are compared as the compiler compares them, never by their number of values.
 
 **Boundary.** The reason stays (`a sealed subtype that does not pass its own parameters to its
-parent`) where the parameter or a slot is bounded, variant or a type constructor; where the proof
-would fix a type parameter to a declared type (`Same[A, Boolean]`) or relate two applications of one
-(`Same[Option[A], Option[B]]`), which the solver does not read; and where a slot is pinned
-(`extends G[Int]`). The stored side keeps its reading. A proof a supplied sum holds is read once the
-sum is split, a sum a callable returns included; one a callable returns by itself is still refused. A
-callable whose call gave the proof is that call from then on, where it takes nothing (`Unit =>
-Flag[A, B]`): read again, closed by the proof, it would be counted beside the call; one that takes
-something is refused if the proof leaves it closed.
+parent`) where the parameter or a slot is bounded, variant or a type constructor. A proof that fixes
+a type parameter to a declared type, one between two applications, a pinned slot and the stored side
+are D50's. A callable whose call gave the proof is that call from then on, where it takes nothing
+(`Unit => Flag[A, B]`): read again, closed by the proof, it would be counted beside the call; one
+that takes something is refused if the proof leaves it closed. A proof a supplied sum holds is read once the
+sum is split, a sum a callable returns included; one a callable returns by itself is still refused.
 
 *Evidence.* `EqualSlotsSpec`. Corpus: eo's `PLens` rows (docs/plans/estimates.md).
+
+## D50. A case that pins a slot to a type is in the family at that type alone
+
+**Decision** (both sides; a consequence of v1.md §2, "sealed families"). `Lit extends Expr[Int]` is a
+case of `Expr[A]` as its fields beside the proof `A =:= Int`. Where the family is named at a type, the
+case is in it or it is not.
+
+**Derivation.** The encoding of D49 at a pin: the summand is `(A =:= Int) × fields`. A function that
+takes it at every `A` is one at `Int`: `∀A. (A =:= Int) → F(A) ≅ F(Int)`. So in that case's branch
+everything typed with `A` is read with `Int` in its place, its values where a value stands and its
+name where a type argument does (`F[A]` is `F[Int]`). Two cases that pin one argument to two types
+have no value together: that branch is the function from the empty type, 1. An application is its
+class's: `Option[A]` is `Option[Boolean]` where `A` is Boolean, and never a `List`. Two types of
+classes are compared as the compiler compares them: the same in an invariant slot, the pin below the
+argument in a covariant one (`Co[Any]` holds a `Co[Int]`), above it in a contravariant one.
+
+**Boundary.** The reason stays where the argument is a bounded type parameter, or one in a variant
+slot; where the pin names a type parameter (`extends G[Option[X]]`), a path or an opaque type, is
+`Nothing` in an invariant slot of a type parameter, or holds a top type, whose reading depends on its
+place; and, on the stored side, where the argument is not a type of classes alone or the definition
+reaches itself. The solver refuses an intersection, a stuck match type or a bound that names the
+fixed parameter, and a callable already called that the proof changes, unless it takes nothing (D49).
+
+*Evidence.* `PinnedSlotsSpec`, `StoredValueSoundnessSpec` (`|W[Boolean]|` is 0 for `IntW extends
+W[Int]`, `|E[Boolean]|` 2 without `Y extends E[Int]`). No row of the corpora has such a case.
