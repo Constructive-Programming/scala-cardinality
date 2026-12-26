@@ -464,6 +464,21 @@ private[compiled] object Sums {
       case leaf                                                     => List(leaf)
     }
 
+  /** The cases a family counts, each with what its own type parameters stand for where the family
+    * is applied to `arguments`, none where its clauses do not say (`carried`).
+    */
+  def instances[A](world: World, parent: ClassSymbol, arguments: List[A])(using
+      Context
+  ): List[(Symbol, Option[List[A]])] =
+    ownCases(world, parent).flatMap { child =>
+      (child, carried(child, parent, arguments)) match {
+        case (c: ClassSymbol, Some(passed)) if c != parent && isLevel(world, c) =>
+          instances(world, c, passed)
+        case (c: ClassSymbol, _) if c == parent => List(c -> Some(arguments))
+        case (leaf, passed)                     => List(leaf -> passed)
+      }
+    }
+
   /** Of the cases a family's levels reach, one reached twice that is no single case: each level may
     * give the family its own arguments (`World.reachesTwice`). Any other holds the same values
     * under each of its levels, so it counts once.

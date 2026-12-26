@@ -1,12 +1,13 @@
 package cardinality.compiled
 
 import cardinality.Compiled
+import cardinality.analysis.Estimates
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.capacity.Definition.Unbound
 import org.specs2.Specification
 
-/** A case two sealed levels of one family hold (v1.md §2): the family is the sum of its distinct
-  * cases, and each level holds the case too.
+/** A case two sealed levels of one family hold (v1.md §2), or two families of a union: the family,
+  * or the union, is the sum of its distinct cases, and each level or family holds the case too.
   */
 class DiamondFamiliesSpec extends Specification {
 
@@ -17,6 +18,11 @@ class DiamondFamiliesSpec extends Specification {
     is left where they pass others                           $conflicting
     is one case of a recursive family                        $recursive
     is one of the values a case clause leaves                $clause
+  A case two sealed families of a union share
+    is one case of the union                                 $union
+    is one case at the same type arguments                   $genericUnion
+    is one case of a recursive union                         $recursiveUnion
+    is left at other type arguments, or in a library type    $unionApart
   """
 
   // Each method's count and each definition's size.
@@ -85,6 +91,62 @@ class DiamondFamiliesSpec extends Specification {
       |case object E extends One
       |""".stripMargin)
     List("T", "One", "Two", "N").map(found) === List("ω", "ω + 1", "ω", "ω")
+  }
+
+  // `P` is `P1`, `PQ`'s 2 and one object of `Mid`, 4; `Q` is `PQ`'s 2, that object and `Q1`, 4; `R`
+  // that object alone. `P | Q` is the four cases, 1 + 2 + 1 + 1 = 5 (8 with the shared ones twice),
+  // and `R` adds nothing; a Boolean is no case, 5 + 2.
+  def union = {
+    val found = rows("""sealed trait P
+      |sealed trait Q
+      |sealed trait R
+      |sealed trait Mid extends P with Q
+      |case object P1 extends P
+      |final case class PQ(b: Boolean) extends P with Q
+      |case object Q1 extends Q
+      |case object All extends Mid with R
+      |final case class Two(x: P | Q)
+      |final case class Three(x: P | (Q | R))
+      |final case class Beside(x: P | Boolean | Q)
+      |""".stripMargin)
+    List("P", "Q", "R", "Two", "Three", "Beside").map(found) === List("4", "4", "1", "5", "5", "7")
+  }
+
+  private val generic2 = """sealed trait L[A]
+    |sealed trait R[A]
+    |final case class B[A](a: A) extends L[A] with R[A]
+    |final case class O[A](a: A, b: Boolean) extends L[A]
+    |""".stripMargin
+
+  // `L[Boolean]` is `B`'s 2 and `O`'s 4, `R[Boolean]` the same `B[Boolean]`: 6.
+  def genericUnion =
+    rows(s"${generic2}final case class Use(x: L[Boolean] | R[Boolean])")("Use") === "6"
+
+  // `P = 1 + (P | Q)`, and `Q` has the same cases: a natural number, ω. `P | Q` is `Z` and `S`,
+  // 1 + ω, not twice that.
+  def recursiveUnion = {
+    val found = rows("""sealed trait P
+      |sealed trait Q
+      |case object Z extends P with Q
+      |final case class S(n: P | Q) extends P with Q
+      |final case class Use(x: P | Q)
+      |""".stripMargin)
+    List("P", "Q", "S", "Use").map(found) === List("ω", "ω", "ω", "ω + 1")
+  }
+
+  // `B[Boolean]` and `B[Unit]` are two types of one class, which nothing here tells apart; `None` is
+  // of both `Option`s. Each sum is at most that: 2 + 4 + 1, and 3 + 2.
+  def unionApart = {
+    val code = s"package d\n${generic2}final case class Mixed(x: L[Boolean] | R[Unit])\n" +
+      "final case class Library(x: Option[Boolean] | Option[Unit])"
+    def sizes(report: => cardinality.reporting.Report) = report.definitionRows
+      .filter(row => Set("d.Mixed", "d.Library")(row.definition.name))
+      .map(row => row.definition.name -> row.size)
+      .toMap
+    (sizes(Compiled.report("D.scala" -> code)) === Map("d.Mixed" -> "?", "d.Library" -> "?")).and(
+      sizes(Estimates.estimating(Compiled.report("D.scala" -> code))) ===
+        Map("d.Mixed" -> "~7", "d.Library" -> "~5")
+    )
   }
 
   // Past `Other`, `d` is one of `Both`'s 2 and `One`: `g` is one of 2^3.

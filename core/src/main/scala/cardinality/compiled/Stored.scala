@@ -451,11 +451,10 @@ final private[compiled] class Stored(world: World)(using Context) {
     // path denotes a value.
     case _: ConstantType         => Right(Held(UnitSize))
     case _: (TermRef | ThisType) => Right(Held(UnitSize, undecided = true))
-    // A union adds its alternatives, none below another. An intersection is its narrowest part,
-    // the sum of the classes of the closed world whose instances are of every part, or, where every
-    // part is an open template, any tuple of the members of all of them (`World.meet`).
-    case or: OrType =>
-      each(Relations.widest(Relations.alternatives(or)), env).map(_.reduce(_.zip(_)(_ + _)))
+    // An intersection is its narrowest part, the sum of the classes of the closed world whose
+    // instances are of every part, or, where every part is an open template, any tuple of the
+    // members of all of them (`World.meet`).
+    case or: OrType   => union(Relations.widest(Relations.alternatives(or)), env)
     case and: AndType =>
       Relations.narrowed(Relations.narrowest(Relations.conjuncts(and)))(of(_, env)) { several =>
         // An object is one value that is built (`World.meet`), as a family's object case is.
@@ -472,6 +471,41 @@ final private[compiled] class Stored(world: World)(using Context) {
     case PathTypes.Eta(constructor) => of(constructor, env)
     case other                      => Left(s"a type: ${other.showBasic}")
   }
+
+  // A union adds its alternatives, none below another. A case two sealed families share is one: they
+  // are then the sum of their distinct cases. Where the two may name it at other type arguments, or
+  // two standard-library types share values (`None`, an empty list), the sum is an upper bound.
+  private def union(parts: List[Type], env: Env): Either[String, Held] =
+    each(parts, env).map(_.reduce(_.zip(_)(_ + _))).flatMap { sum =>
+      val families = parts.map(Stored.family(world, _))
+      val shared = families.flatten
+        .flatMap((c, arguments) => Sums.instances(world, c, arguments))
+        .groupMap(_._1)(_._2)
+        .values
+        .filter(_.sizeIs > 1)
+      lazy val shown = parts.map(_.showBasic).mkString(" | ")
+      if (Stored.overlap(world, parts) || !shared.forall(Stored.agree))
+        Estimates
+          .fallback(
+            s"an upper bound, the values a union's alternatives share counted in each: $shown"
+          )(
+            sum
+          )
+          .toRight(s"a union whose alternatives share values: $shown")
+      else if (shared.isEmpty) Right(sum)
+      else
+        Traversals
+          .each(parts.zip(families)) {
+            case (_, Some((c, types))) =>
+              for {
+                sizes <- each(types, env)
+                tree <- World.tree(c)
+                found <- leaves(tree, inside(c, sizes, naming(c, types, env)))
+              } yield found
+            case (part, None) => of(part, env).map(held => List(part -> held))
+          }
+          .map(found => sum.map(_ => Algebra.sum(found.flatten.distinctBy(_._1).map(_._2)).size))
+    }
 
   // A match type is what the compiler reduces it to, where the method side trusts the reduction
   // (`PathTypes.trusted`); one stuck on a type parameter that stands for what the
@@ -617,10 +651,22 @@ final private[compiled] class Stored(world: World)(using Context) {
         world.library(c) match {
           case Some(name)                         => Algebra.standard(name, sizes, env.input)
           case None if world.readByDeclaration(c) =>
-            declared(c, sizes, env.copy(written = c.typeParams.zip(types.map(_ -> env)).toMap))
+            declared(c, sizes, naming(c, types, env))
           case None => Left(s"a class of a dependency: ${c.displayFullName}")
         }
     }
+
+  // `env` with the types a class is named with.
+  private def naming(c: ClassSymbol, types: List[Type], env: Env): Env =
+    env.copy(written = c.typeParams.zip(types.map(_ -> env)).toMap)
+
+  // Where a class's declaration is read, its type parameters bound to `arguments`.
+  private def inside(c: ClassSymbol, arguments: List[Held], env: Env): Env =
+    env.copy(
+      binders = c.typeParams.zip(arguments).toMap,
+      visiting = env.visiting + c,
+      input = false
+    )
 
   private def memberNamed(
       ref: TypeRef,
@@ -771,15 +817,11 @@ final private[compiled] class Stored(world: World)(using Context) {
       fixed: Map[String, Held] = Map.empty
   ): Either[String, Held] =
     World.tree(c).flatMap { tree =>
-      val inside = env.copy(
-        binders = c.typeParams.zip(arguments).toMap,
-        visiting = env.visiting + c,
-        input = false
-      )
-      if (World.isEnumClass(c)) enumeration(tree, inside)
-      else if (Shapes.isFamily(c)) familyOnce(tree, inside)
-      else if (c.isAbstractClass) tuple(List(c.thisType -> c), inside, fixed)
-      else constructed(tree, inside)
+      val at = inside(c, arguments, env)
+      if (World.isEnumClass(c)) enumeration(tree, at)
+      else if (Shapes.isFamily(c)) familyOnce(tree, at)
+      else if (c.isAbstractClass) tuple(List(c.thisType -> c), at, fixed)
+      else constructed(tree, at)
     }
 
 }
@@ -817,6 +859,33 @@ private[compiled] object Stored {
     def apply(c: ClassSymbol): String = words + c.displayFullName
     def unapply(why: String): Boolean = why.startsWith(words)
   }
+
+  // A sealed family read by its declaration, and the types it is named with.
+  private def family(world: World, tpe: Type)(using Context): Option[(ClassSymbol, List[Type])] =
+    tpe match {
+      case World.Named(ref, arguments) =>
+        for {
+          c <- ref.optSymbol.collect { case c: ClassSymbol => c }
+          if Shapes.isFamily(c) && !World.isEnumClass(c) && world.readByDeclaration(c)
+          types <- World.proper(arguments).toOption
+        } yield c -> types
+      case _ => None
+    }
+
+  // Whether every family that reaches a case names it at the same types.
+  private def agree(named: List[Option[List[Type]]])(using Context): Boolean =
+    named.forall(types =>
+      types.zip(named.head).exists((a, b) => a.lazyZip(b).forall(_.isSameType(_)))
+    )
+
+  // Whether two alternatives are standard-library traits or abstract classes, one above the other's
+  // class: at other type arguments they may still share values.
+  private def overlap(world: World, parts: List[Type])(using Context): Boolean =
+    parts
+      .flatMap(World.classNamed(_))
+      .filter(c => c.isAbstractClass && world.library(c).nonEmpty)
+      .combinations(2)
+      .exists(pair => pair.head.isSubClass(pair.last) || pair.last.isSubClass(pair.head))
 
   // Whether an alias's body, under its parameters, is a match type.
   private def matches(body: Type): Boolean = body match {

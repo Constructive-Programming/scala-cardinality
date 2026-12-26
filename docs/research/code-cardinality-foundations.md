@@ -2415,6 +2415,12 @@ implement both, so a class test need not succeed for one alternative only; the v
 are told apart as before, by the supplied instances (`ClosedProgram.mixes`): where a supplied
 template extends both, the method side refuses the union and the stored side still adds.
 
+**Unions of sealed families** (stored side). The cases of a sealed family are all known, so the
+overlap of two is too: `|P | Q|` is the sum of their distinct cases, the inclusion-exclusion count
+of a finite union of disjoint cases. A case is the same in both where both name it at the same type
+arguments; otherwise the plain sum stands as an upper bound (`DiamondFamiliesSpec`). The method side
+still refuses such a union: no class test tells its alternatives apart.
+
 *Evidence.* `StoredValueSoundnessSpec.openUnions`: `V | W`, no members, 2; `A | Bb`, one Boolean
 member each, 4. `MethodUnionNullabilitySpec.openTraits`: `pick(c: Boolean): V | W` 2^2 = 4,
 `pick(x: A | B): Boolean` 2^4 = 16.

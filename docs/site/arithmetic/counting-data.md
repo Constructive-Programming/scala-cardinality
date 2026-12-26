@@ -103,6 +103,11 @@ Intersection cardinality is not generally $\min(a, b)$ either; that shortcut nee
 proven subtype relationship, and neither overlap nor subtyping can be inferred from the
 two cardinalities alone.
 
+The stored-value side takes the overlap of sealed families from their cases: `P | Q` is the sum of
+the distinct cases of `P` and `Q`, a case both hold counted once. Where the two may name a shared
+case at other type arguments (`L[Boolean] | R[Unit]`), or two standard-library types may share
+values (`Option[Boolean] | Option[Unit]` share `None`), the plain sum is shown as an upper bound.
+
 One convention departs from that formula: a union of two open traits (or abstract classes) is
 counted as the plain sum, each value under one alternative, although a new class may implement
 both (owner ruling 2026-12-22).
@@ -612,7 +617,8 @@ The current API and representation have important limits:
   no tier is above, and the row is `?`, no upper bound. A result that equals either marker is not by itself a mathematical result, and the
   $\varepsilon_0$ tier is countable, not uncountable.
 - The traversal adds the alternatives of a union that lie below no other one, by the compiler's
-  subtyping (`S | A.type` is `S` for a case `A` of `S`), so it cannot see any other overlap. An intersection is not a minimum: it is its narrowest part, by the
+  subtyping (`S | A.type` is `S` for a case `A` of `S`), and counts a case that two sealed families
+  of it share once (§2). An intersection is not a minimum: it is its narrowest part, by the
   compiler's subtyping, or the closed world's meet of its parts (`World.meet`). That meet is the
   sum of the program's classes below every part, none where two parts share no instance, or, where
   every part is an open template (a trait or abstract class, not sealed), any tuple of the members
@@ -681,7 +687,7 @@ it separates implemented rules from executable **targets**:
 | Coiteration blocked by a strict self argument (`x: X`) or a mention nested past the recognized forms (tuples, `Set[X]`, function domains, `Either`) | Totals keep the least-fixed-point value; rows on a blocked cycle a by-name or function field closes are `?` (`lazy cycle not completed`), never the under-count |
 | Unions of open templates | Asserted as the plain sum, by convention (`OpenTemplatesSpec`) |
 | A union alternative below another | Asserted: adds nothing (`OpenTemplatesSpec`) |
-| Other union overlap (two sealed families that share a case) | Pending: needs overlap information |
+| A union of sealed families that share a case | Asserted: the case counts once (`DiamondFamiliesSpec`); at other type arguments, or between standard-library types, the sum is an upper bound |
 | Intersections: narrowest part, the classes below every part, the tuple of open templates' members | Asserted (`StoredValueSoundnessSpec`, `OpenTemplatesSpec`); a meet it cannot decide is `?` with its reason |
 | Functions from countably infinite domains | Asserted at $\omega^{c}$ into a finite codomain over a domain $c\omega + n$, and $\varepsilon_0$ into an infinite one (§3, §4) |
 | Containers, rank-N and higher-kinded types, counts under extra laws | Targets with nothing behind them yet |

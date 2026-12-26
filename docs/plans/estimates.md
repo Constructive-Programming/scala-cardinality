@@ -95,6 +95,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a sealed family with named and local or anonymous subclasses (both sides) | its named cases | lower bound |
 | a sealed family, or an open template under one, that no named class extends (both sides) | any tuple of its members, as a template that is not sealed | guess |
 | a union whose alternatives no runtime class tells apart (`Rejection[E] \| T`, method side) | the sum of its alternatives | guess |
+| a union of sealed families that share a case at other type arguments, or of standard-library types that may share values (`Option[A] \| Option[B]`, stored side) | the sum of its alternatives | upper bound |
 | a match type no reduction reads (`Fst[F[A]]`), its scrutinee a type with a key | one opaque value of its cases over its scrutinee | guess |
 | an intersection of an abstract type and a class (`C[G] & Functor[G]`, method side) | a value of each part, side by side | guess |
 | a class nested in a class or a body whose members may read what is around it (method side) | the class by itself, as one in an object | guess |
