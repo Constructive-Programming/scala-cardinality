@@ -15,7 +15,6 @@ for name in ("jmh.json",):
 lines = ["# Measured benchmark results", "",
          "Times are microseconds/op; allocation is bytes/op. ± is JMH's reported",
          "99.9% confidence interval half-width, not standard deviation.", "",
-         "Current Size was measured before it had the ωⁿ tier: a coarse baseline, not exact polynomials.", "",
          "| Run | Operation | Backend | n | µs/op | ± | B/op |",
          "| --- | --- | --- | ---: | ---: | ---: | ---: |"]
 for item in records:
