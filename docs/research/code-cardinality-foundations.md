@@ -2572,6 +2572,9 @@ parent`) where the parameter or a slot is bounded, variant or a type constructor
 would fix a type parameter to a declared type (`Same[A, Boolean]`) or relate two applications of one
 (`Same[Option[A], Option[B]]`), which the solver does not read; and where a slot is pinned
 (`extends G[Int]`). The stored side keeps its reading. A proof a supplied sum holds is read once the
-sum is split, a sum a callable returns included; one a callable returns by itself is still refused.
+sum is split, a sum a callable returns included; one a callable returns by itself is still refused. A
+callable whose call gave the proof is that call from then on, where it takes nothing (`Unit =>
+Flag[A, B]`): read again, closed by the proof, it would be counted beside the call; one that takes
+something is refused if the proof leaves it closed.
 
 *Evidence.* `EqualSlotsSpec`. Corpus: eo's `PLens` rows (docs/plans/estimates.md).

@@ -34,6 +34,8 @@ final private[inhabitation] class GoalSolver(
   private val reservedAtoms = mutable.Set.empty[String]
   // A neutral's place in a path: its structure, numbered once per solver run.
   private val neutrals = mutable.Map.empty[NeutralSaturation.Neutral, Int]
+  // The path of the value each spent marker calls.
+  private val callers = mutable.Map.empty[List[String], List[String]]
   // The source name of each binding the measurement named, by id.
   private val labels = mutable.Map.empty[String, String]
   // An instance's place in a path: its shape, numbered once per solver run.
@@ -180,7 +182,22 @@ final private[inhabitation] class GoalSolver(
     // An available proof stays in the environment, so a value a later split or binder brings is
     // read under it too.
     val viewed = (value: Value) => withViews(value, evidence, rewrite)
-    new Reads(instantiated(flat.flatMap(viewed).distinct, viewed), evidence)
+    val read = uncounted(flat, evidence).flatMap(viewed)
+    new Reads(instantiated(read.distinct, viewed), evidence)
+  }
+
+  // An environment without the callables whose calls say all of them. A proof met after a callable
+  // was called may leave it closed: read again, by its values, it would be counted beside the calls
+  // already split. One that takes nothing is its one call; any other is refused.
+  private def uncounted(env: List[Value], evidence: EvidenceAnalysis.Context): List[Value] = {
+    val called = env.collect { case Value(path, _, Reading.Spent) => callers.get(path) }.flatten
+    env.filterNot {
+      case Value(path, shape: (Function | Poly), reading) if reading != Reading.Spent =>
+        val again = called.contains(path) && ClosedSpaces.closed(rewriting(evidence)(shape))
+        if (again && !isOneCall(shape)) throw new Inhabitation.Unsupported(ProvedAfterCall)
+        again
+      case _ => false
+    }
   }
 
   // The structural types a lower bound lets a type be built as: one more way per bound.
@@ -340,7 +357,12 @@ final private[inhabitation] class GoalSolver(
     if (fresh.nonEmpty) {
       val added = fresh.flatMap { (neutral, output) =>
         val _ = tick()
-        List(Value(neutralPath(neutral), output), Value(spentPath(neutral), output, Reading.Spent))
+        val spent = spentPath(neutral)
+        neutral match {
+          case NeutralSaturation.Neutral.Call(callee, _) => callers(spent) = callee.value
+          case _                                         => ()
+        }
+        List(Value(neutralPath(neutral), output), Value(spent, output, Reading.Spent))
       }
       List(Rule(List(goal(recorded.env ++ added, recorded.target))))
     } else ordinaryRules(recorded, plan.refused)
@@ -691,6 +713,15 @@ private[inhabitation] object GoalSolver {
 
   val StateCut =
     "a lower bound, the constructions through goals past the state budget left out"
+
+  val ProvedAfterCall =
+    "unsupported evidence constraint: a proof a call gives, beside a callable already called"
+
+  // Whether a callable takes nothing and gives one value to split.
+  private def isOneCall(shape: Shape): Boolean = cond(shape) {
+    case Function(parameters, result) =>
+      parameters.forall(_ == Product(Nil)) && NeutralSaturation.eliminable(result)
+  }
 
   val HiddenCut =
     "a lower bound, at most one implementation where a cut goal may hide an absurd context"

@@ -16,6 +16,7 @@ class EqualSlotsSpec extends Specification {
     is built only where they are one type                          $built
     is told by the types written, where they are closed            $closed
     gives a lens over its own source ω compositions                $lens
+    is met once in what a callable gives                           $called
     beside a pinned, a variant or a bounded slot is not read       $refused
   A package's witness is chosen once among the types proved equal  $witness
   """
@@ -33,6 +34,7 @@ class EqualSlotsSpec extends Specification {
     |final case class Var1[X](x: X) extends Var[X, X]
     |sealed trait Lim[A <: Option[Any], B <: Option[Any]]
     |final case class Lim1[X <: Option[Any]](x: X) extends Lim[X, X]
+    |enum Flag[A, B] { case Set[X](b: Boolean) extends Flag[X, X] }
     |enum Color { case Red, Blue }
     |enum Shade { case Dark, Light }
     |object U {
@@ -55,6 +57,8 @@ class EqualSlotsSpec extends Specification {
     |  def apart(e: Same[Color, Shade], b: Color): Shade = ???
     |  def make: Same[Color, Color] = ???
     |  def no: Same[Color, Shade] = ???
+    |  def called[A, B](e: Unit => Flag[A, B]): Boolean = ???
+    |  def beside[A, B](e: Unit => Flag[A, B], o: Unit => Option[A], a: A): B = ???
     |  def fixed[A](e: Same[A, Boolean], a: A): Boolean = ???
     |  def boxed[A, B](e: Same[Option[A], Option[B]], a: Option[A]): Option[B] = ???
     |  def variant[A, B](e: Var[A, B]): B = ???
@@ -97,6 +101,11 @@ class EqualSlotsSpec extends Specification {
   // again: ω reads and writes, beside 1 of `Whole` and 1 of `Split` each. `compose` is a read and a
   // write for each of the nine pairs: 1 for the four without a `Simple`, ω^2 for the other five.
   def lens = counts("Lens.read", "Lens.replace", "Lens.compose") === List("ω", "ω", "ωⁿ")
+
+  // `e(())` is split into its two flags. `e` itself, a function into two values once its proof is
+  // there, is that one call: 2^2, not 2^(2 × 2). `beside` is `a` or what `o(())` holds, 1 × 2, for
+  // each flag.
+  def called = counts("U.called", "U.beside") === List("4", "4")
 
   // A proof that fixes A to a declared type, or one between two applications, is no value the solver
   // reads; in a covariant slot X is only below A; and a bound says more of A than the equality.
