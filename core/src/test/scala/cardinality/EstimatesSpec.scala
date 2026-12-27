@@ -22,6 +22,7 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     a member that may call the measured one is a capability       $reentry
     a constructor position takes the same fallback                $constructorReentry
     a constructor's mixed sum is the product of its alternatives  $mixedSum
+    a constructor parameter that is no public field is read as one $shownFields
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
     lawless applications that nest without end are left out       $nested
@@ -50,6 +51,41 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     an estimate of no implementation accepts one                  $zero
     with estimates off, every refusal stands                      $off
   """
+
+  // `Is` holds an `a` its member alone reads: read as a public field, an upper bound.
+  // - Built and never supplied, a bound of one is the count: `new Is(a)` (`one`, `Alias`), and a bound
+  //   of none is too, with no `a` to build it from (`none`).
+  // - `two`: at most x and y, 2. `pair`: nothing or one, at most 2.
+  // - Supplied, its `a` is not the body's to read, so a bound of one says no more: `out` has no
+  //   implementation, `same` has one, and in `inner`, `Is(is => ???)`, the function built is given one.
+  // - `both` builds two classes that hide a parameter: `Two` from an `Is`, at most one.
+  def shownFields = {
+    val rows = counts("""package e
+      |final class Is[A](private val a: A) { def is(f: A => Boolean): Boolean = f(a) }
+      |final class Two[A](private val i: Is[A]) { def is(f: A => Boolean): Boolean = i.is(f) }
+      |object H {
+      |  type Alias[A] = Is[A]
+      |  def one[A](a: A): Is[A] = new Is(a)
+      |  def alias[A](a: A): Alias[A] = new Is(a)
+      |  def none[A]: Is[A] = ???
+      |  def two[A](x: A, y: A): Is[A] = new Is(x)
+      |  def pair[A](a: A): Option[Is[A]] = None
+      |  def out[A](x: Is[A]): A = ???
+      |  def same[A](x: Is[A]): Is[A] = x
+      |  def inner[A]: Is[Is[A] => A] = ???
+      |  def both[A](a: A): Two[A] = new Two(new Is(a))
+      |}
+      |""".stripMargin)
+    def shown(name: String) =
+      s"an upper bound, the parameters that are no public field read as public: e.$name"
+    table(rows)(
+      Count.Finite(1) -> "e.H.one e.H.alias",
+      Count.Finite(0) -> "e.H.none",
+      estimate(Count.Finite(2), shown("Is")) -> "e.H.two e.H.pair",
+      estimate(Count.Finite(1), shown("Is")) -> "e.H.out e.H.same e.H.inner",
+      Count.Estimate(Count.Finite(1), List(shown("Two"), shown("Is"))) -> "e.H.both"
+    )
+  }
 
   // `ifA` takes and gives an F, so without laws its applications nest without end. Shown is what is
   // certain without them, at most the exact count, which is infinite in each but `sure`.

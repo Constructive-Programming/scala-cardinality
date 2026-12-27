@@ -34,9 +34,13 @@ private[compiled] object Fallbacks {
       s"a lower bound, the record member that may be the measured one left out: $member"
     )
 
-  /** A record read through its public fields and members alone: a lower bound. */
-  def noField(name: String): Boolean =
-    Estimates.refuses(s"a lower bound, the parameters that are no public field left out: $name")
+  /** A record whose constructor parameters that are no public field are read as public ones: an
+    * upper bound, since every member computes from them.
+    */
+  def noField(name: String): Boolean = Estimates.refuses(Shown + name)
+
+  /** The reason `noField` logs, before the class's name. */
+  val Shown = "an upper bound, the parameters that are no public field read as public: "
 
   /** A standard-library class the standard model does not hold, as one opaque value of its name
     * over its arguments' keys (none where one is not read): no constructor and no eliminator, so

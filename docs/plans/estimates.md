@@ -42,6 +42,11 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   is provided elsewhere and unknown, and may supply an implementation: the row is `~1`, one
   implementation accepted (ruling 2026-12-03), as a developer reasoning about such code does, with
   the reason `a guess, one implementation accepted: …` after the others.
+- One is the count too where the only reason is that the result's class has parameters that are no
+  public field, read as public ones (`Readings.building`): at most one value is told apart, and the
+  site may call the constructor, which builds one. It holds for a class the method builds and is not
+  given: `def out[A](x: Is[A]): A` over `class Is[A](private val a: A)`, whose member takes an
+  `A => Boolean`, has no implementation, and its bound is one (`EstimatesSpec.shownFields`).
 - A site with a reading each way asks `Estimates.ranged(upper, up, lower, down)`: an upper bound
   and a lower bound of the same refusal. A row is read up first, every such site taking its upper
   reading. Where the reasons logged are all upper bounds, that reading is the row's upper bound;
@@ -84,7 +89,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a constructor's position of a recursive type over a type parameter, which the size algebra has no size for | the same, as a method's input is read | likewise |
 | a class past 1000 others in one class's reading (`Expansions`) | one value | likewise |
 | a capability record with a member hidden at the use site that other code shows (one nothing shows is one value, exact: register D48) | the member read as observable | guess |
-| a capability record with a parameter that is no public field | the public fields and members alone | lower bound |
+| a capability record with a parameter that is no public field | the parameter read as a public field, from which every member computes | upper bound |
 | a capability record with no builder the site may call | the observed fields' space (rule B's ceiling), else one value | upper bound / guess |
 | a record its factories build whose observed fields name a type parameter (no closed space) | the record read as its fields, as a public constructor builds them (rule B's ceiling) | upper bound |
 | a constructor's estimated positions beside an exact infinite space | their sizes multiplied into it in the size algebra, where its coefficients are literals | as its positions |
@@ -557,3 +562,8 @@ The third round changed no exact count either:
   (`Systems.fixpoints`): many rows reach the same one. 98 method rows and 65 definitions leave
   `?`; no count without a mark changed. Seven estimates rose, each a predicate or a constructor over
   a `TypeMemberSymbol`, whose name was left out before and is a string.
+
+The parameters that are no public field were labelled as left out, a lower bound, where the reading
+takes them as public fields: an upper bound (corrected 2026-12-27). 147 rows of cats and eo whose
+method wraps a value in such a class (`catsSyntaxFoldOps(fa: F[A]): FoldableOps[F, A]`) are exactly 1
+(were `~1`); no other count moves.
