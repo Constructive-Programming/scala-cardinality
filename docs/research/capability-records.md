@@ -80,7 +80,9 @@ coincide:
   parameters, each a public `val` or exposed by a public member that is its η-alias (`def get(s:
   S): A = read(s)`, checked to observe the parameter at its own type): an instance is its
   arguments, every member a fixed function of them, and the aliases observe each argument
-  injectively.
+  injectively. An alias exposes a parameter of an open class the same way where no class of the
+  program overrides it, since every instance then answers with that parameter. A value class a
+  method builds is its field by convention, with no alias asked for (register D54);
 - A `final abstract` class has no value: the empty sum.
 
 **C5 — the enclosing receiver.** On the measured declaration's own template (and on enclosing

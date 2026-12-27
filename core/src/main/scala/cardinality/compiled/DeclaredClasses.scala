@@ -34,7 +34,7 @@ final private[compiled] class DeclaredClasses(
       (c, arguments, env) => Shapes.tree(c).flatMap(byKind(_, arguments, env))
     )
 
-  private lazy val observers = new Observers(of, factories.observed(_, _))
+  private lazy val observers = new Observers(of, factories.observed(_, _), world.overriding(_, _))
 
   /** What a class holds with its type parameters bound to `arguments`, read in `env`; `own` where
     * it is named as the instance around the site has it (`PathTypes.own`).
@@ -195,19 +195,23 @@ final private[compiled] class DeclaredClasses(
     } yield shape
   }
 
-  // Whether a constructor parameter is no public field, nor in a fixed class one the site
-  // observes as itself, nor one nothing there reads of a closed space, where no estimate reads the
+  // Whether a constructor parameter is no public field, nor one the site observes as itself, nor one nothing there reads of a closed space, where no estimate reads the
   // public part alone (`Fallbacks`).
   private def hidden(template: ClassDef, site: TermSymbol, read: Env): Boolean = {
     val c = template.symbol
     val fieldNames = shown(template, site)
     val quiet = unread(template, site, read)
     !Shapes.parameters(template.rhs.constr).forall { p =>
-      fieldNames(p.name) || world
-        .closedClass(c) && observers.exposed(template, p.symbol, site, read) ||
+      fieldNames(p.name) || observers.exposed(template, p.symbol, site, read) ||
       quiet.contains(p.name.toString)
     } && Fallbacks.noField(c.displayFullName)
   }
+
+  /** Whether a class is a value class whose field something at the site reads: it is its field
+    * (v1.md §2, register D54).
+    */
+  def wrapper(c: ClassSymbol, site: Symbol): Boolean =
+    c.isSubClass(defn.AnyValClass) && c.tree.exists(factories.observed(_, site).nonEmpty)
 
   // The constructor parameters of a class that are fields the site may read.
   private def shown(template: ClassDef, site: TermSymbol): Set[TermName] =

@@ -40,6 +40,12 @@ Further idealizations stand beside it (v1.md §2):
   `Callable[V]` `() => V`, on both sides: their other members agree with it, library overrides
   included (owner ruling 2026-12-26, register D47). No order law is asked of the function. It holds
   for the traits listed (`StdlibModel.Observed`), not for every library trait.
+- **A value class is its field.** A value class (`extends AnyVal`) a method builds counts as its one
+  field, `private` or not, once something at the site reads that field (owner ruling 2026-12-27,
+  register D54). It is not checked that the members tell all the field's values apart:
+  `class Half(private val n: Int) extends AnyVal { def even = n % 2 == 0 }` is 2^32. A field nothing
+  reads stays one value, and a value class the method is given stays an estimate: its body may not
+  read the field.
 - **Builtin names are never shadowed by what is not supplied.** An unsupplied wildcard, parent,
   self type or any unresolved reference rebinds no root-import name (`Int`, `Option`, `Any`, …). An
   explicit, resolved declaration or import still shadows it. A JDK or standard-library wildcard

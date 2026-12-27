@@ -6,18 +6,20 @@ import tastyquery.Symbols.*
 import tastyquery.Trees.*
 import tastyquery.Types.*
 
-/** How the site observes a final class's constructor parameters (rule B, v1.md §2), for the
-  * capability record `Shapes` reads: a parameter it observes as itself is a field of the record.
+/** How the site observes a class's constructor parameters (rule B, v1.md §2), for the capability
+  * record `Shapes` reads: a parameter it observes as itself is a field of the record.
   */
 final private[compiled] class Observers(
     of: Shapes.Reading,
     // The constructor parameters the site observes on a value it is given (`Factories`).
-    read: (ClassDef, TermSymbol) => List[ValDef]
+    read: (ClassDef, TermSymbol) => List[ValDef],
+    // How a class of the program may override a member in the instances of one it extends.
+    overriding: (ClassSymbol, TermSymbol) => ClosedProgram.Overriding
 )(using Context) {
   import Shapes.Env
 
-  /** Whether the site observes a final class's constructor parameter as itself (rule B: only the
-    * fields the site observes count).
+  /** Whether the site observes a class's constructor parameter as itself (rule B: only the fields
+    * the site observes count).
     */
   def exposed(template: ClassDef, parameter: Symbol, site: TermSymbol, env: Env): Boolean =
     new Exposure(template, parameter, site, env).observed(template, parameter)
@@ -32,7 +34,8 @@ final private[compiled] class Observers(
     // call of `shape` whose body is the field (an alias) or applies it to the member's own
     // parameters (an η-alias), or the argument a parent's primary constructor takes verbatim and
     // observes in turn. `shape` is the template's parameter's, so a wider observer is none. An
-    // observer a class between `c` and `level` declares again is overridden there.
+    // observer a class between `c` and `level`, or one that extends `c`, declares again is overridden
+    // there.
     def observed(level: ClassDef, parameter: Symbol): Boolean =
       World.field(level.symbol, parameter.name).exists { field =>
         selected(level, field, parameter) || aliased(level, field) ||
@@ -40,7 +43,8 @@ final private[compiled] class Observers(
       }
 
     private def unoverridden(level: ClassDef, member: TermSymbol) =
-      c.linearization.takeWhile(_ != level.symbol).forall(member.overridingSymbol(_).isEmpty)
+      c.linearization.takeWhile(_ != level.symbol).forall(member.overridingSymbol(_).isEmpty) &&
+        overriding(c, member) == ClosedProgram.Overriding.No
 
     private def typed(member: TermSymbol) = shape.exists(seen(member, c, env).contains)
 

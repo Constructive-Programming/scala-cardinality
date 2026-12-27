@@ -217,38 +217,41 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
       _ <- inlines.narrowed(tree.symbol).filterNot(declaredBound).map(Unread.Refused(_)).toLeft(())
       plain <- environment(at, ranged = false)
       // A type bound a clause around adds is read, each way, only where the result is not one value.
-      count <- building(declared)(terminal(declared, plain)) { one =>
+      count <- building(declared, tree.symbol)(terminal(declared, plain)) { one =>
         if (one) Right(Count.Finite(1))
         else
           // A sum receiver not read is refused: its cases multiply a goal's choices
           // (omega-polynomials.md), so no bound on the rest stands for the whole.
           environment(at).flatMap(env =>
-            building(declared)(shapes.of(declared, env))(solved(env, _, around))
+            building(declared, tree.symbol)(shapes.of(declared, env))(solved(env, _, around))
           )
       }
     } yield count
   }
 
   // `count` over a `goal`, whose estimates mark the row. A goal that is a class with parameters that
-  // are no public field, read as public ones, is counted from above (`Fallbacks.Shown`): where that
-  // gives one implementation it is the count, since the class's constructor, which the site may
-  // call, builds it. That holds only of a class the method builds: one it is also given, whose
-  // parameters it cannot read, logs the estimate where the input is read.
-  private def building[A](declared: Type)(goal: => Either[Unread, A])(
+  // are no public field, read as public ones, is counted from above (`Fallbacks.Shown`). That is the
+  // count where it gives one implementation, since the class's constructor, which the site may call,
+  // builds it, and where the class is a value class, which is its field (`wrapper`). Either holds
+  // only of a class the method builds: one it is also given, whose parameters it cannot read, logs
+  // the estimate where the input is read.
+  private def building[A](declared: Type, site: Symbol)(goal: => Either[Unread, A])(
       count: A => Either[Unread, Count]
   ): Either[Unread, Count] = {
     val (read, logged) = Estimates.recording(goal)
     val counted = read.flatMap(count)
-    if (!counted.contains(Count.Finite(1)) || !built(declared, logged.map(_._1)))
-      Estimates.replay(logged)
+    val settled = concealing(declared, logged.map(_._1)).exists(c =>
+      counted.contains(Count.Finite(1)) || shapes.classes.wrapper(c, site)
+    )
+    if (!settled) Estimates.replay(logged)
     counted
   }
 
-  // Whether `logged` is only that a result's class, which its type arguments do not name, has
+  // The class of a result, which its type arguments do not name, where `logged` is only that it has
   // parameters that are no public field.
-  private def built(declared: Type, logged: List[String]): Boolean =
-    logged.sizeIs == 1 && World.classNamed(declared).exists { c =>
-      logged.contains(Fallbacks.Shown + c.displayFullName) &&
+  private def concealing(declared: Type, logged: List[String]): Option[ClassSymbol] =
+    World.classNamed(declared).filter { c =>
+      logged == List(Fallbacks.Shown + c.displayFullName) &&
       cond(declared.dealias) {
         case World.Named(_, arguments) =>
           !arguments.exists(World.mentions(_, Set(c)))

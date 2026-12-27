@@ -47,6 +47,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   site may call the constructor, which builds one. It holds for a class the method builds and is not
   given: `def out[A](x: Is[A]): A` over `class Is[A](private val a: A)`, whose member takes an
   `A => Boolean`, has no implementation, and its bound is one (`EstimatesSpec.shownFields`).
+  The bound is the count at any size where that class is a value class whose field something reads:
+  it is its field (register D54; `EstimatesSpec.wrappers`).
 - A site with a reading each way asks `Estimates.ranged(upper, up, lower, down)`: an upper bound
   and a lower bound of the same refusal. A row is read up first, every such site taking its upper
   reading. Where the reasons logged are all upper bounds, that reading is the row's upper bound;
@@ -567,3 +569,7 @@ The parameters that are no public field were labelled as left out, a lower bound
 takes them as public fields: an upper bound (corrected 2026-12-27). 147 rows of cats and eo whose
 method wraps a value in such a class (`catsSyntaxFoldOps(fa: F[A]): FoldableOps[F, A]`) are exactly 1
 (were `~1`); no other count moves.
+
+A value class a method builds is its field (register D54, 2026-12-27), and a class others extend shows a
+parameter through a forwarding member none of them overrides. Nine estimates become counts of the same
+size: seven `catsSyntax*` conversions of cats and `SplitCombineLens.andThen` in both versions of eo, 32.

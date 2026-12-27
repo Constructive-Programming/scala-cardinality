@@ -2704,3 +2704,24 @@ they extend.
 of a tier to an exponent too wide to write is one unit too: `BitSet => String` is `ωⁿ`, where its count
 was refused. Corpus: 351 estimates and 2 rows without a number become
 counts, 182 estimates change, none to a lower tier, and no count changes.
+
+## D54. A value class a method builds is its field
+
+**Decision** (method side; owner ruling 2026-12-27). A class that extends `AnyVal`, built by a method that
+is not given one, counts as its one field where something at the site reads that field, a private field
+included. The count is unmarked.
+
+**Derivation.** None: it is a convention. A value class is a name for the value it wraps. Its members
+decide what is observed, and this does not ask whether they tell every two values of the field apart:
+`class Half(private val n: Int) extends AnyVal { def even = n % 2 == 0 }` shows 2 values and counts 2^32.
+
+**Boundary.** A field nothing at the site reads is one value, as in any class (owner ruling 2026-12-21);
+one of no closed space keeps its estimate. A value class the method is given, or one its result only
+holds (`Option[Bit]`), keeps the estimate too: the body may not read a private field. A class that is no
+value class needs a member that is its field's alias (capability-records.md, C4), which now serves a class
+others extend where none of them overrides that member.
+
+*Evidence.* `EstimatesSpec.wrappers`, `EstimatesSpec.forwarded`.
+Corpus: nine estimates become counts of the same size. The seven of cats are value classes with a member
+that gives the whole field back. The two of eo are `SplitCombineLens.andThen`, 32: a source has two ways to
+an `A` and each `A` two to a `C`, so `read` is 4, `split` 2 · 4 and `combine` 1.

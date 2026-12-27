@@ -23,6 +23,8 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     a constructor position takes the same fallback                $constructorReentry
     a constructor's mixed sum is the product of its alternatives  $mixedSum
     a constructor parameter that is no public field is read as one $shownFields
+    a value class the method builds is its field                  $wrappers
+    a field a forwarding member shows is exact below subclasses   $forwarded
     a transparent inline result is its declared type              $transparent
     a construction the solver does not vouch for is left out      $unvouched
     lawless applications that nest without end are left out       $nested
@@ -85,6 +87,59 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       estimate(Count.Finite(1), shown("Is")) -> "e.H.out e.H.same e.H.inner",
       Count.Estimate(Count.Finite(1), List(shown("Two"), shown("Is"))) -> "e.H.both"
     )
+  }
+
+  // A value class is its field (register D54): `Bit` a Boolean, 2; `Seen` the option of an `a`, 2;
+  // `Half` an Int, 2^32, though its member tells two values apart.
+  // - Supplied, its field is not the body's to read: `out` keeps the estimate, and so does a class
+  //   that is no value class (`Plain`).
+  // - `Mute`'s list, which nothing reads, keeps it too: its values are all alike.
+  def wrappers = {
+    val rows = counts("""package e
+      |final class Bit(private val b: Boolean) extends AnyVal { def n: Int = if (b) 1 else 0 }
+      |final class Seen[A](private val o: Option[A]) extends AnyVal { def is: Boolean = o.isEmpty }
+      |final class Half(private val n: Int) extends AnyVal { def even: Boolean = n % 2 == 0 }
+      |final class Mute[A](private val as: List[A]) extends AnyVal
+      |final class Plain(private val b: Boolean) { def n: Int = if (b) 1 else 0 }
+      |object H {
+      |  def bit: Bit = new Bit(true)
+      |  def seen[A](a: A): Seen[A] = new Seen(Some(a))
+      |  def half: Half = new Half(1)
+      |  def mute[A](a: A): Mute[A] = new Mute(List(a))
+      |  def plain: Plain = new Plain(true)
+      |  def out(b: Bit): Boolean = true
+      |}
+      |""".stripMargin)
+    def shown(name: String) =
+      s"an upper bound, the parameters that are no public field read as public: e.$name"
+    table(rows)(
+      Count.Finite(2) -> "e.H.bit e.H.seen",
+      Count.Finite(BigInt(2).pow(32)) -> "e.H.half",
+      estimate(Count.Finite(2), shown("Plain")) -> "e.H.plain",
+      estimate(Count.Finite(4), shown("Bit")) -> "e.H.out"
+    ).and(rows("e.H.mute") must beLike {
+      case Count.Estimate(_, List(why)) =>
+        why === shown("Mute")
+    })
+  }
+
+  // `get` is `Lens`'s private function whole, and `Sub`, which extends it, leaves it alone: a lens
+  // is a Boolean => Boolean, 4, given (`out`: 2^4) or built. `Sub2` overrides the `get` of `Over`,
+  // which then shows nothing of the parameter.
+  def forwarded = {
+    val rows = counts("""package e
+      |class Lens(read: Boolean => Boolean) { def get(s: Boolean): Boolean = read(s) }
+      |final class Sub(r: Boolean => Boolean) extends Lens(r)
+      |class Over(read: Boolean => Boolean) { def get(s: Boolean): Boolean = read(s) }
+      |final class Sub2(r: Boolean => Boolean) extends Over(r) { override def get(s: Boolean): Boolean = s }
+      |object H {
+      |  def made: Lens = new Lens(b => b)
+      |  def out(l: Lens): Boolean = l.get(true)
+      |  def over: Over = new Over(b => b)
+      |}
+      |""".stripMargin)
+    table(rows)(Count.Finite(4) -> "e.H.made", Count.Finite(16) -> "e.H.out")
+      .and(rows("e.H.over") must not(beLike { case Count.Finite(_) => ok }))
   }
 
   // `ifA` takes and gives an F, so without laws its applications nest without end. Shown is what is
