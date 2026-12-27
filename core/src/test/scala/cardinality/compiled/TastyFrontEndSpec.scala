@@ -388,7 +388,7 @@ class TastyFrontEndSpec extends Specification with cardinality.Tables {
       |type Shape = { def area: Int }
       |type Dep = (x: Boolean) => x.type
       |type Wild = List[?]
-      |type Path = java.nio.file.Path
+      |type Pattern = java.util.regex.Pattern
       |val made: Pt = Pt(true, true)
       |""".stripMargin
 
@@ -790,7 +790,7 @@ class TastyFrontEndSpec extends Specification with cardinality.Tables {
       "Shape" -> "a refinement of no written type",
       "Dep" -> "a function type refined by its apply",
       "Wild" -> "a wildcard type argument",
-      "Path" -> "a class the algebra does not model"
+      "Pattern" -> "a class the algebra does not model"
     )
     val prefix = s"refusal:${TastyFrontEnd.Uncovered}: "
     expected.map((name, _) =>

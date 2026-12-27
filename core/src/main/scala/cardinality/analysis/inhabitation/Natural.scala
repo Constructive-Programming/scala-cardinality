@@ -83,9 +83,12 @@ object Natural {
     def pow(base: Natural, exponent: Natural): Option[Natural] = Some(base ^ exponent)
     def literal(a: Natural): Option[BigInt] = condOpt(a) { case Lit(value) => value }
 
-    // A symbolic exponent is wider than any literal, so its powers are past the budget.
+    // A symbolic exponent is wider than any literal: one unit of a tier stays one, `ω^k` of the
+    // `ωⁿ` tier, and the powers of any other base are past the budget.
     def bounded(base: Tiered[Natural], exponent: Natural): Tiered[Natural] =
-      throw new Exceeded(Breach.Literal)
+      if (base.coordinates.reduce(_ + _) == One)
+        Tiers.of(Tiers.times(base.coordinates, base.coordinates), Tiers.Unbounded)
+      else throw new Exceeded(Breach.Literal)
 
     def render(a: Natural): String = Natural.render(a)
     def term(a: Natural, tier: String): String = s"(${Natural.render(a)})·$tier"

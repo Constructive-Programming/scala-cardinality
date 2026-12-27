@@ -1960,7 +1960,7 @@ output. (2) Reading a single-pass `Iterator`, `IterableOnce`, `java.util.Iterato
 yields: `Σₙ Eⁿ`, bytes for the last two (a buffer's position and capacity are more state of one
 countable value). An infinite iterator changes no count, by D16's continuity argument for `Seq`.
 Both readings hold on both sides: the stored-value algebra takes each name's modelled type from
-`StdlibModel.counted` (owner ruling 2026-12-21), so a field `it: Iterator[Boolean]` is ω.
+`Algebra.read` (owner ruling 2026-12-21), so a field `it: Iterator[Boolean]` is ω.
 
 **Evidence.** **Executable**: `StdlibModelSpec.singlePass` (`List[A] => Iterator[A]` ω, an
 `Iterator[Nothing]` 1, `ByteBuffer => Boolean` ω), `.keyed` (`Set[1 | 2]` 4, `(1 | 2) =>
@@ -1991,7 +1991,7 @@ imports bind to another declaration (generated from `jimage list` and the jars' 
 binds no other root name — on both sides. A rooted name whose values are a modelled type's counts
 as that type under its own identity (`StdlibModel`'s equivalent entries: the Java and mutable
 collections, the boxes, `Optional`), on both sides: the stored-value algebra reads the same table
-(`StdlibModel.counted`, owner ruling 2026-12-21; `NamespaceSpec.standardSpellings`:
+(`Algebra.read`, owner ruling 2026-12-21; `NamespaceSpec.standardSpellings`:
 `java.util.List[Boolean]` ω, `java.util.Set[Boolean]` 4, `java.util.Map[Boolean, Boolean]` 9,
 `java.lang.Integer` 2^32, `java.util.Optional[Boolean]` 3, an `Iterator[Boolean]` field ω); one the model does not read is its rooted declaration, read
 like any supplied class through the dependency stubs, which render every JDK module's packages a
@@ -2677,3 +2677,30 @@ too high.
 values of a type a proof mentions (`Up[E]`, 16). A constructor's list of mixed elements is now read
 with a sum's closed alternatives too: `List[Either[A, String]]` is ε₀, where it was ω. Corpus: 123 rows
 move, each one an estimate before and after, 122 of them on cats' `Chain`.
+
+## D53. A library class whose values are known is read as them, by one table for both sides
+
+**Decision** (both sides; a consequence of D26, D36 and D37). `StdlibModel` names, beside the classes it
+held, the collections that hold a sequence, a finite map or a finite set; `Try[T]` = `Throwable + T` with
+its two cases; `FiniteDuration`, `Deadline` and `Duration`; the `BitSet`s; and `UUID`, `Symbol`, `Path`,
+`File`, `URI` and the Java arbitrary-precision numbers as transparent values. The stored-value algebra no
+longer keeps a list of its own: it folds the shape the table gives an entry over the sizes of its
+arguments (`Algebra.read`).
+
+**Derivation.** A queue, a lazy list or a sorted map differs from a `List` or a `Map` in representation and
+order alone, which are not observed (D37); a lazy list may be infinite, which changes no count (D16). `Try`
+is a sealed family of two case classes, a sum of their fields, a throwable ω (D26). A finite duration is
+what its public constructor is given (rule B), a `Long` and one of seven units, 7·2^64: two that `equals`
+relates (`1.second`, `1000.millis`) are told apart by `unit`. `Duration` adds two infinities and an
+undefined value. A `BitSet` is a set of the 2^31 integers that are not negative, 2^(2^31). A `UUID` is its
+128 bits. A symbol or a path is told from another by its text, one of ω.
+
+**Boundary.** One opaque value, an estimate, stays for a class whose members say more than one of those
+types: the numeric traits and `PartialOrdering`, `Future`, `Regex`, `Builder`, `TailRec`. A class is not
+read as the nearest one above it: `Range`, `::` and `PriorityQueue` hold fewer values than the sequences
+they extend.
+
+*Evidence.* `LibraryClassesSpec`; `CardinalitySpec` (`LazyList`, `Stream`), unchanged. A power of one unit
+of a tier to an exponent too wide to write is one unit too: `BitSet => String` is `ωⁿ`, where its count
+was refused. Corpus: 351 estimates and 2 rows without a number become
+counts, 182 estimates change, none to a lower tier, and no count changes.
