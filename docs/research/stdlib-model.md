@@ -93,7 +93,8 @@ for a finite key, and ω for an infinite one (countably many finite maps; the em
 reads it as that function, and the solver splits a supplied one and builds a goal of one like any
 closed value; a rigid constructor's argument keeps the `Map` / `Set` key (`F[Set[Int]]` is not
 `F[List[Int]]`). Over an open argument (`Set[A]`) it is refused: the keys are compared by an
-equality no parametric program has. A top type among the keys takes the container's place
+equality no parametric program has. With estimates on it is a range, from the one entry it may hold
+to the list of its entries, and exact where the two agree ([estimates.md](../plans/estimates.md)). A top type among the keys takes the container's place
 ([top-types-unions.md](top-types-unions.md) Rule P): one value in a parameter's `Set[Any]`, whose
 size the type does not fix (2 sets), ω in a result's (2^ω).
 

@@ -296,9 +296,10 @@ object Inhabitation {
       case (Count.Finite(x), Count.Finite(y))   => x > y
       case (Count.Symbolic(_), Count.Finite(_)) => true
       case (Count.Infinite(_), Count.Finite(_)) => true
-      // Tier by tier from ε₀ down, each coefficient a literal, at one `ωⁿ` degree.
+      // Tier by tier from ε₀ down, each coefficient a literal, at one `ωⁿ` degree. Nothing is
+      // certainly above ε₀: an infinite power is one ε₀, whatever multiple of it its base is.
       case (Count.Infinite(x), Count.Infinite(y)) =>
-        x.powerDegree == y.powerDegree && literals(x)
+        !b.tier.contains(Tier.Epsilon) && x.powerDegree == y.powerDegree && literals(x)
           .zip(literals(y))
           .exists((m, n) => Ordering.Implicits.seqOrdering[Seq, BigInt].gt(m, n))
       case _ => false

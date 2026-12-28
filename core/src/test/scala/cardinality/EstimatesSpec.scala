@@ -45,7 +45,7 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     a cut below a context with a model hides no absurdity         $modelledCut
     a context with no model found keeps the cap                   $unmodelledCut
     sequences no length settles count at the lengths read         $sequenceFloor
-    a map over an open key is its lookup, a bounded constructor free $guessed
+    a bounded constructor is free, a variant one invariant $guessed
     a record's constructor member is the receiver's                $sharedOut
     a wildcard of kind F[_] is one shared rigid constructor        $kindWildcard
     a summoned given is a contextual input                        $summoned
@@ -580,22 +580,15 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     )
   }
 
-  // `Map[K, V]` over an open `K` reads as its lookup `K => 1 + V`: `look` is `None` or `m(k)`, 2
-  // (a guess: a map compares keys by an equality no parametric program has, and its support and
-  // iteration are not read). `CC[X] <: Iterable[X]` reads as an unbounded constructor: `s` or `t`,
+  // `CC[X] <: Iterable[X]` reads as an unbounded constructor: `s` or `t`,
   // 2 (a guess: the bound's capabilities are unused, and the bound may rule out instantiations).
   // `F[+_]` reads as invariant: `x` is no `F[B]`, so `y` alone, 1 (exactly 2: `x` upcast too).
   def guessed = counted(counts("""package e
       |object G {
-      |  def look[K, V](m: Map[K, V], k: K): Option[V] = m.get(k)
       |  def pick[CC[X] <: Iterable[X], A](s: CC[A], t: CC[A]): CC[A] = s
       |  def up[F[+_], A, B >: A](x: F[A], y: F[B]): F[B] = x
       |}
       |""".stripMargin))(
-    estimate(
-      Count.Finite(2),
-      "a guess, a map or set over an open key read as its lookup: scala.collection.immutable.Map"
-    ) -> "e.G.look",
     estimate(
       Count.Finite(2),
       "a guess, a bounded higher-kinded parameter read without its bound: CC"

@@ -1979,7 +1979,9 @@ and partial-function arithmetic.
 
 **Boundary.** It is an assumption about the measured code, not checked: a key type with a
 reference `equals` (a plain class, a function) is read as if its equality were its value's. Open
-keys stay refused.
+keys stay refused by the exact reading. With estimates on (2026-12-28) a map or set over an open key
+or value lies between the one entry it may hold, a retract of it, and the list of its entries, and
+the count is exact where the two agree (docs/plans/estimates.md; `EstimateRangeSpec`).
 
 ## D37. No declaration outside the sources rebinds a builtin name
 

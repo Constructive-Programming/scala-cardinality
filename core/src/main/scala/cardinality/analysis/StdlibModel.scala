@@ -457,14 +457,19 @@ private[cardinality] object StdlibModel {
     case _ if args.size != entry.parameters.size =>
       Left(s"type argument arity: ${entry.fqn} takes ${entry.parameters.size}, given ${args.size}")
     case Structural(shape) => Right(shape(args))
-    // Estimate: over an open key, the container is still read as the function it tabulates, a
-    // guess (its lookups use an equality no parametric program has, and its finite support and
-    // iteration are not read; docs/plans/estimates.md).
-    case Tabulated(shape) if !args.forall(ClosedSpaces.closed) =>
+    // Estimate: over an open key or value, a map or set lies between two readings a sequence and a
+    // sum already have: the list of its entries, an upper bound, and the one entry it may hold, a
+    // lower bound that only confirms it (docs/plans/estimates.md).
+    case Tabulated(_) if !args.forall(ClosedSpaces.closed) =>
+      val held = Shape.Product(args)
+      def bound(way: String, reading: String) =
+        s"$way, a map or set over an open type read as $reading: ${entry.fqn}" ->
+          Estimates.Site.Confirmed
       Estimates
-        .fallback(s"a guess, a map or set over an open key read as its lookup: ${entry.fqn}")(
-          shape(args.map(TopTypes.keyed))
-        )
+        .directed(
+          bound(Estimates.Upper, "the list of its entries"),
+          bound(Estimates.Lower, "holding at most one entry")
+        )(Shape.Repeated(held), Shape.Sum(List(unit, held)))
         .toRight(
           s"${entry.fqn} over an open type is not read (its keys are tested for an equality no " +
             "parametric program has)"

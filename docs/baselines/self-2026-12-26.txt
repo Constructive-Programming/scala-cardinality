@@ -75,8 +75,13 @@ parameter through a member nothing overrides. One size moves, by its own new sig
 2026-12-28, a member that may call the measured one is read left out too, and a count it does not change is
 exact (register D31): 41 rows lose their mark and none moves. `Estimates.Entry` has a case more.
 
+2026-12-28, a map or set over an open key or value is at most the list of its entries, where it was
+guessed as its lookup, and a count the one entry it may hold confirms is exact: `Values.withValues`
+and `withBlocked` are ε₀, `Memo.known` 1. The other rows holding one stay
+estimates. `Fixpoint.inhabited` and its `shrink` fall to `~1`: their search passes the state budget.
+
 Generic method / constructor implementation cardinalities
-  2448 signatures: 578 finite · 147 ω · 30 ωⁿ · 1684 ε₀ · 9 unresolved
+  2449 signatures: 562 finite · 144 ω · 29 ωⁿ · 1705 ε₀ · 9 unresolved
   7 unresolved on: not read from compiled classes yet
   1 unresolved on: constructor position readings disagree
   1 unresolved on: no upper bound
@@ -88,15 +93,16 @@ Generic method / constructor implementation cardinalities
   814 estimated on: a class past _ others read as one value
   814 estimated on: a lower bound, a class past _ others read as one value
   759 estimated on: an anonymous contextual parameter read as an ordinary input
-  453 estimated on: a guess, one implementation accepted
-  431 estimated on: a lower bound, the constructions through goals past the state budget left out
+  439 estimated on: a guess, one implementation accepted
+  417 estimated on: a lower bound, the constructions through goals past the state budget left out
   131 estimated on: an upper bound, a parameter passed to a parent read as observed
-  52 estimated on: a guess, a map or set over an open key read as its lookup
+  48 estimated on: an upper bound, a map or set over an open type read as the list of its entries
   38 estimated on: a class in the domain of a function it takes read as one value
   26 estimated on: a standard-library class the standard model does not hold read as one opaque value
-  20 estimated on: a lower bound, the constructions the solver does not vouch for left out
-  12 estimated on: a lower bound, the terms that read a sequence past half the state budget left out
-  8 estimated on: an upper bound, with the members that may call it as free capabilities
+  22 estimated on: a lower bound, the terms that read a sequence past half the state budget left out
+  18 estimated on: a lower bound, the terms that call a value infinitely often past half the state budget left out
+  16 estimated on: a lower bound, the constructions the solver does not vouch for left out
+  7 estimated on: an upper bound, with the members that may call it as free capabilities
   4 estimated on: a lower bound, the record member that may be the measured one left out
   3 estimated on: a guess, a result package's witness chosen among the types its inputs name
   3 estimated on: a member hidden at the use site read as observable
@@ -104,6 +110,7 @@ Generic method / constructor implementation cardinalities
   3 estimated on: a type member read as one opaque value
   3 estimated on: an upper bound, the binders of a case clause around read beside the values they are taken from
   2 estimated on: a lower bound, a coefficient too wide for the size algebra read as one
+  1 estimated on: an upper bound, a case clause around read as reached by every value its pattern matches
 
 ~ε₀  cardinality.Entry.report  report(sources: JList[Path], names: JList[String], compiled: Optional[JMap.Entry[JList[Path], JList[Path]]], out: Path): Int  core/src/main/scala/cardinality/Entry.scala:25  [method]
 2^64  cardinality.analysis.AnalysisWork.<init>  AnalysisWork(private var remaining: Long)  core/src/main/scala/cardinality/analysis/AnalysisWork.scala:4  [constructor]
@@ -176,7 +183,8 @@ Generic method / constructor implementation cardinalities
 ε₀  cardinality.analysis.StdlibModel.outside  outside(entry: Entry, reason: Exclusion): String  core/src/main/scala/cardinality/analysis/StdlibModel.scala:438  [method]
 ε₀  cardinality.analysis.StdlibModel.unmodelled  unmodelled(entry: Entry): String  core/src/main/scala/cardinality/analysis/StdlibModel.scala:441  [method]
 ε₀  cardinality.analysis.StdlibModel.read  read(entry: Entry, args: List[Shape]): Either[String, Shape]  core/src/main/scala/cardinality/analysis/StdlibModel.scala:445  [method]
-ε₀  cardinality.analysis.StdlibModel.rigid  rigid(element: Shape): Boolean  core/src/main/scala/cardinality/analysis/StdlibModel.scala:490  [method]
+~ε₀  cardinality.analysis.StdlibModel.read.<case#1>.bound  bound(way: String, reading: String)  core/src/main/scala/cardinality/analysis/StdlibModel.scala:465  [method]
+ε₀  cardinality.analysis.StdlibModel.rigid  rigid(element: Shape): Boolean  core/src/main/scala/cardinality/analysis/StdlibModel.scala:495  [method]
 ε₀  cardinality.analysis.inhabitation.ArgumentSpaces.Term.<init>  Term(neutral: Neutral, every: List[Shape] = Nil)  core/src/main/scala/cardinality/analysis/inhabitation/ArgumentSpaces.scala:23  [constructor]
 ε₀  cardinality.analysis.inhabitation.ArgumentSpaces.Space.Finite.<init>  Finite(terms: List[Term])  core/src/main/scala/cardinality/analysis/inhabitation/ArgumentSpaces.scala:27  [constructor]
 2ε₀  cardinality.analysis.inhabitation.ArgumentSpaces.Space.isEmpty  isEmpty: Boolean  core/src/main/scala/cardinality/analysis/inhabitation/ArgumentSpaces.scala:30  [method]
@@ -507,24 +515,24 @@ Generic method / constructor implementation cardinalities
 ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.tier  tier: Option[Tier]  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:271  [method]
 ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.atLeast  atLeast(n: BigInt): Boolean  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:283  [method]
 ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.above  above(a: Count, b: Count): Boolean  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:295  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.literals  literals(card: Card): Option[Seq[BigInt]]  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:307  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.Countable  val Countable: Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:313  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.Power  val Power: Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:316  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.Epsilon  val Epsilon: Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:319  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.of  of(card: Card): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:322  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.product  product(exact: List[Card], estimated: List[Size], implementations: Count): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:334  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.sized  sized(card: Card, estimated: List[Size]): Option[Size]  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:363  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.cardOf  cardOf(count: Count): Card  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:372  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.estimated  estimated(space: Size): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:383  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.bounded  bounded(space: Size): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:386  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.ceiling  ceiling(space: Size): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:397  [method]
-2^32  cardinality.analysis.inhabitation.Inhabitation.Budget.States.<init>  States(max: Int)  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:412  [constructor]
-4294967298  cardinality.analysis.inhabitation.Inhabitation.Limit.<init>  Limit(budget: Budget)  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:415  [constructor]
-ω  cardinality.analysis.inhabitation.Inhabitation.Unsupported.<init>  Unsupported(message: String)  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:417  [constructor]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.count  count(bindings: List[Binding], result: Shape, maxStates: Int = 4096, inspect: String => Unit = _ => (), maxDepth: Int = Int.MaxValue, values: Shape => Option[Shape] = _ => None): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:419  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.count.run  run  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:430  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.limited  limited(run: => Count)(past: => Option[Count]): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:441  [method]
-ε₀  cardinality.analysis.inhabitation.Inhabitation.solved  solved(bindings: List[Binding], result: Shape, maxStates: Int, inspect: String => Unit, maxDepth: Int, values: Shape => Option[Shape]): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:449  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.literals  literals(card: Card): Option[Seq[BigInt]]  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:308  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.Countable  val Countable: Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:314  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.Power  val Power: Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:317  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.Epsilon  val Epsilon: Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:320  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.of  of(card: Card): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:323  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.product  product(exact: List[Card], estimated: List[Size], implementations: Count): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:335  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.sized  sized(card: Card, estimated: List[Size]): Option[Size]  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:364  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.cardOf  cardOf(count: Count): Card  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:373  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.estimated  estimated(space: Size): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:384  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.bounded  bounded(space: Size): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:387  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.Count.ceiling  ceiling(space: Size): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:398  [method]
+2^32  cardinality.analysis.inhabitation.Inhabitation.Budget.States.<init>  States(max: Int)  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:413  [constructor]
+4294967298  cardinality.analysis.inhabitation.Inhabitation.Limit.<init>  Limit(budget: Budget)  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:416  [constructor]
+ω  cardinality.analysis.inhabitation.Inhabitation.Unsupported.<init>  Unsupported(message: String)  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:418  [constructor]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.count  count(bindings: List[Binding], result: Shape, maxStates: Int = 4096, inspect: String => Unit = _ => (), maxDepth: Int = Int.MaxValue, values: Shape => Option[Shape] = _ => None): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:420  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.count.run  run  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:431  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.limited  limited(run: => Count)(past: => Option[Count]): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:442  [method]
+ε₀  cardinality.analysis.inhabitation.Inhabitation.solved  solved(bindings: List[Binding], result: Shape, maxStates: Int, inspect: String => Unit, maxDepth: Int, values: Shape => Option[Shape]): Count  core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:450  [method]
 2^32  cardinality.analysis.inhabitation.Natural.MaxLiteralBits  val MaxLiteralBits  core/src/main/scala/cardinality/analysis/inhabitation/Natural.scala:38  [method]
 2^32  cardinality.analysis.inhabitation.Natural.MaxNodes  val MaxNodes  core/src/main/scala/cardinality/analysis/inhabitation/Natural.scala:39  [method]
 2^32  cardinality.analysis.inhabitation.Natural.MaxHeight  val MaxHeight  core/src/main/scala/cardinality/analysis/inhabitation/Natural.scala:40  [method]
@@ -698,7 +706,7 @@ Generic method / constructor implementation cardinalities
 ε₀  cardinality.analysis.inhabitation.Live.certain  certain(id: Int): Card  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:142  [method]
 ε₀  cardinality.analysis.inhabitation.Live.merged  merged(quotients: List[String], count: Count): Count  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:158  [method]
 ε₀  cardinality.analysis.inhabitation.Live.unfolded  unfolded[C: Coefficients](root: Int)(read: Card => Tiered[C]): Option[Tiered[C]]  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:165  [method]
-~ε₀  cardinality.analysis.inhabitation.Live.unfolded.value  value(values: Map[Int, Tiered[C]], id: Int)  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:171  [method]
+ε₀  cardinality.analysis.inhabitation.Live.unfolded.value  value(values: Map[Int, Tiered[C]], id: Int)  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:171  [method]
 ε₀  cardinality.analysis.inhabitation.Live.total  total(root: Int, quotients: List[String]): Count  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:188  [method]
 ε₀  cardinality.analysis.inhabitation.Live.marks  marks(root: Int): (List[String], List[String])  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:196  [method]
 ε₀  cardinality.analysis.inhabitation.Live.cyclic  cyclic(root: Int): Boolean  core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:209  [method]
@@ -772,38 +780,38 @@ Generic method / constructor implementation cardinalities
 ω  cardinality.capacity.Definition.Instance  val Instance  core/src/main/scala/cardinality/capacity/Definition.scala:134  [method]
 ε₀  cardinality.capacity.Definition.qualified  qualified(segments: List[String]): String  core/src/main/scala/cardinality/capacity/Definition.scala:139  [method]
 ε₀  cardinality.capacity.Definition.signature  signature(definition: Definition): String  core/src/main/scala/cardinality/capacity/Definition.scala:151  [method]
-~3749898268219823992457287484023619107593167831296ε₀  cardinality.capacity.Fixpoint.Values.<init>  Values[K](sizes: Map[K, Size] = Map.empty[K, Size], blocked: Map[K, Blocked] = Map.empty[K, Blocked])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:14  [constructor]
-~14648040110065267094876580444599852735215435776ε₀  cardinality.capacity.Fixpoint.Values.value  value(name: K): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:18  [method]
-~ε₀  cardinality.capacity.Fixpoint.Values.withValues  withValues(more: Iterable[(K, Size)]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:20  [method]
-~ε₀  cardinality.capacity.Fixpoint.Values.withBlocked  withBlocked(more: Iterable[(K, Blocked)]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:22  [method]
-~643695237198242646441704734493862540253136218540559256373156966344913706375841921880742166528ε₀  cardinality.capacity.Fixpoint.Continuation.<init>  Continuation[K](target: K, kind: Continuation.Kind, size: Values[K] => Size, domain: Values[K] => Size)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:29  [constructor]
-~89060441849856ε₀  cardinality.capacity.Fixpoint.Arm.<init>  Arm[K](continuations: List[Continuation[K]], rest: Values[K] => Size, names: Set[K], deferred: Set[K])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:50  [constructor]
-~ω  cardinality.capacity.Fixpoint.joined  joined[K](held: List[(Set[K], Set[K])]): (Set[K], Set[K])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:58  [method]
-~1  cardinality.capacity.Fixpoint.Lazy.<init>  Lazy[K](arms: Map[K, List[Arm[K]]], parents: Map[K, List[K]])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:64  [constructor]
+~ε₀  cardinality.capacity.Fixpoint.Values.<init>  Values[K](sizes: Map[K, Size] = Map.empty[K, Size], blocked: Map[K, Blocked] = Map.empty[K, Blocked])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:14  [constructor]
+~ε₀  cardinality.capacity.Fixpoint.Values.value  value(name: K): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:18  [method]
+ε₀  cardinality.capacity.Fixpoint.Values.withValues  withValues(more: Iterable[(K, Size)]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:20  [method]
+ε₀  cardinality.capacity.Fixpoint.Values.withBlocked  withBlocked(more: Iterable[(K, Blocked)]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:22  [method]
+~3ε₀  cardinality.capacity.Fixpoint.Continuation.<init>  Continuation[K](target: K, kind: Continuation.Kind, size: Values[K] => Size, domain: Values[K] => Size)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:29  [constructor]
+~ε₀  cardinality.capacity.Fixpoint.Arm.<init>  Arm[K](continuations: List[Continuation[K]], rest: Values[K] => Size, names: Set[K], deferred: Set[K])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:50  [constructor]
+~ε₀  cardinality.capacity.Fixpoint.joined  joined[K](held: List[(Set[K], Set[K])]): (Set[K], Set[K])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:58  [method]
+~ε₀  cardinality.capacity.Fixpoint.Lazy.<init>  Lazy[K](arms: Map[K, List[Arm[K]]], parents: Map[K, List[K]])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:64  [constructor]
 ~ε₀  cardinality.capacity.Fixpoint.solve  solve[K](eqs: List[(K, Values[K] => Size)], nu: Lazy[K], reaches: Map[K, Set[K]]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:70  [method]
-~34670625  cardinality.capacity.Fixpoint.reaches  reaches[K](deps: Map[K, Set[K]]): Map[K, Set[K]]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:110  [method]
-~1  cardinality.capacity.Fixpoint.iterate  iterate[K](eqs: List[(K, Values[K] => Size)], groups: Kleene.Groups[K], base: Values[K], frozen: Set[K]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:121  [method]
-~2^18  cardinality.capacity.Fixpoint.blocked  blocked[K](lazily: Map[K, Set[K]], reaches: Map[K, Set[K]], completed: Set[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:151  [method]
-~2^18  cardinality.capacity.Fixpoint.blocked.<block#1>.<lambda#1>.<block#1>.back  back(m: K): Boolean  core/src/main/scala/cardinality/capacity/Fixpoint.scala:157  [method]
+~ε₀  cardinality.capacity.Fixpoint.reaches  reaches[K](deps: Map[K, Set[K]]): Map[K, Set[K]]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:110  [method]
+~ε₀  cardinality.capacity.Fixpoint.iterate  iterate[K](eqs: List[(K, Values[K] => Size)], groups: Kleene.Groups[K], base: Values[K], frozen: Set[K]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:121  [method]
+~ε₀  cardinality.capacity.Fixpoint.blocked  blocked[K](lazily: Map[K, Set[K]], reaches: Map[K, Set[K]], completed: Set[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:151  [method]
+~ε₀  cardinality.capacity.Fixpoint.blocked.<block#1>.<lambda#1>.<block#1>.back  back(m: K): Boolean  core/src/main/scala/cardinality/capacity/Fixpoint.scala:157  [method]
 ~1  cardinality.capacity.Fixpoint.greatestFixpoint  greatestFixpoint[K](nu: Lazy[K], groups: List[Set[K]], mu: Values[K], read: Values[K] => Values[K], around: Set[K] => Values[K] => Values[K]): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:187  [method]
 ~1  cardinality.capacity.Fixpoint.greatestFixpoint.refine  refine(env: Values[K], rounds: Int): Values[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:198  [method]
 ~1  cardinality.capacity.Fixpoint.completeCoinduction  completeCoinduction(finite: Size, infinite: Size): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:216  [method]
-~2  cardinality.capacity.Fixpoint.strictEdges  strictEdges[K](ctx: Lazy[K], name: K): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:222  [method]
-~2  cardinality.capacity.Fixpoint.named  named[K](ctx: Lazy[K], name: K)(targets: Arm[K] => Set[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:225  [method]
-~ω  cardinality.capacity.Fixpoint.lazyTargets  lazyTargets[K](arm: Arm[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:228  [method]
-~1  cardinality.capacity.Fixpoint.cycleGroups  cycleGroups[K](nu: Lazy[K], mu: Values[K], read: Values[K] => Values[K]): (List[Set[K]], Set[K], Lazy[K])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:238  [method]
-~1  cardinality.capacity.Fixpoint.cycleGroups.holds  holds(arm: Arm[K])(n: K)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:253  [method]
-~1  cardinality.capacity.Fixpoint.cycleGroups.holds.<block#1>.at  at(size: Size)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:254  [method]
-~1  cardinality.capacity.Fixpoint.cycleGroups.lazyEdges  lazyEdges(name: K)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:275  [method]
-~1  cardinality.capacity.Fixpoint.cycleGroups.successors  successors(name: K)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:276  [method]
-~4294967296ε₀  cardinality.capacity.Fixpoint.inhabited  inhabited[K](ctx: Lazy[K], nodes: Set[K], mu: Values[K], read: Values[K] => Values[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:289  [method]
+~ε₀  cardinality.capacity.Fixpoint.strictEdges  strictEdges[K](ctx: Lazy[K], name: K): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:222  [method]
+~ε₀  cardinality.capacity.Fixpoint.named  named[K](ctx: Lazy[K], name: K)(targets: Arm[K] => Set[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:225  [method]
+~ε₀  cardinality.capacity.Fixpoint.lazyTargets  lazyTargets[K](arm: Arm[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:228  [method]
+~ω  cardinality.capacity.Fixpoint.cycleGroups  cycleGroups[K](nu: Lazy[K], mu: Values[K], read: Values[K] => Values[K]): (List[Set[K]], Set[K], Lazy[K])  core/src/main/scala/cardinality/capacity/Fixpoint.scala:238  [method]
+~ε₀  cardinality.capacity.Fixpoint.cycleGroups.holds  holds(arm: Arm[K])(n: K)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:253  [method]
+~ε₀  cardinality.capacity.Fixpoint.cycleGroups.holds.<block#1>.at  at(size: Size)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:254  [method]
+~ω  cardinality.capacity.Fixpoint.cycleGroups.lazyEdges  lazyEdges(name: K)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:275  [method]
+~ω  cardinality.capacity.Fixpoint.cycleGroups.successors  successors(name: K)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:276  [method]
+~1  cardinality.capacity.Fixpoint.inhabited  inhabited[K](ctx: Lazy[K], nodes: Set[K], mu: Values[K], read: Values[K] => Values[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:289  [method]
 ~1  cardinality.capacity.Fixpoint.inhabited.at  at(holds: K => Boolean)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:295  [method]
-~1  cardinality.capacity.Fixpoint.inhabited.lives  lives(alive: Set[K], possible: Set[K])(name: K): Boolean  core/src/main/scala/cardinality/capacity/Fixpoint.scala:297  [method]
+~2  cardinality.capacity.Fixpoint.inhabited.lives  lives(alive: Set[K], possible: Set[K])(name: K): Boolean  core/src/main/scala/cardinality/capacity/Fixpoint.scala:297  [method]
 ~1  cardinality.capacity.Fixpoint.inhabited.grow  grow(alive: Set[K], possible: Set[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:309  [method]
-~18446744073709551616ε₀  cardinality.capacity.Fixpoint.inhabited.shrink  shrink(possible: Set[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:314  [method]
+~1  cardinality.capacity.Fixpoint.inhabited.shrink  shrink(possible: Set[K]): Set[K]  core/src/main/scala/cardinality/capacity/Fixpoint.scala:314  [method]
 ~347892350976ε₀  cardinality.capacity.Fixpoint.infiniteOf  infiniteOf[K](ctx: Lazy[K], read: Values[K] => Values[K], group: Set[K], scope: Values[K]): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:333  [method]
 ~1  cardinality.capacity.Fixpoint.infiniteOf.at  at(value: K => Size)  core/src/main/scala/cardinality/capacity/Fixpoint.scala:339  [method]
-~1  cardinality.capacity.Fixpoint.infiniteOf.label  label(held: Values[K], manyHoles: Boolean, arm: Arm[K]): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:341  [method]
+~ε₀  cardinality.capacity.Fixpoint.infiniteOf.label  label(held: Values[K], manyHoles: Boolean, arm: Arm[K]): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:341  [method]
 ~347892350976ε₀  cardinality.capacity.Fixpoint.infiniteOf.lap  lap(held: Values[K]): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:347  [method]
 ~ε₀  cardinality.capacity.Fixpoint.infiniteOf.settle  settle(infinite: Size, rounds: Int): Size  core/src/main/scala/cardinality/capacity/Fixpoint.scala:362  [method]
 ~ε₀  cardinality.capacity.Fixpoint.manyHoles  manyHoles[K](arm: Arm[K], group: Set[K], at: (K => Size) => Values[K], one: Values[K]): Boolean  core/src/main/scala/cardinality/capacity/Fixpoint.scala:377  [method]
@@ -827,17 +835,17 @@ Generic method / constructor implementation cardinalities
 ~1  cardinality.capacity.Formula.pow  pow(base: Formula, exponent: Formula): Formula  core/src/main/scala/cardinality/capacity/Formula.scala:95  [method]
 ~ε₀  cardinality.capacity.Formula.summands  summands(f: Formula): List[Formula]  core/src/main/scala/cardinality/capacity/Formula.scala:103  [method]
 ~ε₀  cardinality.capacity.Formula.multiplicands  multiplicands(f: Formula): List[Formula]  core/src/main/scala/cardinality/capacity/Formula.scala:109  [method]
-~2656331146614175432704  cardinality.capacity.Kleene.Track.<init>  Track[K, V](rises: Int, steady: Int, origin: Map[K, V], start: Map[K, V])  core/src/main/scala/cardinality/capacity/Kleene.scala:23  [constructor]
-~2^16  cardinality.capacity.Kleene.Lap.<init>  Lap[K, V](grown: Set[K], grewLastRound: Set[K], before: K => V, after: K => V)  core/src/main/scala/cardinality/capacity/Kleene.scala:28  [constructor]
+~18446744073709551616ε₀  cardinality.capacity.Kleene.Track.<init>  Track[K, V](rises: Int, steady: Int, origin: Map[K, V], start: Map[K, V])  core/src/main/scala/cardinality/capacity/Kleene.scala:23  [constructor]
+~ε₀  cardinality.capacity.Kleene.Lap.<init>  Lap[K, V](grown: Set[K], grewLastRound: Set[K], before: K => V, after: K => V)  core/src/main/scala/cardinality/capacity/Kleene.scala:28  [constructor]
 ~ε₀  cardinality.capacity.Kleene.Groups.<init>  Groups[K](names: Iterable[K], val reach: K => Set[K])  core/src/main/scala/cardinality/capacity/Kleene.scala:31  [constructor]
-~ω  cardinality.capacity.Kleene.Groups.groups  val groups  core/src/main/scala/cardinality/capacity/Kleene.scala:34  [method]
-~ω  cardinality.capacity.Kleene.Groups.group  group(name: K): Set[K]  core/src/main/scala/cardinality/capacity/Kleene.scala:42  [method]
-~ωⁿ  cardinality.capacity.Kleene.Groups.cyclic  cyclic(name: K): Boolean  core/src/main/scala/cardinality/capacity/Kleene.scala:43  [method]
-~ω  cardinality.capacity.Kleene.Groups.budget  val budget: Int  core/src/main/scala/cardinality/capacity/Kleene.scala:46  [method]
+~ε₀  cardinality.capacity.Kleene.Groups.groups  val groups  core/src/main/scala/cardinality/capacity/Kleene.scala:34  [method]
+~ε₀  cardinality.capacity.Kleene.Groups.group  group(name: K): Set[K]  core/src/main/scala/cardinality/capacity/Kleene.scala:42  [method]
+~ε₀  cardinality.capacity.Kleene.Groups.cyclic  cyclic(name: K): Boolean  core/src/main/scala/cardinality/capacity/Kleene.scala:43  [method]
+~ε₀  cardinality.capacity.Kleene.Groups.budget  val budget: Int  core/src/main/scala/cardinality/capacity/Kleene.scala:46  [method]
 ~ε₀  cardinality.capacity.Kleene.round  round[K, C: Coefficients](groups: Groups[K], lap: Lap[K, Tiered[C]], tracks: Map[Set[K], Track[K, Tiered[C]]]): (Map[Set[K], Track[K, Tiered[C]]], Map[K, Tiered[C]])  core/src/main/scala/cardinality/capacity/Kleene.scala:58  [method]
 ?  cardinality.capacity.Kleene.round.settled  settled(g: Set[K])  core/src/main/scala/cardinality/capacity/Kleene.scala:66  [method]
 ?  cardinality.capacity.Kleene.round.<block#1>.<lambda#1>.<block#1>.moved  moved(from: Map[K, Tiered[C]])  core/src/main/scala/cardinality/capacity/Kleene.scala:87  [method]
-~64  cardinality.capacity.Kleene.End.<init>  End[K, V, S](state: S, evaluated: Map[K, V], grown: Set[K])  core/src/main/scala/cardinality/capacity/Kleene.scala:99  [constructor]
+~ε₀  cardinality.capacity.Kleene.End.<init>  End[K, V, S](state: S, evaluated: Map[K, V], grown: Set[K])  core/src/main/scala/cardinality/capacity/Kleene.scala:99  [constructor]
 ~ε₀  cardinality.capacity.Kleene.iterate  iterate[K, C: Coefficients, S](groups: Groups[K], start: S)(value: (S, K) => Tiered[C], update: (S, Map[K, Tiered[C]]) => S, evaluate: (S, Set[K]) => Map[K, Tiered[C]]): End[K, Tiered[C], S]  core/src/main/scala/cardinality/capacity/Kleene.scala:104  [method]
 ~ε₀  cardinality.capacity.Kleene.iterate.step  step(state: S, grewLastRound: Set[K], tracks: Map[Set[K], Track[K, Tiered[C]]], limited: Set[K], budget: Int): End[K, Tiered[C], S]  core/src/main/scala/cardinality/capacity/Kleene.scala:109  [method]
 ε₀  cardinality.capacity.Kleene.limit  limit[C](before: Tiered[C], after: Tiered[C])(using c: Coefficients[C]): Tiered[C]  core/src/main/scala/cardinality/capacity/Kleene.scala:138  [method]
@@ -1404,7 +1412,7 @@ Generic method / constructor implementation cardinalities
 ~1  cardinality.compiled.Matches.classesOf.of  of(tpe: Type): List[ClassSymbol]  core/src/main/scala/cardinality/compiled/Matches.scala:177  [method]
 ~ε₀  cardinality.compiled.Matches.selected  selected(pattern: PatternTree): List[String]  core/src/main/scala/cardinality/compiled/Matches.scala:203  [method]
 1  cardinality.compiled.Memo.<init>  Memo[K, V](read: K => V)  core/src/main/scala/cardinality/compiled/Memo.scala:6  [constructor]
-~2  cardinality.compiled.Memo.known  val known  core/src/main/scala/cardinality/compiled/Memo.scala:7  [method]
+1  cardinality.compiled.Memo.known  val known  core/src/main/scala/cardinality/compiled/Memo.scala:7  [method]
 1  cardinality.compiled.Memo.apply  apply(key: K): V  core/src/main/scala/cardinality/compiled/Memo.scala:9  [method]
 ~ε₀  cardinality.compiled.Observers.<init>  Observers(of: Shapes.Reading, read: (ClassDef, TermSymbol) => List[ValDef], overriding: (ClassSymbol, TermSymbol) => ClosedProgram.Overriding)(using Context)  core/src/main/scala/cardinality/compiled/Observers.scala:12  [constructor]
 ~1  cardinality.compiled.Observers.exposed  exposed(template: ClassDef, parameter: Symbol, site: TermSymbol, env: Env): Boolean  core/src/main/scala/cardinality/compiled/Observers.scala:24  [method]
@@ -2533,10 +2541,10 @@ Generic method / constructor implementation cardinalities
 ε₀  cardinality.tasty.TastyNames.declares  declares(tasty: Array[Byte], pkg: String): Boolean  core/src/main/scala/cardinality/tasty/TastyNames.scala:18  [method]
 ε₀  cardinality.tasty.TastyNames.names  names(bytes: Array[Byte]): Set[String]  core/src/main/scala/cardinality/tasty/TastyNames.scala:22  [method]
 ω  cardinality.tasty.TastyNames.names.nat  nat(): Int  core/src/main/scala/cardinality/tasty/TastyNames.scala:25  [method]
-~2^8  cardinality.types.Graphs.reachable  reachable[A](successors: A => Set[A], frontier: Set[A], seen: Set[A] = Set.empty[A]): Set[A]  core/src/main/scala/cardinality/types/Graphs.scala:9  [method]
-~ω  cardinality.types.Graphs.fromEdges  fromEdges[A](edges: Iterable[(A, A)]): Map[A, Set[A]]  core/src/main/scala/cardinality/types/Graphs.scala:20  [method]
+~ε₀  cardinality.types.Graphs.reachable  reachable[A](successors: A => Set[A], frontier: Set[A], seen: Set[A] = Set.empty[A]): Set[A]  core/src/main/scala/cardinality/types/Graphs.scala:9  [method]
+~ε₀  cardinality.types.Graphs.fromEdges  fromEdges[A](edges: Iterable[(A, A)]): Map[A, Set[A]]  core/src/main/scala/cardinality/types/Graphs.scala:20  [method]
 ω  cardinality.types.Graphs.fixpoint  fixpoint[A](start: A)(step: A => A): A  core/src/main/scala/cardinality/types/Graphs.scala:24  [method]
-~8  cardinality.types.Graphs.cyclic  cyclic[A](graph: Map[A, Set[A]]): Set[A]  core/src/main/scala/cardinality/types/Graphs.scala:30  [method]
+~ε₀  cardinality.types.Graphs.cyclic  cyclic[A](graph: Map[A, Set[A]]): Set[A]  core/src/main/scala/cardinality/types/Graphs.scala:30  [method]
 ε₀  cardinality.types.Traversals.sequence  sequence[E, A](values: Iterable[Either[E, A]]): Either[E, List[A]]  core/src/main/scala/cardinality/types/Traversals.scala:10  [method]
 ε₀  cardinality.types.Traversals.each  each[E, A, B](values: List[A])(read: A => Either[E, B]): Either[E, List[B]]  core/src/main/scala/cardinality/types/Traversals.scala:13  [method]
 ε₀  cardinality.types.Traversals.defined  defined[A](values: Iterable[Option[A]]): Option[List[A]]  core/src/main/scala/cardinality/types/Traversals.scala:17  [method]
@@ -2725,7 +2733,7 @@ Stored-value estimates (values a definition's state can hold; `?` = no number)
 2ω                                               cardinality.analysis.inhabitation.Inhabitation.Head                       enum      core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:105
 ω                                                cardinality.analysis.AnalysisWork.Exhausted                               class     core/src/main/scala/cardinality/analysis/AnalysisWork.scala:16
 ω                                                cardinality.analysis.StdlibModel.Fqn                                      opaque    core/src/main/scala/cardinality/analysis/StdlibModel.scala:44
-ω                                                cardinality.analysis.inhabitation.Inhabitation.Unsupported                class     core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:417
+ω                                                cardinality.analysis.inhabitation.Inhabitation.Unsupported                class     core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:418
 ω                                                cardinality.analysis.inhabitation.Natural.Lit                             class     core/src/main/scala/cardinality/analysis/inhabitation/Natural.scala:44
 ω                                                cardinality.capacity.FinitePart.Capacity                                  class     core/src/main/scala/cardinality/capacity/Size.scala:226
 ω                                                cardinality.capacity.FinitePart.Exact                                     class     core/src/main/scala/cardinality/capacity/Size.scala:210
@@ -2735,8 +2743,8 @@ Stored-value estimates (values a definition's state can hold; `?` = no number)
 ω                                                cardinality.reporting.Blockers.Scanned                                    class     core/src/main/scala/cardinality/reporting/Blockers.scala:32
 ≤2^150323855360                                  cardinality.analysis.inhabitation.Verdicts                                class     core/src/main/scala/cardinality/analysis/inhabitation/RuleGraph.scala:65
 ≤2^64                                            cardinality.analysis.AnalysisWork                                         class     core/src/main/scala/cardinality/analysis/AnalysisWork.scala:4
-≤2^33                                            cardinality.analysis.inhabitation.Inhabitation.Budget                     enum      core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:409
-≤2^33                                            cardinality.analysis.inhabitation.Inhabitation.Limit                      class     core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:415
+≤2^33                                            cardinality.analysis.inhabitation.Inhabitation.Budget                     enum      core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:410
+≤2^33                                            cardinality.analysis.inhabitation.Inhabitation.Limit                      class     core/src/main/scala/cardinality/analysis/inhabitation/Inhabitation.scala:416
 8                                                cardinality.capacity.Definition.Kind                                      enum      core/src/main/scala/cardinality/capacity/Definition.scala:106
 8                                                cardinality.reporting.Report.SizeClass                                    enum      core/src/main/scala/cardinality/reporting/Report.scala:417
 5                                                cardinality.analysis.inhabitation.GoalSolver.Reading                      enum      core/src/main/scala/cardinality/analysis/inhabitation/GoalSolver.scala:845
