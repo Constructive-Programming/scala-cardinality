@@ -24,6 +24,8 @@ class SequencingSpec extends Specification with cardinality.Tables {
     An applicative's members, assumed lawful (PB7)
       the rest cannot use what a source gives to choose another    $applicative
       the members both have by definition add nothing              $defined
+      so do `ifA`, `whenA` and `map2Eval`                          $derived
+      one that loses what a source gives has no laws by itself     $losing
     What the laws do not settle
       a tier that hangs on how often a value was given             $unsettled
       a member no law defines keeps the reason                     $lawless
@@ -57,6 +59,19 @@ class SequencingSpec extends Specification with cardinality.Tables {
     |  def productL[A, B](fa: F[A], fb: F[B]): F[A]
     |  def productR[A, B](fa: F[A], fb: F[B]): F[B]
     |  def void[A](fa: F[A]): F[Unit]
+    |}
+    |final case class Later[A](value: () => A)
+    |trait Ifs[F[_]] extends All[F] {
+    |  def ifA[A](c: F[Boolean])(t: F[A], e: F[A]): F[A]
+    |  def whenA[A](c: Boolean)(fa: => F[A]): F[Unit]
+    |  def map2Eval[A, B, Z](fa: F[A], fb: Later[F[B]])(f: (A, B) => Z): Later[F[Z]]
+    |}
+    |trait Rec[F[_]] extends Mon[F] { def tailRecM[A, B](a: A)(f: A => F[Either[A, B]]): F[B] }
+    |trait Fun[F[_]] { def map[A, B](fa: F[A])(f: A => B): F[B] }
+    |trait Left[F[_]] extends Fun[F] { def productL[A, B](fa: F[A], fb: F[B]): F[A] }
+    |trait Tap[F[_]] extends Fun[F] { def flatTap[A, B](fa: F[A])(f: A => F[B]): F[A] }
+    |trait In[F[_], G[_]] extends Prd[F] {
+    |  def in[A, B, Z](fa: F[A], gb: G[F[B]])(f: (A, B) => Z): G[F[Z]]
     |}
     |trait Err[F[_]] extends Mon[F] { def attempt[A](fa: F[A]): F[Option[A]] }
     |trait Fail[F[_]] extends Mon[F] { def fail[A]: F[A]; def raise[A](e: Boolean): F[A] }
@@ -109,6 +124,17 @@ class SequencingSpec extends Specification with cardinality.Tables {
     |  def orElse[F[_], A](o: F[Option[A]], d: A)(using F: Apv[F]): F[A] = ???
     |  def allLift[F[_], A](a: A)(using F: All[F]): F[A] = ???
     |  def allBoth[F[_], A, B, C](a: F[A], b: F[B], f: (A, B) => C)(using F: All[F]): F[C] = ???
+    |}
+    |object D {
+    |  def lift[F[_], A](a: A)(using F: Ifs[F]): F[A] = ???
+    |  def unit[F[_]](c: Boolean)(using F: Ifs[F]): F[Unit] = ???
+    |  def pick[F[_], A](c: F[Boolean], t: F[A], e: F[A])(using F: Ifs[F]): F[A] = ???
+    |  def maybe[F[_], A](o: F[Option[A]])(using F: Ifs[F]): F[A] = ???
+    |  def same[F[_]](using F: Ifs[F]): Ifs[F] = ???
+    |  def left[F[_], A, B](a: F[A], b: F[B])(using F: Left[F]): F[(A, B)] = ???
+    |  def tap[F[_], A, B](a: F[A], b: A => F[B])(using F: Tap[F]): F[B] = ???
+    |  def in[F[_], G[_], A, B](a: F[A], b: G[F[B]])(using F: In[F, G]): G[F[(A, B)]] = ???
+    |  def rec[F[_]](using F: Rec[F]): Rec[F] = ???
     |}
     |object L {
     |  def later[F[_], A](fa: F[A])(using F: Mon[F]): Get[F] => F[A] = ???
@@ -170,6 +196,24 @@ class SequencingSpec extends Specification with cardinality.Tables {
   // `ap2`, `map2`, `productL`, `productR` and `void` are written with `ap` and `map`: the counts of `lift` and
   // `both`.
   def defined = all("P", Count.Finite(1))("allLift").and(all("P", Count.Countable)("allBoth"))
+
+  // `ifA` runs all three and picks by the flag, `whenA` is `void` or `pure(())`, `map2Eval` is `map2`
+  // inside a `Later`: `lift` is `pure(a)`, 1, `unit` the unit whatever `c` is, 1, `maybe` has no `A`
+  // where the option is empty, 0, and `pick` is ω. `same` is ω for each member that is given a source,
+  // several of them.
+  def derived = all("D", Count.Finite(1))("lift", "unit")
+    .and(all("D", Count.Finite(0))("maybe"))
+    .and(all("D", Count.Countable)("pick"))
+    .and(found("laws.D.same").tier must beSome(Tier.Power))
+
+  // `productL` and `flatTap` never give what the second source gave: `left` has no `B`, 0. `in` maps
+  // inside a `G` nothing else maps, and `rec` is its argument for one: a `tailRecM` from `flatMap`
+  // alone may never end. Neither is read as built from the others.
+  def losing = all("D", Count.Finite(0))("left").and(
+    List("tap", "in", "rec")
+      .map(name => refused(s"D.$name", "instantiations not closed"))
+      .reduce(_ and _)
+  )
 
   // `fa` run n times gives n texts `g(x)`, to choose among or to build with: how often a value was
   // given may move the tier.

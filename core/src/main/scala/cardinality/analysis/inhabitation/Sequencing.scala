@@ -25,9 +25,9 @@ final private[inhabitation] case class Sequencing(head: String, binds: Boolean) 
 
   /** Whether the laws define the member from the others. */
   def defines(value: Value): Boolean =
-    laws.exists(_.shape == value.typed) || Sequencing.voids(head, value)
+    laws.exists(_.shape == value.typed) || Sequencing.inside(head, value.typed)
 
-  private lazy val laws = Sequencing.members(head)
+  private lazy val laws = Sequencing.members(head).filter(binds || !_.binds)
 
   def isPure(value: Value): Boolean = value.typed == Sequencing.pure(head)
 
@@ -88,40 +88,69 @@ private[inhabitation] object Sequencing {
 
   private val binders = List("source", "result").map(Binder("run", _))
   private val List(a, b) = binders.map(binder => Atom(binder.id)): @unchecked
+  // A member's own binders, numbered as they are met.
+  private val List(x, y, z) = List.tabulate(3)(n => Atom(n.toString)): @unchecked
 
-  // A member the laws define: whether only a monad has it, and whether it maps beside a `pure`.
-  final private case class Defined(shape: Shape, binds: Boolean = false, maps: Boolean = false)
+  // A member the laws define: whether only a monad has it, whether it maps beside a `pure`, and
+  // whether the others can be built from it, so that a context that has it has the laws.
+  final private case class Defined(
+      shape: Shape,
+      binds: Boolean = false,
+      maps: Boolean = false,
+      tells: Boolean = true
+  )
 
-  private def pure(head: String): Shape = {
-    val x = Atom("0")
-    Function(List(x), rigid(head, List(x)))
-  }
+  private def pure(head: String): Shape = Function(List(x), rigid(head, List(x)))
 
   /** Whether a member is `void`, `F[X] → F[Unit]`: beside a mapping, the map to the unit. */
-  def voids(head: String, value: Value): Boolean = {
-    val unit = Applied(Head.Nominal("scala.Unit"), Nil)
-    value.typed == Function(List(rigid(head, List(Atom("0")))), rigid(head, List(unit)))
+  def voids(head: String, value: Value): Boolean =
+    value.typed == Function(List(rigid(head, List(x))), unit(head))
+
+  private def unit(head: String): Shape =
+    rigid(head, List(Applied(Head.Nominal("scala.Unit"), Nil)))
+
+  // Whether a member is `map2` inside the data its second source and its result are in, as cats'
+  // `map2Eval` is inside an `Eval`.
+  private def inside(head: String, typed: Shape): Boolean = {
+    val held = rigid(head, List(y))
+    // What the data can be mapped at without another capability: nothing under a constructor.
+    def carries(data: Shape): Boolean = data match {
+      case `held`                       => true
+      case Product(parts)               => parts.forall(carries)
+      case Sum(cases)                   => cases.forall(carries)
+      case Function(parameters, result) => !parameters.exists(_.atoms("1")) && carries(result)
+      case other                        => !other.atoms("1")
+    }
+    cond(typed) {
+      case Function(List(source, data, Function(List(`x`, `y`), `z`)), out) =>
+        source == rigid(head, List(x)) && data.atoms("1") && carries(data) &&
+        out == ExistentialInputs.mapAtoms(data)(atom => if (atom == y) z else atom)
+    }
   }
 
-  // By type, binders numbered as they are met.
   private def members(head: String): List[Defined] = {
-    val List(x, y, z) = List.tabulate(3)(n => Atom(n.toString)): @unchecked
     def f(key: Shape) = rigid(head, List(key))
     def nominal(name: String)(keys: Shape*) = Applied(Head.Nominal(s"scala.$name"), keys.toList)
     val pair = nominal("Tuple2")(x, y)
     val next = Function(List(x), f(y))
+    val flag = Sum(List(Product(Nil), Product(Nil)))
     def member(in: Shape*)(out: Shape) = Defined(Function(in.toList, out))
     List(
       member(f(x), f(y))(f(pair)),
-      member(f(x), f(y))(f(x)),
-      member(f(x), f(y))(f(y)),
       member(f(nominal("Function1")(x, y)), f(x))(f(y)).copy(maps = true),
       member(f(x), f(y), Function(List(x, y), z))(f(z)).copy(maps = true),
       member(f(nominal("Function2")(x, y, z)), f(x), f(y))(f(z)).copy(maps = true),
       member(f(x), next)(f(y)).copy(binds = true, maps = true),
       member(f(x), next)(f(pair)).copy(binds = true),
-      member(f(x), next)(f(x)).copy(binds = true),
-      member(f(f(x)))(f(x)).copy(binds = true)
+      member(f(f(x)))(f(x)).copy(binds = true),
+      // `productL`, `productR` and `flatTap` lose what one source gives; `void`; `ifA` and `ifM`;
+      // `whenA` and `unlessA`.
+      member(f(x), f(y))(f(x)).copy(tells = false),
+      member(f(x), f(y))(f(y)).copy(tells = false),
+      member(f(x), next)(f(x)).copy(binds = true, tells = false),
+      member(f(x))(unit(head)).copy(tells = false),
+      member(f(nominal("Boolean")()), f(x), f(x))(f(x)).copy(tells = false),
+      member(flag, f(x))(unit(head)).copy(tells = false)
     )
   }
 
@@ -145,7 +174,8 @@ private[inhabitation] object Sequencing {
   def head(value: Value): Option[String] = value.shape match {
     case Poly(_, body) =>
       condOpt(Shape.uncurried.get(body)._2) {
-        case Applied(Head.Rigid(name), List(_)) if members(name).exists(_.shape == value.typed) =>
+        case Applied(Head.Rigid(name), List(_))
+            if members(name).exists(member => member.tells && member.shape == value.typed) =>
           name
       }
     case _ => None
@@ -170,7 +200,7 @@ private[inhabitation] object Sequencing {
   /** The laws a context has for `head`, where it can map too. */
   def of(env: List[Value], head: String, maps: Boolean): Option[Sequencing] = {
     val shapes = env.map(_.typed)
-    val defined = members(head).filter(member => shapes.contains(member.shape))
+    val defined = members(head).filter(member => member.tells && shapes.contains(member.shape))
     val before = env.filter(mode(_).contains(head))
     val lifts = maps || shapes.contains(pure(head)) && defined.exists(_.maps)
     Option.when(before.nonEmpty || defined.nonEmpty && lifts)(

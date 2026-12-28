@@ -2800,7 +2800,17 @@ constructor `F` with the types of `pure` and `flatMap` satisfy the monad laws, a
 second member with the type of `product` is `product`.
 
 A member with the type of `flatten`, `map2`, `ap2`, `productL`, `productR`, `mproduct` or `flatTap` is what
-cats defines it as from the others, which the owner confirmed the same day, and so is `void` (D56).
+cats defines it as from the others, which the owner confirmed the same day, and so is `void` (D56). By a
+further ruling of that day so are these, which do not by themselves tell that a context has the laws:
+
+- `ifA` and `ifM`, `F[Boolean], F[A], F[A] → F[A]`: `map2` or `flatMap` choosing by the `Boolean`;
+- `whenA` and `unlessA`, `Boolean, F[A] → F[Unit]`: the action, or `pure(())`;
+- `map2Eval`: the type of `map2` with the second source and the result inside the same data. The data is
+  products, sums and results of functions, so it maps by itself: inside a `G[_]` nothing maps, the member
+  is a capability of its own.
+
+`productL`, `productR` and `flatTap` do not tell it either: each loses what one source gives, so beside a
+`map` alone nothing pairs what `fa` and `fb` give (`Left` in `SequencingSpec`, 0).
 
 **Derivation.** By associativity and the units every value is `pure(y)` or `flatMap(s)(x => m)`, `s` a source
 no member built and `m` such a value; two of these normal forms differ in the free monad over the
@@ -2810,6 +2820,12 @@ or infinitely many, which is why each type need be bound only once. The value of
 that of `raiseError[Nothing](e)`, mapped, by its free theorem and D56, so `flatMap` after it changes
 nothing. That needs no law of errors.
 
+`tailRecM` is `flatMap` until a `Right`, which the ruling names too, but it is not built from the others: a
+loop whose step may give a `Left` every time never ends, and divergence is outside the model. Read as
+adding nothing, `def apply[F[_]](using F: FlatMap[F]): FlatMap[F]` had no implementation, though it is
+`F`. So a supplied one stays a capability of its own, and a context with it is not read by the laws.
+Which of its loops are values is open.
+
 **Boundary.** The laws are assumed of what the code is given, never asked of what it builds. No law is
 assumed of `tailRecM`, `combineK`, `coflatMap`, `attempt` or `handleErrorWith`: beside one the
 count is refused, or estimated without it.
@@ -2817,5 +2833,7 @@ count is refused, or estimated without it.
 *Evidence.* `SequencingSpec`. Rule PB7: [polymorphic members and
 saturation](polymorphic-members-and-saturation.md). Corpus: 1049 estimates of the seven
 corpora change, most from the least count, 1, to an infinite one, and no count does. With `void` defined
-too, 92 estimates of cats become counts, `map2` and its like over a `Functor` and a `Semigroupal` (ω);
-its `Monad` and `Applicative` keep a member no law defines.
+too, 92 estimates of cats become counts, `map2` and its like over a `Functor` and a `Semigroupal` (ω).
+`map2Eval`, `ifA` and `whenA` then move no count: 1383 estimates
+lose them from their reasons, each keeping another, `tailRecM` for 541 and the cases of `Eval`, which
+`map2Eval` holds, alone for 64.
