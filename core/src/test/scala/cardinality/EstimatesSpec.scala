@@ -1,6 +1,7 @@
 package cardinality
 
 import cardinality.analysis.Estimates
+import cardinality.analysis.inhabitation.Card
 import cardinality.analysis.inhabitation.Inhabitation.Count
 import cardinality.analysis.inhabitation.NaturalSyntax.pow
 import cardinality.capacity.{FinitePart, Tiers}
@@ -21,6 +22,7 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     a record member that may be the measured one is left out      $selfView
     a member that may call the measured one is a capability       $reentry
     a constructor position takes the same fallback                $constructorReentry
+    a count such a member does not change is exact                $confirmedReentry
     a constructor's mixed sum is the product of its alternatives  $mixedSum
     a constructor parameter that is no public field is read as one $shownFields
     a value class the method builds is its field                  $wrappers
@@ -230,6 +232,18 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       Count.Finite(4),
       "an upper bound, with the members that may call it as free capabilities: unit"
     )
+
+  // A member that may call the measured one, beside a String that decides the count alone.
+  // - `get` reads `s` and `more`, two Strings: ω^(ω·ω), and without `more` ω^ω, both ε₀.
+  // - `Use.text` reads `f`, a String and a Boolean: ω^(ω·2), and without `unit` ω^ω, both ε₀.
+  def confirmedReentry =
+    table(counts("""package e
+      |class Loop(s: String) { def get: String = more; def more: String = if s.isEmpty then get else s }
+      |class Loop2 extends Loop("") { override def more: String = "" }
+      |trait Fx { def get: String; def unit: Boolean = get.isEmpty }
+      |object Impl extends Fx { def get = ""; override def unit: Boolean = Use.text(this).isEmpty }
+      |object Use { def text(f: Fx): String = f.get }
+      |""".stripMargin))(Count.Infinite(Card.Epsilon) -> "e.Loop.get e.Use.text")
 
   // `e: Either[A, Boolean]` read as `(Option[A], Option[Boolean])`: the first a choice of `None`
   // or the one `A` in it, 2, the second 3 values, 6, an upper bound (exactly, 1 + 2 = 3). Beside

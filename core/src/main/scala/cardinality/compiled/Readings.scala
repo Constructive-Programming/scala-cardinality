@@ -40,7 +40,8 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
   private val shapes: Shapes = new Shapes(world, receivers)
   private val bounds = new Bounds(shapes)
   private lazy val receivers: Receivers = new Receivers(world, shapes)
-  private lazy val including: Receivers = new Receivers(world, shapes, including = true)
+  private lazy val including = new Receivers(world, shapes, Some(Estimates.Direction.Up))
+  private lazy val excluding = new Receivers(world, shapes, Some(Estimates.Direction.Down))
   private val constructors = new Constructors(shapes, stored, receivers)
   private val evidence = new Evidence
   private val scopes = new Scopes(world, shapes)
@@ -334,20 +335,17 @@ final private[compiled] class Readings(world: World, stored: Stored, inlines: In
     })
 
   // Members of a receiver that may call the measured one leave the row. Taken for free capabilities
-  // they bound the count from above (register D31): a count of 0 then is the count, any other is
-  // the estimate (docs/plans/estimates.md, slice 2).
+  // they bound the count from above (register D31): a count of 0 then is the count. Any other is
+  // the estimate (docs/plans/estimates.md, slice 2), and the count where leaving them out, a lower
+  // bound, gives the same.
   private def bounded(count: Receivers => Either[Unread, Count]): Either[Unread, Count] =
     count(receivers).left.flatMap {
       case unread @ Uncovered(why) if why.startsWith(Receivers.Reenters) =>
-        count(including).toOption
-          .flatMap(upper =>
-            if (upper.isZero) Some(upper)
-            else
-              Estimates.fallback(
-                "an upper bound, with the members that may call it as free capabilities: " +
-                  why.stripPrefix(Receivers.Reenters).dropWhile(c => c == ' ' || c == ':')
-              )(upper)
-          )
+        lazy val upper = count(including).toOption
+        val name = why.stripPrefix(Receivers.Reenters).dropWhile(c => c == ' ' || c == ':')
+        upper
+          .filter(_.isZero)
+          .orElse(Receivers.viewed(name)(upper, count(excluding).toOption).flatten)
           .toRight(unread)
       case unread => Left(unread)
     }
@@ -543,33 +541,49 @@ private[compiled] object Readings {
   }
 
   /** A row's reading with estimates on, marked where one applied. An estimate of no implementation
-    * from upper bounds alone is the count. Otherwise a 0 would say no implementation exists, which
-    * what the reading left out may supply: the row is `~1`, one implementation accepted, as a
-    * developer reasoning about code that is provided elsewhere and unknown here does.
+    * from upper bounds alone is the count, and so are an upper and a lower bound that agree.
+    * Otherwise a 0 would say no implementation exists, which what the reading left out may supply:
+    * the row is `~1`, one implementation accepted, as a developer reasoning about code that is
+    * provided elsewhere and unknown here does.
     */
   def estimated[A](read: => Either[String, (Count, A)]): Either[String, (Count, A)] = {
-    val (first, reasons, ranged) = Estimates.collected(read)
-    def all(prefix: String)(logged: List[String]) = logged.forall(_.startsWith(prefix))
-    // The reading up, where it is an upper bound; down, where that one is a lower bound: read
-    // again with each two-way site down where one applied and the first is no lower bound.
-    val high = Option.when(all(Estimates.Upper)(reasons))(first -> reasons)
-    val low =
-      if (all(Estimates.Lower)(reasons)) Some(first -> reasons)
-      else if (ranged)
-        Some(Estimates.downward(Estimates.collecting(read))).filter(r => all(Estimates.Lower)(r._2))
-      else None
+    val (first, reasons, site) = Estimates.collected(read)
+    val high = Option.when(bounding(Estimates.Upper)(reasons))(first -> reasons)
+    val low = lower(first -> reasons, high.map(_._1), site)(Estimates.collecting(read))
     val (shown, logged) = high.orElse(low).getOrElse(first -> reasons)
-    Readings.contradiction(high.flatMap(_._1.toOption), low.flatMap(_._1.toOption)) match {
-      case Some(why) => shown.map((_, a) => (Count.Unresolved(List(why)), a))
-      case None      =>
-        shown match {
-          case Right((count, a)) if logged.nonEmpty && count.isZero =>
-            if (all(Estimates.Upper)(logged)) Right((count, a))
-            else Right((Count.Estimate(Count.Finite(1), logged :+ Accepted), a))
-          case result => result.map((count, a) => (marked(count, logged), a))
-        }
+    val (up, down) = (high.flatMap(_._1.toOption), low.flatMap(_._1.toOption))
+    contradiction(up, down) match {
+      case Some(why)               => shown.map((_, a) => (Count.Unresolved(List(why)), a))
+      case None if agree(up, down) => shown
+      case None                    => shown.map((count, a) => (accepted(count, logged), a))
     }
   }
+
+  private def bounding(prefix: String)(logged: List[String]) = logged.forall(_.startsWith(prefix))
+
+  // A row's lower bound: its `first` reading, up, where that is one, or it read `again`, each two-way
+  // site down, where one applied. A site whose lower bound only confirms is read down where there is
+  // an upper bound, `high`, to confirm.
+  private def lower[A](
+      first: (Either[String, (Count, A)], List[String]),
+      high: Option[Either[String, (Count, A)]],
+      site: Estimates.Site
+  )(again: => (Either[String, (Count, A)], List[String])) = {
+    val twice = site match {
+      case Estimates.Site.Single    => false
+      case Estimates.Site.Confirmed => high.exists(_.exists(!_._1.isZero))
+      case Estimates.Site.Ranged    => true
+    }
+    if (bounding(Estimates.Lower)(first._2)) Some(first)
+    else if (twice) Some(Estimates.downward(again)).filter(r => bounding(Estimates.Lower)(r._2))
+    else None
+  }
+
+  // An estimate of no implementation from upper bounds alone is the count; any other is one accepted.
+  private def accepted(count: Count, logged: List[String]): Count =
+    if (logged.isEmpty || !count.isZero) marked(count, logged)
+    else if (bounding(Estimates.Upper)(logged)) count
+    else Count.Estimate(Count.Finite(1), logged :+ Accepted)
 
   /** A row's lower bound above its upper bound: two fallback readings contradict, which is a bug in
     * one of them.
@@ -579,6 +593,11 @@ private[compiled] object Readings {
       case ((up, _), (down, _)) if Count.above(down, up) =>
         s"estimates contradict: a lower bound ${down.render} above an upper bound ${up.render}"
     }
+
+  // Whether a row's upper and lower bounds are one count: the row's own. A capacity (`≤2^64`) is a
+  // bound itself, and two that are equal say no more.
+  private def agree(high: Option[(Count, ?)], low: Option[(Count, ?)]): Boolean =
+    high.map(_._1) == low.map(_._1) && high.exists(!_._1.isInstanceOf[Count.Bounded])
 
   def marked(count: Count, estimated: List[String]): Count = count match {
     case _ if estimated.isEmpty => count

@@ -60,6 +60,11 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   is a contradiction, a bug in one of the readings: the row is `?`, `estimates contradict: a lower
   bound … above an upper bound …` (`EstimateRangeSpec`). Upper and lower fallbacks in one row are
   so a range, not a refusal.
+- Where a row's upper and lower bounds are one count, that is the count, unmarked (register D31). A
+  capacity (`≤2^64`) is a bound itself, and two that are equal say no more. A member that may call the
+  measured one asks `Estimates.directed`: kept, an upper bound, or left out, a lower one that only
+  confirms the upper one. Alone it is read only beside an upper bound above 0, and is not shown:
+  beside a guess it would replace a closer number.
 - Reading a type with a value as one value never raises a count, wherever the type stands: the
   one-valued type is a retract of it. So a recursive occurrence, or a class past the limit below,
   read as one value is a lower bound where the class surely has a value (`Inhabited`: a proof by
@@ -573,3 +578,8 @@ method wraps a value in such a class (`catsSyntaxFoldOps(fa: F[A]): FoldableOps[
 A value class a method builds is its field (register D54, 2026-12-27), and a class others extend shows a
 parameter through a forwarding member none of them overrides. Nine estimates become counts of the same
 size: seven `catsSyntax*` conversions of cats and `SplitCombineLens.andThen` in both versions of eo, 32.
+
+A member that may call the measured one is read left out too, and a count it does not change is the count
+(2026-12-28). 37 rows lose their mark and none moves: `NonEmptyMapOps.===` is 2, `Functor[NonEmptyMap[K, *]]`
+1, `Order[A]` over two iterators ε₀. 147 rows of cats and 29 of cats-kernel had no other reason; the rest of
+them have two bounds that differ.

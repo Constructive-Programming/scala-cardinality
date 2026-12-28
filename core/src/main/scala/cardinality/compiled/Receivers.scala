@@ -59,8 +59,12 @@ import tastyquery.Types.*
   * without a name, an abstract given without a name, an abstract extension method. A given written
   * `= deferred` is a capability like an abstract member.
   */
-final private[compiled] class Receivers(world: World, shapes: Shapes, including: Boolean = false)(
-    using Context
+final private[compiled] class Receivers(
+    world: World,
+    shapes: Shapes,
+    views: Option[Estimates.Direction] = None
+)(using
+    Context
 ) {
   import Unread.Uncovered
 
@@ -544,25 +548,29 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
   private def varies(c: ClassSymbol, member: TermSymbol, measured: TermSymbol): Boolean =
     Receivers.abstractLike(member) || overridden(c, member, measured) || free(c, member)
 
-  // Whether an overridden member may be a behavior of the measured one's own (`Reentry`); a search
-  // that meets what the classes read do not resolve may. `including` keeps every member the search
-  // would leave as a capability (`Readings.bounded`'s upper bound); a definite one is still dropped.
+  // A capability `kept`, unless it is an overridden member that may be a behavior of the measured
+  // one's own (`Reentry`); a search that meets what the classes read do not resolve may. `views` says
+  // how a receiver's is read (`Readings.bounded`): not at all, kept, or left out; a definite one is
+  // dropped each way. A capability record's is kept, an upper bound, or left out (`Receivers.viewed`).
+  // Left out, it is one value: its own body gives it one from the record's other members.
   // On a receiver, a member of a one-valued result (`read` none) supplies nothing, whatever it
   // calls; a capability record's is searched like any other (group g1).
-  private def reenters(
+  private def viewed[A](
       c: ClassSymbol,
       member: TermSymbol,
       asked: Receivers.Asked,
       read: => Either[Unread, Option[?]]
-  ): Boolean = {
+  )(kept: => Either[Unread, Option[A]]): Either[Unread, Option[A]] = {
     val Receivers.Asked(measured, value) = asked
-    !including && overridden(c, member, measured) && (value || read != Right(None)) &&
-    Try(reentry.may(c, member, measured, instance = !value)).getOrElse(true) &&
-    // Estimate: a capability record's member kept as a free capability, an upper bound (register
-    // D31, docs/plans/estimates.md); a receiver's takes `Readings.bounded`'s, whose 0 is exact.
-    !(value && !Estimates.refuses(
-      s"an upper bound, with the members that may call it as free capabilities: ${member.name}"
-    ))
+    val view = !views.contains(Estimates.Direction.Up) && overridden(c, member, measured) &&
+      (value || read != Right(None)) &&
+      Try(reentry.may(c, member, measured, instance = !value)).getOrElse(true)
+    def refused =
+      Left(Uncovered(s"${Receivers.Reenters} among the members of ${asked.where}: ${member.name}"))
+    if (!view) kept
+    else if (value) Receivers.viewed(member.name.toString)(kept, Right(None)).getOrElse(refused)
+    else if (views.isEmpty) refused
+    else Right(None)
   }
 
   /** Whether a capability record of `c` read from `site` holds a member that varies (`record`). */
@@ -688,11 +696,7 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
       members <- Traversals.sequence(capabilities.map { member =>
         lazy val shape = shapes.member(member, asked.where, env)
         // An extension method is a method of the template's instance, over all its clauses.
-        if (reenters(template.symbol, member.symbol, asked, shape))
-          Left(
-            Uncovered(s"${Receivers.Reenters} among the members of ${asked.where}: ${member.name}")
-          )
-        else shape.map(_.map(held(member, _)))
+        viewed(template.symbol, member.symbol, asked, shape)(shape.map(_.map(held(member, _))))
       })
       more <- Traversals.sequence(
         inheritedOpen(template.symbol, asked)
@@ -731,20 +735,16 @@ final private[compiled] class Receivers(world: World, shapes: Shapes, including:
     // signature.
     val identity = s"${c.displayFullName}.${member.signedName}"
     lazy val binding = capability(c, member, env, identity)
-    unreadCapability(c, member, asked, binding).left
-      .map(what => Uncovered(s"$what among the members of ${asked.where}: ${member.name}"))
-      .flatMap(_ => binding)
+    viewed(c, member, asked, binding)(
+      unreadCapability(member).left
+        .map(what => Uncovered(s"$what among the members of ${asked.where}: ${member.name}"))
+        .flatMap(_ => binding)
+    )
   }
 
   // Why an inherited capability is not read, if it is not.
-  private def unreadCapability(
-      c: ClassSymbol,
-      member: TermSymbol,
-      asked: Receivers.Asked,
-      binding: => Either[Unread, Option[Binding]]
-  ): Either[String, Unit] =
-    if (reenters(c, member, asked, binding)) Left(Receivers.Reenters)
-    else if (Readings.contextual(member) && member.name.toString.startsWith("given_"))
+  private def unreadCapability(member: TermSymbol): Either[String, Unit] =
+    if (Readings.contextual(member) && member.name.toString.startsWith("given_"))
       Left("an anonymous given")
     else if (member.isInline) Left("a deferred inline member")
     else Readings.later(member)
@@ -894,6 +894,15 @@ private[compiled] object Receivers {
 
   /** Why an overridden member a behavior of which may call the measured one is not read. */
   val Reenters = "an overridden member that may call it"
+
+  /** A member that may call the measured one, `name`: kept as a free capability, an upper bound, or
+    * left out, a lower one (register D31).
+    */
+  def viewed[A](name: String)(kept: => A, out: => A): Option[A] = Estimates.directed(
+    s"an upper bound, with the members that may call it as free capabilities: $name" ->
+      Estimates.Site.Confirmed,
+    s"a lower bound, without the members that may call it: $name" -> Estimates.Site.Confirmed
+  )(kept, out)
 
   /** A member a subclass supplies: an abstract one, or a given written `= deferred`
     * (`scala.compiletime.deferred`, as the compiler resolved the name), which each class extending

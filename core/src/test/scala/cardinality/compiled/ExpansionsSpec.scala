@@ -41,7 +41,7 @@ class ExpansionsSpec extends Specification with cardinality.Tables {
   def logged = Estimates.estimating {
     def read = Estimates.fallback("low")(1).toList ++ Estimates.fallback("low")(2)
     val (kept, _) = Estimates.collecting(Estimates.recording(read))
-    (kept === (List(1, 2) -> List("low" -> false)))
+    (kept === (List(1, 2) -> List("low" -> Estimates.Site.Single)))
       .and(Estimates.collecting(Estimates.replay(kept._2)) === (() -> List("low")))
       .and(Estimates.recording(read) === (Nil -> Nil))
   }

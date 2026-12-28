@@ -9,8 +9,15 @@ import scala.util.DynamicVariable
   */
 private[cardinality] object Estimates {
 
-  /** Each reason logged, and whether its site had a reading the other way (`ranged`). */
-  type Entry = (String, Boolean)
+  /** Each reason logged, and what readings its site has. */
+  type Entry = (String, Site)
+
+  /** The readings a site has: one; its upper bound, and a lower one that only confirms it
+    * (`directed`); or one each way, either of which a row may show (`ranged`).
+    */
+  enum Site {
+    case Single, Confirmed, Ranged
+  }
 
   private val log = new DynamicVariable[Option[ListBuffer[Entry]]](None)
 
@@ -33,13 +40,14 @@ private[cardinality] object Estimates {
     (result, reasons)
   }
 
-  /** `collecting`, and whether a site with a reading each way applied (`ranged`). */
-  def collected[A](body: => A): (A, List[String], Boolean) =
-    if (off.value) (body, Nil, false)
+  /** `collecting`, and the most readings a site that applied has. */
+  def collected[A](body: => A): (A, List[String], Site) =
+    if (off.value) (body, Nil, Site.Single)
     else {
       val reasons = ListBuffer.empty[Entry]
       val result = log.withValue(Some(reasons))(body)
-      (result, reasons.map(_._1).distinct.toList, reasons.exists(_._2))
+      val most = reasons.map(_._2).maxByOption(_.ordinal).getOrElse(Site.Single)
+      (result, reasons.map(_._1).distinct.toList, most)
     }
 
   /** `body` with every site that has both readings reading its lower bound. */
@@ -63,14 +71,20 @@ private[cardinality] object Estimates {
   def refuses(reason: String): Boolean = fallback(reason)(()).isEmpty
 
   /** `value`, logging `reason`, where a row is collecting; none elsewhere. */
-  def fallback[A](reason: String)(value: => A): Option[A] = logged(reason -> false)(value)
+  def fallback[A](reason: String)(value: => A): Option[A] = logged(reason -> Site.Single)(value)
 
   /** A site with a reading each way, where a row is collecting: `up`, an upper bound logged as
     * `upper`, or, read `downward`, `down`, a lower bound logged as `lower`. A row reads both ways
     * where it needs to: what it shows and the range it checks (`Readings.estimated`).
     */
   def ranged[A](upper: String, up: => A, lower: String, down: => A): Option[A] =
-    if (direction.value == Direction.Up) logged(upper -> true)(up) else logged(lower -> true)(down)
+    directed(upper -> Site.Ranged, lower -> Site.Ranged)(up, down)
+
+  /** `ranged` for a site that says which reading a row may show: with `Site.Confirmed` the upper
+    * bound alone, the lower one saying only whether that is the count.
+    */
+  def directed[A](upper: Entry, lower: Entry)(up: => A, down: => A): Option[A] =
+    if (direction.value == Direction.Up) logged(upper)(up) else logged(lower)(down)
 
   /** How a site with a fallback reads here: which way, or not at all where no row is collecting. */
   def mode: Option[Direction] = collector.map(_ => direction.value)

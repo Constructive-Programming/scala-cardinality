@@ -1742,6 +1742,13 @@ well once the upper reading is known not to be vacuous; the rule decides only 0 
 deliberately narrow choice, not because agreeing bounds could miss the count. A member of P whose
 binding the upper reading refuses refuses the row.
 
+**Extension (2026-12-28).** With estimates on, a row whose two readings agree is that count, at any size
+(`Readings.estimated`): a count or a tier between two equal ones is the same one. A capability record's
+member of P is left out as one value. That is a lower bound too: the member is concrete, so its own body
+gives it a value from the record's other members, and one value is a retract of any type that has one, so
+reading it so never raises a count. A 0 stays the upper
+reading's to give. With estimates off the row stays `?`, as below.
+
 **Evidence.**
 
 - First principles (the derivation above), over D4's recursion-free terms and D20's free
@@ -1754,7 +1761,7 @@ binding the upper reading refuses refuses the row.
   distinguishes every iterate).
 
 **Boundary.** A lambda applied in place, a local definition calling the declaration, an
-η-expansion and a constructor run are possible views, not definite ones. The sandwich decides
+η-expansion and a constructor run are possible views, not definite ones. With estimates off the sandwich decides
 only 0 (`ReentrySpec`'s `E3.to`, with both bounds 4, stays `?` by that choice), and never
 substitutes a reachability test for a view (`Opt.to` stays `?` although every instance the sources
 declare fixes the dependent member away from the goal: the closed-world reading is unsound for an
