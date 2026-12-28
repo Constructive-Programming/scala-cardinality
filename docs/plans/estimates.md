@@ -604,3 +604,11 @@ A member that may call the measured one is read left out too, and a count it doe
 (2026-12-28). 37 rows lose their mark and none moves: `NonEmptyMapOps.===` is 2, `Functor[NonEmptyMap[K, *]]`
 1, `Order[A]` over two iterators ε₀. 147 rows of cats and 29 of cats-kernel had no other reason; the rest of
 them have two bounds that differ.
+
+Closed values are split in one step, a sum of finitely many of them such as `Boolean` included (2026-12-28).
+A `Boolean` was split as an open sum is, one goal deeper for each, so a body that may ask 64 of them ran past
+the depth budget: five predicates at 16 pairs of values are 2^(2^80). The `Eq`, `Hash`, `PartialOrder` and
+other instances of cats-kernel for tuples of up to 22 are counted (115 rows), as are three rows of cats; all
+were `~1`. No corpus row is cut by the depth budget now, and no count without a mark moves. A closed sum with
+infinitely many values (`Option[List[String]]`) keeps its cases: `Boolean` over it is 2ε₀ by cases, where the
+power rule gives ε₀.

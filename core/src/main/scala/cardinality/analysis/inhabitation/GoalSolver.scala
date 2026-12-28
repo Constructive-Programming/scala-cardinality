@@ -544,11 +544,12 @@ final private[inhabitation] class GoalSolver(
   }
 
   // An empty context alternative has a unique absurd eliminator, and the branch's own value
-  // joins the environment.
+  // joins the environment. A sum of finitely many closed values brings nothing: it is split with
+  // the other closed values.
   private def split(env: List[Value], target: Shape): Option[Rule] =
-    opened(env, target, "case") { case Sum(alternatives) => alternatives }
-      .map(Rule(_))
-      .orElse(closedSplit(env, target))
+    opened(env, target, "case") {
+      case sum @ Sum(alternatives) if space(sum).forall(_.hasInfinite) => alternatives
+    }.map(Rule(_)).orElse(closedSplit(env, target))
 
   // A sequence is split by its length once no sum is left to split: what an element brings is cased
   // on at each length, and what is there without it is not.
@@ -580,19 +581,19 @@ final private[inhabitation] class GoalSolver(
   // combination of their values, so the one memoised branch is raised to their joint space. An
   // empty closed value (a function into Nothing from an inhabited domain) makes the context absurd.
   private def closedSplit(env: List[Value], target: Shape): Option[Rule] = {
-    def space(value: Value) =
-      if (value.reading == Reading.Spent) None
-      else
-        spaces.getOrElseUpdate(
-          value.shape,
-          Option.when(ClosedSpaces.closed(value.shape))(ClosedSpaces.space(value.shape))
-        )
-    val (closed, open) = env.partition(space(_).nonEmpty)
+    val (closed, open) =
+      env.partition(value => value.reading != Reading.Spent && space(value.shape).nonEmpty)
     Option.when(closed.nonEmpty) {
-      val exponent = closed.flatMap(space).foldLeft(Card.one)(_ * _)
+      val exponent = closed.flatMap(value => space(value.shape)).foldLeft(Card.one)(_ * _)
       if (exponent.isZero) Rule(Nil) else Rule(List(goal(open, target)), exponent = exponent)
     }
   }
+
+  private def space(shape: Shape): Option[Card] =
+    spaces.getOrElseUpdate(
+      shape,
+      Option.when(ClosedSpaces.closed(shape))(ClosedSpaces.space(shape))
+    )
 
   private def binders(parameters: List[Shape], id: Int): List[Value] =
     parameters.zipWithIndex.map((shape, i) => Value(List("bound", s"$id", s"$i"), shape))
