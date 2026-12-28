@@ -2845,3 +2845,22 @@ too, 92 estimates of cats become counts, `map2` and its like over a `Functor` an
 `map2Eval`, `ifA` and `whenA` then move no count: 1383 estimates
 lose them from their reasons, each keeping another. `tailRecM` moves 119 estimates of cats, most from the
 least count, 1, to an infinite one, and no count.
+
+## D58. `cats.Eval[A]` is the value it computes
+
+**Decision** (both sides; owner ruling 2026-12-28; v1.md §2). `cats.Eval[A]` is read as `A`, an entry of the
+standard library's model though it is a class of cats: the only class of another library read by its name.
+The name is matched where cats itself is measured too.
+
+**Derivation.** An `Eval[A]` gives one `A`, at `value`. `Now`, `Later` and `Always` differ in when and how
+often they compute it, which code without side effects cannot observe. `map` and `flatMap` give another such
+value, and `Eval.now(a).value` is `a`. So `Eval[A]` and `A` hold the same values, each way.
+
+**Boundary.** Which class holds the value is a runtime type test, outside the model. `Now[A]`, `Later[A]` and
+the other cases, used as types of their own, are read as their declarations say. An `Eval` that never ends is
+divergence. No other class of cats is read by its name.
+
+*Evidence.* `LawfulTraitsSpec` (`evaluated`, `sequenced`). Corpus: 464 estimates of cats become counts and
+394 change, 3 of eo become counts, and no count changes. A method over an `Apply` or a `FlatMap` is then mostly
+counted, `map2Eval` being read. `Eval.Many.<init>` becomes `?`: it takes a `<:<`, which the stored side does not
+model.

@@ -328,6 +328,11 @@ private[cardinality] object StdlibModel {
     "java.lang.Comparable" -> (1, "Int")
   )
 
+  /** The one class of another library the model reads: its value, computed now, later or at every
+    * read, which purity does not tell apart (register D58).
+    */
+  val Eval = "cats.Eval"
+
   private val entries: List[Entry] =
     (1 to 22).map(tuple).toList ++ (0 to 22).map(function) ++ List(
       Entry("scala.EmptyTuple", Nil, Structural(_ => Shape.Product(Nil)), "1"),
@@ -341,6 +346,7 @@ private[cardinality] object StdlibModel {
       wrapper("scala.util.Left", List("A", "B"), 0),
       wrapper("scala.util.Right", List("A", "B"), 1),
       optional("scala.Option"),
+      Entry(Eval, List("A"), Structural(_.head), "A"),
       Entry("scala.util.Either", List("L", "R"), Structural(Shape.Sum(_)), "L + R"),
       wrapper("scala.util.Success", List("T"), 0),
       Entry("scala.util.Failure", List("T"), Structural(_ => throwable), "Throwable"),

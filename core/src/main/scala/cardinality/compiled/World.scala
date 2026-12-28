@@ -3,6 +3,7 @@ package cardinality.compiled
 import scala.PartialFunction.{cond, condOpt}
 import scala.collection.mutable
 
+import cardinality.analysis
 import cardinality.types.Traversals
 import cats.syntax.traverse.toTraverseOps
 import tastyquery.Contexts.*
@@ -39,11 +40,13 @@ final private[compiled] class World(
   val hidden = new HiddenMembers
 
   /** The fully qualified name of a top-level class of the standard library or the JDK
-    * (`World.standard`) that the module does not compile itself: the only names the standard model
-    * and the base types are asked.
+    * (`World.standard`) that the module does not compile itself, or `cats.Eval`: the only names the
+    * standard model and the base types are asked.
     */
   def library(c: ClassSymbol): Option[String] =
-    Option.when(c.owner.isPackage && !module(c) && World.standard(c))(c.displayFullName)
+    Option(c.displayFullName).filter(name =>
+      c.owner.isPackage && (name == analysis.StdlibModel.Eval || !module(c) && World.standard(c))
+    )
 
   /** A library trait that only has effects (`ExecutionContext`, `Runnable`, `AutoCloseable`): each
     * member gives `Unit`, or the trait again (`prepare`, `andThen`). Effects are outside the model,

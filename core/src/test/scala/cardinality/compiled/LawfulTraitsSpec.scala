@@ -3,7 +3,9 @@ package cardinality.compiled
 import cardinality.Compiled
 import org.specs2.Specification
 
-/** The library traits read as their one abstract member (register D47). */
+/** The library traits read as their one abstract member (register D47), and cats' `Eval` as its
+  * value (D58).
+  */
 class LawfulTraitsSpec extends Specification {
 
   def is = s2"""
@@ -11,10 +13,13 @@ class LawfulTraitsSpec extends Specification {
     as a stored value and as a constructor's parameter   $values
     as an input and as a result                          $methods
     whatever a class of the program overrides            $overridden
+  `cats.Eval` is what it computes
+    stored, taken and given                              $evaluated
+    inside a member the applicative laws define          $sequenced
   """
 
-  private def rows(code: String): Map[String, String] = {
-    val report = Compiled.report("L.scala" -> s"package l\n$code")
+  private def rows(code: String, others: (String, String)*): Map[String, String] = {
+    val report = Compiled.report(("L.scala" -> s"package l\n$code") +: others*)
     (report.methods.map(row => row.name.stripPrefix("l.") -> row.count.render) ++
       report.definitionRows.map(row =>
         row.definition.name.stripPrefix("l.") -> row.size.stripPrefix("≤")
@@ -63,5 +68,57 @@ class LawfulTraitsSpec extends Specification {
     |}
     |final case class Held(o: Ordering[Boolean])
     |""".stripMargin)("Held") === "2^128"
+
+  private val eval = "Eval.scala" -> """package cats
+    |sealed abstract class Eval[+A] { def value: A; def memoize: Eval[A] }
+    |final case class Now[+A](value: A) extends Eval[A] { def memoize: Eval[A] = this }
+    |final class Always[+A](f: () => A) extends Eval[A] {
+    |  def value: A = f()
+    |  def memoize: Eval[A] = new Later(f)
+    |}
+    |final class Later[+A](f: () => A) extends Eval[A] {
+    |  lazy val value: A = f()
+    |  def memoize: Eval[A] = this
+    |}
+    |""".stripMargin
+
+  // An `Eval[Boolean]` is a Boolean, 2. `force` and `delay` are the identity, 1, `either` is `x` or `y`,
+  // 2. `fold` gives `z` where there is no `a`, and else `f(a, ·)` of it any number of times: ω.
+  def evaluated = {
+    val found = rows(
+      """import cats.Eval
+      |final case class Held(e: Eval[Boolean])
+      |object M {
+      |  def force[A](e: Eval[A]): A = ???
+      |  def delay[A](a: => A): Eval[A] = ???
+      |  def either[A](x: Eval[A], y: Eval[A]): Eval[A] = ???
+      |  def fold[A, B](a: Option[A], z: Eval[B])(f: (A, Eval[B]) => Eval[B]): Eval[B] = ???
+      |}
+      |""".stripMargin,
+      eval
+    )
+    List("Held", "Held.<init>", "M.force", "M.delay", "M.either", "M.fold").map(found) ===
+      List("2", "2", "1", "1", "2", "ω")
+  }
+
+  // `map2Eval` is `map2` at an `Eval`: `pure(a)` is the one `F[A]`, and `fa` and `fb` run in any order,
+  // any number of times: ω.
+  def sequenced = {
+    val found = rows(
+      """import cats.Eval
+      |trait Ap[F[_]] {
+      |  def pure[A](a: A): F[A]
+      |  def ap[A, B](ff: F[A => B])(fa: F[A]): F[B]
+      |  def map2Eval[A, B, Z](fa: F[A], fb: Eval[F[B]])(f: (A, B) => Z): Eval[F[Z]]
+      |}
+      |object N {
+      |  def lift[F[_], A](a: A)(using F: Ap[F]): F[A] = ???
+      |  def both[F[_], A, B](a: F[A], b: Eval[F[B]])(using F: Ap[F]): Eval[F[(A, B)]] = ???
+      |}
+      |""".stripMargin,
+      eval
+    )
+    List("N.lift", "N.both").map(found) === List("1", "ω")
+  }
 
 }

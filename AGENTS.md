@@ -40,6 +40,8 @@ Further idealizations stand beside it (v1.md §2):
   `Callable[V]` `() => V`, on both sides: their other members agree with it, library overrides
   included (owner ruling 2026-12-26, register D47). No order law is asked of the function. It holds
   for the traits listed (`StdlibModel.Observed`), not for every library trait.
+- **`cats.Eval[A]` is its value, `A`**, on both sides (owner ruling 2026-12-28, register D58). It is the
+  only class outside the standard library read by its name.
 - **Assumed laws are a list.** A member with the type of `map` (or `contramap`, `dimap`, `bimap`,
   `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value, and an
   `imap` beside a `map` is that map, a `void` the map to the unit (owner rulings 2026-12-28, register
