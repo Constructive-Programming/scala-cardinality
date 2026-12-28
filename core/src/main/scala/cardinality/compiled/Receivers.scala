@@ -876,10 +876,12 @@ private[compiled] object Receivers {
   }
 
   /** Whether a member observes a value of a capability record: synthetic members, setters and
-    * members restating one every value has (`World.restates`) do not.
+    * members restating one every value has (`World.restates`) do not, nor does one that composes
+    * instances (`Capabilities.composes`).
     */
   def observes(member: TermSymbol)(using Context): Boolean =
-    !member.isSynthetic && !member.name.toString.endsWith("_=") && !World.restates(member)
+    !member.isSynthetic && !member.name.toString.endsWith("_=") && !World.restates(member) &&
+      !Capabilities.composes(member)
 
   /** A member the compiler adds to a trait for a `super` call (`superT$$m`): abstract, and
     * implemented by every class mixing the trait in as the call of the parent's member, which is

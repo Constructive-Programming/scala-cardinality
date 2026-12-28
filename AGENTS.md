@@ -46,6 +46,10 @@ Further idealizations stand beside it (v1.md §2):
   `NonEmptyLazyList` of `A` are `A × List[A]`; `NonEmptySet` and `NonEmptyMap` are the sets and maps less the
   empty one. These and `Eval` are the only names outside the standard library the model reads
   (`StdlibModel.Foreign`); no other invariant a constructor checks is read.
+- **A member that composes instances agrees with its body** (owner ruling 2026-12-29, register D60). A
+  concrete member giving an instance of its own class for the class's `F` around the caller's constructor
+  (`compose[G[_]: Applicative]: Applicative[[A] =>> F[G[A]]]`) adds nothing, overridden or not. By type,
+  never by name. An abstract one, or an instance of another class, stays a capability.
 - **Assumed laws are a list.** A member with the type of `map` (or `contramap`, `dimap`, `bimap`,
   `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value, and an
   `imap` beside a `map` is that map, a `void` the map to the unit (owner rulings 2026-12-28, register

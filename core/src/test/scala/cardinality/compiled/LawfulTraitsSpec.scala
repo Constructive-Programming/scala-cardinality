@@ -20,6 +20,9 @@ class LawfulTraitsSpec extends Specification {
     stored                                               $filled
     taken and given                                      $elements
     in its own class                                     $inside
+  A member that composes instances of its class adds nothing
+    where it has a body to agree with                    $composed
+    and else stays a capability                          $chosen
   """
 
   private def rows(code: String, others: (String, String)*): Map[String, String] = {
@@ -193,6 +196,42 @@ class LawfulTraitsSpec extends Specification {
     )
     List("head", "append", "fromSeqUnsafe").map(m => found(s"cats.data.NonEmptySeq.$m")) ===
       List(found("M.list"), found("M.more"), "0")
+  }
+
+  // A trait of `pure` and `ap`, with `member` beside them and an override of it.
+  private def composing(member: String, over: String) = rows(s"""
+    |trait Show1[F[_]] { def show: F[Unit] => String }
+    |trait Ap[F[_]] {
+    |  def pure[A](a: A): F[A]
+    |  def ap[A, B](ff: F[A => B])(fa: F[A]): F[B]
+    |  $member
+    |}
+    |trait Alt[F[_]] extends Ap[F] { $over }
+    |object N {
+    |  def lift[F[_], A](a: A)(using F: Ap[F]): F[A] = ???
+    |  def both[F[_], A, B](a: F[A], b: F[B])(using F: Ap[F]): F[(A, B)] = ???
+    |}
+    |""".stripMargin)
+
+  // The composed instance is built from `pure` and `ap`: `lift` is `pure(a)`, 1, and `both` is ω, as
+  // without the member.
+  def composed = {
+    val found = composing(
+      "def compose[G[_]](using G: Ap[G]): Ap[[A] =>> F[G[A]]] = ???",
+      "override def compose[G[_]](using G: Ap[G]): Ap[[A] =>> F[G[A]]] = ???"
+    )
+    List("N.lift", "N.both").map(found) === List("1", "ω")
+  }
+
+  // An abstract one says nothing of what it gives, and an instance of another trait is not composed of
+  // this one's members.
+  def chosen = {
+    val open = composing("def compose[G[_]](using G: Ap[G]): Ap[[A] =>> F[G[A]]]", "")
+    val other = composing(
+      "def shown[G[_]](using G: Ap[G]): Show1[[A] =>> F[G[A]]] = ???",
+      "override def shown[G[_]](using G: Ap[G]): Show1[[A] =>> F[G[A]]] = ???"
+    )
+    List(open, other).map(_("N.lift")) === List("?", "?")
   }
 
 }

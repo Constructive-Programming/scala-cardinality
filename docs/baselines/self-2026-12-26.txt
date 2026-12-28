@@ -122,17 +122,20 @@ rule. `StdlibModel.Eval` is new.
 `Entries` is `filled` or not and so is a `Rule`, one more `Boolean` each. `Tiered.less`, `Coefficients.less`, `Formula.Less`,
 `Shape.filled`, `StdlibModel.Foreign` and `World.valued` are new, `StdlibModel.Eval` is gone.
 
+2026-12-29, a member that composes instances of its class adds nothing (register D60). `core` declares none, so no row
+moves by the rule. `Capabilities.composes` is new.
+
 Generic method / constructor implementation cardinalities
-  2580 signatures: 146 finite · 151 ω · 29 ωⁿ · 2246 ε₀ · 8 unresolved
+  2582 signatures: 146 finite · 151 ω · 29 ωⁿ · 2248 ε₀ · 8 unresolved
   7 unresolved on: not read from compiled classes yet
   1 unresolved on: constructor position readings disagree
-  1281 estimated on: a lower bound, a recursive occurrence read as one value
-  1264 estimated on: an upper bound, the observed fields' space with no builder at the site
-  1259 estimated on: a recursive occurrence read as one value
-  1259 estimated on: an upper bound, the fields of a case read as public
-  1104 estimated on: an upper bound, the parameters that are no public field read as public
-  816 estimated on: a class past _ others read as one value
-  816 estimated on: a lower bound, a class past _ others read as one value
+  1283 estimated on: a lower bound, a recursive occurrence read as one value
+  1266 estimated on: an upper bound, the observed fields' space with no builder at the site
+  1261 estimated on: a recursive occurrence read as one value
+  1261 estimated on: an upper bound, the fields of a case read as public
+  1105 estimated on: an upper bound, the parameters that are no public field read as public
+  817 estimated on: a class past _ others read as one value
+  817 estimated on: a lower bound, a class past _ others read as one value
   762 estimated on: an anonymous contextual parameter read as an ordinary input
   131 estimated on: an upper bound, a parameter passed to a parent read as observed
   44 estimated on: an upper bound, a map or set over an open type read as the list of its entries
@@ -142,9 +145,9 @@ Generic method / constructor implementation cardinalities
   20 estimated on: a lower bound, the terms that read a sequence past half the state budget left out
   16 estimated on: a lower bound, the constructions the solver does not vouch for left out
   9 estimated on: a lower bound, the terms that call a value infinitely often past half the state budget left out
+  6 estimated on: an upper bound, the binders of a case clause around read beside the values they are taken from
   6 estimated on: an upper bound, with the members that may call it as free capabilities
   5 estimated on: a lower bound, a coefficient too wide for the size algebra read as one
-  5 estimated on: an upper bound, the binders of a case clause around read beside the values they are taken from
   4 estimated on: a lower bound, the record member that may be the measured one left out
   3 estimated on: a guess, a result package's witness chosen among the types its inputs name
   3 estimated on: a member hidden at the use site read as observable
@@ -1170,8 +1173,10 @@ Generic method / constructor implementation cardinalities
 ~ε₀  cardinality.compiled.Bounds.open  open(bounds: TypeBounds)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Bounds.scala:189  [method]
 ε₀  cardinality.compiled.Bounds.members  members(atom: Shape, bound: Shape): List[Shape]  core/src/main/scala/cardinality/compiled/Bounds.scala:195  [method]
 ~ε₀  cardinality.compiled.Bounds.restricting  restricting(bounds: TypeBounds)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Bounds.scala:204  [method]
-~ε₀  cardinality.compiled.Capabilities.method  method(method: TermSymbol, own: List[Symbol], env: Shapes.Env)(using Context)(result: Shapes.Env => Either[Unread, Shape], inputs: Shapes.Env => Either[Unread, List[Shape]]): Either[Unread, Option[Shape]]  core/src/main/scala/cardinality/compiled/Capabilities.scala:19  [method]
-~ε₀  cardinality.compiled.Capabilities.polymorphic  polymorphic(method: TermSymbol, parameters: List[Symbol])(using Context)  core/src/main/scala/cardinality/compiled/Capabilities.scala:48  [method]
+~ε₀  cardinality.compiled.Capabilities.method  method(method: TermSymbol, own: List[Symbol], env: Shapes.Env)(using Context)(result: Shapes.Env => Either[Unread, Shape], inputs: Shapes.Env => Either[Unread, List[Shape]]): Either[Unread, Option[Shape]]  core/src/main/scala/cardinality/compiled/Capabilities.scala:21  [method]
+~ε₀  cardinality.compiled.Capabilities.composes  composes(member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Capabilities.scala:53  [method]
+~ε₀  cardinality.compiled.Capabilities.composes.<case#1>.around  around(body: Type)  core/src/main/scala/cardinality/compiled/Capabilities.scala:56  [method]
+~ε₀  cardinality.compiled.Capabilities.polymorphic  polymorphic(method: TermSymbol, parameters: List[Symbol])(using Context)  core/src/main/scala/cardinality/compiled/Capabilities.scala:75  [method]
 ~ε₀  cardinality.compiled.ClosedProgram.<init>  ClosedProgram(own: List[ClassSymbol], unloaded: List[String], dependencies: => (List[ClassSymbol], List[String]), ownFiles: => List[CompiledClasses.ClassFile], classpathFiles: => List[CompiledClasses.ClassFile])(using Context)  core/src/main/scala/cardinality/compiled/ClosedProgram.scala:45  [constructor]
 ~ε₀  cardinality.compiled.ClosedProgram.Part.<init>  Part(tops: List[ClassSymbol], files: => List[CompiledClasses.ClassFile])  core/src/main/scala/cardinality/compiled/ClosedProgram.scala:56  [constructor]
 ~ε₀  cardinality.compiled.ClosedProgram.Part.below  val below: Map[ClassSymbol, List[ClassSymbol]]  core/src/main/scala/cardinality/compiled/ClosedProgram.scala:58  [method]
@@ -1822,14 +1827,14 @@ Generic method / constructor implementation cardinalities
 ~2ε₀  cardinality.compiled.Receivers.Asked.<init>  Asked(measured: TermSymbol, value: Boolean)  core/src/main/scala/cardinality/compiled/Receivers.scala:867  [constructor]
 ~ε₀  cardinality.compiled.Receivers.Asked.where  where: String  core/src/main/scala/cardinality/compiled/Receivers.scala:870  [method]
 ~ε₀  cardinality.compiled.Receivers.Asked.beside  beside(c: ClassSymbol, member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:873  [method]
-~ε₀  cardinality.compiled.Receivers.observes  observes(member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:881  [method]
-~ε₀  cardinality.compiled.Receivers.accessor  accessor(member: TermSymbol): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:888  [method]
-ω  cardinality.compiled.Receivers.Unsplit  val Unsplit  core/src/main/scala/cardinality/compiled/Receivers.scala:891  [method]
-ω  cardinality.compiled.Receivers.Whole  val Whole  core/src/main/scala/cardinality/compiled/Receivers.scala:894  [method]
-ω  cardinality.compiled.Receivers.Reenters  val Reenters  core/src/main/scala/cardinality/compiled/Receivers.scala:897  [method]
-ω  cardinality.compiled.Receivers.viewed  viewed[A](name: String)(kept: => A, out: => A): Option[A]  core/src/main/scala/cardinality/compiled/Receivers.scala:902  [method]
-~ε₀  cardinality.compiled.Receivers.open  open(member: ValOrDefDef)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:912  [method]
-~ε₀  cardinality.compiled.Receivers.deferred  deferred(member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:916  [method]
+~ε₀  cardinality.compiled.Receivers.observes  observes(member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:882  [method]
+~ε₀  cardinality.compiled.Receivers.accessor  accessor(member: TermSymbol): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:890  [method]
+ω  cardinality.compiled.Receivers.Unsplit  val Unsplit  core/src/main/scala/cardinality/compiled/Receivers.scala:893  [method]
+ω  cardinality.compiled.Receivers.Whole  val Whole  core/src/main/scala/cardinality/compiled/Receivers.scala:896  [method]
+ω  cardinality.compiled.Receivers.Reenters  val Reenters  core/src/main/scala/cardinality/compiled/Receivers.scala:899  [method]
+ω  cardinality.compiled.Receivers.viewed  viewed[A](name: String)(kept: => A, out: => A): Option[A]  core/src/main/scala/cardinality/compiled/Receivers.scala:904  [method]
+~ε₀  cardinality.compiled.Receivers.open  open(member: ValOrDefDef)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:914  [method]
+~ε₀  cardinality.compiled.Receivers.deferred  deferred(member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Receivers.scala:918  [method]
 ~ε₀  cardinality.compiled.RecursiveData.<init>  RecursiveData(key: Shapes.Reading, byKind: (ClassSymbol, List[Shape], ShapeEnv) => Either[Unread, Shape])(using Context)  core/src/main/scala/cardinality/compiled/RecursiveData.scala:28  [constructor]
 ~ε₀  cardinality.compiled.RecursiveData.names  val names  core/src/main/scala/cardinality/compiled/RecursiveData.scala:34  [method]
 ~ε₀  cardinality.compiled.RecursiveData.variables  val variables  core/src/main/scala/cardinality/compiled/RecursiveData.scala:35  [method]
@@ -3015,7 +3020,7 @@ Stored-value estimates (values a definition's state can hold; `?` = no number)
 1                                                cardinality.compiled.Algebra                                              object    core/src/main/scala/cardinality/compiled/Algebra.scala:13
 1                                                cardinality.compiled.Bodies                                               object    core/src/main/scala/cardinality/compiled/Bodies.scala:10
 1                                                cardinality.compiled.Bounds                                               object    core/src/main/scala/cardinality/compiled/Bounds.scala:149
-1                                                cardinality.compiled.Capabilities                                         object    core/src/main/scala/cardinality/compiled/Capabilities.scala:13
+1                                                cardinality.compiled.Capabilities                                         object    core/src/main/scala/cardinality/compiled/Capabilities.scala:15
 1                                                cardinality.compiled.ClosedProgram                                        object    core/src/main/scala/cardinality/compiled/ClosedProgram.scala:322
 1                                                cardinality.compiled.ClosedProgram.Subclasses                             object    core/src/main/scala/cardinality/compiled/ClosedProgram.scala:333
 1                                                cardinality.compiled.Constructors                                         object    core/src/main/scala/cardinality/compiled/Constructors.scala:253
