@@ -2777,8 +2777,7 @@ built, mapped once. The solver writes that normal form as types: sources have a 
 action goes from `F°` to `F`, and nothing takes a mapped value. `map(e)(h)` and `map(e)(h')` with `h`
 and `h'` different functions differ in the free such structure over the sources, so none is counted
 twice. The law for `imap` does not follow from the identity law: it is assumed beside it, as cats'
-`Functor` defines `imap(fa)(f)(g) = map(fa)(f)`. The owner's ruling was on the identity law; this one
-awaits confirmation.
+`Functor` defines `imap(fa)(f)(g) = map(fa)(f)`. The owner confirmed it the same day.
 
 **Boundary.** The law is assumed of what the code is given. What it builds is not asked for it:
 `imap` counted in a trait that has a `map` is ω. No other law is assumed: beside `flatMap`, `product`,

@@ -41,9 +41,8 @@ Further idealizations stand beside it (v1.md §2):
   included (owner ruling 2026-12-26, register D47). No order law is asked of the function. It holds
   for the traits listed (`StdlibModel.Observed`), not for every library trait.
 - **Assumed laws are a list.** A member with the type of `map` (or `contramap`, `dimap`, `bimap`,
-  `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value (owner
-  ruling 2026-12-28, register D56), and an `imap` beside a `map` is that map (not confirmed by the
-  owner yet). By type, never by name.
+  `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value, and an
+  `imap` beside a `map` is that map (owner rulings 2026-12-28, register D56). By type, never by name.
   A law is assumed of what the code is given, never asked of what it builds. No other law is
   assumed: each further one needs the owner's ruling, an entry in v1.md §2 and the register.
 - **A value class is its field.** A value class (`extends AnyVal`) a method builds counts as its one
