@@ -7,7 +7,7 @@ import cardinality.analysis.Estimates
 import cardinality.capacity.Tier
 import cardinality.types.Graphs
 
-import Inhabitation.{Binder, Binding, Count, Head, Shape}
+import Inhabitation.{Binding, Count, Head, Shape}
 import Shape.*
 
 /** The proof-counting search behind `Inhabitation.count`: goals are memoised environments and
@@ -30,6 +30,11 @@ final private[inhabitation] class GoalSolver(
   // The goals left without constructions by a cut: past the state budget (`StateCut`, `FamilyCut`)
   // or nesting too deep (`DepthCut`).
   private val cuts = mutable.Set.empty[Int]
+  // The goals a monad's or an applicative's laws sequence.
+  private val sequencing = mutable.Map.empty[Int, Sequenced]
+  // The goals `standing` found built, and those whose rules are being read.
+  private val built = mutable.Set.empty[Int]
+  private val open = mutable.Set.empty[Int]
   private val witnesses = mutable.Map.empty[(List[String], Int), Atom]
   private val reservedAtoms = mutable.Set.empty[String]
   // A neutral's place in a path: its structure, numbered once per solver run.
@@ -84,12 +89,13 @@ final private[inhabitation] class GoalSolver(
     if (!productive(root)) covered(Count.Finite(0), vacuous = false)
     else {
       val proved = leastProductive(allowUnresolved = false)
+      val counted = Sequenced.counted(nodes, sequencing.get, absurd.get(_).exists(proved))
       val live = nodes.indices.map { id =>
         // An inhabited empty type proves the context impossible. All expressions under that
         // assumption are observationally equal (the unique map out of the empty type). In
         // particular, two different ways to call an A => Nothing are not two inhabitants.
         if (absurd.get(id).exists(proved)) List(Rule(Nil))
-        else nodes(id).filter(_.children.forall(productive))
+        else counted(id).filter(_.children.forall(productive))
       }.toVector
       val standing = (id: Int) =>
         if (proved(id)) Standing.Proved
@@ -131,12 +137,15 @@ final private[inhabitation] class GoalSolver(
   }
 
   // The least set of goals that can be built from nothing: a rule counts once every child does.
-  private def leastProductive(allowUnresolved: Boolean): mutable.Set[Int] = {
-    val productive = mutable.Set.empty[Int]
+  private def leastProductive(
+      allowUnresolved: Boolean,
+      among: Iterable[Int] = nodes.indices,
+      productive: mutable.Set[Int] = mutable.Set.empty
+  ): mutable.Set[Int] = {
     var changed = true
     while (changed) {
       changed = false
-      nodes.indices.foreach { id =>
+      among.foreach { id =>
         inspect("solver productivity")
         val available = nodes(id).filter(r => allowUnresolved || r.reason.isEmpty)
         if (!productive(id) && available.exists(_.children.forall(productive))) {
@@ -323,7 +332,9 @@ final private[inhabitation] class GoalSolver(
     else {
       // The absurdity goal first, while the budget lasts: a cut below it is refused (above).
       val impossible = absurdRule(recorded.env, recorded.target, id)
+      open += id
       nodes(id) = rules(recorded) ++ impossible
+      open -= id
     }
     id
   }
@@ -548,12 +559,32 @@ final private[inhabitation] class GoalSolver(
   // What the values give. A value maps one like it to itself: where no mapping can be applied, that
   // one still is the goal.
   private def applied(recorded: Recorded, refused: Refusals, values: List[Value]): List[Rule] = {
-    val (maps, others) = MappingMembers.split(values)
+    val (all, others) = MappingMembers.split(values)
+    val (runs, maps) = all.partition(Sequencing.reads)
     def rules(from: List[Value]) = from.flatMap(producers(recorded, refused, _))
     val mapped = rules(maps)
     val stuck = mapped.nonEmpty && mapped.forall(_.reason.nonEmpty)
     val whole = if (stuck) MappingMembers.source(recorded.target).toList else Nil
-    whole.map(source => Rule(List(goal(recorded.env, source)))) ++ mapped ++ rules(others)
+    val offered = for {
+      case run @ Value(_, poly: Poly, _) <- runs
+      (_, offer) <- offers(recorded, poly) if offer != PolymorphicMembers.Offer.Irrelevant
+    } yield run -> offer
+    val sequenced = new SequencingRules(recorded, goal, standing).rules(offered)
+    if (offered.nonEmpty) sequencing(recorded.id) = sequenced
+    whole.map(source => Rule(List(goal(recorded.env, source)))) ++ mapped ++ rules(others) ++
+      sequenced.rules
+  }
+
+  // Whether a goal is built by the rules read so far, or may be once those being read are.
+  private def standing(id: Int): Standing = {
+    val reached = Graphs.reachable(
+      (at: Int) => if (built(at)) Set.empty else nodes(at).flatMap(_.children).toSet,
+      Set(id)
+    )
+    if (leastProductive(allowUnresolved = true, reached.toList.sorted.reverse, built)(id))
+      Standing.Proved
+    else if (reached.exists(open)) Standing.Optimistic
+    else Standing.Unbuilt
   }
 
   // An empty context alternative has a unique absurd eliminator, and the branch's own value
@@ -645,22 +676,21 @@ final private[inhabitation] class GoalSolver(
       path: List[String],
       poly: Poly,
       refused: Refusals
-  ): List[Rule] = {
-    import recorded.target
-    val context = supply(recorded.reads.shapes)
-    producerPaths(poly.body).zipWithIndex.flatMap { (producer, index) =>
-      val fixing = PolymorphicMembers.supplied(poly.binders, producer, context)
-      PolymorphicMembers.offer(poly.binders, producer, target, context) match {
-        case _ if fixing.exists(_.isRight)        => Nil
-        case PolymorphicMembers.Offer.Irrelevant  => Nil
-        case PolymorphicMembers.Offer.Monomorphic =>
-          application(recorded, producer, refused.get(NeutralSaturation.Callee(path, index)))
-        case PolymorphicMembers.Offer.Refused(reason) =>
-          List(Rule(Nil, Some(fixing.flatMap(_.left.toOption).getOrElse(reason))))
-        case PolymorphicMembers.Offer.Instantiated(instance, quotient) =>
-          application(recorded, instance, None).map(_.copy(quotient = quotient))
-      }
+  ): List[Rule] =
+    offers(recorded, poly).zipWithIndex.flatMap {
+      case ((_, PolymorphicMembers.Offer.Irrelevant), _)      => Nil
+      case ((_, PolymorphicMembers.Offer.Refused(reason)), _) => List(Rule(Nil, Some(reason)))
+      case ((producer, PolymorphicMembers.Offer.Monomorphic), index) =>
+        application(recorded, producer, refused.get(NeutralSaturation.Callee(path, index)))
+      case ((_, PolymorphicMembers.Offer.Instantiated(instance, quotient)), _) =>
+        application(recorded, instance, None).map(_.copy(quotient = quotient))
     }
+
+  private def offers(recorded: Recorded, poly: Poly): List[(Producer, PolymorphicMembers.Offer)] = {
+    val context = supply(recorded.reads.shapes)
+    producerPaths(poly.body).map(producer =>
+      producer -> PolymorphicMembers.offer(poly.binders, producer, recorded.target, context)
+    )
   }
 
   // Functional arguments are synthesized only when the complete environment proves that no
@@ -754,50 +784,12 @@ final private[inhabitation] class GoalSolver(
             Value(path :+ s"field:$index", shape)
         })
       case value @ Value(path, _: (Function | Poly), _) =>
-        hoisted(value.shape) match {
+        PolymorphicMembers.hoisted(value.shape) match {
           case value.shape => List(value)
           case read        => flatten(List(Value(path, read)))
         }
       case value => List(value)
     }.distinct
-
-  // A polymorphic member held in what a callable returns (a record's `def` whose value is a record
-  // with a polymorphic `apply`, at any depth) is read as a polymorphic member of its own, taking the
-  // callable's parameters first: a function into a product is a product of functions, and a
-  // binder commutes with an arrow, a product or another binder that does not mention it. A binder
-  // is one per declaration (`Binder.id`), so the same member met at two instantiations, one inside
-  // the other, would be captured: such a member is not moved (its record is still split, which
-  // changes no count). Only values that hold a polymorphic member are rewritten.
-  private def hoisted(shape: Shape): Shape = shape match {
-    case Function(parameters, result) =>
-      under(
-        Function(parameters, _),
-        b => parameters.exists(Shape.mentions(_, Set(b.id))),
-        hoisted(result)
-      )
-    case Poly(binders, body) => under(Poly(binders, _), binders.contains, hoisted(body))
-    case Product(fields)     => Product(fields.map(hoisted))
-    case other               => other
-  }
-
-  // `wrap` around each polymorphic member of `shape` whose binders `wrap` does not `meet`, or around
-  // `shape` itself.
-  private def under(wrap: Shape => Shape, meets: Binder => Boolean, shape: Shape): Shape =
-    shape match {
-      case Poly(binders, body) if !binders.exists(meets) =>
-        wrap(body) match {
-          case Poly(outer, read) => Poly(outer ++ binders, read)
-          case read              => Poly(binders, read)
-        }
-      case Product(fields) if fields.exists(holdsPoly) => Product(fields.map(under(wrap, meets, _)))
-      case other                                       => wrap(other)
-    }
-
-  private def holdsPoly(shape: Shape): Boolean = shape match {
-    case _: Poly         => true
-    case Product(fields) => fields.exists(holdsPoly)
-    case _               => false
-  }
 
   // `body` with each of `names` a rigid atom of its own, the same whenever `place` is opened.
   private def opened(body: Shape, names: List[String], place: List[String]): Shape = {
@@ -849,6 +841,9 @@ private[inhabitation] object GoalSolver {
   final case class Value(path: List[String], shape: Shape, reading: Reading = Reading.Unread) {
     // Environments are looked up again and again: each value keeps its hash.
     override lazy val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
+    // So are its type as the laws of PB7 name it, and the constructor whose laws it is one of.
+    lazy val typed: Shape = Sequencing.typed(shape)
+    lazy val lawful: Option[String] = Sequencing.head(this)
   }
 
   // An environment as goals read it, with its proofs, and what every goal over it asks, read once.

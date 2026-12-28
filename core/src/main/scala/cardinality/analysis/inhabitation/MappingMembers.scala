@@ -33,15 +33,16 @@ private[inhabitation] object MappingMembers {
   // source at a type of its own binders, and whether it gives a value at any type (`pure`).
   final private case class Member(shape: Shape, takes: Boolean = false, gives: Boolean = false)
 
-  private val Mapped = "mapped"
+  val Mapped = "mapped"
 
-  private def marked(head: String): String = s"$head°"
+  def marked(head: String): String = s"$head°"
 
   /** The context with the sources of each constructor it maps marked. A context marked before that
     * a later value fits no longer is refused.
     */
   def read(env: List[Value]): List[Value] =
-    env.flatMap(actionOf).map(_._1).distinct.foldLeft(env)(acting)
+    (env.flatMap(actionOf).map(_._1) ++ env.flatMap(_.lawful)).distinct
+      .foldLeft(env)(acting)
 
   // One value's action: its constructor, and the arguments it moves.
   private def actionOf(value: Value): Option[(String, Ways)] =
@@ -99,17 +100,24 @@ private[inhabitation] object MappingMembers {
     // Beside a `map`, an `imap` is that map: the way back adds nothing.
     val acts =
       maps.zip(ways).collect { case (map, way) if way.keySet.subsetOf(action.keySet) => map }
-    val reading = new Reading(head, action)
-    val members = env.map {
-      case spent @ Value(_, _, Reading.Spent) => Some(spent -> Member(spent.shape))
-      case value if acts.contains(value)      => Some(value -> Member(value.shape))
-      case value if value.path.head == Mapped => Some(value -> Member(value.shape))
-      case value                              => reading.member(value.shape).map(value -> _)
-    }
     val agree = single.distinct.sizeCompare(action.size) == 0
+    Sequencing
+      .of(env, head, maps = acts.nonEmpty && action == Map(0 -> true))
+      .flatMap(sequenced(env, _, acts))
+      .orElse(Option.when(acts.nonEmpty && agree)(mapped(env, new Reading(head, action), acts)))
+      .getOrElse(env)
+  }
+
+  // The context of a mapping alone.
+  private def mapped(env: List[Value], reading: Reading, acts: List[Value]): List[Value] = {
+    import reading.head
+    val members = env.map(value =>
+      if (settled(value) || acts.contains(value))
+        Some(value -> Member(value.shape))
+      else reading.member(value.shape).map(value -> _)
+    )
     val natural = Traversals
       .defined(members)
-      .filter(_ => action.nonEmpty && agree)
       .filterNot(read => read.exists(_._2.takes) && read.exists(_._2.gives))
     // Estimate: once sources are marked, a member that does not fit is left out.
     val left = members.flatten.filterNot(_._2.gives)
@@ -118,11 +126,36 @@ private[inhabitation] object MappingMembers {
       .fold(env) {
         _.flatMap {
           case (value, _) if acts.contains(value) =>
-            Option.when(value == acts.head)(canonical(head, action, acts))
+            Option.when(value == acts.head)(canonical(head, reading.action, acts))
           case (value, member) => Some(value.copy(shape = member.shape))
         }
       }
   }
+
+  // The context of a monad or an applicative (PB7): one action, and `pure` apart. The members their
+  // laws define from those add nothing. `None` where any other does not fit. Estimate: one that
+  // gives values of the constructor is left out; once the context is read so, any is, or refused.
+  private def sequenced(
+      env: List[Value],
+      laws: Sequencing,
+      acts: List[Value]
+  ): Option[List[Value]] = {
+    val reading = new Reading(laws.head, Map(0 -> true))
+    val (read, others) = env
+      .filterNot(value => acts.contains(value) || laws.defines(value) || laws.runs(value))
+      .partition(settled)
+    val rest = others.map(value => value -> placed(laws, reading)(value))
+    val absent = rest.collect { case (value, None) => value }
+    val before = env.exists(laws.runs)
+    val left = (before || absent.forall(laws.gives)) &&
+      !absent.map(laws.absent).exists(Estimates.refuses)
+    if (before && !left) throw new Inhabitation.Unsupported(Sequencing.Lawless)
+    Option.when(left)(laws.run :: read ++ rest.flatMap(_._2))
+  }
+
+  private def placed(laws: Sequencing, reading: Reading)(value: Value): Option[Value] =
+    if (laws.isPure(value)) Some(Sequencing.lifted(value))
+    else reading.whole(laws.ended(value.shape)).map(shape => value.copy(shape = shape))
 
   private def holds(shape: Shape, head: String): Boolean = mentions(shape, Set(head))
 
@@ -132,8 +165,12 @@ private[inhabitation] object MappingMembers {
     else left
 
   /** The values that map, apart from the others. */
-  def split(values: List[Value]): (List[Value], List[Value]) =
-    values.partition(_.path.head == Mapped)
+  def split(values: List[Value]): (List[Value], List[Value]) = values.partition(isMapped)
+
+  // One a call was spent on, or an action read before.
+  private def settled(value: Value): Boolean = value.reading == Reading.Spent || isMapped(value)
+
+  private def isMapped(value: Value): Boolean = value.path.head == Mapped
 
   /** A source of `target` itself, where no value that maps to it can be applied. */
   def source(target: Shape): Option[Shape] = Option(target).collect {
@@ -173,7 +210,7 @@ private[inhabitation] object MappingMembers {
     "a member that takes a mapped value at a type it does not keep, beside one already mapped"
 
   // The members of a context beside an action of `head`.
-  final private class Reading(head: String, action: Action) {
+  final private class Reading(val head: String, val action: Action) {
 
     def member(shape: Shape): Option[Member] = shape match {
       case Poly(binders, body) if held(shape) =>
@@ -183,6 +220,11 @@ private[inhabitation] object MappingMembers {
         }
       case _ => side(true)(shape).map(Member(_))
     }
+
+    /** A value of a monad's or an applicative's context: it takes and gives `head` at fixed types.
+      */
+    def whole(shape: Shape): Option[Shape] =
+      if (cond(shape) { case _: Poly => held(shape) }) None else side(true)(shape)
 
     private def held(shape: Shape): Boolean = mentions(shape, Set(head))
 

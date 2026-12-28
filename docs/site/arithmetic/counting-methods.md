@@ -119,11 +119,13 @@ names, aliases and collection methods are not resolved by this feature.
   a rigid, uninterpreted constructor (`F[A]` and `F[B]` are distinct base types; see
   [higher-kinded binders](https://github.com/Constructive-Programming/scala-cardinality/blob/main/docs/research/higher-kinded-binders.md)),
   so $\forall f.\, f\ A \to f\ B$ counts 0 without evidence and 1 with `A =:= B`, but variant or bounded constructor binders are refused rather than guessed.
-- Laws, but for a short list: a law is an extra condition on inhabitant counts. The one assumed is that a
+- Laws, but for a short list: a law is an extra condition on inhabitant counts. The first assumed is that a
   supplied member with the type of `map` (`contramap`, `dimap`, `bimap`, …) maps by the identity to
   the same value, an `imap` beside a `map` being that map. So `f: A => B` and an `fa: F[A]` beside a
-  `Functor[F]` give one `F[B]`, not infinitely many. It is assumed of what the code is given: an
-  implementation of `Functor` is counted whether or not it is lawful.
+  `Functor[F]` give one `F[B]`, not infinitely many. The others are the monad laws of a `flatMap`
+  and the applicative laws of an `ap` or a `product`: `pure` and `flatMap` beside an `a: A` give one
+  `F[A]`, and beside an `fa: F[A]` ω, since `fa` may run any number of times. They are assumed of
+  what the code is given: an implementation of `Functor` is counted whether or not it is lawful.
 - Non-regular types such as `Set` beyond the $2^{\lvert a\rvert}$ identity, and types whose inhabitants
   depend on instance methods the model cannot see.
 

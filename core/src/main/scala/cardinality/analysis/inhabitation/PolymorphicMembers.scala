@@ -321,25 +321,71 @@ private[cardinality] object PolymorphicMembers {
     }
   }
 
+  /** A polymorphic member held in what a callable returns (a record's `def` whose value is a record
+    * with a polymorphic `apply`, at any depth) is read as a polymorphic member of its own, taking
+    * the callable's parameters first: a function into a product is a product of functions, and a
+    * binder commutes with an arrow, a product or another binder that does not mention it. A binder
+    * is one per declaration (`Binder.id`), so the same member met at two instantiations, one inside
+    * the other, would be captured: such a member is not moved (its record is still split, which
+    * changes no count). Only values that hold a polymorphic member are rewritten.
+    */
+  def hoisted(shape: Shape): Shape = shape match {
+    case Function(parameters, result) =>
+      under(
+        Function(parameters, _),
+        b => parameters.exists(Shape.mentions(_, Set(b.id))),
+        hoisted(result)
+      )
+    case Poly(binders, body) => under(Poly(binders, _), binders.contains, hoisted(body))
+    case Product(fields)     => Product(fields.map(hoisted))
+    case other               => other
+  }
+
+  // `wrap` around each polymorphic member of `shape` whose binders `wrap` does not `meet`, or around
+  // `shape` itself.
+  private def under(wrap: Shape => Shape, meets: Binder => Boolean, shape: Shape): Shape =
+    shape match {
+      case Poly(binders, body) if !binders.exists(meets) =>
+        wrap(body) match {
+          case Poly(outer, read) => Poly(outer ++ binders, read)
+          case read              => Poly(binders, read)
+        }
+      case Product(fields) if fields.exists(holdsPoly) => Product(fields.map(under(wrap, meets, _)))
+      case other                                       => wrap(other)
+    }
+
+  private def holdsPoly(shape: Shape): Boolean = shape match {
+    case _: Poly         => true
+    case Product(fields) => fields.exists(holdsPoly)
+    case _               => false
+  }
+
   /** Whether a producer path of a member mentions none of its binders. */
   def monomorphic(binders: List[Binder], producer: Producer): Boolean =
     mentioned(binders, producer).isEmpty
 
   /** What one producer path of a polymorphic member — its parameters and output, binders free —
     * offers `target`. A path whose output is eliminated rather than matched (a sum, a ground value,
-    * a sequence, an existential) is relevant to every goal and fixed by none.
+    * a sequence, an existential) is relevant to every goal and fixed by none. One PB5 instantiates
+    * (`supplied`) offers nothing further itself.
     */
   def offer(
       binders: List[Binder],
       producer: Producer,
       target: Shape,
       supply: Supply
-  ): Offer =
-    mentioned(binders, producer) match {
+  ): Offer = {
+    val offered = mentioned(binders, producer) match {
       case Nil                                       => Offer.Monomorphic
       case named :: _ if eliminated(producer.output) => Offer.Refused(undetermined(named))
       case bound => instantiated(bound, producer, target, supply)
     }
+    (offered, supplied(binders, producer, supply)) match {
+      case (_, Some(Right(_)))                 => Offer.Irrelevant
+      case (_: Offer.Refused, Some(Left(why))) => Offer.Refused(why)
+      case _                                   => offered
+    }
+  }
 
   // A path mentioning `bound`, its output matched against the goal (PB2–PB4).
   private def instantiated(

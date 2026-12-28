@@ -43,8 +43,7 @@ class MappingMembersSpec extends Specification with cardinality.Tables {
     |trait Pt[F[_]] extends Fun[F] { def pure[A](a: A): F[A] }
     |trait Vd[F[_]] extends Fun[F] { def void[A](fa: F[A]): F[Unit] }
     |trait Get[F[_]] extends Fun[F] { def get[A](fa: F[A]): A }
-    |trait Mon[F[_]] extends Fun[F] { def flatMap[A, B](fa: F[A])(f: A => F[B]): F[B] }
-    |trait Prd[F[_]] extends Fun[F] { def product[A, B](fa: F[A], fb: F[B]): F[(A, B)] }
+    |trait Alt[F[_]] extends Fun[F] { def or[A](x: F[A], y: F[A]): F[A] }
     |trait Cat[F[_, _]] { def compose[A, B, C](f: F[B, C], g: F[A, B]): F[A, C] }
     |trait Up[F[_]] { def up[A](fa: F[A]): F[A] }
     |trait Flat[F[_]] { def flatten[A](ffa: F[F[A]]): F[A] }
@@ -68,8 +67,7 @@ class MappingMembersSpec extends Specification with cardinality.Tables {
     |  def voided[F[_], A](fa: F[A])(using F: Vd[F]): F[Unit] = ???
     |  def got[F[_], A, B](fa: F[A], f: A => B)(using F: Get[F]): B = ???
     |  def inv[F[_], A, B](fa: F[A], f: A => B, g: B => A)(using F: Inv[F]): F[B] = ???
-    |  def bound[F[_], A, B](fa: F[A], f: A => B)(using F: Mon[F]): F[B] = ???
-    |  def paired[F[_], A, B](fa: F[A], f: A => B)(using F: Prd[F]): F[B] = ???
+    |  def ored[F[_], A, B](fa: F[A], f: A => B)(using F: Alt[F]): F[B] = ???
     |  def composed[F[_, _], A, B, C](g: F[A, B], f: F[B, C])(using F: Cat[F]): F[A, C] = ???
     |  def composedSame[F[_, _], A](g: F[A, A], f: F[A, A])(using F: Cat[F]): F[A, A] = ???
     |  def upped[F[_], A](fa: F[A])(using F: Up[F]): F[A] = ???
@@ -127,19 +125,19 @@ class MappingMembersSpec extends Specification with cardinality.Tables {
   def natural = finite("pointed" -> 3, "got" -> 1)
     .and(all("U.voided" -> Count.Infinite(Card.Omega + Card.one)))
 
-  // `imap` alone, `flatMap` and `product` have laws of their own, not assumed.
-  def unnatural = refused("U.inv", "U.bound", "U.paired")
+  // `imap` alone and `or` have laws of their own, not assumed.
+  def unnatural = refused("U.inv", "U.ored")
 
   // `Lif.imap` built from `map`: the function back gives `g ∘ f: A => A`, so `fa` is mapped by any
   // `f ∘ (g ∘ f)ⁿ`: ω. The identity law asked of the body would leave `f` alone.
   def asked = all("Lif.imap" -> Count.Countable)
 
-  // The goal's own `Bin[F]` joins a context already marked, and `zip` takes a mapped value at a type
+  // The goal's own `Bin[F]` joins a context already marked, and `or` takes a mapped value at a type
   // it does not keep. It is left out: `fa` mapped by f, `~1`.
   def absent =
     EstimatesSpec.counts("""package late
       |trait Fun[F[_]] { def map[A, B](fa: F[A])(f: A => B): F[B] }
-      |trait Bin[F[_]] { def zip[A, B](fa: F[A], fb: F[B]): F[(A, B)] }
+      |trait Bin[F[_]] { def or[A](x: F[A], y: F[A]): F[A] }
       |object U {
       |  def f[F[_], A, B](fa: F[A], f: A => B)(using F: Fun[F]): Bin[F] => F[B] = ???
       |}

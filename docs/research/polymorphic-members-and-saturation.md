@@ -8,7 +8,7 @@ and
 [D25](code-cardinality-foundations.md#d25-a-supplied-sum-is-eliminated-once-per-argument-and-path).
 Design memo: capabilities.md C8, C10 and C11 (restricted as SYNTHESIS D-capabilities and crosscheck
 X3 require; X7 and X8 are answered below). Regressions: `PolymorphicMemberSpec`,
-`MappingMembersSpec` (PB6), `NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
+`MappingMembersSpec` (PB6), `SequencingSpec` (PB7), `NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
 `c11`), `EnvironmentBinderSpec` (PB5; compiled with scalac 3.9.0), and the updated `OpaqueSumForwardingSpec`, `InhabitationSpec`, `GroundTypesSpec`.
 
 ## Rules
@@ -113,10 +113,36 @@ then a source mapped once:
   source at its own binder it is not read this way.
 
 `f: A => B` beside an `fa: F[A]` gives one `F[B]`, `F[Boolean]` from `fa` is 2, and from an
-`F[Boolean]` 4. A context with a member that is not natural (`flatMap`, `product`) is left as it was, and
-PB5 refuses it. If such a member comes later, from a goal's own parameter, the count is refused, or
+`F[Boolean]` 4. A context with a member that is not natural (`combineK`) is left as it was, and
+PB5 refuses it, but for the members of PB7. If such a member comes later, from a goal's own parameter, the count is refused, or
 estimated without the member (`a guess, a member that takes a mapped value at a type it does not keep,
 beside one already mapped read as absent`).
+
+**PB7 — monads and applicatives** (register D57; `Sequencing`). `F` rigid, of one argument. A context has
+the monad laws for `F` where a member has the type of `flatMap`, `flatten`, `mproduct` or `flatTap`, and
+the applicative ones where one has that of `product`, `productL`, `productR`, `ap`, `ap2` or `map2` and
+none of those, provided it can also map: by a `map`, or by `pure` with `ap`, `ap2`, `map2` or `flatMap`.
+Every such member is then dropped for one action, and sources are marked as in PB6. A goal `F[Y]` is
+
+- `pure` of a `Y`, where the context has `pure`;
+- under the monad laws, a source run first, then the goal again with what it gave bound, or a source run
+  last and mapped to a `Y`;
+- under the applicative laws, sources run, then a `Y` from what they gave: no source is chosen by it;
+- a source that gives nothing, last: `raiseError[A](e: E): F[A]` or `empty[A]: F[A]`. By naturality its
+  value at `A` is the one at the empty type, mapped, so what follows it under `flatMap` is it.
+
+Each type a source gives is bound once. A source that runs once may run again, so a goal with one has no
+implementation or infinitely many, and further values of a type bound change neither. The count reads the
+goals the runs lead to as one equation, `T = Σ ends + Σ sources · T^e`: `e` is ω where the source gives
+infinitely many values the rest may tell apart, else 1. So `fa: F[A]` alone gives ω values of `F[A]`,
+ωⁿ of `F[String]`, and beside an `F[String]` ε₀. Where the context has a sequence, or a callable giving
+infinitely many closed values, how often a value was given may move the tier: `a source run again and
+again beside a call or a sequence of infinitely many values`.
+
+A member the laws do not define (`tailRecM`, `map2Eval`, `void`, `attempt`, `handleErrorWith`, `get`) leaves
+the context to PB6 and PB5. Estimate: where each such member gives an `F`, they are left out (`a guess, a
+member the laws of its monad or applicative do not define read as absent: Err.attempt`). One that
+joins after the context was read is refused, or left out the same way.
 
 A bounded binder that occurs, any view-bounded one and any with two bounds is
 `polymorphic capability binder: M (bounded)`; a higher-kinded one `polymorphic capability binder:
@@ -135,7 +161,7 @@ reported; any other count is `polymorphic capability binder: M (instantiations a
 not searched for C.m)`. PB5 lifts the boundary for a path whose binders it fixes: the result's
 instantiation is then a part of a supplied value's type, never a free choice.
 
-Cats evidence (`Monoid`, `Applicative`) is never reduced by laws, but for its mapping members (PB6): it
+Cats evidence (`Monoid`, `Applicative`) is never reduced by laws, but for the members of PB6 and PB7: it
 is a foreign declaration, and a source algebra (`combine: (M, M) → M`) fails PB1's polarity test.
 
 **Deferred inline members.** An abstract `inline` (or `transparent inline`) member — a method or a
@@ -303,8 +329,10 @@ finite (register D2).
   binder refuses (`polymorphic capability binder: G (the result instantiates the binder)`): a
   caller instantiates the binder there, and the solver's terms never search the instantiation. The
   instantiation search over the constructors the environment can witness is the open boundary.
-- PB6 reads no context where a member takes a mapped value at a type it does not keep: `flatMap`,
-  `product`, `ap`, `coflatMap`, an arrow's `compose` beside `dimap`. `imap` alone has no law.
+- PB6 reads no context where a member takes a mapped value at a type it does not keep: `combineK`,
+  `coflatMap`, an arrow's `compose` beside `dimap`. `imap` alone has no law. PB7 reads none with a
+  member its laws do not define, so every cats `Monad` (`tailRecM`) and `Applicative` (`map2Eval`)
+  is estimated.
 - PB1 does not see through rigid constructors (no functorial action), sequences, proofs or other
   members' binders, and does not uncurry a curried generator (`A => B => M`): those stay PB2–PB4.
 - Callable sums over lower-bounded arguments, over arguments a polymorphic input may build, and of a

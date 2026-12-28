@@ -519,7 +519,7 @@ a closed structural type an elimination-only view (upper) or a construction (low
   `KindedIdentitySpec` (positive and adversarial: nominal keys separate `Option[A]` from
   `Either[Unit, A]`, hygiene, closure scope, views of views, bounds, refusals).
 
-**Boundary.** Nothing structural is assumed of a rigid `F` — no law but that of a supplied mapping (D56), no variance (a variant hole is
+**Boundary.** Nothing structural is assumed of a rigid `F` — no law but those of a supplied mapping (D56), monad or applicative (D57), no variance (a variant hole is
 refused), no bound (a bounded higher-kinded binder is refused). A key never identifies two types
 by their shapes: a structurally substituted argument, a union of distinct keys, a path, an
 abstract member or an unsupplied name has no key and stays `?`. A subtype proof below
@@ -1131,8 +1131,8 @@ of its receiver's static type (`deferred inline member resolved at each expansio
 
 **Boundary.** PB1 does not read through rigid constructors, sequences, proofs, packages or another
 member's binders; a reduction for higher-kinded binders needs type-lambda shapes; algebra premises
-(`Monoid`, `Applicative` evidence, foreign or source) are never reduced by laws, but for the mapping
-of a `Functor` (D56). PB2
+(`Monoid`, `Applicative` evidence, foreign or source) are never reduced by laws, but for those of
+a mapping (D56), a monad and an applicative (D57). PB2
 reports no count above 1 beside a consumer of the result's constructor, and never instantiates at a type a goal does not fix; beside a
 member with a bare-binder result it reports no finite count at all (`zero[A](c: Church): A`, true
 0). A member whose result is a bare binder matches every goal, so beside a constructor it can grow
@@ -2780,11 +2780,39 @@ twice. The law for `imap` does not follow from the identity law: it is assumed b
 `Functor` defines `imap(fa)(f)(g) = map(fa)(f)`. The owner confirmed it the same day.
 
 **Boundary.** The law is assumed of what the code is given. What it builds is not asked for it:
-`imap` counted in a trait that has a `map` is ω. No other law is assumed: beside `flatMap`, `product`,
-`ap` or `coflatMap`, which take a mapped value at a type they do not keep, the context is read as before
-(PB5). `imap` alone, an arrow's `compose` beside its `dimap`, a bounded or a nominal `F`, are not read.
+`imap` counted in a trait that has a `map` is ω. The laws of `flatMap`, `ap` and `product` are D57's. No
+other law is assumed: beside `combineK` or `coflatMap`, which take a mapped value at a type they do not
+keep, the context is read as before (PB5). `imap` alone, an arrow's `compose` beside its `dimap`, a bounded or a nominal `F`, are not read.
 D47 is the same kind of assumption, for the library's orderings.
 
 *Evidence.* `MappingMembersSpec`; `PolymorphicMemberSpec.produced`. Rule PB6 and the counts it moves:
 [polymorphic members and saturation](polymorphic-members-and-saturation.md). Corpus: 140 estimates of
 the seven corpora become counts, 63 estimates change, and no count changes.
+
+## D57. A supplied monad or applicative satisfies its laws
+
+**Decision** (method side; owner ruling 2026-12-28; v1.md §2, "Assumed laws"). Supplied members of a rigid
+constructor `F` with the types of `pure` and `flatMap` satisfy the monad laws, and those with the types of
+`pure`, `ap`, `map2` or `product` the applicative laws. Members are recognized by type, not by name, so a
+second member with the type of `product` is `product`.
+
+Beside the ruling, and **not confirmed by the owner yet**: a member with the type of `flatten`, `map2`,
+`ap2`, `productL`, `productR`, `mproduct` or `flatTap` is what cats defines it as from the others.
+
+**Derivation.** By associativity and the units every value is `pure(y)` or `flatMap(s)(x => m)`, `s` a source
+no member built and `m` such a value; two of these normal forms differ in the free monad over the
+sources. An applicative's are `s₁, …, sₙ` run in order and one function of what they give (the free
+applicative). `s` may be run before any value `m` that has one, so a goal that can use a source has none
+or infinitely many, which is why each type need be bound only once. The value of `raiseError[A](e)` is
+that of `raiseError[Nothing](e)`, mapped, by its free theorem and D56, so `flatMap` after it changes
+nothing. That needs no law of errors.
+
+**Boundary.** The laws are assumed of what the code is given, never asked of what it builds. No law is
+assumed of `void`, `tailRecM`, `combineK`, `coflatMap`, `attempt` or `handleErrorWith`: beside one the
+count is refused, or estimated without it. `void` could be `map` to the unit, but D56 has it as a
+member of its own (`U.voided`, ω + 1).
+
+*Evidence.* `SequencingSpec`. Rule PB7: [polymorphic members and
+saturation](polymorphic-members-and-saturation.md). Corpus: cats' traits all have a member no law
+defines, so no count of the seven corpora changes and none is new; 1049 estimates do, most from the
+least count, 1, to an infinite one.
