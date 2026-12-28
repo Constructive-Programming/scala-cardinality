@@ -89,22 +89,24 @@ final private[inhabitation] class GoalSolver(
     if (!productive(root)) covered(Count.Finite(0), vacuous = false)
     else {
       val proved = leastProductive(allowUnresolved = false)
-      val counted = Sequenced.counted(nodes, sequencing.get, absurd.get(_).exists(proved))
-      val live = nodes.indices.map { id =>
-        // An inhabited empty type proves the context impossible. All expressions under that
-        // assumption are observationally equal (the unique map out of the empty type). In
-        // particular, two different ways to call an A => Nothing are not two inhabitants.
-        if (absurd.get(id).exists(proved)) List(Rule(Nil))
-        else counted(id).filter(_.children.forall(productive))
-      }.toVector
-      val standing = (id: Int) =>
-        if (proved(id)) Standing.Proved
-        else if (productive(id)) Standing.Optimistic
-        else Standing.Unbuilt
-      val verdicts = Verdicts(standing, absurd.get)
+      // An inhabited empty type proves the context impossible. All expressions under that
+      // assumption are observationally equal (the unique map out of the empty type). In
+      // particular, two different ways to call an A => Nothing are not two inhabitants.
+      val impossible = (id: Int) => absurd.get(id).exists(proved)
+      val standing = (id: Int) => Standing.of(proved(id), productive(id))
+      def live(counted: Int => List[Rule]) = new Live(
+        nodes.indices.map { id =>
+          if (impossible(id)) List(Rule(Nil))
+          else counted(id).filter(_.children.forall(productive))
+        }.toVector,
+        inspect,
+        Verdicts(standing, absurd.get)
+      )
+      lazy val plain = live(nodes)
+      val known = Sequenced.Known(productive, impossible, plain.result(_))
       covered(
-        new Live(live, inspect, verdicts).result(root),
-        absurd.get(root).exists(proved)
+        live(Sequenced.counted(nodes, sequencing.get, known)).result(root),
+        impossible(root)
       )
     }
   }

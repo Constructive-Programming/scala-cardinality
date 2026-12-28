@@ -2820,14 +2820,22 @@ or infinitely many, which is why each type need be bound only once. The value of
 that of `raiseError[Nothing](e)`, mapped, by its free theorem and D56, so `flatMap` after it changes
 nothing. That needs no law of errors.
 
-`tailRecM` is `flatMap` until a `Right`, which the ruling names too, but it is not built from the others: a
-loop whose step may give a `Left` every time never ends, and divergence is outside the model. Read as
-adding nothing, `def apply[F[_]](using F: FlatMap[F]): FlatMap[F]` had no implementation, though it is
-`F`. So a supplied one stays a capability of its own, and a context with it is not read by the laws.
-Which of its loops are values is open.
+`tailRecM`, `A, (A → F[Either[A, B]]) → F[B]`, is `flatMap` until a `Right`, under the monad laws. It is not
+built from the others: its loop may never end. By a ruling of the same day a loop that runs a source at every
+pass is a value, the tree of what it runs, and one that runs none (`pure(Left(a))` for ever) is divergence. So
+a goal `F[B]` with a source is always built, and one without is as before: `pure(a)` is the one `F[A]` of an
+`a: A`. The trees are those a finite program describes, so there are as many, by tier, as finite ones where
+runs may end. Where none can (`F[B]`, nothing giving a `B`), there is one if every run has one source to run
+(`foreverM(fa)`), and else infinitely many, a choice at each run without end.
+
+**Tier.** With `T` the values of a goal, `T = Σ ends + Σ sources · T^e`: the rest is chosen for each value a
+source gives that the code can tell from the others. `e` is ω for an infinite type, 2 where one more run
+gives more ways to build a flag, and 1 where it does not. So `F[String]` from an `F[Boolean]` is
+`Σ_k ω^(2^k)`, of no degree: ε₀. It was ωⁿ before 2026-12-28, `e` read as 1. Where the flags are infinitely
+many either way, the count is refused.
 
 **Boundary.** The laws are assumed of what the code is given, never asked of what it builds. No law is
-assumed of `tailRecM`, `combineK`, `coflatMap`, `attempt` or `handleErrorWith`: beside one the
+assumed of `combineK`, `coflatMap`, `attempt` or `handleErrorWith`: beside one the
 count is refused, or estimated without it.
 
 *Evidence.* `SequencingSpec`. Rule PB7: [polymorphic members and
@@ -2835,5 +2843,5 @@ saturation](polymorphic-members-and-saturation.md). Corpus: 1049 estimates of th
 corpora change, most from the least count, 1, to an infinite one, and no count does. With `void` defined
 too, 92 estimates of cats become counts, `map2` and its like over a `Functor` and a `Semigroupal` (ω).
 `map2Eval`, `ifA` and `whenA` then move no count: 1383 estimates
-lose them from their reasons, each keeping another, `tailRecM` for 541 and the cases of `Eval`, which
-`map2Eval` holds, alone for 64.
+lose them from their reasons, each keeping another. `tailRecM` moves 119 estimates of cats, most from the
+least count, 1, to an infinite one, and no count.

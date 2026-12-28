@@ -6,7 +6,7 @@ import cardinality.types.Graphs
 import dev.constructive.eo.optics.Plated
 
 import GoalSolver.{producerPaths, Producer, Recorded, Value}
-import Inhabitation.{Binder, Head, Shape}
+import Inhabitation.{Binder, Count, Head, Shape}
 import MappingMembers.{marked, Mapped}
 import Shape.*
 
@@ -19,15 +19,15 @@ import Shape.*
   *
   * A source may run again and again, so a goal with one is built in no way or in infinitely many.
   * Each type is then bound once: more values of it change no goal from unbuilt to built, nor from
-  * finitely to infinitely many terms.
+  * finitely to infinitely many terms. A monad's `tailRecM` may also run sources for ever.
   */
-final private[inhabitation] case class Sequencing(head: String, binds: Boolean) {
+final private[inhabitation] case class Sequencing(head: String, mode: Sequencing.Mode) {
 
   /** Whether the laws define the member from the others. */
   def defines(value: Value): Boolean =
     laws.exists(_.shape == value.typed) || Sequencing.inside(head, value.typed)
 
-  private lazy val laws = Sequencing.members(head).filter(binds || !_.binds)
+  private lazy val laws = Sequencing.members(head).filter(mode.binds || !_.binds)
 
   def isPure(value: Value): Boolean = value.typed == Sequencing.pure(head)
 
@@ -48,7 +48,7 @@ final private[inhabitation] case class Sequencing(head: String, binds: Boolean) 
 
   /** The action: a source, then what its value is mapped to. */
   val run: Value = Value(
-    List(Mapped, head, if (binds) Sequencing.Bind else Sequencing.Zip),
+    List(Mapped, head, mode.toString),
     Poly(
       Sequencing.binders,
       Function(
@@ -59,7 +59,7 @@ final private[inhabitation] case class Sequencing(head: String, binds: Boolean) 
     GoalSolver.Reading.Read
   )
 
-  def runs(value: Value): Boolean = Sequencing.mode(value).contains(head)
+  def runs(value: Value): Boolean = Sequencing.mode(value).exists(_._1 == head)
 
   /** Whether a member gives values of the constructor, and does not only read them. */
   def gives(value: Value): Boolean = value.shape match {
@@ -82,8 +82,15 @@ private[inhabitation] object Sequencing {
   val Unsettled =
     "a source run again and again beside a call or a sequence of infinitely many values"
 
-  private val Bind = "bind"
-  private val Zip = "zip"
+  /** Which laws an action has: an applicative's, a monad's, or those beside a `tailRecM`. */
+  enum Mode {
+    case Zip, Bind, Loop
+
+    def binds: Boolean = this != Zip
+  }
+
+  private val modes = Mode.values.map(mode => mode.toString -> mode).toMap
+
   private val Lift = "pure"
 
   private val binders = List("source", "result").map(Binder("run", _))
@@ -128,12 +135,18 @@ private[inhabitation] object Sequencing {
     }
   }
 
+  private def tailRec(head: String): Shape = {
+    val either = Applied(Head.Nominal("scala.util.Either"), List(x, y))
+    Function(List(x, Function(List(x), rigid(head, List(either)))), rigid(head, List(y)))
+  }
+
+  val Flag: Shape = Sum(List(Product(Nil), Product(Nil)))
+
   private def members(head: String): List[Defined] = {
     def f(key: Shape) = rigid(head, List(key))
     def nominal(name: String)(keys: Shape*) = Applied(Head.Nominal(s"scala.$name"), keys.toList)
     val pair = nominal("Tuple2")(x, y)
     val next = Function(List(x), f(y))
-    val flag = Sum(List(Product(Nil), Product(Nil)))
     def member(in: Shape*)(out: Shape) = Defined(Function(in.toList, out))
     List(
       member(f(x), f(y))(f(pair)),
@@ -144,13 +157,14 @@ private[inhabitation] object Sequencing {
       member(f(x), next)(f(pair)).copy(binds = true),
       member(f(f(x)))(f(x)).copy(binds = true),
       // `productL`, `productR` and `flatTap` lose what one source gives; `void`; `ifA` and `ifM`;
-      // `whenA` and `unlessA`.
+      // `whenA` and `unlessA`; `tailRecM`, `flatMap` until a `Right`, which gives an action its loops.
       member(f(x), f(y))(f(x)).copy(tells = false),
       member(f(x), f(y))(f(y)).copy(tells = false),
       member(f(x), next)(f(x)).copy(binds = true, tells = false),
       member(f(x))(unit(head)).copy(tells = false),
       member(f(nominal("Boolean")()), f(x), f(x))(f(x)).copy(tells = false),
-      member(flag, f(x))(unit(head)).copy(tells = false)
+      member(Flag, f(x))(unit(head)).copy(tells = false),
+      Defined(tailRec(head), binds = true, tells = false)
     )
   }
 
@@ -181,62 +195,109 @@ private[inhabitation] object Sequencing {
     case _ => None
   }
 
-  // The constructor an action already read runs.
-  private def mode(value: Value): Option[String] = condOpt(value.path) {
-    case Mapped :: head :: (Bind | Zip) :: Nil => head
+  // The constructor an action already read runs, and how.
+  private def mode(value: Value): Option[(String, Mode)] = condOpt(value.path) {
+    case Mapped :: head :: name :: Nil if modes.contains(name) => head -> modes(name)
   }
 
   def lifted(value: Value): Value = value.copy(path = Mapped :: Lift :: value.path)
 
   /** Whether a mapped value is an action of these laws, or their `pure`. */
-  def reads(value: Value): Boolean = lifts(value) || cond(value.path) {
-    case _ :: _ :: (Bind | Zip) :: _ => true
-  }
+  def reads(value: Value): Boolean = lifts(value) || running(value).nonEmpty
 
   def lifts(value: Value): Boolean = value.path.startsWith(List(Mapped, Lift))
 
-  def binds(value: Value): Boolean = value.path.lift(2).contains(Bind)
+  /** How a mapped value runs, where it is an action. */
+  def running(value: Value): Option[Mode] = value.path.lift(2).flatMap(modes.get)
 
   /** The laws a context has for `head`, where it can map too. */
   def of(env: List[Value], head: String, maps: Boolean): Option[Sequencing] = {
     val shapes = env.map(_.typed)
     val defined = members(head).filter(member => member.tells && shapes.contains(member.shape))
-    val before = env.filter(mode(_).contains(head))
+    val before = env.flatMap(mode).collect { case (`head`, mode) => mode }
     val lifts = maps || shapes.contains(pure(head)) && defined.exists(_.maps)
+    // The strongest laws a member or an action has.
+    val own = Option.when(defined.exists(_.binds))(Mode.Bind).toList ++ before
+    val looped = own.filter(_.binds).map(_ => Mode.Loop).filter(_ => shapes.contains(tailRec(head)))
     Option.when(before.nonEmpty || defined.nonEmpty && lifts)(
-      Sequencing(head, defined.exists(_.binds) || before.exists(_.path.contains(Bind)))
+      Sequencing(head, (Mode.Zip :: own ++ looped).maxBy(_.ordinal))
     )
   }
 
 }
 
-/** The rules of a goal `F[Y]`: those that end its runs, those that run its sources and leave the
-  * same goal with more values bound (`steps`), and one more run of each source (`again`).
+/** The rules of a goal `F[Y]`: those that end its runs, those that run its `sources` and leave the
+  * same goal with more values bound (`steps`), and those that run one for ever (`endless`). `told`
+  * are the goals of a flag without and with what one more run of each source gives.
   */
 final private[inhabitation] case class Sequenced(
     leaves: List[Rule],
     steps: List[Rule],
-    again: List[Int => Rule]
+    sources: List[Sequenced.Repeated],
+    endless: List[Rule] = Nil,
+    told: Option[(Int, Int)] = None
 ) {
-  def rules: List[Rule] = leaves ++ steps
+  def rules: List[Rule] = leaves ++ endless ++ steps
 }
 
 private[inhabitation] object Sequenced {
 
+  /** A source that may run again: its goal, and whether it gives infinitely many values the rest
+    * may tell apart.
+    */
+  final case class Repeated(at: Int, many: Boolean)
+
+  /** What the solver knows of the goals: which are built, which have an absurd context, and how
+    * many values one has.
+    */
+  final case class Known(productive: Int => Boolean, absurd: Int => Boolean, count: Int => Count)
+
   /** The rules that count a goal, once it is known to be built. The goals its steps lead to differ
     * only in what is bound, so all are one equation: a run ends as any of them ends, or goes on.
     */
-  def counted(nodes: Int => List[Rule], runs: Int => Option[Sequenced], absurd: Int => Boolean)(
+  def counted(nodes: Int => List[Rule], runs: Int => Option[Sequenced], known: Known)(
       id: Int
   ): List[Rule] =
     runs(id).fold(nodes(id)) { _ =>
+      def built(rule: Rule) = rule.children.forall(known.productive)
       def next(at: Int) =
-        runs(at).fold(nodes(at).flatMap(_.children))(_.steps.flatMap(_.children.lastOption)).toSet
+        runs(at)
+          .fold(nodes(at).flatMap(_.children))(_.steps.filter(built).flatMap(_.children.lastOption))
+          .toSet
       val states = for {
         at <- Graphs.reachable(next, Set(id)).toList.sorted
-        state <- runs(at) if !absurd(at)
-      } yield nodes(at).diff(state.steps) ++ state.again.map(_(id))
-      states.foldLeft(List.empty[Rule])((all, own) => all ++ own.diff(all))
+        state <- runs(at) if !known.absurd(at)
+      } yield (nodes(at).diff(state.steps ++ state.endless).filter(built), state)
+      val ends = union(states.map(_._1))
+      val sources = states.map(_._2.sources.filter(source => known.productive(source.at)))
+      // Beside a source of infinitely many values the rest may tell apart, a flag adds nothing.
+      val telling =
+        if (sources.flatten.exists(_.many)) Nil
+        else states.flatMap(_._2.told).distinct.map(tells(known.count))
+      val copies = if (telling.contains(Some(true))) Card.exact(2) else Card.one
+      val again = union(sources).map(source =>
+        Rule(List(source.at, id), exponent = if (source.many) Card.Omega else copies)
+      )
+      val unsettled =
+        Option.when(telling.contains(None))(Rule(Nil, Some(Sequencing.Unsettled))).toList
+      // Runs that only go on for ever are one where each has one source to run, else infinitely many.
+      def forced(sources: List[Repeated]) =
+        cond(sources) { case List(source) => known.count(source.at) == Count.Finite(1) }
+      if (ends.nonEmpty) ends ++ again ++ unsettled
+      else if (sources.forall(forced)) List(Rule(Nil))
+      else Rule(Nil) :: again ++ unsettled
+    }
+
+  private def union[A](all: List[List[A]]): List[A] =
+    all.foldLeft(List.empty[A])((all, own) => all ++ own.diff(all))
+
+  // Whether what one more run gives tells runs apart: a flag is then built in more ways. The rest
+  // is chosen for each, twice as often at every run, so no degree bounds the count. Infinitely many
+  // ways do not say.
+  private def tells(count: Int => Count)(told: (Int, Int)): Option[Boolean] =
+    (count(told._1), count(told._2)) match {
+      case (Count.Finite(one), Count.Finite(more)) => Some(one != more)
+      case _                                       => None
     }
 
 }
@@ -276,8 +337,15 @@ final private[inhabitation] class SequencingRules(
       sources.nonEmpty && (reads.shapes ++ sources.flatMap(_.gives.map(_.shape))).exists(unbounded)
     )(Rule(Nil, Some(Sequencing.Unsettled)))
     val leaves = refused ++ pure ++ unsettled
-    if (offers.exists((value, _) => Sequencing.binds(value))) bound(sources, leaves)
-    else zipped(sources, leaves)
+    val modes = offers.flatMap((value, _) => Sequencing.running(value))
+    val runs =
+      if (modes.exists(_.binds)) bound(sources, leaves)
+      else zipped(sources, leaves)
+    val endless =
+      if (modes.contains(Sequencing.Mode.Loop))
+        sources.filterNot(_.impossible).map(source => Rule(List(source.at)))
+      else Nil
+    runs.copy(endless = endless, told = told(sources.flatMap(_.gives)))
   }
 
   // A monad's: the built sources all run, and the rest is the same goal with what they give. The
@@ -300,11 +368,27 @@ final private[inhabitation] class SequencingRules(
       sources.map(again)
     )
 
-  // One more run of a source: the rest is chosen for each value it gives.
-  private def again(source: Source): Int => Rule = {
-    val many =
+  private def again(source: Source): Sequenced.Repeated =
+    Sequenced.Repeated(
+      source.at,
       source.gives.exists(value => Shape.exists(value.shape) { case part if large(part) => true })
-    rest => Rule(List(source.at, rest), exponent = if (many) Card.Omega else Card.one)
+    )
+
+  // A flag from the values at hand, and from those and more of what the sources give, where one of
+  // these or a call may hold a choice.
+  private def told(gives: List[Value]): Option[(Int, Int)] =
+    Option.when(
+      gives.nonEmpty && (gives.map(_.shape) ++ reads.shapes.filter(called)).exists(chooses)
+    ) {
+      val more = gives.map(value => value.copy(path = "again" :: value.path))
+      (goal(env, Sequencing.Flag), goal(env ++ more, Sequencing.Flag))
+    }
+
+  private def called(shape: Shape): Boolean = cond(shape) { case _: Function | _: Poly => true }
+
+  private def chooses(shape: Shape): Boolean = Shape.exists(shape) {
+    case Sum(alternatives) if alternatives.sizeIs > 1 => true
+    case Ground(_, size) if size != Card.one          => true
   }
 
   // A run of the sources built, all at once, and one of those with each that a goal still being read
@@ -321,7 +405,7 @@ final private[inhabitation] class SequencingRules(
   // of infinitely many values or of none.
   private def unbounded(shape: Shape): Boolean = {
     shape match {
-      case _: Function | _: Poly =>
+      case _ if called(shape) =>
         val body = cond(shape) { case Poly(_, _) => true }
         val paths =
           if (body) Shape.children(shape).flatMap(producerPaths(_)) else producerPaths(shape)

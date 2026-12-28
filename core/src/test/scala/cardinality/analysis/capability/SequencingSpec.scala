@@ -18,6 +18,8 @@ class SequencingSpec extends Specification with cardinality.Tables {
       a source runs again and again                                $running
       what a source gives may be needed to go on                   $needed
       what each source gives is chosen for each value              $chosen
+      a monad's `tailRecM` runs sources for ever                   $endless
+      ... and no loop that runs none                               $silent
       a member that gives a value of any type from none ends    $ended
       a `map` beside `flatMap` and no `pure`                       $unlifted
       the goals of other types are counted as they were            $others
@@ -67,6 +69,8 @@ class SequencingSpec extends Specification with cardinality.Tables {
     |  def map2Eval[A, B, Z](fa: F[A], fb: Later[F[B]])(f: (A, B) => Z): Later[F[Z]]
     |}
     |trait Rec[F[_]] extends Mon[F] { def tailRecM[A, B](a: A)(f: A => F[Either[A, B]]): F[B] }
+    |trait Fmt[F[_]] extends Bnd[F] { def tailRecM[A, B](a: A)(f: A => F[Either[A, B]]): F[B] }
+    |trait RecZip[F[_]] extends Apv[F] { def tailRecM[A, B](a: A)(f: A => F[Either[A, B]]): F[B] }
     |trait Fun[F[_]] { def map[A, B](fa: F[A])(f: A => B): F[B] }
     |trait Left[F[_]] extends Fun[F] { def productL[A, B](fa: F[A], fb: F[B]): F[A] }
     |trait Tap[F[_]] extends Fun[F] { def flatTap[A, B](fa: F[A])(f: A => F[B]): F[A] }
@@ -134,7 +138,26 @@ class SequencingSpec extends Specification with cardinality.Tables {
     |  def left[F[_], A, B](a: F[A], b: F[B])(using F: Left[F]): F[(A, B)] = ???
     |  def tap[F[_], A, B](a: F[A], b: A => F[B])(using F: Tap[F]): F[B] = ???
     |  def in[F[_], G[_], A, B](a: F[A], b: G[F[B]])(using F: In[F, G]): G[F[(A, B)]] = ???
-    |  def rec[F[_]](using F: Rec[F]): Rec[F] = ???
+    |  def zip[F[_], A](a: A)(using F: RecZip[F]): F[A] = ???
+    |}
+    |object T {
+    |  def lift[F[_], A](a: A)(using F: Rec[F]): F[A] = ???
+    |  def none[F[_], A](using F: Rec[F]): F[A] = ???
+    |  def forever[F[_], A, B](fa: F[A])(using F: Rec[F]): F[B] = ???
+    |  def flags[F[_], B](fb: F[Boolean])(using F: Rec[F]): F[B] = ???
+    |  def either[F[_], A, B](fa: F[A], fb: F[A])(using F: Rec[F]): F[B] = ???
+    |  def iterate[F[_], A, B](a: A)(f: A => F[A])(using F: Fmt[F]): F[B] = ???
+    |  def again[F[_], A, B](a: A)(f: A => F[Unit])(using F: Fmt[F]): F[B] = ???
+    |  def defined[F[_], A](o: F[Option[A]])(using F: Fmt[F]): F[A] = ???
+    |  def itself[F[_]](using F: Fmt[F]): Fmt[F] = ???
+    |}
+    |object K {
+    |  def flag[F[_]](fb: F[Boolean])(using F: Mon[F]): F[String] = ???
+    |  def zip[F[_]](fb: F[Boolean])(using F: Apv[F]): F[String] = ???
+    |  def test[F[_], A](fa: F[A], p: A => Boolean)(using F: Mon[F]): F[String] = ???
+    |  def aside[F[_], A](fa: F[A], b: Boolean)(using F: Mon[F]): F[String] = ???
+    |  def finite[F[_]](fb: F[Boolean])(using F: Mon[F]): F[Boolean] = ???
+    |  def words[F[_], A](fa: F[A], g: A => A, p: A => Boolean)(using F: Mon[F]): F[A] = ???
     |}
     |object L {
     |  def later[F[_], A](fa: F[A])(using F: Mon[F]): Get[F] => F[A] = ???
@@ -168,9 +191,28 @@ class SequencingSpec extends Specification with cardinality.Tables {
     .and(all("M", Count.Countable)("orElse"))
 
   // `texts`: a run of `s` has a rest for each String, so T = 1 + T + T^ω: ε₀. `text`: `fa` run n
-  // times, then one of ω texts that nothing given changes: ω each time, ωⁿ.
+  // times, then one of ω texts that nothing given changes: ω each time, ωⁿ. So with a `b` that no run
+  // gives (`aside`). A flag each run gives, or a test of what it gives, tells 2^n endings apart after n
+  // runs, so ω^(2^n) texts, of no degree: ε₀. Two endings stay finitely many each time: ω (`finite`).
   def chosen = all("M", Count.Epsilon)("texts")
-    .and(found("laws.M.text").tier must beSome(Tier.Power))
+    .and(all("K", Count.Epsilon)("flag", "zip", "test"))
+    .and(all("K", Count.Countable)("finite"))
+    .and(
+      List("M.text", "K.aside")
+        .map(name => found(s"laws.$name").tier must beSome(Tier.Power))
+        .reduce(_ and _)
+    )
+
+  // `forever` gives no `B`, so it never ends: `fa` again and again is its one run. So `flags`, which may
+  // not use what it is given, and `again`, whose `f(a)` is one source. `either` runs a sequence of two
+  // sources, `iterate` passes `f` any value given so far: ω. `defined` runs `o` until a `Some`, or goes on:
+  // ω. `itself` builds each member, `tailRecM` included, those given a source in ω ways: ωⁿ.
+  def endless = all("T", Count.Finite(1))("forever", "flags", "again")
+    .and(all("T", Count.Countable)("either", "iterate", "defined"))
+    .and(found("laws.T.itself").tier must beSome(Tier.Power))
+
+  // `pure(Left(a))` for ever runs nothing and diverges: `lift` is `pure(a)`, 1, and `none` is 0.
+  def silent = all("T", Count.Finite(1))("lift").and(all("T", Count.Finite(0))("none"))
 
   // `fail[A]` is `fail[Nothing]` mapped, so whatever follows it is it: `ends` is `fail`, `raise(true)`
   // or `raise(false)`, 3, and `lift` those or `pure(a)`, 4. `fa` may run any number of times before: ω.
@@ -207,17 +249,18 @@ class SequencingSpec extends Specification with cardinality.Tables {
     .and(found("laws.D.same").tier must beSome(Tier.Power))
 
   // `productL` and `flatTap` never give what the second source gave: `left` has no `B`, 0. `in` maps
-  // inside a `G` nothing else maps, and `rec` is its argument for one: a `tailRecM` from `flatMap`
-  // alone may never end. Neither is read as built from the others.
+  // inside a `G` nothing else maps, and `zip` has a `tailRecM` and no `flatMap`: not read.
   def losing = all("D", Count.Finite(0))("left").and(
-    List("tap", "in", "rec")
+    List("tap", "in", "zip")
       .map(name => refused(s"D.$name", "instantiations not closed"))
       .reduce(_ and _)
   )
 
   // `fa` run n times gives n texts `g(x)`, to choose among or to build with: how often a value was
-  // given may move the tier.
-  def unsettled = refused("M.read", "a source run again and again beside")
+  // given may move the tier. So where the values `p` tests have no bound, `words`.
+  def unsettled = List("M.read", "K.words")
+    .map(refused(_, "a source run again and again beside"))
+    .reduce(_ and _)
 
   // `attempt` is none of the members the laws define.
   def lawless = refused("M.err", "instantiations not closed")

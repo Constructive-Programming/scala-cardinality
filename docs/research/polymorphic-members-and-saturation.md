@@ -133,15 +133,20 @@ laws: each loses what one source gives. A goal `F[Y]` is
 - a source that gives nothing, last: `raiseError[A](e: E): F[A]` or `empty[A]: F[A]`. By naturality its
   value at `A` is the one at the empty type, mapped, so what follows it under `flatMap` is it.
 
+Beside a `tailRecM` a monad's goal is also built by any source alone, run for ever. A loop that runs none is
+no value.
+
 Each type a source gives is bound once. A source that runs once may run again, so a goal with one has no
 implementation or infinitely many, and further values of a type bound change neither. The count reads the
 goals the runs lead to as one equation, `T = Σ ends + Σ sources · T^e`: `e` is ω where the source gives
-infinitely many values the rest may tell apart, else 1. So `fa: F[A]` alone gives ω values of `F[A]`,
-ωⁿ of `F[String]`, and beside an `F[String]` ε₀. Where the context has a sequence, or a callable giving
-infinitely many closed values, how often a value was given may move the tier: `a source run again and
-again beside a call or a sequence of infinitely many values`.
+infinitely many values the rest may tell apart, 2 where one more run gives more ways to build a flag, else 1.
+So `fa: F[A]` alone gives ω values of `F[A]`, ωⁿ of `F[String]`, and an `F[Boolean]` or `F[String]` ε₀ of
+`F[String]`. Where runs can only go on for ever, the goal has one value if each has one source to run, and
+else those of `T = 1 + Σ sources · T^e`. Where the context has a sequence, or a callable giving infinitely
+many closed values, or flags are infinitely many already, how often a value was given may move the tier: `a
+source run again and again beside a call or a sequence of infinitely many values`.
 
-A member the laws do not define (`tailRecM`, `attempt`, `handleErrorWith`, `get`) leaves
+A member the laws do not define (`attempt`, `handleErrorWith`, `get`) leaves
 the context to PB6 and PB5. Estimate: where each such member gives an `F`, they are left out (`a guess, a
 member the laws of its monad or applicative do not define read as absent: Err.attempt`). One that
 joins after the context was read is refused, or left out the same way.
@@ -333,9 +338,8 @@ finite (register D2).
   instantiation search over the constructors the environment can witness is the open boundary.
 - PB6 reads no context where a member takes a mapped value at a type it does not keep: `combineK`,
   `coflatMap`, an arrow's `compose` beside `dimap`. `imap` alone has no law. PB7 reads none with a
-  member its laws do not define (`attempt`, `combineK`), so every cats `Monad` (`tailRecM`) is
-  estimated. So is every `Applicative`, since `map2Eval` holds an `Eval`, whose cases are not read
-  exactly.
+  member its laws do not define (`attempt`, `combineK`). A cats `Monad` or `Applicative` stays an
+  estimate, since `map2Eval` holds an `Eval`, whose cases are not read exactly.
 - PB1 does not see through rigid constructors (no functorial action), sequences, proofs or other
   members' binders, and does not uncurry a curried generator (`A => B => M`): those stay PB2–PB4.
 - Callable sums over lower-bounded arguments, over arguments a polymorphic input may build, and of a

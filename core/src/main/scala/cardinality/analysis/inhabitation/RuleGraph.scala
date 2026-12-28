@@ -65,6 +65,13 @@ private[inhabitation] enum Standing {
   def built: Boolean = this != Unbuilt
 }
 
+private[inhabitation] object Standing {
+
+  def of(proved: Boolean, built: Boolean): Standing =
+    if (proved) Proved else if (built) Optimistic else Unbuilt
+
+}
+
 /** What the solver proved of each goal: its standing, and `absurd` maps a goal to the node of the
   * empty goal in its environment.
   */
