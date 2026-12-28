@@ -457,11 +457,12 @@ private[cardinality] object StdlibModel {
     case _ if args.size != entry.parameters.size =>
       Left(s"type argument arity: ${entry.fqn} takes ${entry.parameters.size}, given ${args.size}")
     case Structural(shape) => Right(shape(args))
-    // Estimate: over an open key or value, a map or set lies between two readings a sequence and a
-    // sum already have: the list of its entries, an upper bound, and the one entry it may hold, a
-    // lower bound that only confirms it (docs/plans/estimates.md).
+    // Estimate: over an open key or value, a map or set the body builds is one optional value for
+    // each key it can make. One it is given is read as the list of its entries, an upper bound, or
+    // as the one entry it may hold, a lower bound that confirms it (docs/plans/estimates.md).
     case Tabulated(_) if !args.forall(ClosedSpaces.closed) =>
-      val held = Shape.Product(args)
+      def entries(several: Boolean) =
+        Shape.Entries(args.head, args.lift(1).getOrElse(unit), several)
       def bound(way: String, reading: String) =
         s"$way, a map or set over an open type read as $reading: ${entry.fqn}" ->
           Estimates.Site.Confirmed
@@ -469,7 +470,7 @@ private[cardinality] object StdlibModel {
         .directed(
           bound(Estimates.Upper, "the list of its entries"),
           bound(Estimates.Lower, "holding at most one entry")
-        )(Shape.Repeated(held), Shape.Sum(List(unit, held)))
+        )(entries(several = true), entries(several = false))
         .toRight(
           s"${entry.fqn} over an open type is not read (its keys are tested for an equality no " +
             "parametric program has)"

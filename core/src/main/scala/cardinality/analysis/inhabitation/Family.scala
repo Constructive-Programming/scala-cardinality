@@ -81,6 +81,7 @@ private[inhabitation] object Family {
   private def cases(output: Shape): List[Shape] = output match {
     case Sum(alternatives)      => alternatives.flatMap(cases)
     case Repeated(element, end) => cases(end) :+ Product(List(Endless, element, end))
+    case map: Entries           => cases(Shape.held(map))
     case other                  => List(other)
   }
 

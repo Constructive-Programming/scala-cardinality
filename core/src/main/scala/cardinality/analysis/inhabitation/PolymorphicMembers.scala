@@ -422,11 +422,8 @@ private[cardinality] object PolymorphicMembers {
     binders.filter(b => (producer.output :: producer.parameters).exists(occurs(_, b)))
 
   // A result the solver eliminates by cases rather than matches against a goal.
-  private def eliminated(output: Shape): Boolean = output match {
-    case Sum(alternatives)                                  => alternatives.nonEmpty
-    case _: Ground | _: Repeated | _: Existential | _: Poly => true
-    case _                                                  => false
-  }
+  private def eliminated(output: Shape): Boolean =
+    NeutralSaturation.eliminable(output) || cond(output) { case _: Existential | _: Poly => true }
 
   // First-order matching: the binders in `pattern` are variables, every other node must agree.
   def matching(

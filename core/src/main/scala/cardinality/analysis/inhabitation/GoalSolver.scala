@@ -348,7 +348,7 @@ final private[inhabitation] class GoalSolver(
       case (id, env) if !modelled(env.map(_.shape)) =>
         id
     }
-    Graphs.reachable((id: Int) => nodes(id).flatMap(_.children).toSet, absurd.toSet).exists(cuts)
+    Graphs.reachable((id: Int) => nodes(id).flatMap(_.read).toSet, absurd.toSet).exists(cuts)
   }
 
   // Whether a two-valued model of a context is found: it is then not absurd.
@@ -595,10 +595,7 @@ final private[inhabitation] class GoalSolver(
   }
 
   private def binders(parameters: List[Shape], id: Int): List[Value] =
-    parameters.zipWithIndex.map {
-      case (shape, index) =>
-        Value(List("bound", id.toString, index.toString), shape)
-    }
+    parameters.zipWithIndex.map((shape, i) => Value(List("bound", s"$id", s"$i"), shape))
 
   private def constructors(env: List[Value], target: Shape): List[Rule] = target match {
     case Sum(alternatives) => alternatives.map(shape => Rule(List(goal(env, shape))))
@@ -609,6 +606,9 @@ final private[inhabitation] class GoalSolver(
     // the ordinary productive-cycle proof then establishes infinitely many distinct lengths.
     case Repeated(element, end) =>
       List(Rule(List(goal(env, end))), Rule(List(goal(env, element), goal(env, target))))
+    // One optional value for each key: the empty map where there is none.
+    case Entries(key, value, _) =>
+      List(Rule(List(goal(env, Shape.optional(value))), over = Some(goal(env, key))))
     case _ => Nil
   }
 
@@ -728,6 +728,7 @@ final private[inhabitation] class GoalSolver(
       case Value(_, Singleton(id, Some(underlying)), _) =>
         flatten(List(Value(List("input", id), underlying)))
       case Value(_, Singleton(_, None), _) => Nil
+      case Value(path, map: Entries, _)    => flatten(List(Value(path, Shape.held(map))))
       // A value of an intersection is a value of each part too: its views.
       case value @ Value(path, Applied(Shape.Meet, parts), reading) =>
         value :: flatten(

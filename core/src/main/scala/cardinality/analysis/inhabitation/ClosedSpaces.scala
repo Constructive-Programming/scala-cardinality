@@ -30,7 +30,7 @@ private[cardinality] object ClosedSpaces {
   private val Open = Atomic ++ Set(classOf[Evidence], classOf[Existential], classOf[Poly])
 
   private val Choice: Set[Class[?]] =
-    Set(classOf[Ground], classOf[Sum], classOf[Function], classOf[Repeated])
+    Set(classOf[Ground], classOf[Sum], classOf[Function], classOf[Repeated], classOf[Entries])
 
   /** The method-side value space of a closed shape. Callers test `closed` first: an open shape has
     * no value space, only a choice of supplied values.
@@ -107,6 +107,7 @@ private[cardinality] object ClosedSpaces {
         case Sum(_)                                          => kids.foldLeft(Tiers.zero[C])(_ + _)
         case Function(_, _)                                  => kids.last.pow(product(kids.init))
         case Repeated(_, _)                                  => sequences(kids.head, kids.last)
+        case _: Entries                                      => (one + kids.last).pow(kids.head)
         case open                                            => unclosed(open)
       }
     }

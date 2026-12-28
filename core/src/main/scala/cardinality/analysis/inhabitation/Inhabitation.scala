@@ -40,6 +40,10 @@ object Inhabitation {
     // An `end` after any number of elements, `μX. end + element·X`: with an `end` of one value, a
     // sequence.
     case Repeated(element: Shape, end: Shape = Product(Nil))
+    // A finite map from keys to values, a set where a value is one: a goal of it is one optional
+    // value for each key the context builds. A supplied one is read as `Shape.held` says: the list
+    // of its entries where it may hold `several`, else the one it may hold.
+    case Entries(key: Shape, value: Shape, several: Boolean)
     case Evidence(left: Shape, right: Shape, equality: Boolean)
     case Existential(witnesses: List[String], body: Shape)
     // A transparent scalar: every value is a literal and the type's own equality tells them apart,
@@ -117,6 +121,15 @@ object Inhabitation {
 
     /** The intersection of abstract types `parts`, in one order whatever the written one. */
     def meet(parts: List[Shape]): Shape = Applied(Meet, parts.distinct.sortBy(_.toString))
+
+    /** What a supplied map holds. */
+    def held(map: Entries): Shape = {
+      val entry = Product(List(map.key, map.value))
+      if (map.several) Repeated(entry) else optional(entry)
+    }
+
+    /** A value or none. */
+    def optional(shape: Shape): Shape = Sum(List(Product(Nil), shape))
 
     given plate: Plated[Shape] = generics.plate[Shape]
 

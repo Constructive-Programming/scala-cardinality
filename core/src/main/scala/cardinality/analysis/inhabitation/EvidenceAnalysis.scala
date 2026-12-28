@@ -52,9 +52,9 @@ private[cardinality] object EvidenceAnalysis {
 
   // Whether a shape's own data holds a sequence or a package.
   private def holding(shape: Shape): Boolean = shape match {
-    case _: Repeated | _: Existential => true
-    case _: Function | _: Applied     => false
-    case other                        => Shape.children(other).exists(holding)
+    case _: Repeated | _: Entries | _: Existential => true
+    case _: Function | _: Applied                  => false
+    case other                                     => Shape.children(other).exists(holding)
   }
 
   /** A shape a proof may relate by identity: a free atom or a rigid application. */

@@ -104,6 +104,13 @@ private[inhabitation] object ArgumentSpaces {
           if (elements.isEmpty) of(end, open)
           else of(end, open).map(ends => if (ends.isEmpty) ends else Space.Infinite)
         )
+      // The empty map alone, or others, not listed: a callable is split at each argument, which
+      // spends the state budget. Infinitely many are at most as many as they may be (`several`).
+      case Entries(key, value, several) =>
+        (of(key, open), of(value, open)).flatMapN((keys, values) =>
+          if (keys.isEmpty || values.isEmpty) Right(Space.one(Neutral.Tuple(Nil)))
+          else Either.cond(several, Space.Infinite, Refusal.Unenumerated)
+        )
       case Singleton(id, _)     => Right(Space.one(Neutral.Constant(id)))
       case _: Atom | _: Applied =>
         open.get(shape).map(Right(_)).getOrElse(known.getOrElse(shape, atomic(shape, open)))

@@ -67,43 +67,70 @@ final class EstimateRangeSpec extends Specification {
     }
   }
 
-  // Between the list of its entries and the one entry it may hold. Exact where the two agree:
-  // without a `K`, or without a `V`, the empty map alone is built (`empty`, `valued`, and `use`,
-  // `f(Map.empty)`); an element of a set that may be empty is none (`pick`); `f(∅)`,
-  // `f(Set(f(∅)))`, ... are ω (`feed`); the lists of the elements of `xs` under one key are ε₀
-  // already (`group`). As a rigid constructor's argument the map is itself, no list and no option
-  // (`list`, `option`).
-  // Else the upper bound: a set of `x` alone is `Set()` or `Set(x)`, 2, and the lists of `x` ω;
-  // `look` has two answers at least at every size (`None`, `m.get(k)`), ω.
+  // A map built is one optional value for each key: `(1 + v)^k` over `k` keys and `v` values. One
+  // supplied is read as the list of its entries, or as the one it may hold.
   private lazy val open = EstimatesSpec.counts("""package e
     |object G {
     |  def empty[K, V]: Map[K, V] = Map.empty
     |  def valued[K, V](v: V): Map[K, V] = Map.empty
-    |  def use[K, V, B](f: Map[K, V] => B): B = f(Map.empty)
+    |  def none[K](k: K): Map[K, Nothing] = Map.empty
+    |  def two[A](x: A, y: A): Set[A] = Set(x, y)
+    |  def four[K, V](k: K, l: K, v: V, w: V): Map[K, V] = Map(k -> v, l -> w)
+    |  def flags[V](v: V): Map[Boolean, V] = Map(true -> v)
+    |  def sets[A](x: A): Set[Set[A]] = Set(Set(x))
+    |  def every[A](g: A => A, x: A): Set[A] = Set(x, g(x))
     |  def pick[A](s: Set[A]): A = ???
+    |  def use[K, V, B](f: Map[K, V] => B): B = f(Map.empty)
+    |  def apply[A, B](f: Set[A] => B, x: A, y: A): B = f(Set(x))
+    |  def ask[A](f: Set[A] => Boolean, x: A, y: A): Boolean = f(Set(x))
     |  def feed[A](f: Set[A] => A): A = f(Set.empty)
+    |  def edges[A](from: List[(A, A)]): Map[A, Set[A]] = ???
     |  def group[A, B](xs: List[A], f: A => B): Map[B, List[A]] = xs.groupBy(f)
     |  def list[F[_], K, V](m: F[Map[K, V]]): F[List[(K, V)]] = ???
     |  def option[F[_], K, V](m: F[Map[K, V]]): F[Option[(K, V)]] = ???
-    |  def one[A](x: A): Set[A] = Set(x)
+    |  def add[A](s: Set[A], x: A): Set[A] = s + x
     |  def look[K, V](m: Map[K, V], k: K): Option[V] = m.get(k)
     |}
     |""".stripMargin)
 
+  private def reads(counts: (String, Count)*) =
+    counts.map((name, _) => name -> open(s"e.G.$name")) === counts
+
   "A map or set over an open type" should {
-    "be counted where the list of its entries and one entry agree" in {
-      List("empty", "valued", "use", "pick", "feed", "group", "list", "option")
-        .map(name => open(s"e.G.$name")) === List(
-        Count.Finite(1),
-        Count.Finite(1),
-        Count.Finite(1),
-        Count.Finite(0),
-        Count.Countable,
-        Count.Infinite(Card.Epsilon),
-        Count.Finite(0),
-        Count.Finite(0)
+    // No key, or no value, leaves the empty map (1). Two keys: 2² sets, 3² maps to two values. A
+    // Boolean key: 2². The sets of `x` are 2, so the sets of those 2². `gⁿ(x)` are ω keys, 2^ω.
+    "be built as one optional value for each key" in {
+      reads(
+        "empty" -> Count.Finite(1),
+        "valued" -> Count.Finite(1),
+        "none" -> Count.Finite(1),
+        "two" -> Count.Finite(4),
+        "four" -> Count.Finite(9),
+        "flags" -> Count.Finite(4),
+        "sets" -> Count.Finite(4),
+        "every" -> Count.Countable
       )
     }
+    // `use` has the empty map alone to pass, `apply` 4 sets. `f(∅)`, `f(Set(f(∅)))`, ... are ω
+    // (`feed`). A set that may be empty gives no element
+    // (`pick`). `n` edges give finitely many maps, so ω over every `n` (`edges`), and the lists of
+    // the elements of `xs` under one key are ε₀ already (`group`). As a rigid constructor's argument
+    // the map is itself, no list and no option (`list`, `option`).
+    "be counted where both readings of one supplied, or none, agree" in {
+      reads(
+        "use" -> Count.Finite(1),
+        "apply" -> Count.Finite(4),
+        "feed" -> Count.Countable,
+        "pick" -> Count.Finite(0),
+        "edges" -> Count.Countable,
+        "group" -> Count.Infinite(Card.Epsilon),
+        "list" -> Count.Finite(0),
+        "option" -> Count.Finite(0)
+      )
+    }
+    // `look` has two answers at least at every size (`None`, `m.get(k)`), ω. `ask` has the answers
+    // of `f` for 4 sets, 2^(2^4), but the sets are not listed: at most as many as over infinitely
+    // many.
     "be at most the list of its entries elsewhere" in {
       def listed(name: String) = Count.Estimate(
         Count.Countable,
@@ -112,7 +139,7 @@ final class EstimateRangeSpec extends Specification {
             s"scala.collection.immutable.$name"
         )
       )
-      (open("e.G.one") === listed("Set")).and(open("e.G.look") === listed("Map"))
+      reads("add" -> listed("Set"), "look" -> listed("Map"), "ask" -> listed("Set"))
     }
   }
 

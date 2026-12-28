@@ -45,7 +45,8 @@ private[inhabitation] object Sequences {
         union(chosen(result, read, again = true) :: parameters.map(chosen(_, !read, again = false)))
       case Repeated(element, end) =>
         union(List(chosen(element, read, again = true), chosen(end, read, again)))
-      case _: Evidence =>
+      case map: Entries => chosen(Shape.held(map), read, again)
+      case _: Evidence  =>
         union(Shape.children(shape).map(chosen(_, read, again = true)))
       case _: Applied          => Some(Set.empty)
       case Poly(binders, body) =>
@@ -67,9 +68,9 @@ private[inhabitation] object Sequences {
 
   // The types a value gives: what it holds below its cases, fields and elements.
   private def held(shape: Shape): Set[Shape] = shape match {
-    case _ if ClosedSpaces.closed(shape)   => Set.empty
-    case _: Sum | _: Product | _: Repeated => Shape.children(shape).flatMap(held).toSet
-    case _                                 => Set(shape)
+    case _ if ClosedSpaces.closed(shape)                => Set.empty
+    case _: Sum | _: Product | _: Repeated | _: Entries => Shape.children(shape).flatMap(held).toSet
+    case _                                              => Set(shape)
   }
 
 }

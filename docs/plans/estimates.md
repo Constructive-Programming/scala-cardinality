@@ -139,7 +139,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a class whose restricted constructor no builder at the site calls (stored side) | the fields that may tell two of its values apart: those the site observes, and those passed to a parent | upper bound |
 | a class its factories build that passes a parameter to a parent (whose members may show it) | the parameter read as observed (both sides) | upper bound |
 | a recursion through a function's domain (`class M(f: M => Boolean)`, stored side) | the class in the domain read as one value, in the equation of the class that takes the function | guess |
-| a `Map` or `Set` over an open key or value | up: the list of its entries, `List[(K, V)]` or `List[A]`; down: the one entry it may hold, `Option[(K, V)]` or `Option[A]` | upper bound (exact where the reading down confirms it) |
+| a `Map` or `Set` over an open key or value | one it builds: one optional value for each key it can make, `(1 + v)^k`. One it is given: up, the list of its entries, `List[(K, V)]` or `List[A]`; down, the one entry it may hold, `Option[(K, V)]` or `Option[A]` | upper bound (exact where the reading down confirms it) |
 | a higher-kinded parameter with a bound (`CC[X] <: SeqOps[X, CC, CC[X]]`) | an unbounded constructor (the bound's capabilities unused, its instantiations not narrowed) | guess |
 | a higher-kinded parameter with a variance (`F[+_]`) | an invariant constructor (no upcast between two of its applications) | guess |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`) | no construction through it | lower bound |
@@ -375,22 +375,29 @@ After the third round, the remaining buckets are taken one by one (exact reading
   `enplace(y, s)` is `replace(y)(y)` or `replace(y)(s)` (2). Core `?`: 5 to 4; jsoniter unchanged;
   no other counted row changed.
 - A `Map` or `Set` over an open key or value lies between two readings (2026-12-28; it was a guess,
-  the function `K => 1 + V` it tabulates, which is no bound). Exactly, it still refuses.
-  - *Down, the one entry it may hold*, `1 + K × V`. It is a retract of the map: `Some(e)` is the map
-    of `e` alone, and a map of one entry gives that entry back, any other `None`. Reading a type as
-    a retract of it never raises a count, wherever it stands: two bodies told apart at the retract
-    stay apart at the map.
-  - *Up, the list of its entries*. A map built from a list is that list's, so there are at most as
-    many. A map supplied is its entries at each size, and a sequence of `n` fresh entries gives a
+  the function `K => 1 + V` it tabulates, which is no bound). Exactly, it still refuses. The two
+  differ only in how they read one the body is given.
+  - *One the body builds* (`Shape.Entries`, both readings) is one optional value for each key it can
+    make: `(1 + v)^k` over the `k` keys and `v` values its context builds (`Rule.over`). Distinct
+    terms are distinct keys, as nothing in the context says two of them are equal. `Set(x, y)` is one
+    of 4 sets, and without a key or a value only the empty map is built. Read as a list of entries it
+    was ω there, lists that repeat an entry apart.
+  - *Down, the one entry it may hold*, `1 + K × V`: a map of one entry gives that entry, any other
+    `None`. Every such option comes from some map, so two bodies told apart at the options stay apart
+    at the maps.
+  - *Up, the list of its entries*. A map supplied is its entries at each size, and a sequence of `n` fresh entries gives a
     body all of them, in an order a map does not show. A lookup `m.get(k)` adds no answer, only a
     choice, by which entry `k` is, among those the entries give: finitely many ways at each size.
     Where the entries leave one answer it chooses nothing, and where they leave more the lengths
     already choose between them (Rule SE), which absorbs a finite power.
   - Where the two agree the count is exact (`EstimateRangeSpec`): `f: Map[K, V] => B` gives one `B`,
-    `f(Map.empty)`. In the corpora 53 estimates become counts, cats' `groupBy`s (ε₀) and the empty
+    `f(Map.empty)`. In the corpora 55 estimates become counts, cats' `groupBy`s (ε₀) and the empty
     maps and sets of its monoids (1) among them. Of the others about 175 rise a tier, most from a
     small finite guess: `s.exists(p)` was `~2` and is `~ω`, as a body may ask it of the size too.
-    Four fall, three of them to 1, where the empty map or set alone is built.
+    A few fall, most of them to 1, where the empty map or set alone is built.
+  - A callable with a result to split (`f: Set[A] => Boolean`) that takes a map is called at the empty
+    one alone, or going up at infinitely many: listing them split the search at each and ran it past
+    the state budget, for no corpus row.
   - Two counts at ε₀ are never a contradiction: an infinite power is one ε₀, whatever multiple of it
     its base is, so `2ε₀` below may stand beside ε₀ above.
 - Ruled a guess (group C): a bounded higher-kinded parameter reads as an unbounded constructor. It

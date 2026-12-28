@@ -63,10 +63,9 @@ private[cardinality] object NeutralSaturation {
 
   /** A result the goal eliminates by cases: a nonempty sum, a sequence or a ground value. */
   def eliminable(output: Shape): Boolean = output match {
-    case Sum(alternatives) => alternatives.nonEmpty
-    case _: Ground         => true
-    case _: Repeated       => true
-    case _                 => false
+    case Sum(alternatives)                    => alternatives.nonEmpty
+    case _: Ground | _: Repeated | _: Entries => true
+    case _                                    => false
   }
 
   // The reason an eliminable callable keeps where its arguments are higher-order or packages.
@@ -243,11 +242,11 @@ private[cardinality] object NeutralSaturation {
     private def results(shape: Shape): List[Shape] = reached(shape).flatMap(views)
 
     private def reached(shape: Shape): List[Shape] = shape match {
-      case _: Atom | _: Applied              => List(shape)
-      case Function(_, result)               => reached(result)
-      case Existential(_, body)              => reached(body)
-      case _: Product | _: Sum | _: Repeated => Shape.children(shape).flatMap(reached)
-      case _                                 => Nil
+      case _: Atom | _: Applied                           => List(shape)
+      case Function(_, result)                            => reached(result)
+      case Existential(_, body)                           => reached(body)
+      case _: Product | _: Sum | _: Repeated | _: Entries => Shape.children(shape).flatMap(reached)
+      case _                                              => Nil
     }
 
   }

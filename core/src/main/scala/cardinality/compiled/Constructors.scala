@@ -319,6 +319,7 @@ private[compiled] object Constructors {
             .count(Spaces.alone(shape))
             .fold(mixing)(space => Exact(if (optional) space + Card.one else space))
         )
+      case map: Shape.Entries      => split(name, Shape.held(map), optional)
       case Shape.Sum(List(alone))  => split(name, alone, optional)
       case Shape.Sum(alternatives) =>
         val product = s"an upper bound, a sum read as the product of its alternatives: $name"
@@ -344,6 +345,7 @@ private[compiled] object Constructors {
     case Shape.Product(parts)      => beside(parts)
     case Shape.Sum(parts)          => beside(parts)
     case Shape.Repeated(part, end) => stored(part) || beside(List(part, end))
+    case map: Shape.Entries        => stored(Shape.held(map))
     case _                         => false
   }
 

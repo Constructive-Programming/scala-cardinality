@@ -18,7 +18,9 @@ import Inhabitation.Count
   * proves productivity and absurdity, but free theorems may merge it with others, so a count it
   * contributes to is exact only at 0 or 1. The first `once` children are not raised: finitely many
   * branches beside the ones `exponent` counts, the shorter lengths of a sequence (`Sequences`) or
-  * the least a callable's calls give (`Family`). Infinitely many others absorb them.
+  * the least a callable's calls give (`Family`). Infinitely many others absorb them. `over` is a
+  * goal whose count the rest is raised to, a choice for each of its values (a map's keys), which
+  * the rule does not need built: over none there is one choice.
   */
 final private[inhabitation] case class Rule(
     children: List[Int],
@@ -26,8 +28,12 @@ final private[inhabitation] case class Rule(
     weight: Card = Card.one,
     exponent: Card = Card.one,
     quotient: Option[String] = None,
-    once: Int = 0
+    once: Int = 0,
+    over: Option[Int] = None
 ) {
+
+  /** Every goal its count reads. */
+  def read: List[Int] = children ++ over
 
   /** Its count in the algebra `read` takes a card to: exactly in `Card`'s own, or in the capacity
     * algebra, whose coefficients round instead of outgrowing a literal.
@@ -37,7 +43,7 @@ final private[inhabitation] case class Rule(
       p * values(id).pow(read(Card.exact(ids.count(_ == id))))
     }
     val few = product(children.take(once))
-    val rest = product(children.drop(once)).pow(read(exponent))
+    val rest = product(children.drop(once)).pow(over.fold(read(exponent))(values))
     val absorbs = rest.top match {
       case Tier.Finite  => false
       case Tier.Epsilon => true
@@ -164,8 +170,8 @@ final private[inhabitation] class Live(
   // nothing; None when the budget ends before it settles.
   private def unfolded[C: Coefficients](root: Int)(read: Card => Tiered[C]): Option[Tiered[C]] = {
     val nodes = mutable.LinkedHashSet(root)
-    walk(root, Step.Cycle, rules)(nodes ++= _.children)
-    val successors = nodes.iterator.map(id => id -> rules(id).flatMap(_.children).toSet).toMap
+    walk(root, Step.Cycle, rules)(nodes ++= _.read)
+    val successors = nodes.iterator.map(id => id -> rules(id).flatMap(_.read).toSet).toMap
     val reaches =
       nodes.iterator.map(id => id -> Graphs.reachable(successors, successors(id))).toMap
     def value(values: Map[Int, Tiered[C]], id: Int) = values.getOrElse(id, Tiers.zero)
@@ -233,7 +239,7 @@ final private[inhabitation] class Live(
       if (!sound(id)) Nil
       else
         rules(id).filter(r =>
-          r.reason.isEmpty && r.quotient.isEmpty && r.children.forall(standing(_).proved)
+          r.reason.isEmpty && r.quotient.isEmpty && r.read.forall(standing(_).proved)
         )
     standing(root).proved && repeats(root, Step.Saturation, vouched)
   }
@@ -262,7 +268,7 @@ final private[inhabitation] class Live(
         onPath += id
         rulesOf(id).foreach { rule =>
           read(rule)
-          rule.children.foreach(child => visit(child, depth + 1))
+          rule.read.foreach(child => visit(child, depth + 1))
         }
         onPath -= id
         finished += id
@@ -293,13 +299,13 @@ private[inhabitation] object Live {
           if (depth >= live.maxDepth)
             throw new Inhabitation.Limit(Inhabitation.Budget.TraversalDepth)
           if (live.totals.contains(id)) PSVec.empty
-          else PSVec.from(live.rules(id).flatMap(_.children).map(child => (live, child, depth + 1)))
+          else PSVec.from(live.rules(id).flatMap(_.read).map(child => (live, child, depth + 1)))
         },
         (seed, kids) => {
           val (live, id, _) = seed
           live.totals.getOrElseUpdate(
             id, {
-              val values = live.rules(id).flatMap(_.children).zip(kids.toList).toMap
+              val values = live.rules(id).flatMap(_.read).zip(kids.toList).toMap
               live.rules(id).foldLeft(Card.zero)((sum, rule) => sum + rule.count(values)(identity))
             }
           )
