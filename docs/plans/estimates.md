@@ -131,7 +131,7 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | an inline method whose body is one splice (a macro) | a body of its signature, read as a `def` | lower bound |
 | `scala.quoted.Expr[T]`, `Type[T]`, `Quotes` (compile-time reflection) | `T`; nothing (one value) | lower bound |
 | the solver's state budget (4096) spent, where no cut goal is one an absurdity proof reaches | no construction through the goals recorded past it | lower bound |
-| a goal cut (the state budget, the depth budget or nesting) that an absurdity proof reaches, from a context with no two-valued model found | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
+| a goal cut (the state budget or nesting) that an absurdity proof reaches, from a context with no two-valued model found | the same, then at most one implementation (an absurd context has exactly one) | lower bound |
 | sequences whose elements give more types than are told apart (3), or a type of a polymorphic member's own | the count at the lengths read (each longer length has an answer, the lengths choose apart) | lower bound |
 | a sequence met with half the solver's state budget spent | the empty one alone, the terms that read its elements left out | lower bound |
 | a callable with infinitely many arguments, met with half the solver's state budget spent | its calls left out; then at most one implementation where they may make the context absurd, as for a cut goal | lower bound |
@@ -143,7 +143,6 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
 | a higher-kinded parameter with a bound (`CC[X] <: SeqOps[X, CC, CC[X]]`) | an unbounded constructor (the bound's capabilities unused, its instantiations not narrowed) | guess |
 | a higher-kinded parameter with a variance (`F[+_]`) | an invariant constructor (no upcast between two of its applications) | guess |
 | a goal nesting a type constructor deeper than every supplied type does, plus one (`flatten: F[F[A]] => F[A]` asking for `F[F[F[A]]]`) | no construction through it | lower bound |
-| a goal past the solver's depth budget (64) | no construction through it | lower bound |
 | a guard of a case clause around a definition, or of a clause before it, or a pattern not read (an extractor of the program's) | the values its pattern matches, every value where it is not read | upper bound |
 | a case clause around a definition that matches a value other than a parameter, or binds names where its pattern is not read | every value of the environment, its binders read beside them | upper bound |
 | a capture a nearer scope binds again, which other code around the definition may hold | left out | lower bound |
@@ -331,7 +330,7 @@ After the third round, the remaining buckets are taken one by one (exact reading
 - A goal cut by the depth budget or by nesting hides an absurdity proof as a state cut does, but
   only a state cut capped the count at 1: over `x, y: A` and `n: A => Nothing` (exactly 1), the
   pair `(A, A)` at a depth budget of 2 was `~4`, labelled a lower bound. Every cut now counts, and
-  that reading is `~1` (`EstimatesSpec.depthCut`). No exact count changed.
+  that reading is `~1` (`EstimatesSpec.unmodelledCut`; the depth budget is gone since 2026-12-28). No exact count changed.
 - The cap applies only where a proof could hide. A context with a two-valued model proves no
   `Nothing`: every rule of the solver keeps truth (a product is its fields, a sum one alternative,
   a function its result where its parameters hold, a polymorphic member each instance, a package
@@ -605,10 +604,15 @@ A member that may call the measured one is read left out too, and a count it doe
 1, `Order[A]` over two iterators ε₀. 147 rows of cats and 29 of cats-kernel had no other reason; the rest of
 them have two bounds that differ.
 
-Closed values are split in one step, a sum of finitely many of them such as `Boolean` included (2026-12-28).
-A `Boolean` was split as an open sum is, one goal deeper for each, so a body that may ask 64 of them ran past
-the depth budget: five predicates at 16 pairs of values are 2^(2^80). The `Eq`, `Hash`, `PartialOrder` and
-other instances of cats-kernel for tuples of up to 22 are counted (115 rows), as are three rows of cats; all
-were `~1`. No corpus row is cut by the depth budget now, and no count without a mark moves. A closed sum with
-infinitely many values (`Option[List[String]]`) keeps its cases: `Boolean` over it is 2ε₀ by cases, where the
-power rule gives ε₀.
+Closed values are split in one step, a closed sum such as `Boolean` included (2026-12-28). It was split as
+an open sum is, one goal deeper for each, so a body that may ask 64 Booleans ran past the depth budget: five
+predicates at 16 pairs of values are 2^(2^80). The `Eq`, `Hash`, `PartialOrder` and other instances of
+cats-kernel for tuples of up to 22 are counted (115 rows). The state budget cuts 41 corpus rows, where it cut
+408.
+
+The depth budget is gone with its estimate: no corpus row reached it any more. The state budget bounds a
+search, and every search runs on a thread with room for the recursion (`Workers`). With estimates off, a goal
+that nests a type without end is refused for that.
+
+A function space that reaches ε₀ is one ε₀ (owner ruling 2026-12-28, register D55). A size with no upper bound
+came from such a power alone, so that `?` is gone: `(Int => Int) => Option[String => String]` is ε₀.

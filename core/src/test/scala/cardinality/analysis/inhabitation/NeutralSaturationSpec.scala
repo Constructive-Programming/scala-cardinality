@@ -21,7 +21,7 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
       an argument a producer builds is a neutral argument too       $builtArgument
       a Boolean result is a two-valued case                         $ground
       an absurd case collapses to one                               $absurdCase
-      more Boolean results than the depth budget are split at once  $manyResults
+      closed values are split at once, after the open sums         $closedAtOnce
       neutrals are told apart by structure, not by spelled names    $structuredKeys
       an argument of a sum type is each of its cases                $sumArgument
       an argument built from a ground value is one for each literal $literals
@@ -68,6 +68,7 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
     |  def many[A](x: A, y: A, z: A, w: A, a: (A, A) => Boolean, b: (A, A) => Boolean, c: (A, A) => Boolean, d: (A, A) => Boolean, e: (A, A) => Boolean): Boolean = a(x, y)
     |  def beside[A](s: String, e: Either[A, A]): Boolean = e.isLeft
     |  def listed(e: Option[List[String]]): Boolean = e.isEmpty
+    |  def tagged[A](e: Option[(List[String], A)]): Boolean = e.isEmpty
     |  def right[A, B](p: A => Either[Nothing, B], a: A): B = p(a) match { case Right(b) => b }
     |  def first[S, A](s: S, step: S => S, test: S => Option[A]): Option[A] = test(s)
     |  def again[S](p: S => Option[S], s: S): Option[S] = p(s)
@@ -105,15 +106,15 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
   // p(a) is Left(_: Nothing), absurd (1), or Right(b), answered by b (1) — 1.
   def absurdCase = sums("sums1.U.right") === Count.Finite(1)
 
-  // Five predicates at the 4 · 4 pairs of A are 80 Booleans, more than the 64 goals deep a search
-  // goes: 2^80 inputs, a Boolean for each. An open sum is split before a String beside it: a Boolean
-  // for each of 2 · ω inputs is 2^(ω + ω), ωⁿ. So is a closed one with infinitely many values: a
-  // Boolean for None and one for each list is 2 · 2^ε₀, 2ε₀.
-  def manyResults =
+  // Five predicates at the 4 · 4 pairs of A are 80 Booleans: 2^80 inputs, a Boolean for each. An
+  // open sum is split before a String beside it: a Boolean for each of 2 · ω inputs is 2^(ω + ω),
+  // ωⁿ. A Boolean for None and one for each of infinitely many lists is 2^(1 + ε₀), one ε₀ whether
+  // the sum is closed or not (owner ruling 2026-12-28).
+  def closedAtOnce =
     counted(sums)(
       Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 80))) -> "sums1.U.many",
       Count.Power -> "sums1.U.beside",
-      Count.Infinite(Card.Epsilon + Card.Epsilon) -> "sums1.U.listed"
+      Count.Epsilon -> "sums1.U.listed sums1.U.tagged"
     )
 
   // Memo A14: test(s), test(step(s)), … are infinitely many calls, each None or Some. For each of

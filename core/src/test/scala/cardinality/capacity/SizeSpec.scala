@@ -64,7 +64,7 @@ class SizeSpec extends Specification {
     a finite power too wide is a marked omega  $pastWidth
     a coefficient too wide marks the tier above $pastCoefficient
     so does a bounded power's, at epsilon-zero $pastBound
-    a coefficient too wide at epsilon-zero bounds nothing $noBound
+    a power reaching epsilon-zero is one of it $epsilonPower
     a marked size marks what it reaches        $markedCarried
     tiny times finite rounds up                ${TinySize(3) * IntSize === FiniteSize(34)}
 
@@ -203,11 +203,21 @@ class SizeSpec extends Specification {
     (read === EffectiveEpsilon0).and(read.bounds === List(Size.PastCoefficient))
   }
 
-  // (ε₀ + 1)^N for the same N: (2^N − 1)·ε₀ + 1, a coefficient past the width at ε₀, which no
-  // tier is above: no upper bound, and one unit of ε₀ would be below the count. (`Size.bounded`.)
-  def noBound = {
-    val read = (EffectiveEpsilon0 + UnitSize).pow(wide)
-    (read.unbounded must beTrue).and(read.bounds === List(Size.NoBound))
+  // A function space at ε₀ is one ε₀ whatever finite factor its cases bring (owner ruling
+  // 2026-12-28), so `b^(x + y) = b^x · b^y` (`beside`): 2^(1 + ε₀), (2ε₀)^2, and (ε₀ + 1)^N for the
+  // same N, exact. A pair of 2ε₀ values is a product, no choice: 4ε₀.
+  def epsilonPower = {
+    val two = EffectiveEpsilon0 + EffectiveEpsilon0
+    val powers = List(
+      BooleanSize.pow(UnitSize + EffectiveEpsilon0) -> BooleanSize
+        .beside(BooleanSize.pow(EffectiveEpsilon0)),
+      two.pow(BooleanSize) -> two.beside(two),
+      (EffectiveEpsilon0 + UnitSize).pow(wide) -> EffectiveEpsilon0
+    )
+    (powers.flatMap((power, cases) => List(power, cases)) === List.fill(6)(EffectiveEpsilon0))
+      .and(powers.flatMap(_._1.bounds) === Nil)
+      .and((two * two).render === "4ε₀")
+      .and(UnitSize.beside(two) === two)
   }
 
   // A sum, product, power, minimum or widening reaching a marked size is marked; the mark takes no

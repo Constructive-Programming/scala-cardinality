@@ -12,21 +12,18 @@ import cats.kernel.Order
   *
   * `bounds` marks a size that is only an upper bound of the count it stands for, in this order: a
   * count the algebra could not materialize took a tier above it (`Size.PastWidth`,
-  * `Size.PastCoefficient`; owner rulings 2026-12-21). A coefficient past the width at ε₀ has no
-  * tier above it, so that size has no upper bound at all (`Size.NoBound`). An unmarked size is
-  * exact up to its capacities, and its infinite tier is proof of an infinite count. A row whose
-  * size is marked is an estimate, or `?` where estimates are off; one with no bound is `?` either
-  * way.
+  * `Size.PastCoefficient`; owner rulings 2026-12-21). An unmarked size is exact up to its
+  * capacities, and its infinite tier is proof of an infinite count. A row whose size is marked is
+  * an estimate, or `?` where estimates are off.
   *
   * The mark's algebra. Every result an operation builds from a marked size is marked, and keeps the
   * bound true where the operation is monotone: a sum, a product, a power in its base, a power in
   * its exponent over a base of at least 2, a maximum and a minimum (both monotone in each
   * argument), a widening and a fixed point's limit. A marked size is zero exactly when its count is
   * (each mark starts on a nonzero count, and every operation keeps zero), so a power over a base of
-  * 0 or 1 is exact. A size with no bound makes everything it enters have none. There is no
-  * difference; a comparison of a marked size proves nothing about its count, and a use that would
-  * need the mark to mean a lower bound refuses (`Count.estimated`: a marked infinite tier is no
-  * proof of an infinite count).
+  * 0 or 1 is exact. There is no difference; a comparison of a marked size proves nothing about its
+  * count, and a use that would need the mark to mean a lower bound refuses (`Count.estimated`: a
+  * marked infinite tier is no proof of an infinite count).
   */
 type Size = Tiered[FinitePart]
 
@@ -44,12 +41,6 @@ object Size {
   val PastCoefficient: String =
     "an upper bound, a coefficient past the representable width read as one unit of a tier " +
       "above the count's"
-
-  /** Why a size has no upper bound (`Size.bounds`): a coefficient too wide to materialize at ε₀,
-    * which has no tier above it. A row holding it is `?`, estimates on or off.
-    */
-  val NoBound: String =
-    "no upper bound: a coefficient past the representable width at the ε₀ tier"
 
   /** Lexicographic order: the ε₀ coefficient, then ωⁿ, then ω, then the finite component. */
   val order: Order[Size] = Order.by[Size, Seq[FinitePart]](_.coordinates.reverse)

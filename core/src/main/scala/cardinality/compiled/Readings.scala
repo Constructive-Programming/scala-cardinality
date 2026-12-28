@@ -707,9 +707,6 @@ private[compiled] object Readings {
       case _ => false
     }
 
-  /** The solver's depth budget, the same for every row; its state budget is its own default. */
-  val Depth = 64
-
   /** The solver's step budget for one row; with none, a few rows run for many minutes. A row that
     * spends it reads "target budget exhausted at …".
     */
@@ -725,7 +722,7 @@ private[compiled] object Readings {
       values: Shape => Option[Shape] = _ => None
   ): Count = {
     val work = new AnalysisWork(Work)
-    try Inhabitation.count(bindings, result, inspect = work.step, maxDepth = Depth, values = values)
+    try Inhabitation.count(bindings, result, inspect = work.step, values = values)
     catch { case stop: AnalysisWork.Exhausted => Count.Unresolved(List(stop.getMessage)) }
   }
 

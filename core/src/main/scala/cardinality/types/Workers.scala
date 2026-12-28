@@ -15,13 +15,16 @@ private[cardinality] object Workers {
   private val FewestItems = 32
 
   private def threads(items: List[?]): Int =
-    (items.size / FewestItems).min(Runtime.getRuntime.availableProcessors).min(MostThreads)
+    (items.size / FewestItems)
+      .min(Runtime.getRuntime.availableProcessors)
+      .min(MostThreads)
+      .max(1)
 
   /** Whether `map` reads these items on more than one thread. */
   def shared(items: List[?]): Boolean = threads(items) > 1
 
-  /** `read` of each item, in order, each thread with a state of its own (`state`); on the caller's
-    * thread where the items are few. A failure is thrown once every thread has stopped.
+  /** `read` of each item, in order, each thread with a state of its own (`state`), never on the
+    * caller's thread, whose stack may be small. A failure is thrown once every thread has stopped.
     */
   def map[S, A, B](items: List[A])(state: () => S)(read: (S, A) => B): List[B] = {
     val all = items.toIndexedSeq
@@ -34,19 +37,16 @@ private[cardinality] object Workers {
         .map(i => i -> read(own, all(i)))
         .toList
     }
-    if (!shared(items)) work().map(_._2)
-    else {
-      val tasks = List.fill(threads(items))(new FutureTask(() => work()))
-      // New threads, not a pool's: they inherit the caller's dynamic variables (`Estimates`).
-      val started = tasks.map(new Thread(null, _, "cardinality", Stack))
-      started.foreach(_.setDaemon(true))
-      started.foreach(_.start())
-      try tasks.flatMap(_.get()).sortBy(_._1).map(_._2)
-      catch { case failure: ExecutionException => throw failure.getCause }
-      finally {
-        next.set(all.size)
-        started.foreach(_.join())
-      }
+    val tasks = List.fill(threads(items))(new FutureTask(() => work()))
+    // New threads, not a pool's: they inherit the caller's dynamic variables (`Estimates`).
+    val started = tasks.map(new Thread(null, _, "cardinality", Stack))
+    started.foreach(_.setDaemon(true))
+    started.foreach(_.start())
+    try tasks.flatMap(_.get()).sortBy(_._1).map(_._2)
+    catch { case failure: ExecutionException => throw failure.getCause }
+    finally {
+      next.set(all.size)
+      started.foreach(_.join())
     }
   }
 

@@ -272,8 +272,8 @@ class StoredEstimatesSpec extends Specification with cardinality.Tables {
   // `(Int => Int) => Boolean` holds 2^(2^(2^37)), finite: `~ω`, an upper bound (it printed an
   // unmarked ω). `Either[String, Int => Int] => Int` is Int^ω · Int^(2^(2^37)), c·ω with a finite
   // c past the width: `~ωⁿ`, an upper bound. `(Int => Int) => Option[String => String]` is
-  // (ε₀ + 1)^(2^(2^37)), a coefficient past the width at ε₀, above which no tier is: no upper
-  // bound, so `?` here too. Exactly, all three rows refuse (StoredValueSoundnessSpec.pastWidth).
+  // (ε₀ + 1)^(2^(2^37)), a function space at ε₀, which is one ε₀ (owner ruling 2026-12-28), exact.
+  // The other two refuse exactly (StoredValueSoundnessSpec.pastWidth).
   def pastWidth = {
     val rows = Estimates.estimating(
       Compiled.report(
@@ -289,8 +289,7 @@ class StoredEstimatesSpec extends Specification with cardinality.Tables {
       .and(row("e.Narrow").definition.estimated === List(Size.PastWidth))
       .and(row("e.Wide").size === "~ωⁿ")
       .and(row("e.Wide").definition.estimated === List(Size.PastCoefficient))
-      .and(row("e.Endless").size === "?")
-      .and(row("e.Endless").definition.unbound.map(_.render) === List(Size.NoBound))
+      .and(row("e.Endless").size === "ε₀")
   }
 
   // No class but anonymous ones extends `Flag`, `Held` and `Mid`, so each is any tuple of its

@@ -16,7 +16,6 @@ import Shape.*
 final private[inhabitation] class GoalSolver(
     maxStates: Int,
     inspect: String => Unit,
-    maxDepth: Int,
     values: Shape => Option[Shape]
 ) {
   import GoalSolver.*
@@ -28,8 +27,8 @@ final private[inhabitation] class GoalSolver(
   // The context each absurdity goal reads, and whether a context has a model (`ContextModels`).
   private val absurdContexts = mutable.Map.empty[Int, List[Value]]
   private val models = mutable.Map.empty[List[Shape], Boolean]
-  // The goals left without constructions by a cut: past the state budget (`StateCut`, `FamilyCut`),
-  // past the depth budget (`DepthBudgetCut`) or nesting too deep (`DepthCut`).
+  // The goals left without constructions by a cut: past the state budget (`StateCut`, `FamilyCut`)
+  // or nesting too deep (`DepthCut`).
   private val cuts = mutable.Set.empty[Int]
   private val witnesses = mutable.Map.empty[(List[String], Int), Atom]
   private val reservedAtoms = mutable.Set.empty[String]
@@ -52,7 +51,6 @@ final private[inhabitation] class GoalSolver(
   private var reach = Option.empty[Int]
   private var witnessNumber = 0
   private var work = 0
-  private var depth = 0
   // How deep each type constructor nests in the types supplied: the inputs' and the result's.
   private var largest = Map.empty[Head, Int]
 
@@ -66,7 +64,7 @@ final private[inhabitation] class GoalSolver(
     val root = goal(env, result)
     // Estimate: a cut goal an absurdity proof reaches may hide that the context is absurd, where
     // the count is 1; else it is at least the cut count. The lesser of the two, a lower bound.
-    val hidden = hidesAbsurdity && estimated(HiddenCut)
+    val hidden = hidesAbsurdity && estimated(HiddenCut, spentStates)
     val count = solved(root)
     // Estimate: the count at the lengths read, a lower bound.
     val decided =
@@ -99,7 +97,7 @@ final private[inhabitation] class GoalSolver(
         else Standing.Unbuilt
       val verdicts = Verdicts(standing, absurd.get)
       covered(
-        new Live(live, inspect, maxDepth, verdicts).result(root),
+        new Live(live, inspect, verdicts).result(root),
         absurd.get(root).exists(proved)
       )
     }
@@ -154,26 +152,15 @@ final private[inhabitation] class GoalSolver(
   // becomes a re-visited node rather than another pass.
   private def goal(raw: List[Value], target: Shape): Int = {
     inspect("solver goal")
-    // Estimate: a goal past the depth budget (`DepthBudgetCut`), or nesting a type constructor
-    // deeper than any type supplied does, one level more allowed (`DepthCut`), is built by none of
-    // its constructions, a lower bound (a polymorphic capability may ask for `F[F[A]]` to build
-    // `F[A]`, without end).
-    val cut =
-      if (depth >= maxDepth) Some(DepthBudgetCut)
-      else
-        Option.when(
-          target.nesting.exists((head, n) => n > largest.getOrElse(head, 0) + 1)
-        )(DepthCut)
-    if (cut.exists(!Estimates.refuses(_))) {
+    // Estimate: a goal nesting a type constructor deeper than any type supplied does, one level more
+    // allowed, is built by none of its constructions, a lower bound (a polymorphic capability may
+    // ask for `F[F[A]]` to build `F[A]`, without end).
+    val nested = target.nesting.exists((head, n) => n > largest.getOrElse(head, 0) + 1)
+    if (nested && estimated(DepthCut, Nested)) {
       nodes += Nil
       cuts += nodes.size - 1
       nodes.size - 1
-    } else if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.Depth)
-    else {
-      depth += 1
-      try readGoal(raw, target)
-      finally depth -= 1
-    }
+    } else readGoal(raw, target)
   }
 
   private def readGoal(raw: List[Value], target: Shape): Int = {
@@ -544,12 +531,11 @@ final private[inhabitation] class GoalSolver(
   }
 
   // An empty context alternative has a unique absurd eliminator, and the branch's own value
-  // joins the environment. A sum of finitely many closed values brings nothing: it is split with
-  // the other closed values.
+  // joins the environment. A closed sum brings nothing: it is split with the other closed values.
   private def split(env: List[Value], target: Shape): Option[Rule] =
     opened(env, target, "case") {
-      case sum @ Sum(alternatives) if space(sum).forall(_.hasInfinite) => alternatives
-    }.map(Rule(_)).orElse(closedSplit(env, target))
+      case sum @ Sum(alternatives) if space(sum).isEmpty => alternatives
+    }.map(cases => Rule(cases, once = cases.size)).orElse(closedSplit(env, target))
 
   // A sequence is split by its length once no sum is left to split: what an element brings is cased
   // on at each length, and what is there without it is not.
@@ -708,17 +694,18 @@ final private[inhabitation] class GoalSolver(
   // constructions, a lower bound (`StateCut`); exactly, the search is refused.
   private def tick(): Boolean = {
     work += 1
-    work > maxStates && estimated(StateCut)
+    work > maxStates && estimated(StateCut, spentStates)
   }
 
   // Whether half the state budget is spent, and the rest is kept for a lower bound (`reason`).
   private def spare(reason: String): Boolean =
     work * 2 > maxStates && !Estimates.refuses(reason)
 
-  // Whether a reading past the state budget is estimated as `reason` says; refused where it is not.
-  private def estimated(reason: String): Boolean =
-    !Estimates.refuses(reason) ||
-      (throw new Inhabitation.Limit(Inhabitation.Budget.States(maxStates)))
+  private def spentStates = s"Inhabitation state budget exceeded ($maxStates)"
+
+  // Whether a cut is estimated as `reason` says; refused as `refusal` where it is not.
+  private def estimated(reason: String, refusal: String): Boolean =
+    !Estimates.refuses(reason) || (throw new Inhabitation.Unsupported(refusal))
 
   private def flatten(values: List[Value]): List[Value] =
     values.flatMap {
@@ -833,11 +820,9 @@ private[inhabitation] object GoalSolver {
     case _                                 => Count.Finite(1)
   }
 
-  val DepthCut =
-    "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
+  val Nested = "goals nesting a type deeper than every type supplied"
 
-  val DepthBudgetCut =
-    "a lower bound, the constructions through goals past the solver depth budget left out"
+  val DepthCut = s"a lower bound, the constructions through $Nested left out"
 
   // How a value stands to the subtype proofs: not yet read through them, read (its supertypes are
   // values beside it), or one of those supertypes — the same value seen as its bound (`View`) or as

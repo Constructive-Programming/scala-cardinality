@@ -64,16 +64,14 @@ final private[compiled] class Stored(world: World)(using Context) {
 
   /** The row of a definition. A size it shows that is only an upper bound of its count
     * (`Size.bounds`) is an estimate, its reasons logged, where estimates are on, and `?` with them
-    * where they are off; one that bounds nothing (`Size.NoBound`) is `?` either way.
+    * where they are off.
     */
   def row(kind: Kind, tree: Tree): Either[String, Row] = read(kind, tree).map(ceiling)
 
   private def ceiling(row: Row): Row =
     row.size.filter(_.upperBound && row.unbound.isEmpty).fold(row) { size =>
       size.bounds
-        .foldLeft(Option.unless(size.unbounded)(row))((kept, why) =>
-          kept.flatMap(Estimates.fallback(why)(_))
-        )
+        .foldLeft(Option(row))((kept, why) => kept.flatMap(Estimates.fallback(why)(_)))
         .getOrElse(Row(None, size.bounds.map(Unbound.Refusal(_))))
     }
 

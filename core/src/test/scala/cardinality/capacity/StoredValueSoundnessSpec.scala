@@ -717,8 +717,9 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
   // (`List[String => String]`, `Array[Any]` with `Any` ω, v1.md §2, and `Vector[Vector[Any]]`;
   // the last two read ω before the ωⁿ tier); over a finite one ω (`List[Boolean]`). A set is
   // `2^E`: `Set[Boolean]` = 4, `Set[String]` = 2^ω = ω, over an ε₀ element ε₀. A map is
-  // `(1 + V)^K`: ε₀ keys give ε₀; `Map[Boolean, String => String]` is (1 + ε₀)², 1 + 2ε₀ + ε₀² =
-  // 3ε₀ + 1 (ε₀·ε₀ stays in its tier; it read ε₀); `Map[Boolean, Nothing]` = 1¹, the empty map.
+  // `(1 + V)^K`: ε₀ keys give ε₀; `Map[Boolean, String => String]` is (1 + ε₀)², an optional value
+  // for each of two keys, one ε₀ as any such choice is (owner ruling 2026-12-28; it read 3ε₀ + 1);
+  // `Map[Boolean, Nothing]` = 1¹, the empty map.
   def containers = {
     val code =
       """|type L = List[String => String]
@@ -736,7 +737,7 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
          |""".stripMargin
     val found = rows(code)
     def sizes(names: String*) = names.map(n => found((n, Alias)))
-    (sizes("L", "A", "S", "MK", "MV", "VV") === List("ε₀", "ε₀", "ε₀", "ε₀", "3ε₀ + 1", "ε₀"))
+    (sizes("L", "A", "S", "MK", "MV", "VV") === List("ε₀", "ε₀", "ε₀", "ε₀", "ε₀", "ε₀"))
       .and(sizes("LB", "LN", "SB", "SS", "MV0") === List("ω", "1", "4", "ω", "1"))
       .and(found(("Rep", Class)) === "ε₀")
       .and(constructor("Rep.<init>", "A.scala" -> code) === Count.Bounded(EffectiveEpsilon0))
@@ -789,8 +790,7 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
   //     is (2^N − N − 1)·ωⁿ + N·ω + 1: a coefficient past the width at ωⁿ, read as ε₀, an upper
   //     bound (one unit of ωⁿ would be below the count).
   //   - `Endless = (Int => Int) => Option[String => String]`: `String => String` is ε₀, so this is
-  //     (ε₀ + 1)^N = (2^N − 1)·ε₀ + 1, a coefficient past the width at ε₀, above which no tier is:
-  //     no upper bound, `?` with estimates on too.
+  //     (ε₀ + 1)^N, a function space at ε₀, which is one ε₀ (owner ruling 2026-12-28).
   def pastWidth = stored(
     rows(
       "type Narrow = (Int => Int) => Boolean\n" +
@@ -801,7 +801,7 @@ class StoredValueSoundnessSpec extends Specification with cardinality.Tables {
   )(
     s"unresolved[${Size.PastWidth}]" -> Alias -> "Narrow",
     s"unresolved[${Size.PastCoefficient}]" -> Alias -> "Coefficient Power",
-    s"unresolved[${Size.NoBound}]" -> Alias -> "Endless"
+    "ε₀" -> Alias -> "Endless"
   )
 
   // An unknown name is not hidden behind an open abstraction, nor an open one behind a parameter:

@@ -139,8 +139,11 @@ The identities hold for the infinite tiers too: $b^{0} = 1$, $b^{1} = b$, $1^{b}
 and $0^{b} = 0$ for every nonzero $b$, $b = \omega$ included. A finite base $b \ge 2$ over an
 infinite exponent $c\omega + n$ is $\omega^{c}\cdot b^{n}$ in the ordinal arithmetic of §4: $2^{\omega} = \omega$,
 $2^{2\omega} = \omega^{2}$ (reported in the $\omega^n$ tier), and an exponent reaching $\omega^n$ or
-$\varepsilon_0$ gives $\varepsilon_0$. So $b^{x+y} = b^{x}\cdot b^{y}$ holds over the tiers. An infinite base
-over an infinite exponent is $\varepsilon_0$.
+$\varepsilon_0$ gives $\varepsilon_0$. An infinite base over an infinite exponent is $\varepsilon_0$. A function
+space that reaches $\varepsilon_0$ is one $\varepsilon_0$, whatever finite factor its cases bring:
+$2^{1+\varepsilon_0} = \varepsilon_0$ and $(2\varepsilon_0)^{2} = \varepsilon_0$, where the pair of two such values is the
+product $4\varepsilon_0$. With the functions out of each summand multiplied so, $b^{x+y} = b^{x}\cdot b^{y}$
+holds over the tiers.
 
 The empty-domain rule departs from set-theoretic arithmetic, where $b^{0} = 1$
 counts the single empty function. Scala is eager: applying a function evaluates
@@ -580,7 +583,7 @@ The current API and representation have important limits:
 - Powers follow §3 after their identities ($p^{0} = 1$, $p^{1} = p$): an infinite base over a
   finite exponent multiplies out (as a bound when the exponent is a capacity), a finite base
   over an infinite exponent $c\omega + n$ is $\omega^{c}\cdot b^{n}$, and an infinite base over an infinite
-  exponent is $\varepsilon_0$.
+  exponent is $\varepsilon_0$. A power that reaches $\varepsilon_0$ is one $\varepsilon_0$.
 - The $\omega^n$ tier is coarse: it reports no exponent, so `(String, String)` and
   `(String, String, String)` both read `ωⁿ`.
 - A definition over its own type parameters has no single size. Where the algebra builds its
@@ -615,8 +618,8 @@ The current API and representation have important limits:
   $\omega$, and a tier coefficient too wide reads one unit of a tier above it, each marked as an
   upper bound (`Size.bounds`), so the row is an estimate (`~ω`) or, with estimates off, `?`. One
   unit of the tier above (`ω·t`) bounds every multiple of a finite or $\omega$ coefficient; at
-  $\omega^n$, where `ω·ωⁿ` is $\omega^n$ again, the bound is $\varepsilon_0$; at $\varepsilon_0$
-  no tier is above, and the row is `?`, no upper bound. A result that equals either marker is not by itself a mathematical result, and the
+  $\omega^n$, where `ω·ωⁿ` is $\omega^n$ again, the bound is $\varepsilon_0$. A power of a
+  base at $\varepsilon_0$ is $\varepsilon_0$, exactly. A result that equals either marker is not by itself a mathematical result, and the
   $\varepsilon_0$ tier is countable, not uncountable.
 - The traversal adds the alternatives of a union that lie below no other one, by the compiler's
   subtyping (`S | A.type` is `S` for a case `A` of `S`), and counts a case that two sealed families

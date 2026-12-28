@@ -407,10 +407,10 @@ object Inhabitation {
         }
 
     // A space the algebra read only as an upper bound: that estimate, its reasons logged, where
-    // estimates are on; `?` with them otherwise, and always where it bounds nothing.
+    // estimates are on; `?` with them otherwise.
     private def ceiling(space: Size): Count =
       space.bounds
-        .foldLeft(Option.unless(space.unbounded)(Bounded(space): Count))((count, why) =>
+        .foldLeft(Option(Bounded(space): Count))((count, why) =>
           count.flatMap(Estimates.fallback(why)(_))
         )
         .getOrElse(Unresolved(space.bounds))
@@ -419,15 +419,6 @@ object Inhabitation {
 
   import Count.*
 
-  /** The solver budget a search exhausted. */
-  private[inhabitation] enum Budget(val message: String) {
-    case Depth extends Budget("solver depth budget exhausted")
-    case TraversalDepth extends Budget("solver traversal depth budget exhausted")
-    case States(max: Int) extends Budget(s"Inhabitation state budget exceeded ($max)")
-  }
-
-  private[inhabitation] class Limit(budget: Budget) extends RuntimeException(budget.message)
-
   private[inhabitation] class Unsupported(message: String) extends RuntimeException(message)
 
   def count(
@@ -435,13 +426,12 @@ object Inhabitation {
       result: Shape,
       maxStates: Int = 4096,
       inspect: String => Unit = _ => (),
-      maxDepth: Int = Int.MaxValue,
       values: Shape => Option[Shape] = _ => None
   ): Count = {
     // Arguments before the method (v1.md §2): an output top in an argument is one value, so the
     // count is the result's choices.
     val placed = bindings.map(Binding.typed.modify(TopTypes.argument))
-    def run = solved(placed, result, maxStates, inspect, maxDepth, values)
+    def run = solved(placed, result, maxStates, inspect, values)
     inspect("solver preparation")
     limited(run) {
       Estimates.fallback(
@@ -455,7 +445,6 @@ object Inhabitation {
   private def limited(run: => Count)(past: => Option[Count]): Count =
     try run
     catch {
-      case error: Limit            => Unresolved(List(error.getMessage))
       case error: Unsupported      => Unresolved(List(error.getMessage))
       case error: Natural.Exceeded => past.getOrElse(Unresolved(List(error.getMessage)))
     }
@@ -465,10 +454,9 @@ object Inhabitation {
       result: Shape,
       maxStates: Int,
       inspect: String => Unit,
-      maxDepth: Int,
       values: Shape => Option[Shape]
   ): Count =
-    new GoalSolver(maxStates, inspect, maxDepth, values)
+    new GoalSolver(maxStates, inspect, values)
       .run(bindings, TopTypes.polarized(result, true))
 
 }

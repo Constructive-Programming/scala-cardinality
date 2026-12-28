@@ -80,7 +80,10 @@ Further idealizations stand beside it (v1.md §2):
 - **A count has four tiers**, `a·ε₀ + b·ωⁿ + c·ω + n`, on both sides (docs/plans/omega-polynomials.md).
   `ωⁿ` is every finite power of ω above one; method counts may exceed ω. A recursion settles at its
   Kleene sup with the degree tracked (`Nat` ω, `(Nat, Nat)` ωⁿ, `List[String]` ε₀); a cycle reached
-  through a rule that carries a reason is `?` (register C11).
+  through a rule that carries a reason is `?` (register C11). A function space that
+  reaches `ε₀` is one `ε₀` on both sides, whatever finite factor its cases bring (owner ruling
+  2026-12-28, register D55): `Option[List[String]] => Boolean` is ε₀. A product keeps its factor:
+  `(Boolean, List[String])` is 2ε₀.
 
 ## The modelling assumption: a closed world
 

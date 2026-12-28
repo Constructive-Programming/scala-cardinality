@@ -102,11 +102,8 @@ final case class Tiered[C](epsilon: C, power: C, omega: C, finite: C)(
     case Epsilon => Tiers.Unbounded
   }
 
-  /** Whether the count is only an upper bound, or none (`bounds`). */
+  /** Whether the count is only an upper bound (`bounds`). */
   def upperBound: Boolean = bounds.nonEmpty
-
-  /** Whether the count bounds nothing: a coefficient past the width at ε₀ (`Size.NoBound`). */
-  def unbounded: Boolean = bounds.contains(Size.NoBound)
 
   /** This count with the marks of `sources` added (`bounds`). */
   def marked(sources: Tiered[C]*): Tiered[C] = marked(sources.flatMap(_.bounds).toList)
@@ -156,12 +153,32 @@ final case class Tiered[C](epsilon: C, power: C, omega: C, finite: C)(
      else multiplied).marked(this, other)
   }
 
-  /** `this ^ exponent`, the size of a function space when `this` is the codomain (counting-data
-    * §3). A finite base over an infinite exponent takes the exponent's tier (`overInfinite`), an
-    * infinite base over one is `ε₀`, and an infinite base over a finite exponent multiplies out,
-    * where the exponent is a literal.
+  /** The functions out of a sum, `b^(x + y)`, from `b^x` and `b^y`: their product, one `ε₀` where
+    * both are choices and reach it, as a power is.
     */
-  def pow(exponent: Tiered[C])(using c: Coefficients[C]): Tiered[C] =
+  def beside(other: Tiered[C])(using Coefficients[C]): Tiered[C] = {
+    val all = this * other
+    all.top match {
+      case Epsilon if !List(this, other).exists(_.isOne) => all.oneEpsilon
+      case _                                             => all
+    }
+  }
+
+  /** `this ^ exponent`, the size of a function space when `this` is the codomain (counting-data
+    * §3): `repeated`, and one `ε₀` where a choice for each of two or more arguments reaches it.
+    */
+  def pow(exponent: Tiered[C])(using Coefficients[C]): Tiered[C] =
+    if (top == Epsilon && !List(Tiers.zero, Tiers.one).contains(exponent))
+      oneEpsilon.marked(exponent)
+    else repeated(exponent)
+
+  private def oneEpsilon(using Coefficients[C]): Tiered[C] = Tiers.unit(Epsilon).marked(this)
+
+  /** `this` multiplied by itself `exponent` times. A finite base over an infinite exponent takes
+    * the exponent's tier (`overInfinite`), an infinite base over one is `ε₀`, and an infinite base
+    * over a finite exponent multiplies out, where the exponent is a literal.
+    */
+  def repeated(exponent: Tiered[C])(using c: Coefficients[C]): Tiered[C] =
     (if (exponent.isZero) Tiers.one
      // 0 and 1 are their own powers, and so is every count to the first.
      else if (exponent.isOne || List(Tiers.zero, Tiers.one).contains(this)) this
@@ -180,7 +197,7 @@ final case class Tiered[C](epsilon: C, power: C, omega: C, finite: C)(
   // Over an infinite exponent `e`: ε₀ from an infinite base. From a finite `b ≥ 2`, with `e = cω +
   // n`, `b^e = ω^c · b^n`: the ω tier for `c = 1`, `ωⁿ` above; an exponent reaching `ωⁿ` or `ε₀`
   // gives `ε₀`. So `b^(x + y) = b^x · b^y` holds over the tiers, as sum elimination multiplies the
-  // functions out of each summand: `Boolean^(String | Vector[Int]) = ω · ω = ωⁿ`.
+  // functions out of each summand (`beside`): `Boolean^(String | Vector[Int]) = ω · ω = ωⁿ`.
   private def overInfinite(exponent: Tiered[C])(using c: Coefficients[C]): Tiered[C] =
     if (hasInfinite || exponent.top != Omega) Tiers.unit(Epsilon)
     else {
@@ -313,15 +330,11 @@ private[cardinality] object Tiers {
     */
   def above(tier: Tier): Tier = product(Omega, tier)
 
-  /** A coefficient past the width at `tier`, as a bound: one unit of the tier above where one is
-    * above every multiple of it (`ω·t` for the finite and ω tiers; ε₀ for `ωⁿ`, as `ω·ωⁿ` is `ωⁿ`
-    * again), and no bound at ε₀.
+  /** A coefficient past the width at a tier below ε₀, as a bound: one unit of the tier above every
+    * multiple of it (`ω·t` for the finite and ω tiers; ε₀ for `ωⁿ`, as `ω·ωⁿ` is `ωⁿ` again).
     */
-  def pastCoefficient[C: Coefficients](tier: Tier, degree: Int): Tiered[C] = tier match {
-    case Epsilon => unit(Epsilon).marked(List(Size.NoBound))
-    case Power   => unit(Epsilon).marked(List(Size.PastCoefficient))
-    case _       => unit(above(tier), degree).marked(List(Size.PastCoefficient))
-  }
+  def pastCoefficient[C: Coefficients](tier: Tier, degree: Int): Tiered[C] =
+    unit(if (tier == Power) Epsilon else above(tier), degree).marked(List(Size.PastCoefficient))
 
   /** The least `ωⁿ` degree, `ω²`. */
   val MinPower = 2

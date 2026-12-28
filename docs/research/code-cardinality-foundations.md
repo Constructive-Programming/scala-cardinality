@@ -2735,3 +2735,26 @@ others extend where none of them overrides that member.
 Corpus: nine estimates become counts of the same size. The seven of cats are value classes with a member
 that gives the whole field back. The two of eo are `SplitCombineLens.andThen`, 32: a source has two ways to
 an `A` and each `A` two to a `C`, so `read` is 4, `split` 2 · 4 and `combine` 1.
+
+## D55. A function space that reaches ε₀ is one ε₀
+
+**Decision** (both sides; owner ruling 2026-12-28). A power, and the product of the functions out of each
+case of a sum, that reaches the ε₀ tier is one unit of it. A product of fields or arguments keeps its
+coefficients. The ruling was on `Option[List[String]] => Boolean`: method rows said 2ε₀, by cases, and
+stored rows ε₀, by the power.
+
+**Derivation.** The two readings must agree, since `b^(x + y) = b^x · b^y`. The power already gave one ε₀
+for a finite base over ε₀ arguments, 2^(1 + ε₀) included, while the cases gave 2 · 2^ε₀ = 2ε₀. Taking the
+unit on both sides makes the law hold for every base and every exponent of two or more: `(2ε₀)^2`, a
+function from Boolean, is one ε₀ whether read by its two cases or as a power. A case with one answer is no
+choice, so `Either[Nothing, A] => 2ε₀` stays 2ε₀, as the power to 1 does.
+
+**Consequences.** The solver splits a closed sum with the other closed values, at once. A coefficient too
+wide at ε₀ arose from a power alone, so no size lacks an upper bound: `Size.NoBound` is gone. A finite map
+is `(1 + V)^K`, a choice for each key: `Map[Boolean, String => String]` is ε₀, not 3ε₀ + 1.
+
+**Boundary.** Below ε₀ the coefficients stay: `Option[String] => Boolean` is 2^(ω + 1) = 2ω.
+
+*Evidence.* `SizeSpec.epsilonPower`, `NeutralSaturationSpec.closedAtOnce`,
+`StoredValueSoundnessSpec.containers`. Corpus: 45 counts and 163 estimates of the seven corpora read
+`k·ε₀` as ε₀, some with a finite part beside it.

@@ -29,7 +29,8 @@ The rules below follow Alex Knvl's
 - A product multiplies: $(a, b) \sim \lvert a\rvert \cdot \lvert b\rvert$; the empty product is $1$ and an empty
   alternative is $0$.
 - A function is an exponential: $a \to b \sim \lvert b\rvert^{\lvert a\rvert}$, with $1 \to a \sim a$, $0 \to a \sim 1$ and
-  $a \to 0 \sim 0$ for inhabited `a`.
+  $a \to 0 \sim 0$ for inhabited `a`. The cases of a sum multiply, and a function space that reaches
+  $\varepsilon_0$ is one $\varepsilon_0$: `Option[List[String]] => Boolean` is $\varepsilon_0$.
 - Universal quantification counts a **free** type parameter as one atom, never as a type of
   unknown finite size. $\forall a.\, a \to a \sim 1$, $\forall a.\, (a, a) \to a \sim 2$,
   $\forall a.\, (a, a) \to (a, a) \sim 4$, $\forall a.\, (a, b) \to a \sim 1$.

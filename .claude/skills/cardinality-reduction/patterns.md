@@ -172,8 +172,8 @@ Entry shape:
 - Cause: unbudgeted runs of the deleted scalameta front end (its `analyze`,
   `cardinalityReportOf`) had `solverDepth = Int.MaxValue`, so a growing goal chain recurses until
   the 256-state budget, each goal folding a deeper shape. `StackOverflowError` is fatal: `NonFatal`
-  does not catch it. Every row of the TASTy front end runs under `Readings.Depth` (64) and
-  `Readings.Work`.
+  does not catch it. Every row of the TASTy front end runs under the state budget and
+  `Readings.Work`, on a 64 MiB stack (`Workers`).
 - Fix (retired with that front end): `DeepStack` ran every measurement on its own 256 MiB
   (reserved) stack; no count moved.
 - Evidence: 2026-11-10, local `sbt` wrapper with a hard-coded `-Xmx4g` and no `.jvmopts`.

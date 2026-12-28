@@ -19,9 +19,13 @@ class WorkersSpec extends Specification {
       Workers.map(items)(() => ())((_, i) => if (i == 500) sys.error("item 500") else i) must
         throwA[RuntimeException]("item 500")
     }
-    "runs on the caller's thread where the items are few" >> {
-      Workers.map(List(1, 2))(() => ())((_, _) => Thread.currentThread) ===
-        List.fill(2)(Thread.currentThread)
+    "reads few items on one thread with room for a deep recursion" >> {
+      def depth(n: Int): Int = if (n == 0) 0 else 1 + depth(n - 1)
+      Workers.map(List(300000, 1))(() => ())((_, n) =>
+        (depth(n), Thread.currentThread)
+      ) must beLike {
+        case List((300000, one), (1, other)) => one === other
+      }
     }
   }
 

@@ -18,8 +18,9 @@ import Inhabitation.Count
   * proves productivity and absurdity, but free theorems may merge it with others, so a count it
   * contributes to is exact only at 0 or 1. The first `once` children are not raised: finitely many
   * branches beside the ones `exponent` counts, the shorter lengths of a sequence (`Sequences`) or
-  * the least a callable's calls give (`Family`). Infinitely many others absorb them. `over` is a
-  * goal whose count the rest is raised to, a choice for each of its values (a map's keys), which
+  * the least a callable's calls give (`Family`), or every case of a sum. Infinitely many others
+  * absorb them, and the choices of all are one ε₀ where they reach it, as a power's are. `over` is
+  * a goal whose count the rest is raised to, a choice for each of its values (a map's keys), which
   * the rule does not need built: over none there is one choice.
   */
 final private[inhabitation] case class Rule(
@@ -39,17 +40,16 @@ final private[inhabitation] case class Rule(
     * algebra, whose coefficients round instead of outgrowing a literal.
     */
   def count[C: Coefficients](values: Int => Tiered[C])(read: Card => Tiered[C]): Tiered[C] = {
-    def product(ids: List[Int]) = ids.distinct.foldLeft(Tiers.one[C]) { (p, id) =>
-      p * values(id).pow(read(Card.exact(ids.count(_ == id))))
+    val few = children.take(once).map(values).foldLeft(Tiers.one[C])(_.beside(_))
+    val raised = children.drop(once)
+    val rest = raised.distinct
+      .map(id => values(id).repeated(read(Card.exact(raised.count(_ == id)))))
+      .foldLeft(Tiers.one[C])(_ * _)
+      .pow(over.fold(read(exponent))(values))
+    few.top match {
+      case Tier.Finite if rest.hasInfinite && !few.isZero => rest
+      case _                                              => read(weight) * few.beside(rest)
     }
-    val few = product(children.take(once))
-    val rest = product(children.drop(once)).pow(over.fold(read(exponent))(values))
-    val absorbs = rest.top match {
-      case Tier.Finite  => false
-      case Tier.Epsilon => true
-      case _            => !few.hasInfinite
-    }
-    if (absorbs && !few.isZero) rest else read(weight) * few * rest
   }
 
 }
@@ -77,7 +77,6 @@ final private[inhabitation] case class Verdicts(
 final private[inhabitation] class Live(
     private[inhabitation] val rules: Vector[List[Rule]],
     private[inhabitation] val inspect: String => Unit,
-    private[inhabitation] val maxDepth: Int,
     verdicts: Verdicts
 ) {
   import Live.Step
@@ -138,7 +137,7 @@ final private[inhabitation] class Live(
       .getOrElse(Count.Unresolved(quotients))
 
   private def keeping(rule: Rule => Boolean) =
-    new Live(rules.map(_.filter(rule)), inspect, maxDepth, verdicts)
+    new Live(rules.map(_.filter(rule)), inspect, verdicts)
 
   private lazy val unmerged = keeping(_.quotient.isEmpty)
 
@@ -152,7 +151,7 @@ final private[inhabitation] class Live(
       val sure =
         if (unmerged.cyclic(id))
           unmerged.unfolded[Natural](id)(identity).getOrElse(Card.zero)
-        else Live.count((unmerged, id, 0))
+        else Live.count((unmerged, id))
       if (sure.hasInfinite) sure
       else if (unbounded(id)) Card.Omega
       else if (sure.isZero) Card.one
@@ -192,7 +191,7 @@ final private[inhabitation] class Live(
   }
 
   private def total(root: Int, quotients: List[String]): Count = {
-    val card = Live.count((this, root, 0))
+    val card = Live.count((this, root))
     if (quotients.nonEmpty && !card.isZero && !card.isOne) merged(quotients, Count.of(card))
     else Count.of(card)
   }
@@ -244,10 +243,9 @@ final private[inhabitation] class Live(
     standing(root).proved && repeats(root, Step.Saturation, vouched)
   }
 
-  /** One depth-budgeted walk of the rule graph from a root — the solver's traversal rule. Every
-    * step is counted for the analyzer's budget, a path longer than `maxDepth` is a resource failure
-    * rather than an answer, and a rule is read before its children are walked, so a node's reasons
-    * are met in the order a reader would meet them.
+  /** One walk of the rule graph from a root — the solver's traversal rule. Every step is counted
+    * for the analyzer's budget, and a rule is read before its children are walked, so a node's
+    * reasons are met in the order a reader would meet them.
     *
     * Reaching a rule that is already on the path is a productive cycle behind the goal: `repeat`
     * sees it, and the walk neither reads that rule nor descends into it. Each goal is answered
@@ -260,21 +258,20 @@ final private[inhabitation] class Live(
   ): Unit = {
     val onPath = mutable.Set.empty[Int]
     val finished = mutable.Set.empty[Int]
-    def visit(id: Int, depth: Int): Unit = {
+    def visit(id: Int): Unit = {
       inspect(step.label)
-      if (depth >= maxDepth) throw new Inhabitation.Limit(Inhabitation.Budget.TraversalDepth)
       if (onPath(id)) repeat(id)
       else if (!finished(id)) {
         onPath += id
         rulesOf(id).foreach { rule =>
           read(rule)
-          rule.read.foreach(child => visit(child, depth + 1))
+          rule.read.foreach(child => visit(child))
         }
         onPath -= id
         finished += id
       }
     }
-    visit(root, 0)
+    visit(root)
   }
 
 }
@@ -291,18 +288,16 @@ private[inhabitation] object Live {
 
   // With no cycle behind it the reachable graph is a DAG, so a memo-aware hylomorphism counts
   // each goal as the sum of its rules' counts, exactly.
-  val count: ((Live, Int, Int)) => Card =
+  val count: ((Live, Int)) => Card =
     Schemes.untyped
-      .hylo[(Live, Int, Int), Card](
-        (live, id, depth) => {
+      .hylo[(Live, Int), Card](
+        (live, id) => {
           live.inspect("solver count")
-          if (depth >= live.maxDepth)
-            throw new Inhabitation.Limit(Inhabitation.Budget.TraversalDepth)
           if (live.totals.contains(id)) PSVec.empty
-          else PSVec.from(live.rules(id).flatMap(_.read).map(child => (live, child, depth + 1)))
+          else PSVec.from(live.rules(id).flatMap(_.read).map(child => (live, child)))
         },
         (seed, kids) => {
-          val (live, id, _) = seed
+          val (live, id) = seed
           live.totals.getOrElseUpdate(
             id, {
               val values = live.rules(id).flatMap(_.read).zip(kids.toList).toMap

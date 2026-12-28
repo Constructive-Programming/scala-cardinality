@@ -115,7 +115,7 @@ class PolymorphicMemberSpec extends Specification with InventoryFixtures {
   // goals never repeat. True count 1 (unwrap ∘ wrap is ∀A. A → A, the identity, so wrap(b) is the
   // only F[B]); the budget refusal is the documented limit, never a number.
   def growingChain =
-    refused(bounds("bounds.U.cyc"), "solver depth budget exhausted")
+    refused(bounds("bounds.U.cyc"), "goals nesting a type deeper than every type supplied")
 
   private lazy val inl = rows("""package inl
     |trait T { inline def f[M](x: M): Boolean }

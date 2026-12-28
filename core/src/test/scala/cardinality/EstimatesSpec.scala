@@ -41,7 +41,6 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     a goal nesting a type past every supplied one is not built    $growing
     a goal past the state budget is not built                     $stateCut
     calls without end past half the state budget are left out     $familyCut
-    a goal past the depth budget is not built                     $depthCut
     a cut below a context with a model hides no absurdity         $modelledCut
     a context with no model found keeps the cap                   $unmodelledCut
     sequences no length settles count at the lengths read         $sequenceFloor
@@ -440,41 +439,6 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       })
   }
 
-  // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. A depth budget of 1 reads the
-  // pair goal and cuts each goal `A` it asks for, though no type nests: no pair, 0, a lower bound of
-  // 4, named by the depth budget and not by nesting. The budget cuts the pair's absurdity goal
-  // `Nothing` too, but `{x, y: A}` has a model (A true): no proof of `Nothing` exists to hide, so the
-  // reading is not capped (it was, which left 0 too). Without a budget the reading
-  // is exact, 4. With estimates off, the budget refuses. With `n: A => Nothing` beside them the context is absurd
-  // (`n(x)`), exactly 1. A depth budget of 2 cuts the goal `Nothing` the absurdity proof asks for
-  // while each `A` of the pair is still read: unproved, 2 · 2 = 4, above 1. A depth cut is a cut as
-  // a state cut is: an absurdity proof reaches it, so the reading is capped at 1, `~1` (was `~4`), a
-  // lower bound, exact here. At a budget of 4 the proof is read: exact, 1.
-  def depthCut = {
-    import cardinality.analysis.inhabitation.Inhabitation.{Binding, Shape, count}
-    val a = Shape.Atom("A")
-    val pair = Shape.Product(List(a, a))
-    val bindings = List(Binding("x", a), Binding("y", a))
-    val (budget, hidden) = (
-      "a lower bound, the constructions through goals past the solver depth budget left out",
-      "a lower bound, at most one implementation where a cut goal may hide an absurd context"
-    )
-    def solve(bindings: List[Binding], depth: Int) =
-      Estimates.estimating(Estimates.collecting(count(bindings, pair, maxDepth = depth)))
-    def absurd(depth: Int) =
-      solve(bindings :+ Binding("n", Shape.Function(List(a), Shape.Sum(Nil))), depth)
-    val unbudgeted = Estimates.estimating(Estimates.collecting(count(bindings, pair)))
-    (solve(bindings, 1) === (Count.Finite(0) -> List(budget)))
-      .and(unbudgeted === (Count.Finite(4) -> Nil))
-      .and(absurd(2) === (Count.Finite(1) -> List(budget, hidden)))
-      .and(absurd(4) === (Count.Finite(1) -> Nil))
-      .and(
-        count(bindings, pair, maxDepth = 1) === Count.Unresolved(
-          List("solver depth budget exhausted")
-        )
-      )
-  }
-
   // A cut caps the count at 1 only where an absurdity proof could hide below it. In `foldMap` of a
   // `Foldable` over a `Monoid`, `M` is `M.empty`, `M.combine` of two, or `fold[M](fm)` with `fm` an
   // `F[M]`, which only `flatten` of an `F[F[M]]` builds, from an `F[F[F[M]]]` and so on: past every
@@ -507,8 +471,8 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     }
   }
 
-  // The cap stays wherever no model is found. Each context holds `x, y: A`, its pair `(A, A)` read
-  // at a depth budget of 2, which cuts the absurdity goal and leaves the 4 pairs (`depthCut`):
+  // The cap stays wherever no model is found. Each context holds `x, y: A`, the 2 values of `A`
+  // read at a state budget of 1, which cuts the absurdity goal and leaves them:
   // - `extract: ∀X. F[X] => X` with `fa: F[Nothing]`: `extract(fa)` is a `Nothing`, the context is
   //   absurd, and `extract` is not read at the key `Nothing`, whose values a key does not say. Reading every application true, `extract` at a false X is false; reading an
   //   application by its arguments, the key `Nothing` is nominal, its truth not its arguments':
@@ -516,11 +480,10 @@ class EstimatesSpec extends Specification with cardinality.Tables {
   // - `n: A => Nothing`: absurd, `n(x)`; A true makes `n` false, A false makes `x` false: capped.
   // - `p: ∀X. X`: `p[Nothing]` is absurd; X false makes `p` false: capped.
   // Beside `fa: F[A]` instead, `extract` holds reading an application by its arguments (`F[X]` is
-  // X): a model, so no cap, and 4, a lower bound (`extract(fa)` is a third A, past the budget).
+  // X): a model, so no cap, and 2, a lower bound (`extract(fa)` is a third A, past the budget).
   def unmodelledCut = {
     import cardinality.analysis.inhabitation.Inhabitation.{Binder, Binding, Head, Shape, count}
     val a = Shape.Atom("A")
-    val pair = Shape.Product(List(a, a))
     val x = Shape.Atom(Binder("extract", "X").id)
     def f(arg: Shape) = Shape.rigid("F", List(arg))
     val extract =
@@ -528,23 +491,32 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     val nothing = Shape.Applied(Head.Nominal("scala.Nothing"), Nil)
     val p = Binder("p", "X")
     val (budget, hidden) = (
-      "a lower bound, the constructions through goals past the solver depth budget left out",
+      "a lower bound, the constructions through goals past the state budget left out",
       "a lower bound, at most one implementation where a cut goal may hide an absurd context"
     )
     def solve(extra: Binding*) = Estimates.estimating(
       Estimates.collecting(
-        count(List(Binding("x", a), Binding("y", a)) ++ extra, pair, maxDepth = 2)
+        count(List(Binding("x", a), Binding("y", a)) ++ extra, a, maxStates = 1)
       )
     )
     val unread =
       "a lower bound, instantiations not searched for left out: polymorphic capability " +
         "binder: X (a declared type's values are not read from its key for extract)"
     val capped = Count.Finite(1) -> List(budget, hidden)
+    val apart = List(
+      "an upper bound, polymorphic applications counted apart: polymorphic capability binder: X " +
+        "(free-theorem quotient not modelled for p)",
+      "a lower bound, instantiations not searched for left out: polymorphic capability binder: X " +
+        "(instantiations at compound types not searched for p)"
+    )
     (solve(extract, Binding("fa", f(nothing))) === (Count
       .Finite(1) -> List(budget, hidden, unread)))
       .and(solve(Binding("n", Shape.Function(List(a), Shape.Sum(Nil)))) === capped)
-      .and(solve(Binding("p", Shape.Poly(List(p), Shape.Atom(p.id)))) === capped)
-      .and(solve(extract, Binding("fa", f(a))) === (Count.Finite(4) -> List(budget)))
+      .and(
+        solve(Binding("p", Shape.Poly(List(p), Shape.Atom(p.id)))) ===
+          (Count.Finite(1) -> (List(budget, hidden) ++ apart))
+      )
+      .and(solve(extract, Binding("fa", f(a))) === (Count.Finite(2) -> List(budget)))
   }
 
   // `p(s)`, `p(step(s))`, …: ω^ω answers, ε₀. Past half the budget `None` alone, 1.

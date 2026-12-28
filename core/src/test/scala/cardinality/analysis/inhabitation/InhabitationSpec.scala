@@ -21,6 +21,7 @@ class InhabitationSpec extends Specification with cardinality.Tables {
 
     The rule graph should
       be walked once per goal                                                       $walkedOnce
+      be as deep as the state budget lets it                                        $deep
 
     A shape should
       list its children in the written order, and stay itself over unchanged ones   $children
@@ -161,6 +162,16 @@ class InhabitationSpec extends Specification with cardinality.Tables {
       .and(Finite(BigInt(123)).render === "123")
       .and(Countable.render === "ω")
       .and(Unresolved(List("reason")).render === "?")
+  }
+
+  // `f_i: A_i => A_(i+1)` from `x: A_0`: one `A_300`, every one of them in turn. No depth bounds the
+  // search, so a reader's thread holds the recursion the state budget allows.
+  def deep = {
+    val steps = (0 until 300).toList.map(i => fn(s"f$i", List(Atom(s"A$i")), Atom(s"A${i + 1}")))
+    val found = cardinality.types.Workers.map(List(Binding("x", Atom("A0")) :: steps))(() => ())(
+      (_, bindings) => count(bindings, Atom("A300"))
+    )
+    found === List(Finite(1))
   }
 
   // `f_i: (A_i, A_i) => A_(i+1)` from `x: A_0`: one `A_40`, f_39(…, …) all the way down, 1. The

@@ -135,12 +135,13 @@ eo 1.1.1 core and jsoniter corpora found that C11 decides no row there.
 (exact, capacity or lossy), as the finite part is, and it combines with the same rounding.
 `(Int, String)` is `≤2^32·ω`, and `(Boolean, String)` is `2ω`. A coefficient too large to
 materialize takes one unit of the tier above it, `c·t` becoming `ω·t`, for the finite and ω
-tiers; at `ωⁿ`, where `ω·ωⁿ` is `ωⁿ` again and one unit would be below `c·ωⁿ`, it takes `ε₀`;
-at `ε₀` no tier is above, and the size has no upper bound. This extends the rule that turns an
+tiers; at `ωⁿ`, where `ω·ωⁿ` is `ωⁿ` again and one unit would be below `c·ωⁿ`, it takes `ε₀`.
+A power of a base at `ε₀` is one `ε₀` (owner ruling 2026-12-28, register D55), so none is past the
+width there. This extends the rule that turns an
 unmaterializable finite into `ω`. Each such result carries a mark (`Size.bounds`, owner rulings
 2026-12-21): it is an upper bound, never an exact count, so its infinite tier is no proof of an
 infinite count. A row holding one is an estimate (`~ω`, `estimated: an upper bound, …`), or
-`?` with estimates off; one with no upper bound is `?` either way. Every result built from a
+`?` with estimates off. Every result built from a
 marked size is marked; the bound stays true through the monotone operations (sums, products,
 powers in the base, powers in the exponent over a base of at least 2, maximum, minimum,
 widening and limits), and a use that would read the mark as a lower bound refuses. An unmarked
