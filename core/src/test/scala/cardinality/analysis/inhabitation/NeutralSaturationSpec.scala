@@ -22,6 +22,7 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
       a Boolean result is a two-valued case                         $ground
       an absurd case collapses to one                               $absurdCase
       closed values are split at once, after the open sums         $closedAtOnce
+      closed values are split with the results of the calls         $closedAfterCalls
       neutrals are told apart by structure, not by spelled names    $structuredKeys
       an argument of a sum type is each of its cases                $sumArgument
       an argument built from a ground value is one for each literal $literals
@@ -67,6 +68,11 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
     |  def flag[A](a: A, p: A => Boolean): Boolean = p(a)
     |  def many[A](x: A, y: A, z: A, w: A, a: (A, A) => Boolean, b: (A, A) => Boolean, c: (A, A) => Boolean, d: (A, A) => Boolean, e: (A, A) => Boolean): Boolean = a(x, y)
     |  def beside[A](s: String, e: Either[A, A]): Boolean = e.isLeft
+    |  def asked[A](s: String, f: A => Boolean, x: A, y: A): Boolean = f(x)
+    |  def told2(s: String, p: Boolean, q: Boolean): Boolean = p
+    |  def later[A](s: String, f: A => Boolean, x: A, y: A): Unit => Boolean = _ => f(x)
+    |  def cases[A, B](s: String, f: A => Either[B, B], g: B => Boolean, x: A): Boolean = true
+    |  def curried(s: String): Boolean => Boolean = identity
     |  def listed(e: Option[List[String]]): Boolean = e.isEmpty
     |  def tagged[A](e: Option[(List[String], A)]): Boolean = e.isEmpty
     |  def right[A, B](p: A => Either[Nothing, B], a: A): B = p(a) match { case Right(b) => b }
@@ -115,6 +121,16 @@ class NeutralSaturationSpec extends Specification with InventoryFixtures {
       Count.Symbolic(NaturalSyntax.pow(2, NaturalSyntax.pow(2, 80))) -> "sums1.U.many",
       Count.Power -> "sums1.U.beside",
       Count.Epsilon -> "sums1.U.listed sums1.U.tagged"
+    )
+
+  // `asked` may use s, f(x) and f(y), as `told2` may s, p and q: a Boolean for each of 4ω inputs is
+  // 2^(4ω), ωⁿ, inside a function it gives (`later`) too. In `cases` f(x) is one of two Bs, each
+  // with its g(b): 2^(2ω) for both. Not split with s, the calls would leave (2^4)^ω = ω. A function
+  // it gives has its own argument: 2^2 of them for each String, 4^ω = ω.
+  def closedAfterCalls =
+    counted(sums)(
+      Count.Power -> "sums1.U.asked sums1.U.told2 sums1.U.later sums1.U.cases",
+      Count.Countable -> "sums1.U.curried"
     )
 
   // Memo A14: test(s), test(step(s)), … are infinitely many calls, each None or Some. For each of

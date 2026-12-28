@@ -130,7 +130,10 @@ resolved at each expansion: C.m`).
 **C10 — callable sums.** For every supplied producer path `p : P̄ → R` with `R` a nonempty sum, a
 sequence or a ground type, the solver adds each new neutral `p(t̄)` to the context once per argument tuple and path
 (an eliminated neutral leaves a marker, so a branch never cases on it again) and its existing split
-— the uniform closed split for a closed result — counts the cases. Arguments are the terms of
+— the uniform closed split for a closed result — counts the cases. The closed values are split once
+no call is left, the results of the calls with those supplied: `def f[A](s: String, p: A => Boolean,
+x: A): Boolean` is a Boolean for each of 2ω inputs, 2^(2ω) = ωⁿ, as with a `Boolean` for `p(x)`.
+Splitting `s` first gave (2^2)^ω = ω (corrected 2026-12-28; no corpus row moved). Arguments are the terms of
 first-order argument types in constructor form (`ArgumentSpaces`): variables, applications of
 producers that are not themselves eliminated, and the products, cases and sequences built from them.
 A closed part of an argument is every value of its type, so `p(n)` over an `n: Int` is one function

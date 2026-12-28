@@ -357,7 +357,8 @@ final private[inhabitation] class GoalSolver(
     }
 
   // Context sums split first; then the new neutrals of eliminable callables join the context to be
-  // split in turn (capabilities C10).
+  // split in turn (capabilities C10). The closed values, those the calls gave included, are split
+  // together once no call is left: `(2^2)^ω` is ω where `2^(2ω)` is ωⁿ.
   private def rules(recorded: Recorded): List[Rule] =
     split(recorded.env, recorded.target).map(List(_)).getOrElse(saturated(recorded))
 
@@ -379,14 +380,24 @@ final private[inhabitation] class GoalSolver(
         )
       )
     else
-      // Estimate: the calls left out may be what makes the context absurd, as a cut goal's are.
-      val left = families.nonEmpty && spare(FamilyCut)
-      if (left) cuts += recorded.id
-      Option
-        .unless(left || families.isEmpty)(divided(env, families, target))
-        .orElse(measured(env, target))
-        .map(List(_))
-        .getOrElse(ordinaryRules(recorded, plan.refused))
+      closedSplit(env, target).fold(uncalled(recorded, families, plan.refused))(List(_))
+  }
+
+  // The rules of a goal with no call left to split, but the infinitely many of `families`.
+  private def uncalled(
+      recorded: Recorded,
+      families: List[(NeutralSaturation.Neutral, Shape)],
+      refused: Refusals
+  ): List[Rule] = {
+    import recorded.{env, target}
+    // Estimate: the calls left out may be what makes the context absurd, as a cut goal's are.
+    val left = families.nonEmpty && spare(FamilyCut)
+    if (left) cuts += recorded.id
+    Option
+      .unless(left || families.isEmpty)(divided(env, families, target))
+      .orElse(measured(env, target))
+      .map(List(_))
+      .getOrElse(ordinaryRules(recorded, refused))
   }
 
   private def isOpenFamily(neutral: NeutralSaturation.Neutral, output: Shape): Boolean =
@@ -448,13 +459,16 @@ final private[inhabitation] class GoalSolver(
 
   // A goal with one construction whatever the context holds needs no case analysis. An existential
   // goal needs none either: it is refused (`resultBoundary`), or each package choice is a goal of
-  // its own, which saturates. A function is taken apart first: its body saturates.
+  // its own, which saturates. A function is taken apart first: its body saturates, unless the calls
+  // are to be split with an infinite closed value.
   private def saturation(recorded: Recorded): NeutralSaturation.Plan =
     recorded.target match {
-      case Product(Nil) | _: Singleton | _: Existential | _: Function =>
+      case Product(Nil) | _: Singleton => NeutralSaturation.Plan.empty
+      case _: Existential | _: Function
+          if !live(recorded.env).exists(value => space(value.shape).exists(_.hasInfinite)) =>
         NeutralSaturation.Plan.empty
       case _ =>
-        val env = live(recorded.env)
+        val env = live(recorded.env).filter(value => space(value.shape).isEmpty)
         val polymorphic = env.collect { case Value(_, poly: Poly, _) => poly }
         val shapes = env.map(_.shape)
         val planner = new NeutralSaturation.Planner(
@@ -535,7 +549,7 @@ final private[inhabitation] class GoalSolver(
   private def split(env: List[Value], target: Shape): Option[Rule] =
     opened(env, target, "case") {
       case sum @ Sum(alternatives) if space(sum).isEmpty => alternatives
-    }.map(cases => Rule(cases, once = cases.size)).orElse(closedSplit(env, target))
+    }.map(cases => Rule(cases, once = cases.size))
 
   // A sequence is split by its length once no sum is left to split: what an element brings is cased
   // on at each length, and what is there without it is not.
