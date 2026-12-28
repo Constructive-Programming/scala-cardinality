@@ -70,7 +70,7 @@ final private[inhabitation] class GoalSolver(
     val decided =
       if (settles(count) || !Estimates.refuses(s"${Estimates.Lower}, ${Sequences.Undecided}")) count
       else Count.Unresolved(List(Sequences.Undecided))
-    if (hidden) GoalSolver.atMostOne(decided) else decided
+    if (hidden) Live.atMostOne(decided) else decided
   }
 
   // Whether the lengths read settle a count: none is needed, or it can be no larger.
@@ -186,7 +186,7 @@ final private[inhabitation] class GoalSolver(
     val impossible =
       Option.when(evidence.fixed.contradictory)(Value(List("contradiction"), Sum(Nil)))
     val read = uncounted(flat, evidence).flatMap(viewed) ++ impossible
-    new Reads(instantiated(read.distinct, viewed), evidence)
+    new Reads(instantiated(MappingMembers.read(read.distinct), viewed), evidence)
   }
 
   // An environment without the callables whose calls say all of them. A proof met after a callable
@@ -203,7 +203,8 @@ final private[inhabitation] class GoalSolver(
       case Value(path, shape: (Function | Poly), reading) if reading != Reading.Spent =>
         val again = called.contains(path) &&
           (evidence.fixed.mentions(shape) || ClosedSpaces.closed(rewriting(evidence)(shape)))
-        if (again && !isOneCall(shape)) throw new Inhabitation.Unsupported(ProvedAfterCall)
+        if (again && !NeutralSaturation.isOneCall(shape))
+          throw new Inhabitation.Unsupported(ProvedAfterCall)
         again
       case _ => false
     }
@@ -280,7 +281,7 @@ final private[inhabitation] class GoalSolver(
         flatten(List(Value(path :+ s"instance:$index:$number", shape))).flatMap(viewed)
       }
     }
-    val grown = (env ++ instances).distinct
+    val grown = MappingMembers.read((env ++ instances).distinct).distinct
     if (grown.size > env.size) instantiated(grown, viewed)
     else {
       refuseReopened(env, context)
@@ -540,8 +541,19 @@ final private[inhabitation] class GoalSolver(
           if (covered.isEmpty) live(env) else live(env).filterNot(_.reading == Reading.Raised)
         constructors(env, target) ++
           (bounds ++ covered).map(below => Rule(List(goal(env, below)))) ++
-          values.flatMap(producers(recorded, refused, _))
+          applied(recorded, refused, values)
     }
+  }
+
+  // What the values give. A value maps one like it to itself: where no mapping can be applied, that
+  // one still is the goal.
+  private def applied(recorded: Recorded, refused: Refusals, values: List[Value]): List[Rule] = {
+    val (maps, others) = MappingMembers.split(values)
+    def rules(from: List[Value]) = from.flatMap(producers(recorded, refused, _))
+    val mapped = rules(maps)
+    val stuck = mapped.nonEmpty && mapped.forall(_.reason.nonEmpty)
+    val whole = if (stuck) MappingMembers.source(recorded.target).toList else Nil
+    whole.map(source => Rule(List(goal(recorded.env, source)))) ++ mapped ++ rules(others)
   }
 
   // An empty context alternative has a unique absurd eliminator, and the branch's own value
@@ -818,21 +830,8 @@ private[inhabitation] object GoalSolver {
   val ProvedAfterCall =
     "unsupported evidence constraint: a proof a call gives, beside a callable already called"
 
-  // Whether a callable takes nothing and gives one value to split.
-  private def isOneCall(shape: Shape): Boolean = cond(shape) {
-    case Function(parameters, result) =>
-      parameters.forall(_ == Product(Nil)) && NeutralSaturation.eliminable(result)
-  }
-
   val HiddenCut =
     "a lower bound, at most one implementation where a cut goal may hide an absurd context"
-
-  // A count capped at one implementation: an unresolved one stays so.
-  private def atMostOne(count: Count): Count = count match {
-    case _: Count.Unresolved               => count
-    case Count.Finite(n) if n <= BigInt(1) => count
-    case _                                 => Count.Finite(1)
-  }
 
   val Nested = "goals nesting a type deeper than every type supplied"
 

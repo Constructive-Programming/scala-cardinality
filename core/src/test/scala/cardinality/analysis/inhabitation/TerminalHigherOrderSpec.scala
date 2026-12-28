@@ -3,7 +3,7 @@ package cardinality.analysis.inhabitation
 import org.specs2.Specification
 
 class TerminalHigherOrderSpec extends Specification {
-  import Inhabitation.{Binding, Count, Shape}
+  import Inhabitation.{Binding, Count, Head, Shape}
   import Shape.*
 
   private val a = Atom("A")
@@ -17,6 +17,7 @@ class TerminalHigherOrderSpec extends Specification {
   def is = s2"""
     Terminal higher-order application
       synthesizes a constant functional argument for replacement           $replacement
+      counts the functional arguments over a closed domain                 $closedDomain
       forwards a functional binder modulo eta equivalence                 $forwarding
       constructs an identity functional argument                           $identityArgument
       proves an empty functional argument space                            $emptyArgument
@@ -56,6 +57,15 @@ class TerminalHigherOrderSpec extends Specification {
 
   def replacement =
     count(List(modify, b), Function(List(s), terminalAtom)) === Count.Finite(1)
+
+  // `(Boolean => B) => T` beside two values of `B`: each of the 2 Booleans to one of them, 2^2. With an
+  // `F[A]` for `T`, `F` rigid and in no input, the same.
+  def closedDomain = {
+    val flag = Function(List(Sum(List(Product(Nil), Product(Nil)))), b)
+    val applied = Applied(Head.Rigid("F"), List(a))
+    (count(List(Function(List(flag), terminalAtom), b, b), terminalAtom) === Count.Finite(4))
+      .and(count(List(Function(List(flag), applied), b, b), applied) === Count.Finite(4))
+  }
 
   def forwarding =
     count(List(modify), modify) === Count.Finite(1)

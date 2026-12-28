@@ -394,8 +394,8 @@ The signatures alone do not require ordinary `map` or `filter` behavior.
 
 Additional **laws** reduce the space of implementations. For example,
 `map(identity) = identity` rules out the always-`None` implementation of Option
-map. A lawful-functor count is a different question from a signature-only count;
-do not silently impose such laws. The article does not give a general algorithm
+map. A count of lawful functors is a different question from a signature-only count;
+this calculator does not impose such laws on what it counts. The article does not give a general algorithm
 for counting implementations subject to arbitrary laws.
 
 ## 8. Recursive types are fixed points: least when eager, greatest when lazy

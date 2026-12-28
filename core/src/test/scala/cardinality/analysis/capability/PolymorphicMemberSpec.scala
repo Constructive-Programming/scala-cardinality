@@ -356,15 +356,15 @@ class PolymorphicMemberSpec extends Specification with InventoryFixtures {
     "polymorphic capability binder: A" -> "nested.Use.same"
   )
 
-  // `map` may build an argument of itself (`fu.map(fu.map(x)(f))(g)`), so its instantiations are
-  // not closed (PB5) wherever a `Fun[G]` is reached: a receiver's `def fu`, or what a parameter
-  // `() => Fun[G]` returns, as for a parameter `Fun[G]`. Each row read 1 before `flatten` moved a
-  // polymorphic member out of a function (the member was lost).
+  // A `Fun[G]` is reached through a receiver's `def fu` or what a parameter `() => Fun[G]` returns, as
+  // for a parameter `Fun[G]`. `map` is lawful (PB6), so a result is `x` mapped once, by one of the
+  // 2^2 functions `Boolean => Boolean`: 4. Each row read 1 before `flatten` moved a polymorphic
+  // member out of a function (the member was lost).
   def produced = counted(rows("""package produced
       |trait Fun[F[_]] { def map[A, B](fa: F[A])(f: A => B): F[B] }
       |trait KS[G[_]] { def fu: Fun[G]; def g(x: G[Boolean]): G[Boolean] = x }
       |object U { def q[G[_]](fu: () => Fun[G], x: G[Boolean]): G[Boolean] = x }
-      |""".stripMargin))("instantiations not closed" -> "produced.KS.g produced.U.q")
+      |""".stripMargin))(4 -> "produced.KS.g produced.U.q")
 
   private lazy val poly4 = rows("""package poly4
     |trait Seeded[F[_]] {

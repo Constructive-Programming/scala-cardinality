@@ -279,6 +279,13 @@ final private[inhabitation] class Live(
 private[inhabitation] object Live {
   val Unsettled = "a recursion whose count did not settle"
 
+  /** A count capped at one implementation: an unresolved one stays so. */
+  def atMostOne(count: Count): Count = count match {
+    case _: Count.Unresolved               => count
+    case Count.Finite(n) if n <= BigInt(1) => count
+    case _                                 => Count.Finite(1)
+  }
+
   /** What a walk spends the budget as. */
   enum Step(val label: String) {
     case Reasons extends Step("solver reasons")

@@ -118,10 +118,12 @@ names, aliases and collection methods are not resolved by this feature.
 - Rank-N quantification and Yoneda-style reasoning: a plain higher-kinded binder is read as
   a rigid, uninterpreted constructor (`F[A]` and `F[B]` are distinct base types; see
   [higher-kinded binders](https://github.com/Constructive-Programming/scala-cardinality/blob/main/docs/research/higher-kinded-binders.md)),
-  so $\forall f.\, f\ A \to f\ B$ counts 0 without evidence and 1 with `A =:= B`, but no functor law is
-  assumed and variant or bounded constructor binders are refused rather than guessed.
-- Laws: a functor or optic law is an extra condition on inhabitant counts and is never
-  assumed here.
+  so $\forall f.\, f\ A \to f\ B$ counts 0 without evidence and 1 with `A =:= B`, but variant or bounded constructor binders are refused rather than guessed.
+- Laws, but for a short list: a law is an extra condition on inhabitant counts. The one assumed is that a
+  supplied member with the type of `map` (`contramap`, `dimap`, `bimap`, …) maps by the identity to
+  the same value, an `imap` beside a `map` being that map. So `f: A => B` and an `fa: F[A]` beside a
+  `Functor[F]` give one `F[B]`, not infinitely many. It is assumed of what the code is given: an
+  implementation of `Functor` is counted whether or not it is lawful.
 - Non-regular types such as `Set` beyond the $2^{\lvert a\rvert}$ identity, and types whose inhabitants
   depend on instance methods the model cannot see.
 

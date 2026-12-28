@@ -8,7 +8,7 @@ and
 [D25](code-cardinality-foundations.md#d25-a-supplied-sum-is-eliminated-once-per-argument-and-path).
 Design memo: capabilities.md C8, C10 and C11 (restricted as SYNTHESIS D-capabilities and crosscheck
 X3 require; X7 and X8 are answered below). Regressions: `PolymorphicMemberSpec`,
-`NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
+`MappingMembersSpec` (PB6), `NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
 `c11`), `EnvironmentBinderSpec` (PB5; compiled with scalac 3.9.0), and the updated `OpaqueSumForwardingSpec`, `InhabitationSpec`, `GroundTypesSpec`.
 
 ## Rules
@@ -94,6 +94,30 @@ or a producer whose applied parameters are all available builds it (any other pa
 available). The reason is `polymorphic capability binder: X (instantiations not closed: a polymorphic
 producer builds an argument of C.m)`; it replaces PB4's and the boundary's reason for that path.
 
+A producer whose applied result names only fixed types, or binders its own applied parameters fix,
+chooses no type and opens nothing: `compose[A, B, C](f: F[B, C], g: F[A, B]): F[A, C]`, `up[A](fa:
+F[A]): F[A]`, `flatten[A](ffa: F[F[A]]): F[A]`. Its instances are finitely many. `compose` on a `g:
+F[A, B]` and an `f: F[B, C]` gives one `F[A, C]`, and on two values of `F[A, A]` every word of them, ω.
+
+**PB6 — mapping members** (register D56; `MappingMembers`). A member `∀X Y. F[X] → (X → Y) → F[Y]`, `F`
+rigid, is assumed to map by the identity to the same value. Moving an argument backwards
+(`contramap`), several at once (`dimap`, `bimap`) or giving a function (`lift`) is the same. A value is
+then a source mapped once:
+
+- each value and producer of the context gives sources, `F°[X]` for `F[X]`;
+- one member `F°[X] → (X → Y) → F[Y]` stands for every mapping member of `F`, an `imap` beside a `map`
+  included;
+- a member that takes an `F[X]` takes a source where it is natural in `X`: `X` is bare in one
+  parameter, and what the member takes besides and gives moves with it (`foldMap`, `get`, `void`);
+- `pure` gives an `F[Y]` at any `Y`, mapped or not, and stays as it is; beside a member that takes a
+  source at its own binder it is not read this way.
+
+`f: A => B` beside an `fa: F[A]` gives one `F[B]`, `F[Boolean]` from `fa` is 2, and from an
+`F[Boolean]` 4. A context with a member that is not natural (`flatMap`, `product`) is left as it was, and
+PB5 refuses it. If such a member comes later, from a goal's own parameter, the count is refused, or
+estimated without the member (`a guess, a member that takes a mapped value at a type it does not keep,
+beside one already mapped read as absent`).
+
 A bounded binder that occurs, any view-bounded one and any with two bounds is
 `polymorphic capability binder: M (bounded)`; a higher-kinded one `polymorphic capability binder:
 G[_] (higher-kinded)`. A context bound bounds nothing: `[M: C]` is the `using C[M]` clause it stands
@@ -111,8 +135,8 @@ reported; any other count is `polymorphic capability binder: M (instantiations a
 not searched for C.m)`. PB5 lifts the boundary for a path whose binders it fixes: the result's
 instantiation is then a part of a supplied value's type, never a free choice.
 
-Cats evidence (`Monoid`, `Functor`, `Applicative`) is never reduced by laws: it is a foreign
-declaration, and a source algebra (`combine: (M, M) → M`) fails PB1's polarity test.
+Cats evidence (`Monoid`, `Applicative`) is never reduced by laws, but for its mapping members (PB6): it
+is a foreign declaration, and a source algebra (`combine: (M, M) → M`) fails PB1's polarity test.
 
 **Deferred inline members.** An abstract `inline` (or `transparent inline`) member — a method or a
 value — can be called only from an inline body: scalac rejects the call anywhere else ("Deferred
@@ -226,8 +250,8 @@ applicable producer chooses the type of such a result (the closedness test), eac
 one of the enumerated candidates, so each application is an application of one enumerated instance,
 and every binder of the path is fixed — a bare-binder result included, which is why the boundary
 does not apply. The candidates are finite: an instance's new applied result is a part of a candidate
-(a bare binder's instantiation) or a type the member spells with no binder; a result that spells a
-binder under one of the heads makes that member an opener, which refuses the path. Exactness above
+(a bare binder's instantiation) or a type the member spells with no binder; a result that spells under
+one of the heads a binder its applied parameters do not fix makes that member an opener, which refuses the path. Exactness above
 1, unlike PB2: each instance is an ordinary callable of the supplied values, and terms differing in
 which instance they apply, or to which values, are counted as distinct, as for any free callable.
 Where the head is a rigid type constructor this is a separating supply: the supply picks the
@@ -279,6 +303,8 @@ finite (register D2).
   binder refuses (`polymorphic capability binder: G (the result instantiates the binder)`): a
   caller instantiates the binder there, and the solver's terms never search the instantiation. The
   instantiation search over the constructors the environment can witness is the open boundary.
+- PB6 reads no context where a member takes a mapped value at a type it does not keep: `flatMap`,
+  `product`, `ap`, `coflatMap`, an arrow's `compose` beside `dimap`. `imap` alone has no law.
 - PB1 does not see through rigid constructors (no functorial action), sequences, proofs or other
   members' binders, and does not uncurry a curried generator (`A => B => M`): those stay PB2–PB4.
 - Callable sums over lower-bounded arguments, over arguments a polymorphic input may build, and of a

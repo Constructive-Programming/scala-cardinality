@@ -82,11 +82,14 @@ Two conventions complete the model:
   is `1`, and `def f(a: Ids.Id, b: Ids.Id): Ids.Id` has one implementation. Inside its scope the
   representation is read.
 
-Three further idealizations hold for every count:
+Four further idealizations hold for every count:
 
 - **Key equality is lawful.** A `Map` or `Set` is counted as its abstract value, a finite partial
   function or a finite subset, and an `Iterator`, `IterableOnce`, `ByteBuffer` or `InputStream` as
   the sequence it yields. A `Map` or `Set` over a type parameter stays `?`.
+- **A supplied mapping is lawful.** A member with the type of `map` (`contramap`, `dimap`, `bimap`, …)
+  maps by the identity to the same value, and an `imap` beside a `map` is that `map`. The law is
+  assumed of what the code is given, not asked of what is counted. No other law is assumed.
 - **Builtin names are not shadowed by code the run does not see.** A wildcard import of an
   unsupplied package, an unsupplied parent and the like never rebind `Int`, `String`, `Option` or
   any other root-import name. A declaration of the name the sources do supply still shadows it. A

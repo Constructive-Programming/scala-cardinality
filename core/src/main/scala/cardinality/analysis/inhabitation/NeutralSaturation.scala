@@ -68,6 +68,12 @@ private[cardinality] object NeutralSaturation {
     case _                                    => false
   }
 
+  /** Whether a callable takes nothing and gives one value to split. */
+  def isOneCall(shape: Shape): Boolean = cond(shape) {
+    case Function(parameters, result) =>
+      parameters.forall(_ == Product(Nil)) && eliminable(result)
+  }
+
   // The reason an eliminable callable keeps where its arguments are higher-order or packages.
   private def opaque(output: Shape): String = output match {
     case _: Ground => "Elimination of an opaque callable's transparent ground result is unsupported"

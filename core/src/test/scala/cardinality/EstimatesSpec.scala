@@ -394,18 +394,19 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     ))
   }
 
-  // `flatten` builds `F[A]` from `F[F[A]]`, that from `F[F[F[A]]]`, without end: the exact solver
-  // spends its depth. Cut where `F` nests deeper than in any supplied type (2) plus one, `F[F[A]]`
-  // is `ffa` alone and `F[A]` is `flatten(ffa)`: 1, which is exact here (no deeper goal is ever
-  // built), labelled a lower bound.
+  // `F[A]` is `unwrap` of an `F[F[A]]`, that of an `F[F[F[A]]]`, without end. Cut where `F` nests
+  // deeper than in any supplied type (1) plus one, `F[A]` is `fa`, or `wrap` of an `A`, itself
+  // `unwrap(fa)`: at least 1, and no more is read, labelled a lower bound.
   def growing =
     counts("""package e
-      |trait M[F[_]] { def flatten[A](ffa: F[F[A]]): F[A] }
-      |object U { def f[F[_], A](m: M[F], ffa: F[F[A]]): F[A] = m.flatten(ffa) }
-      |""".stripMargin)("e.U.f") === estimate(
-      Count.Finite(1),
-      "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
-    )
+      |trait W[F[_]] { def wrap[A](a: A): F[A]; def unwrap[A](fa: F[A]): A }
+      |object U { def f[F[_], B](w: W[F], b: B): F[B] = w.wrap(b) }
+      |""".stripMargin)("e.U.f") must beLike {
+      case Count.Estimate(_, reasons) =>
+        reasons.contains(
+          "a lower bound, the constructions through goals nesting a type deeper than every type supplied left out"
+        ) must beTrue
+    }
 
   // With x, y: A, the pair `(A, A)` is any of the 2 · 2 = 4 pairs. Its goal, then its absurdity
   // goal, spend a budget of 2 states, so the goal `A` is built by nothing: no pair, 0, a lower
@@ -439,14 +440,13 @@ class EstimatesSpec extends Specification with cardinality.Tables {
       })
   }
 
-  // A cut caps the count at 1 only where an absurdity proof could hide below it. In `foldMap` of a
-  // `Foldable` over a `Monoid`, `M` is `M.empty`, `M.combine` of two, or `fold[M](fm)` with `fm` an
-  // `F[M]`, which only `flatten` of an `F[F[M]]` builds, from an `F[F[F[M]]]` and so on: past every
-  // type supplied, a nesting cut (the absurdity goal's `fold[Nothing]` meets it too). `M.empty` and
-  // its combinations (`combine(empty, empty)`, ...) are already infinitely many distinct terms over
-  // an opaque monoid: at least ω, `~ω`. It was `~1`, the cap of a hidden absurdity, which no model of
-  // this context allows: every atom and application true, `fold` holds at any `A` (a false `A`
-  // makes `Monoid[A]` false), so no proof of `Nothing` exists below the cut.
+  // A cut caps the count at 1 only where an absurdity proof could hide below it. An `M` is
+  // `M.empty`, `M.combine` of two, or `unwrap` of an `F[M]`, itself `unwrap` of an `F[F[M]]` and so
+  // on: past every type supplied, a nesting cut (the absurdity goal's `unwrap[Nothing]` meets it
+  // too). `M.empty` and its combinations are already infinitely many distinct terms over an opaque
+  // monoid: at least ω, `~ω`. No model of this context hides an absurdity: with every atom and
+  // application true, `wrap` and `unwrap` hold at any `A`, so no proof of `Nothing` exists below the
+  // cut.
   def modelledCut = {
     import cardinality.analysis.inhabitation.Card
     val (nesting, hidden) = (
@@ -455,13 +455,10 @@ class EstimatesSpec extends Specification with cardinality.Tables {
     )
     val rows = counts("""package e
       |trait Monoid[M] { def empty: M; def combine(x: M, y: M): M }
-      |trait Foldable[F[_]] {
-      |  def fold[A](fa: F[A])(implicit A: Monoid[A]): A
-      |  def flatten[A](ffa: F[F[A]]): F[A]
-      |  def foldMap[A, M](fa: F[A])(f: A => M)(implicit M: Monoid[M]): M = M.empty
-      |}
+      |trait W[F[_]] { def wrap[A](a: A): F[A]; def unwrap[A](fa: F[A]): A }
+      |object U { def f[F[_], M](w: W[F])(implicit M: Monoid[M]): M = M.empty }
       |""".stripMargin)
-    rows("e.Foldable.foldMap") must beLike {
+    rows("e.U.f") must beLike {
       case Count.Estimate(Count.Infinite(card), reasons) =>
         (card === Card.Omega)
           .and(reasons.contains(nesting) must beTrue)

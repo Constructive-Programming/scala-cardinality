@@ -145,7 +145,7 @@ private[cardinality] object PolymorphicMembers {
   // a constructor whose variance this reading does not know (a rigid application, a sequence, a
   // proof, a package, a singleton or another member's binders). One pass: a part without the binder
   // joins as no polarity, so only a constructor the walk does not enter is searched for it.
-  private def polarities(shape: Shape, binder: String, positive: Boolean): Option[Set[Boolean]] =
+  def polarities(shape: Shape, binder: String, positive: Boolean): Option[Set[Boolean]] =
     shape match {
       case Atom(`binder`)               => Some(Set(positive))
       case Function(parameters, result) =>
@@ -283,7 +283,7 @@ private[cardinality] object PolymorphicMembers {
       }.distinct
 
     def opens(heads: Set[Head]): Boolean =
-      callable.exists((own, p) => chooses(p.output, own, heads))
+      callable.exists((own, p) => !keeps(own, p) && chooses(p.output, own, heads))
 
   }
 
@@ -293,6 +293,20 @@ private[cardinality] object PolymorphicMembers {
     case Poly(binders, body) =>
       GoalSolver.producerPaths(body).map(binders.map(_.id).toSet -> _)
     case _ => Nil
+  }
+
+  // Whether each argument of an applied result is a type its call was given: a fixed one, or a
+  // binder an applied parameter fixes (`compose(f: F[B, C], g: F[A, B]): F[A, C]`). Such a path
+  // builds values at the types supplied and no others.
+  private def keeps(own: Set[String], producer: Producer): Boolean = {
+    val fixed = producer.parameters.collect { case p: Applied => p.atoms }.flatten.toSet
+    cond(producer.output) {
+      case Applied(_, keys) =>
+        keys.forall {
+          case Atom(id) if own(id) => fixed(id)
+          case key                 => free(key, own)
+        }
+    }
   }
 
   // Whether a result holds a value of one of `heads` at a type its call chooses: one of its own

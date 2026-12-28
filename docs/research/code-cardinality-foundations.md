@@ -121,7 +121,8 @@ count. Concrete types mention concrete sizes.
 **Boundary.** Free theorems hold for *ideally parametric* languages. Scala has `asInstanceOf`,
 reflection, and side effects; our model excludes them explicitly, and a signature whose result
 depends on such features must read `?`, not a parametric count. Laws (functor, optic) are
-*additional* constraints on top of parametricity, never consequences of it — counting
+*additional* constraints on top of parametricity, never consequences of it; the few assumed of
+supplied members are listed (D56) — counting
 law-abiding implementations is a separate, unsolved mode ([plan §8](../plans/v1.md#_8-boundaries-and-decisions-still-open)).
 
 ## D4. Recursion requires productivity
@@ -518,7 +519,7 @@ a closed structural type an elimination-only view (upper) or a construction (low
   `KindedIdentitySpec` (positive and adversarial: nominal keys separate `Option[A]` from
   `Either[Unit, A]`, hygiene, closure scope, views of views, bounds, refusals).
 
-**Boundary.** Nothing structural is assumed of a rigid `F` — no law, no variance (a variant hole is
+**Boundary.** Nothing structural is assumed of a rigid `F` — no law but that of a supplied mapping (D56), no variance (a variant hole is
 refused), no bound (a bounded higher-kinded binder is refused). A key never identifies two types
 by their shapes: a structurally substituted argument, a union of distinct keys, a path, an
 abstract member or an unsupplied name has no key and stays `?`. A subtype proof below
@@ -1130,7 +1131,8 @@ of its receiver's static type (`deferred inline member resolved at each expansio
 
 **Boundary.** PB1 does not read through rigid constructors, sequences, proofs, packages or another
 member's binders; a reduction for higher-kinded binders needs type-lambda shapes; algebra premises
-(`Monoid`, `Functor`, `Applicative` evidence, foreign or source) are never reduced by laws. PB2
+(`Monoid`, `Applicative` evidence, foreign or source) are never reduced by laws, but for the mapping
+of a `Functor` (D56). PB2
 reports no count above 1 beside a consumer of the result's constructor, and never instantiates at a type a goal does not fix; beside a
 member with a bare-binder result it reports no finite count at all (`zero[A](c: Church): A`, true
 0). A member whose result is a bare binder matches every goal, so beside a constructor it can grow
@@ -2758,3 +2760,32 @@ is `(1 + V)^K`, a choice for each key: `Map[Boolean, String => String]` is ε₀
 *Evidence.* `SizeSpec.epsilonPower`, `NeutralSaturationSpec.closedAtOnce`,
 `StoredValueSoundnessSpec.containers`. Corpus: 45 counts and 163 estimates of the seven corpora read
 `k·ε₀` as ε₀, some with a finite part beside it.
+
+## D56. A supplied mapping satisfies the identity law
+
+**Decision** (method side; owner ruling 2026-12-28; v1.md §2, "Assumed laws"). A supplied member with
+the type of `map`, `∀X Y. F[X] → (X → Y) → F[Y]`, `F` a rigid constructor, maps by the identity to the
+same value. So do `contramap`, `dimap`, `bimap` and any member moving some arguments of `F`, each by one
+function. An `imap` beside a member that moves the same argument one way is that member. Members are
+recognized by type, not by name.
+
+**Derivation.** Purity is not enough: `fa => f => fa.reverse.map(f)` is pure and has the type. Given
+`map(e)(id) = e`, the free theorem of the type gives `map(map(e)(h))(k) = map(e)(k ∘ h)`, and that two
+such members of one `F` agree. The free theorem of a member that takes `F[X]` and is natural in `X`
+gives its value at `map(e)(h)` from the one at `e`. So every value is a source, one that no mapping
+built, mapped once. The solver writes that normal form as types: sources have a constructor `F°`, one
+action goes from `F°` to `F`, and nothing takes a mapped value. `map(e)(h)` and `map(e)(h')` with `h`
+and `h'` different functions differ in the free such structure over the sources, so none is counted
+twice. The law for `imap` does not follow from the identity law: it is assumed beside it, as cats'
+`Functor` defines `imap(fa)(f)(g) = map(fa)(f)`. The owner's ruling was on the identity law; this one
+awaits confirmation.
+
+**Boundary.** The law is assumed of what the code is given. What it builds is not asked for it:
+`imap` counted in a trait that has a `map` is ω. No other law is assumed: beside `flatMap`, `product`,
+`ap` or `coflatMap`, which take a mapped value at a type they do not keep, the context is read as before
+(PB5). `imap` alone, an arrow's `compose` beside its `dimap`, a bounded or a nominal `F`, are not read.
+D47 is the same kind of assumption, for the library's orderings.
+
+*Evidence.* `MappingMembersSpec`; `PolymorphicMemberSpec.produced`. Rule PB6 and the counts it moves:
+[polymorphic members and saturation](polymorphic-members-and-saturation.md). Corpus: 140 estimates of
+the seven corpora become counts, 63 estimates change, and no count changes.
