@@ -42,9 +42,10 @@ Further idealizations stand beside it (v1.md §2):
   for the traits listed (`StdlibModel.Observed`), not for every library trait.
 - **Assumed laws are a list.** A member with the type of `map` (or `contramap`, `dimap`, `bimap`,
   `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value, and an
-  `imap` beside a `map` is that map (owner rulings 2026-12-28, register D56). `pure` with `flatMap`
-  obeys the monad laws, and with `ap`, `map2` or `product` the applicative ones (owner ruling
-  2026-12-28, register D57). By type, never by name.
+  `imap` beside a `map` is that map, a `void` the map to the unit (owner rulings 2026-12-28, register
+  D56). `pure` with `flatMap` obeys the monad laws, and with `ap`, `map2` or `product` the applicative ones (owner ruling
+  2026-12-28, register D57), `flatten`, `map2`, `productL` and the like being what
+  cats defines them as. By type, never by name.
   A law is assumed of what the code is given, never asked of what it builds. No other law is
   assumed: each further one needs the owner's ruling, an entry in v1.md §2 and the register.
 - **A value class is its field.** A value class (`extends AnyVal`) a method builds counts as its one

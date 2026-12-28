@@ -24,7 +24,8 @@ import Shape.*
 final private[inhabitation] case class Sequencing(head: String, binds: Boolean) {
 
   /** Whether the laws define the member from the others. */
-  def defines(value: Value): Boolean = laws.exists(_.shape == value.typed)
+  def defines(value: Value): Boolean =
+    laws.exists(_.shape == value.typed) || Sequencing.voids(head, value)
 
   private lazy val laws = Sequencing.members(head)
 
@@ -94,6 +95,12 @@ private[inhabitation] object Sequencing {
   private def pure(head: String): Shape = {
     val x = Atom("0")
     Function(List(x), rigid(head, List(x)))
+  }
+
+  /** Whether a member is `void`, `F[X] → F[Unit]`: beside a mapping, the map to the unit. */
+  def voids(head: String, value: Value): Boolean = {
+    val unit = Applied(Head.Nominal("scala.Unit"), Nil)
+    value.typed == Function(List(rigid(head, List(Atom("0")))), rigid(head, List(unit)))
   }
 
   // By type, binders numbered as they are met.

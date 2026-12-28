@@ -106,9 +106,9 @@ then a source mapped once:
 
 - each value and producer of the context gives sources, `F°[X]` for `F[X]`;
 - one member `F°[X] → (X → Y) → F[Y]` stands for every mapping member of `F`, an `imap` beside a `map`
-  included;
+  included, and a `void` beside one is dropped, being the map to the unit;
 - a member that takes an `F[X]` takes a source where it is natural in `X`: `X` is bare in one
-  parameter, and what the member takes besides and gives moves with it (`foldMap`, `get`, `void`);
+  parameter, and what the member takes besides and gives moves with it (`foldMap`, `get`);
 - `pure` gives an `F[Y]` at any `Y`, mapped or not, and stays as it is; beside a member that takes a
   source at its own binder it is not read this way.
 
@@ -139,7 +139,7 @@ infinitely many values the rest may tell apart, else 1. So `fa: F[A]` alone give
 infinitely many closed values, how often a value was given may move the tier: `a source run again and
 again beside a call or a sequence of infinitely many values`.
 
-A member the laws do not define (`tailRecM`, `map2Eval`, `void`, `attempt`, `handleErrorWith`, `get`) leaves
+A member the laws do not define (`tailRecM`, `map2Eval`, `attempt`, `handleErrorWith`, `get`) leaves
 the context to PB6 and PB5. Estimate: where each such member gives an `F`, they are left out (`a guess, a
 member the laws of its monad or applicative do not define read as absent: Err.attempt`). One that
 joins after the context was read is refused, or left out the same way.

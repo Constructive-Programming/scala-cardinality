@@ -2766,8 +2766,8 @@ is `(1 + V)^K`, a choice for each key: `Map[Boolean, String => String]` is ε₀
 **Decision** (method side; owner ruling 2026-12-28; v1.md §2, "Assumed laws"). A supplied member with
 the type of `map`, `∀X Y. F[X] → (X → Y) → F[Y]`, `F` a rigid constructor, maps by the identity to the
 same value. So do `contramap`, `dimap`, `bimap` and any member moving some arguments of `F`, each by one
-function. An `imap` beside a member that moves the same argument one way is that member. Members are
-recognized by type, not by name.
+function. An `imap` beside a member that moves the same argument one way is that member, and a `void`, `F[X] → F[Unit]` beside a `map`, is the map
+to the unit. Members are recognized by type, not by name.
 
 **Derivation.** Purity is not enough: `fa => f => fa.reverse.map(f)` is pure and has the type. Given
 `map(e)(id) = e`, the free theorem of the type gives `map(map(e)(h))(k) = map(e)(k ∘ h)`, and that two
@@ -2777,7 +2777,8 @@ built, mapped once. The solver writes that normal form as types: sources have a 
 action goes from `F°` to `F`, and nothing takes a mapped value. `map(e)(h)` and `map(e)(h')` with `h`
 and `h'` different functions differ in the free such structure over the sources, so none is counted
 twice. The law for `imap` does not follow from the identity law: it is assumed beside it, as cats'
-`Functor` defines `imap(fa)(f)(g) = map(fa)(f)`. The owner confirmed it the same day.
+`Functor` defines `imap(fa)(f)(g) = map(fa)(f)`. So is `void(fa) = map(fa)(_ => ())`. The owner confirmed
+both the same day.
 
 **Boundary.** The law is assumed of what the code is given. What it builds is not asked for it:
 `imap` counted in a trait that has a `map` is ω. The laws of `flatMap`, `ap` and `product` are D57's. No
@@ -2787,7 +2788,9 @@ D47 is the same kind of assumption, for the library's orderings.
 
 *Evidence.* `MappingMembersSpec`; `PolymorphicMemberSpec.produced`. Rule PB6 and the counts it moves:
 [polymorphic members and saturation](polymorphic-members-and-saturation.md). Corpus: 140 estimates of
-the seven corpora become counts, 63 estimates change, and no count changes.
+the seven corpora become counts, 63 estimates change, and no count changes. `void` as the map to the unit
+then moves 10 counts of cats, each by the calls of `void` on its own result it no longer has
+(`Kleisli.tap` ω + 1 to 1, `OptionT.liftK` ω + 2 to 2).
 
 ## D57. A supplied monad or applicative satisfies its laws
 
@@ -2796,8 +2799,8 @@ constructor `F` with the types of `pure` and `flatMap` satisfy the monad laws, a
 `pure`, `ap`, `map2` or `product` the applicative laws. Members are recognized by type, not by name, so a
 second member with the type of `product` is `product`.
 
-Beside the ruling, and **not confirmed by the owner yet**: a member with the type of `flatten`, `map2`,
-`ap2`, `productL`, `productR`, `mproduct` or `flatTap` is what cats defines it as from the others.
+A member with the type of `flatten`, `map2`, `ap2`, `productL`, `productR`, `mproduct` or `flatTap` is what
+cats defines it as from the others, which the owner confirmed the same day, and so is `void` (D56).
 
 **Derivation.** By associativity and the units every value is `pure(y)` or `flatMap(s)(x => m)`, `s` a source
 no member built and `m` such a value; two of these normal forms differ in the free monad over the
@@ -2808,11 +2811,11 @@ that of `raiseError[Nothing](e)`, mapped, by its free theorem and D56, so `flatM
 nothing. That needs no law of errors.
 
 **Boundary.** The laws are assumed of what the code is given, never asked of what it builds. No law is
-assumed of `void`, `tailRecM`, `combineK`, `coflatMap`, `attempt` or `handleErrorWith`: beside one the
-count is refused, or estimated without it. `void` could be `map` to the unit, but D56 has it as a
-member of its own (`U.voided`, ω + 1).
+assumed of `tailRecM`, `combineK`, `coflatMap`, `attempt` or `handleErrorWith`: beside one the
+count is refused, or estimated without it.
 
 *Evidence.* `SequencingSpec`. Rule PB7: [polymorphic members and
-saturation](polymorphic-members-and-saturation.md). Corpus: cats' traits all have a member no law
-defines, so no count of the seven corpora changes and none is new; 1049 estimates do, most from the
-least count, 1, to an infinite one.
+saturation](polymorphic-members-and-saturation.md). Corpus: 1049 estimates of the seven
+corpora change, most from the least count, 1, to an infinite one, and no count does. With `void` defined
+too, 92 estimates of cats become counts, `map2` and its like over a `Functor` and a `Semigroupal` (ω);
+its `Monad` and `Applicative` keep a member no law defines.

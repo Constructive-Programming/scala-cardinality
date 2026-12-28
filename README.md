@@ -88,9 +88,9 @@ Four further idealizations hold for every count:
   function or a finite subset, and an `Iterator`, `IterableOnce`, `ByteBuffer` or `InputStream` as
   the sequence it yields. A `Map` or `Set` over a type parameter stays `?`.
 - **A supplied mapping is lawful.** A member with the type of `map` (`contramap`, `dimap`, `bimap`, …)
-  maps by the identity to the same value, and an `imap` beside a `map` is that `map`. A supplied
-  `flatMap` obeys the monad laws, and `ap` or `product` the applicative laws. The laws are assumed
-  of what the code is given, not asked of what is counted. No other law is assumed.
+  maps by the identity to the same value, and an `imap` beside a `map` is that `map`, a `void` the
+  map to the unit. A supplied `flatMap` obeys the monad laws, and `ap` or `product` the applicative
+  laws. The laws are assumed of what the code is given, not asked of what is counted. No other law is assumed.
 - **Builtin names are not shadowed by code the run does not see.** A wildcard import of an
   unsupplied package, an unsupplied parent and the like never rebind `Int`, `String`, `Option` or
   any other root-import name. A declaration of the name the sources do supply still shadows it. A

@@ -120,10 +120,9 @@ class MappingMembersSpec extends Specification with cardinality.Tables {
     .and(all("Pro.dimap" -> Count.Finite(1), "Pro.lmap" -> Count.Finite(1)))
 
   // `pure(b)` mapped is `pure` of the mapped value, so `pointed` is `pure(f(a))`, or `fa` mapped by f
-  // or by `_ => f(a)`: 3. `get(map(fa)(f))` is `f(get(fa))`: 1. `void(map(fa)(f))` is `void(fa)`, but
-  // `void` may be applied to its own result again: ω, and `fa` mapped to the constant, 1 more.
-  def natural = finite("pointed" -> 3, "got" -> 1)
-    .and(all("U.voided" -> Count.Infinite(Card.Omega + Card.one)))
+  // or by `_ => f(a)`: 3. `get(map(fa)(f))` is `f(get(fa))`: 1. `void` is `map` to
+  // the unit, so `voided` is `fa` so mapped, 1.
+  def natural = finite("pointed" -> 3, "got" -> 1, "voided" -> 1)
 
   // `imap` alone and `or` have laws of their own, not assumed.
   def unnatural = refused("U.inv", "U.ored")

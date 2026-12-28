@@ -121,7 +121,8 @@ names, aliases and collection methods are not resolved by this feature.
   so $\forall f.\, f\ A \to f\ B$ counts 0 without evidence and 1 with `A =:= B`, but variant or bounded constructor binders are refused rather than guessed.
 - Laws, but for a short list: a law is an extra condition on inhabitant counts. The first assumed is that a
   supplied member with the type of `map` (`contramap`, `dimap`, `bimap`, …) maps by the identity to
-  the same value, an `imap` beside a `map` being that map. So `f: A => B` and an `fa: F[A]` beside a
+  the same value, an `imap` beside a `map` being that map and a `void`
+  the map to the unit. So `f: A => B` and an `fa: F[A]` beside a
   `Functor[F]` give one `F[B]`, not infinitely many. The others are the monad laws of a `flatMap`
   and the applicative laws of an `ap` or a `product`: `pure` and `flatMap` beside an `a: A` give one
   `F[A]`, and beside an `fa: F[A]` ω, since `fa` may run any number of times. They are assumed of

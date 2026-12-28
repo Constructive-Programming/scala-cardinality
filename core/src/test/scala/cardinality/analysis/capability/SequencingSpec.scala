@@ -56,6 +56,7 @@ class SequencingSpec extends Specification with cardinality.Tables {
     |  def map2[A, B, C](fa: F[A], fb: F[B])(f: (A, B) => C): F[C]
     |  def productL[A, B](fa: F[A], fb: F[B]): F[A]
     |  def productR[A, B](fa: F[A], fb: F[B]): F[B]
+    |  def void[A](fa: F[A]): F[Unit]
     |}
     |trait Err[F[_]] extends Mon[F] { def attempt[A](fa: F[A]): F[Option[A]] }
     |trait Fail[F[_]] extends Mon[F] { def fail[A]: F[A]; def raise[A](e: Boolean): F[A] }
@@ -166,7 +167,7 @@ class SequencingSpec extends Specification with cardinality.Tables {
     .and(all("P", Count.Finite(0))("none", "step", "maybe"))
     .and(all("P", Count.Finite(1))("lift"))
 
-  // `ap2`, `map2`, `productL` and `productR` are written with `ap` and `map`: the counts of `lift` and
+  // `ap2`, `map2`, `productL`, `productR` and `void` are written with `ap` and `map`: the counts of `lift` and
   // `both`.
   def defined = all("P", Count.Finite(1))("allLift").and(all("P", Count.Countable)("allBoth"))
 

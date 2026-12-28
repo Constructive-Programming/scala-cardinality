@@ -28,9 +28,9 @@ Further idealizations:
   function or subset. An `Iterator`, `IterableOnce`, `ByteBuffer` or `InputStream` is the
   sequence it yields.
 - **A supplied mapping is lawful.** A member with the type of `map` (`contramap`, `dimap`, `bimap`, …)
-  maps by the identity to the same value, and an `imap` beside a `map` is that `map`. A supplied
-  `flatMap` obeys the monad laws, and `ap` or `product` the applicative laws. The laws are assumed
-  of what the code is given, not asked of what is counted. No other law is assumed.
+  maps by the identity to the same value, and an `imap` beside a `map` is that `map`, a `void` the
+  map to the unit. A supplied `flatMap` obeys the monad laws, and `ap` or `product` the applicative
+  laws. The laws are assumed of what the code is given, not asked of what is counted. No other law is assumed.
 - **Builtin names are not shadowed by code the run does not see.** An unsupplied wildcard
   or parent never rebinds `Int`, `String`, `Option` or another root-import name. A supplied
   declaration or import still shadows it. A JDK or standard-library wildcard binds by

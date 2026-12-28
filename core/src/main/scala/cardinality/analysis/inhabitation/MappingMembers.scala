@@ -101,11 +101,14 @@ private[inhabitation] object MappingMembers {
     val acts =
       maps.zip(ways).collect { case (map, way) if way.keySet.subsetOf(action.keySet) => map }
     val agree = single.distinct.sizeCompare(action.size) == 0
+    val forwards = acts.nonEmpty && action == Map(0 -> true)
+    // Beside a `map`, `void` is the map to the unit.
+    val own = if (forwards) env.filterNot(Sequencing.voids(head, _)) else env
     Sequencing
-      .of(env, head, maps = acts.nonEmpty && action == Map(0 -> true))
-      .flatMap(sequenced(env, _, acts))
-      .orElse(Option.when(acts.nonEmpty && agree)(mapped(env, new Reading(head, action), acts)))
-      .getOrElse(env)
+      .of(own, head, maps = forwards)
+      .flatMap(sequenced(own, _, acts))
+      .orElse(Option.when(acts.nonEmpty && agree)(mapped(own, new Reading(head, action), acts)))
+      .getOrElse(own)
   }
 
   // The context of a mapping alone.
