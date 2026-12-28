@@ -121,6 +121,7 @@ object FinitePart {
     def one: FinitePart = One
     def add(a: FinitePart, b: FinitePart): FinitePart = a.add(b)
     def mul(a: FinitePart, b: FinitePart): FinitePart = a.mul(b)
+    def less(a: FinitePart): FinitePart = literal(a).fold(a)(n => Exact(n - 1))
     def pow(base: FinitePart, exponent: FinitePart): Option[FinitePart] = base.pow(exponent)
     def literal(a: FinitePart): Option[BigInt] = condOpt(a) { case Exact(n) => n }
 

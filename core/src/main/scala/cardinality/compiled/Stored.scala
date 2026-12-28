@@ -1,6 +1,6 @@
 package cardinality.compiled
 
-import cardinality.analysis.Estimates
+import cardinality.analysis.{Estimates, StdlibModel}
 import cardinality.capacity.*
 import cardinality.capacity.Definition.{Kind, Unbound}
 import cardinality.types.Traversals
@@ -702,7 +702,16 @@ final private[compiled] class Stored(world: World)(using Context) {
       case (_, Some(body), _) => aliasNamed(member, body, arguments, env)
       // An export's alias is a member bounded by one type on both sides: that type.
       case (_, _, bounds) if PathTypes.exported(bounds) => applied(bounds.high, arguments, env)
-      case _ if PathTypes.undefined(ref).nonEmpty       => Right(Held(UnitSize))
+      case _ if PathTypes.undefined(ref).nonEmpty       =>
+        PathTypes
+          .undefined(ref)
+          .filter(StdlibModel.Foreign)
+          .fold(Right(Held(UnitSize)))(name =>
+            World
+              .proper(arguments)
+              .flatMap(each(_, env))
+              .flatMap(Algebra.standard(name, _, env.input))
+          )
       // An abstract member nothing fixed is what each instance chooses: the instance of a
       // class around the site (`this.M`), else one a path names, which is open.
       case _ =>

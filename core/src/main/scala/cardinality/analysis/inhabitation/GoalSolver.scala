@@ -652,8 +652,10 @@ final private[inhabitation] class GoalSolver(
     // the ordinary productive-cycle proof then establishes infinitely many distinct lengths.
     case Repeated(element, end) =>
       List(Rule(List(goal(env, end))), Rule(List(goal(env, element), goal(env, target))))
-    // One optional value for each key: the empty map where there is none.
-    case Entries(key, value, _) =>
+    // One optional value for each key: the empty map where there is none, unless it is filled.
+    case Entries(key, value, _, true) =>
+      List(Rule(List(goal(env, value), goal(env, key)), filled = true))
+    case Entries(key, value, _, _) =>
       List(Rule(List(goal(env, Shape.optional(value))), over = Some(goal(env, key))))
     case _ => Nil
   }
@@ -717,8 +719,7 @@ final private[inhabitation] class GoalSolver(
     // literal's branch in the same environment, and proves no context absurd: no rule toward the
     // empty goal.
     val idle = opaque.isEmpty && (eliminable || value.output != target)
-    val noAbsurdRule = target == Sum(Nil) &&
-      value.output.isInstanceOf[Ground]
+    val noAbsurdRule = target == Sum(Nil) && value.output.isInstanceOf[Ground]
     if (idle || noAbsurdRule) Nil
     else {
       val certified = recorded.reads.certified
@@ -773,8 +774,9 @@ final private[inhabitation] class GoalSolver(
         flatten(List(Value(path :+ "existential", opened(body, bound, path))))
       case Value(_, Singleton(id, Some(underlying)), _) =>
         flatten(List(Value(List("input", id), underlying)))
-      case Value(_, Singleton(_, None), _) => Nil
-      case Value(path, map: Entries, _)    => flatten(List(Value(path, Shape.held(map))))
+      case Value(_, Singleton(_, None), _)                    => Nil
+      case Value(path, map: Entries, _) if space(map).isEmpty =>
+        flatten(List(Value(path, held(map))))
       // A value of an intersection is a value of each part too: its views.
       case value @ Value(path, Applied(Shape.Meet, parts), reading) =>
         value :: flatten(

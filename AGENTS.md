@@ -40,8 +40,12 @@ Further idealizations stand beside it (v1.md §2):
   `Callable[V]` `() => V`, on both sides: their other members agree with it, library overrides
   included (owner ruling 2026-12-26, register D47). No order law is asked of the function. It holds
   for the traits listed (`StdlibModel.Observed`), not for every library trait.
-- **`cats.Eval[A]` is its value, `A`**, on both sides (owner ruling 2026-12-28, register D58). It is the
-  only class outside the standard library read by its name.
+- **`cats.Eval[A]` is its value, `A`**, on both sides (owner ruling 2026-12-28, register D58).
+- **A `NonEmpty*` collection of cats has an element** (owner ruling 2026-12-29, register D59), though only
+  a private constructor and a check at run time say so. `NonEmptySeq`, `NonEmptyVector`, `NonEmptyChain` and
+  `NonEmptyLazyList` of `A` are `A × List[A]`; `NonEmptySet` and `NonEmptyMap` are the sets and maps less the
+  empty one. These and `Eval` are the only names outside the standard library the model reads
+  (`StdlibModel.Foreign`); no other invariant a constructor checks is read.
 - **Assumed laws are a list.** A member with the type of `map` (or `contramap`, `dimap`, `bimap`,
   `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value, and an
   `imap` beside a `map` is that map, a `void` the map to the unit (owner rulings 2026-12-28, register
@@ -208,7 +212,7 @@ Three conventions sit beside these assumptions (v1.md §2, "Modelling convention
   an opaque type counts 1 on both sides (it reads as `Unit`; as a type argument it keeps its own
   nominal identity). Inside its scope the representation is read as before. Never refuse a count
   because a representation is hidden. An abstract type member an object declares or inherits, and
-  no code defines (cats' `NonEmptyChainImpl.Type`), is one value the same way, inside the object too
+  no code defines (cats' `Newtype.Type`), is one value the same way, inside the object too
   (owner ruling 2026-12-23): only a cast builds one. A member an instance chooses (`this.X` of a
   class, `p.X` of a parameter) is not: it stays that instance's own type.
 

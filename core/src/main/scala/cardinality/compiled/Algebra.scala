@@ -65,7 +65,9 @@ private[compiled] object Algebra {
             case _: Shape.Product   => product(kids.toList)
             case _: Shape.Sum       => sum(kids.toList)
             case _: Shape.Function  => function(product(kids.init.toList), kids.last)
-            case _                  => kids.head.zip(kids.last)(sequences)
+            case _: Shape.Entries   =>
+              less(power(plus(Held(UnitSize), kids.last), kids.head))
+            case _ => kids.head.zip(kids.last)(sequences)
           }
         }
         .get
@@ -87,6 +89,9 @@ private[compiled] object Algebra {
   // `base ^ exponent`: a function space, its codomain the base.
   private def power(base: Held, exponent: Held): Held =
     base.combine(exponent)(_.pow(_), Formula.pow)
+
+  private def less(whole: Held): Held =
+    whole.copy(size = whole.size.less, formula = whole.formulaOf.map(Formula.less))
 
   // A function type is codomain ^ domain; from an empty domain the algebra says 0, though the
   // absurd function is a value.

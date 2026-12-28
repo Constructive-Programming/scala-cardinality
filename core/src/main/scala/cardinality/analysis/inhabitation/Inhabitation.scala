@@ -42,8 +42,9 @@ object Inhabitation {
     case Repeated(element: Shape, end: Shape = Product(Nil))
     // A finite map from keys to values, a set where a value is one: a goal of it is one optional
     // value for each key the context builds. A supplied one is read as `Shape.held` says: the list
-    // of its entries where it may hold `several`, else the one it may hold.
-    case Entries(key: Shape, value: Shape, several: Boolean)
+    // of its entries where it may hold `several`, else the one it may hold. One that is `filled`
+    // holds at least one (register D59).
+    case Entries(key: Shape, value: Shape, several: Boolean, filled: Boolean = false)
     case Evidence(left: Shape, right: Shape, equality: Boolean)
     case Existential(witnesses: List[String], body: Shape)
     // A transparent scalar: every value is a literal and the type's own equality tells them apart,
@@ -125,8 +126,16 @@ object Inhabitation {
     /** What a supplied map holds. */
     def held(map: Entries): Shape = {
       val entry = Product(List(map.key, map.value))
-      if (map.several) Repeated(entry) else optional(entry)
+      (map.several, map.filled) match {
+        case (true, true)   => filled(entry)
+        case (true, false)  => Repeated(entry)
+        case (false, true)  => entry
+        case (false, false) => optional(entry)
+      }
     }
+
+    /** A sequence of at least one element: the first and the others. */
+    def filled(element: Shape): Shape = Product(List(element, Repeated(element)))
 
     /** A value or none. */
     def optional(shape: Shape): Shape = Sum(List(Product(Nil), shape))

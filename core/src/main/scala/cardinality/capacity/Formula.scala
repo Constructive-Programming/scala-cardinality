@@ -16,6 +16,8 @@ enum Formula {
   case Sum(terms: List[Formula])
   case Prod(factors: List[Formula])
   case Pow(base: Formula, exponent: Formula)
+  // One less than it.
+  case Less(whole: Formula)
 
   /** Whether the formula names a parameter. */
   def symbolic: Boolean = variables.nonEmpty
@@ -28,6 +30,7 @@ enum Formula {
     case Var(name, _)   => s"|$name|"
     case Sum(terms)     => terms.map(_.render).mkString(" + ")
     case Prod(factors)  => factors.map(Formula.inner(_, sums = true)).mkString("·")
+    case Less(whole)    => s"${whole.render} - 1"
     case Pow(base, exp) =>
       s"${Formula.inner(base, sums = true, products = true)}^${Formula.inner(exp, sums = true, products = true)}"
   }
@@ -42,7 +45,7 @@ object Formula {
   // otherwise read apart: a literal size prints as a sum (`ω + 1`), a product or power (`≤2^32`).
   private def inner(f: Formula, sums: Boolean, products: Boolean = false): String = {
     val bracketed = f match {
-      case _: Sum          => sums
+      case _: (Sum | Less) => sums
       case _: (Prod | Pow) => products
       case Lit(size)       =>
         val shown = size.render
@@ -98,6 +101,11 @@ object Formula {
     case (Lit(b), _) if b == UnitSize    => One
     case (Lit(b), Lit(e))                => Lit(b.pow(e))
     case _                               => Pow(base, exponent)
+  }
+
+  def less(whole: Formula): Formula = whole match {
+    case Lit(size) => Lit(size.less)
+    case _         => Less(whole)
   }
 
   private def summands(f: Formula): List[Formula] = f match {

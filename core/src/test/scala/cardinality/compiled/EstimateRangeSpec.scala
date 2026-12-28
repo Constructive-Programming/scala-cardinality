@@ -143,6 +143,48 @@ final class EstimateRangeSpec extends Specification {
     }
   }
 
+  // The same maps and sets where cats keeps them from being empty (register D59).
+  private lazy val filled = EstimatesSpec.counts("""package cats.data {
+    |  object NonEmptySetImpl { private[data] type Base; type Type[A] <: Base }
+    |  object NonEmptyMapImpl { private[data] type Base; type Type[K, +A] <: Base }
+    |}
+    |package e {
+    |  import cats.data.{NonEmptySetImpl as S, NonEmptyMapImpl as M}
+    |  object G {
+    |    def none[A]: S.Type[A] = ???
+    |    def one[A](x: A): S.Type[A] = ???
+    |    def two[A](x: A, y: A): S.Type[A] = ???
+    |    def four[K, V](k: K, l: K, v: V, w: V): M.Type[K, V] = ???
+    |    def every[A](g: A => A, x: A): S.Type[A] = ???
+    |    def use[A, B](f: S.Type[A] => B): B = ???
+    |    def apply[A, B](f: S.Type[A] => B, x: A, y: A): B = ???
+    |    def check[A](s: Set[A]): S.Type[A] = ???
+    |    def pick[A](s: S.Type[A]): A = ???
+    |  }
+    |}
+    |""".stripMargin)
+
+  "A map or set that is not empty, over an open type" should {
+    // One less than the maps and sets that may be: 2^0 - 1, 2^1 - 1, 2^2 - 1, 3^2 - 1, 2^ω - 1. No
+    // key makes none to give `f`, and a set that may be empty makes none.
+    "be built with one entry at least" in {
+      List("none", "one", "two", "four", "every", "use", "apply", "check").map(name =>
+        filled(s"e.G.$name")
+      ) === List(0, 1, 3, 8).map(Count.Finite(_)) ++
+        List(Count.Countable, Count.Finite(0), Count.Finite(3), Count.Finite(0))
+    }
+    // The one entry it may hold gives one element, a list of them one of `n` at each size.
+    "give an entry" in {
+      filled("e.G.pick") === Count.Estimate(
+        Count.Countable,
+        List(
+          "an upper bound, a map or set over an open type read as the list of its entries: " +
+            "cats.data.NonEmptySetImpl$.Type"
+        )
+      )
+    }
+  }
+
   private def double(card: Card): Card = card + card
 
 }

@@ -21,7 +21,9 @@ import Inhabitation.Count
   * the least a callable's calls give (`Family`), or every case of a sum. Infinitely many others
   * absorb them, and the choices of all are one ε₀ where they reach it, as a power's are. `over` is
   * a goal whose count the rest is raised to, a choice for each of its values (a map's keys), which
-  * the rule does not need built: over none there is one choice.
+  * the rule does not need built: over none there is one choice. A `filled` rule builds the maps
+  * with an entry from its two children, a value and a key: one optional value for each key, less
+  * the empty map.
   */
 final private[inhabitation] case class Rule(
     children: List[Int],
@@ -30,7 +32,8 @@ final private[inhabitation] case class Rule(
     exponent: Card = Card.one,
     quotient: Option[String] = None,
     once: Int = 0,
-    over: Option[Int] = None
+    over: Option[Int] = None,
+    filled: Boolean = false
 ) {
 
   /** Every goal its count reads. */
@@ -42,10 +45,13 @@ final private[inhabitation] case class Rule(
   def count[C: Coefficients](values: Int => Tiered[C])(read: Card => Tiered[C]): Tiered[C] = {
     val few = children.take(once).map(values).foldLeft(Tiers.one[C])(_.beside(_))
     val raised = children.drop(once)
-    val rest = raised.distinct
-      .map(id => values(id).repeated(read(Card.exact(raised.count(_ == id)))))
-      .foldLeft(Tiers.one[C])(_ * _)
-      .pow(over.fold(read(exponent))(values))
+    val rest =
+      if (filled) (Tiers.one[C] + values(children.head)).pow(values(children.last)).less
+      else
+        raised.distinct
+          .map(id => values(id).repeated(read(Card.exact(raised.count(_ == id)))))
+          .foldLeft(Tiers.one[C])(_ * _)
+          .pow(over.fold(read(exponent))(values))
     few.top match {
       case Tier.Finite if rest.hasInfinite && !few.isZero => rest
       case _                                              => read(weight) * few.beside(rest)

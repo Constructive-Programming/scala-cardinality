@@ -53,9 +53,9 @@ private[cardinality] object StdlibModel {
     case Sequence(tagged: Boolean)
 
     /** A finite map or set under lawful key equality: over closed arguments, the total function it
-      * tabulates.
+      * tabulates. One that is `filled` has an entry.
       */
-    case Tabulated(shape: List[Shape] => Shape)
+    case Tabulated(shape: List[Shape] => Shape, filled: Boolean = false)
 
     /** Outside the counting model, for the reason given. */
     case Excluded(reason: Exclusion)
@@ -242,6 +242,22 @@ private[cardinality] object StdlibModel {
       "E => 2"
     )
 
+  // A sequence of at least one element.
+  private def sequenced(fqn: Fqn): Entry =
+    Entry(fqn, List("E"), Structural(types => Shape.filled(types.head)), "E × Σₙ Eⁿ")
+
+  // A finite map, or with one parameter a set, that has an entry.
+  private def filled(fqn: Fqn, parameters: List[String]): Entry =
+    Entry(
+      fqn,
+      parameters,
+      Tabulated(
+        types => Shape.Entries(types.head, types.lift(1).getOrElse(unit), several = true, true),
+        filled = true
+      ),
+      if (parameters.size == 1) "(E => 2) - 1" else "(K => 1 + V) - 1"
+    )
+
   // A trait its one abstract member decides, a function of `arity` of its argument to a scalar.
   private def observed(fqn: Fqn, arity: Int, scalar: String): Entry =
     Entry(
@@ -328,10 +344,23 @@ private[cardinality] object StdlibModel {
     "java.lang.Comparable" -> (1, "Int")
   )
 
-  /** The one class of another library the model reads: its value, computed now, later or at every
-    * read, which purity does not tell apart (register D58).
-    */
-  val Eval = "cats.Eval"
+  // What the model reads of cats, by name. An `Eval` is its value, computed now, later or at every
+  // read, which purity does not tell apart (register D58). The collections it keeps from being
+  // empty by a check at run time or a private constructor have an element (register D59).
+  private val Cats: List[Entry] =
+    Entry("cats.Eval", List("A"), Structural(_.head), "A") ::
+      List(
+        "cats.data.NonEmptySeq",
+        "cats.data.NonEmptyVector",
+        "cats.data.NonEmptyChainImpl$.Type",
+        "cats.data.NonEmptyLazyList$.Type"
+      ).map(sequenced) ++ List(
+        filled("cats.data.NonEmptyMapImpl$.Type", List("K", "V")),
+        filled("cats.data.NonEmptySetImpl$.Type", List("E"))
+      )
+
+  /** The names of the only declarations outside the standard library the model reads. */
+  val Foreign: Set[String] = Cats.map(_.fqn).toSet
 
   private val entries: List[Entry] =
     (1 to 22).map(tuple).toList ++ (0 to 22).map(function) ++ List(
@@ -346,7 +375,6 @@ private[cardinality] object StdlibModel {
       wrapper("scala.util.Left", List("A", "B"), 0),
       wrapper("scala.util.Right", List("A", "B"), 1),
       optional("scala.Option"),
-      Entry(Eval, List("A"), Structural(_.head), "A"),
       Entry("scala.util.Either", List("L", "R"), Structural(Shape.Sum(_)), "L + R"),
       wrapper("scala.util.Success", List("T"), 0),
       Entry("scala.util.Failure", List("T"), Structural(_ => throwable), "Throwable"),
@@ -419,7 +447,7 @@ private[cardinality] object StdlibModel {
       ) ++ Quoted.map((name, arity) => excluded(Reflection)(s"scala.quoted.$name", arity)) ++
       Revealed.map((fqn, arity) => excluded(Revealing)(fqn, arity)) ++
       (Exceptions ++ Literals).map(transparent) ++
-      List("scala.Product", "scala.Equals", "java.lang.CharSequence").map(unmodelled)
+      List("scala.Product", "scala.Equals", "java.lang.CharSequence").map(unmodelled) ++ Cats
 
   private val byName: Map[String, Entry] = entries.map(entry => entry.fqn -> entry).toMap
 
@@ -466,9 +494,9 @@ private[cardinality] object StdlibModel {
     // Estimate: over an open key or value, a map or set the body builds is one optional value for
     // each key it can make. One it is given is read as the list of its entries, an upper bound, or
     // as the one entry it may hold, a lower bound that confirms it (docs/plans/estimates.md).
-    case Tabulated(_) if !args.forall(ClosedSpaces.closed) =>
+    case Tabulated(_, filled) if !args.forall(ClosedSpaces.closed) =>
       def entries(several: Boolean) =
-        Shape.Entries(args.head, args.lift(1).getOrElse(unit), several)
+        Shape.Entries(args.head, args.lift(1).getOrElse(unit), several, filled)
       def bound(way: String, reading: String) =
         s"$way, a map or set over an open type read as $reading: ${entry.fqn}" ->
           Estimates.Site.Confirmed
@@ -483,8 +511,8 @@ private[cardinality] object StdlibModel {
         )
     // Keys and values are content, as a sequence's elements are: the function the container
     // tabulates is no arrow of the program, so their tops take the container's place.
-    case Tabulated(shape) => Right(shape(args.map(TopTypes.keyed)))
-    case Transparent      => Right(Shape.Ground(entry.fqn, Card.Omega))
+    case Tabulated(shape, _) => Right(shape(args.map(TopTypes.keyed)))
+    case Transparent         => Right(Shape.Ground(entry.fqn, Card.Omega))
     // `new Array[E](0)` needs a `ClassTag[E]`, which Scala 3.10.1 synthesizes for every element
     // type but a type parameter, an abstract type member or a singleton of one — `Nothing`, `Null`,
     // an object, a singleton of a class type, an opaque type and `F[A]` included (fixtures) — so

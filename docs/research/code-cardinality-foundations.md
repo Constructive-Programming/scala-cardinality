@@ -1929,7 +1929,7 @@ values of an opaque type are identified, and an upper bound (`opaque type T[A] <
 declares or inherits, with no alias and no bounds that pin it, reads as (F) reads an opaque type
 outside its scope, on both sides and inside the object too (`PathTypes.undefined`): nothing extends
 an object, so no code can define the member, and a value comes from a cast alone. It is the older
-encoding of an opaque type (cats' `NonEmptyChainImpl.Type`), and rewriting it as `opaque type` moves
+encoding of an opaque type (cats' `Newtype.Type`; the collections cats builds with it are read by name, D59), and rewriting it as `opaque type` moves
 no count outside the object. The other reading, an unknown type as a type parameter is, would make
 every constructor of such a type 0. As a type argument it is its own type, named by the object. A
 member an instance chooses (`this.X`, `p.X`) keeps its reading (docs/research/type-members.md).
@@ -2849,7 +2849,7 @@ least count, 1, to an infinite one, and no count.
 ## D58. `cats.Eval[A]` is the value it computes
 
 **Decision** (both sides; owner ruling 2026-12-28; v1.md §2). `cats.Eval[A]` is read as `A`, an entry of the
-standard library's model though it is a class of cats: the only class of another library read by its name.
+standard library's model though it is a class of cats, read by its name.
 The name is matched where cats itself is measured too.
 
 **Derivation.** An `Eval[A]` gives one `A`, at `value`. `Now`, `Later` and `Always` differ in when and how
@@ -2858,9 +2858,37 @@ value, and `Eval.now(a).value` is `a`. So `Eval[A]` and `A` hold the same values
 
 **Boundary.** Which class holds the value is a runtime type test, outside the model. `Now[A]`, `Later[A]` and
 the other cases, used as types of their own, are read as their declarations say. An `Eval` that never ends is
-divergence. No other class of cats is read by its name.
+divergence.
 
 *Evidence.* `LawfulTraitsSpec` (`evaluated`, `sequenced`). Corpus: 464 estimates of cats become counts and
 394 change, 3 of eo become counts, and no count changes. A method over an `Apply` or a `FlatMap` is then mostly
 counted, `map2Eval` being read. `Eval.Many.<init>` becomes `?`: it takes a `<:<`, which the stored side does not
 model.
+
+## D59. A `NonEmpty*` collection of cats has an element
+
+**Decision** (both sides; owner ruling 2026-12-29; v1.md §2). By name (`StdlibModel.Foreign`):
+
+- `NonEmptySeq[A]`, `NonEmptyVector[A]`, `NonEmptyChain[A]`, `NonEmptyLazyList[A]`: `A × Σₙ Aⁿ`.
+- `NonEmptySet[A]`: `2^|A| - 1`. `NonEmptyMap[K, V]`: `(1 + |V|)^|K| - 1`.
+
+**Derivation.** cats builds each through a private constructor or a cast, behind a check or beside an element, so
+every value it hands out has one. A sequence with an element is its first and the others, one way. A set or a
+map is the finite subset or partial function it was (D36), less the empty one. Over an open key one that a body
+builds is `(1 + v)^k - 1`, over the `k` keys and `v` values its context builds: 0 without a key. One it is given lies
+between the one entry it holds and an entry beside a list of them (estimates.md). In its own class (`NonEmptySeq.head`)
+the instance is that value too, for the class is final.
+
+Before, the check was not read: a `NonEmptySeq` was a `Seq` that may be empty (Rule B), and the types cats casts to one
+value (Rule F). So `head`, `reduceLeft` and `nonEmptyTraverse` had no implementation, 0.
+
+**Boundary.** Six names, not a rule about checks: no other invariant a constructor checks is read. A
+builder that checks (`fromVectorUnsafe`) is 0, as a possibly empty collection gives no element and a throw is no value. The
+row of `NonEmptySeq` itself, and of its private constructor, is what its declaration says. `2^k - 1` for a
+`2^k` wider than a literal holds is refused.
+
+*Evidence.* `LawfulTraitsSpec` (`filled`, `elements`, `inside`), `EstimateRangeSpec`. Corpus: the 72 methods over these
+collections in cats that counted 0 count at least one, and nine that make one from a possibly empty collection
+(`create`, `fromVectorUnsafe`) count 0. 126 counts of cats become estimates, most of them over a `NonEmptySet` or
+`NonEmptyMap` (one value before), and 73 estimates become counts. `NonEmptyCollection.toNem` becomes `?`: its proof
+`A <:< (T, V)` is not read beside a goal that holds a `T`.

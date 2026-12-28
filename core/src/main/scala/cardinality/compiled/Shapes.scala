@@ -6,7 +6,7 @@ import scala.collection.mutable
 import cardinality.analysis.inhabitation.Inhabitation.{Head, Shape}
 import cardinality.analysis.inhabitation.PolymorphicMembers
 import cardinality.analysis.resolution.{LiteralTypes, StuckProjections}
-import cardinality.analysis.{BuiltinTypes, Estimates}
+import cardinality.analysis.{BuiltinTypes, Estimates, StdlibModel}
 import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Modifiers.{OpenLevel, Variance}
@@ -379,10 +379,17 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
       case alias: TypeMemberSymbol =>
         alias.typeDef match {
           case TypeMemberDefinition.OpaqueTypeAlias(_, body) => opaque(alias, body, arguments, env)
-          case _ if PathTypes.undefined(ref).nonEmpty        => Right(Shape.Product(Nil))
+          case _ if PathTypes.undefined(ref).nonEmpty        => unfixed(ref, arguments, env)
           case _ => paths.member(ref, env).flatMap(bound(ref, _, arguments, env, of))
         }
       case _ => uncovered(ref)
+    }
+
+  // A type of an object that no code defines is one value, but for the collections the model names.
+  private def unfixed(ref: TypeRef, arguments: List[Type], env: Env): Either[Unread, Shape] =
+    PathTypes.undefined(ref).filter(StdlibModel.Foreign) match {
+      case Some(name) => Traversals.each(arguments)(of(_, env)).flatMap(standard(name, _).get)
+      case None       => Right(Shape.Product(Nil))
     }
 
   private def patternBound(local: LocalTypeParamSymbol): Boolean =
@@ -639,7 +646,7 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
   }
 
   /** A class of the module as the receiver of a member written in it: its type parameters are the
-    * atoms `env` binds them to.
+    * atoms `env` binds them to. A final one the standard model reads is its value there too.
     */
   def receiver(c: ClassSymbol, env: Env): Either[Unread, Shape] =
     Traversals
@@ -647,7 +654,9 @@ final private[compiled] class Shapes(world: World, receivers: => Receivers)(usin
         if (env.binds(binder)) env.binding(binder)
         else Left(Uncovered(s"a type parameter not bound: ${binder.name}"))
       })
-      .flatMap(declared(c, _, env))
+      .flatMap(arguments =>
+        world.valued(c).flatMap(standard(_, arguments)).getOrElse(declared(c, arguments, env))
+      )
 
   /** What a member a subclass supplies gives a body that holds the instance (`where` names that
     * instance in a reason): a value of its type, or one function from all of a method's parameters

@@ -3,8 +3,8 @@ package cardinality.compiled
 import cardinality.Compiled
 import org.specs2.Specification
 
-/** The library traits read as their one abstract member (register D47), and cats' `Eval` as its
-  * value (D58).
+/** The library traits read as their one abstract member (register D47), and what the model reads of
+  * cats: `Eval` as its value (D58), and the collections that have an element (D59).
   */
 class LawfulTraitsSpec extends Specification {
 
@@ -16,6 +16,10 @@ class LawfulTraitsSpec extends Specification {
   `cats.Eval` is what it computes
     stored, taken and given                              $evaluated
     inside a member the applicative laws define          $sequenced
+  A collection cats keeps from being empty has an element
+    stored                                               $filled
+    taken and given                                      $elements
+    in its own class                                     $inside
   """
 
   private def rows(code: String, others: (String, String)*): Map[String, String] = {
@@ -119,6 +123,76 @@ class LawfulTraitsSpec extends Specification {
       eval
     )
     List("N.lift", "N.both").map(found) === List("1", "ω")
+  }
+
+  private val nonEmpty = "NonEmpty.scala" -> """package cats.data
+    |final class NonEmptySeq[+A] private (val toSeq: Seq[A]) extends AnyVal {
+    |  def head: A = toSeq.head
+    |  def append[B >: A](b: B): NonEmptySeq[B] = new NonEmptySeq(toSeq :+ b)
+    |}
+    |object NonEmptySeq {
+    |  def fromSeqUnsafe[A](xs: Seq[A]): NonEmptySeq[A] = new NonEmptySeq(xs)
+    |}
+    |object NonEmptyChainImpl { private[data] type Base; type Type[+A] <: Base }
+    |object NonEmptySetImpl { private[data] type Base; type Type[A] <: Base }
+    |object NonEmptyMapImpl { private[data] type Base; type Type[K, +A] <: Base }
+    |type NonEmptyChain[+A] = NonEmptyChainImpl.Type[A]
+    |type NonEmptySet[A] = NonEmptySetImpl.Type[A]
+    |type NonEmptyMap[K, +A] = NonEmptyMapImpl.Type[K, A]
+    |""".stripMargin
+
+  // A first element and a list of others: 2 of a Boolean, before ω lists. A set of Booleans that is not
+  // empty is one of 2^2 - 1, a map to Booleans one of 3^2 - 1. Over any `A` the set is one of 2^|A| - 1.
+  def filled = {
+    val found = rows(
+      """import cats.data.*
+      |final case class Seqs(x: NonEmptySeq[Boolean])
+      |final case class Chains(x: NonEmptyChain[Boolean])
+      |final case class Sets(x: NonEmptySet[Boolean])
+      |final case class Maps(x: NonEmptyMap[Boolean, Boolean])
+      |final case class Any[A](x: NonEmptySet[A])
+      |final case class Both[A](x: NonEmptySet[A], y: Boolean)
+      |""".stripMargin,
+      nonEmpty
+    )
+    List("Seqs", "Chains", "Sets", "Sets.<init>", "Maps", "Maps.<init>", "Any", "Both").map(
+      found
+    ) ===
+      List("2ω", "2ω", "3", "3", "8", "8", "2^|A| - 1", "2·(2^|A| - 1)")
+  }
+
+  // `first` and `chain` are `list`, an element and others. `ask` is called at one of the 3 sets of
+  // Booleans that are not empty; `tell` is 2 for each of them, 2^3.
+  def elements = {
+    val found = rows(
+      """import cats.data.*
+      |object M {
+      |  def list[A](x: A, xs: List[A]): A = ???
+      |  def first[A](xs: NonEmptySeq[A]): A = ???
+      |  def chain[A](xs: NonEmptyChain[A]): A = ???
+      |  def ask[A](f: NonEmptySet[Boolean] => A): A = ???
+      |  def tell(s: NonEmptySet[Boolean]): Boolean = ???
+      |}
+      |""".stripMargin,
+      nonEmpty
+    )
+    (List("M.first", "M.chain").map(found).distinct === List(found("M.list")))
+      .and(List("M.ask", "M.tell").map(found) === List("3", "8"))
+  }
+
+  // `head` is `list`, on the instance. `append` makes a sequence of more elements, and a sequence that
+  // may be empty makes none.
+  def inside = {
+    val found = rows(
+      """object M {
+      |  def list[A](x: A, xs: List[A]): A = ???
+      |  def more[A, B >: A](x: A, xs: List[A], b: B): (B, List[B]) = ???
+      |}
+      |""".stripMargin,
+      nonEmpty
+    )
+    List("head", "append", "fromSeqUnsafe").map(m => found(s"cats.data.NonEmptySeq.$m")) ===
+      List(found("M.list"), found("M.more"), "0")
   }
 
 }

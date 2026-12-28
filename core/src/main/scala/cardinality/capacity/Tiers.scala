@@ -34,6 +34,9 @@ private[cardinality] trait Coefficients[C] {
   def add(a: C, b: C): C
   def mul(a: C, b: C): C
 
+  /** One less than a coefficient of at least one; a bound stays one. */
+  def less(a: C): C
+
   /** `base ^ exponent`; none where it is too wide to raise, which a count reads as a tier above. */
   def pow(base: C, exponent: C): Option[C]
 
@@ -87,6 +90,10 @@ final case class Tiered[C](epsilon: C, power: C, omega: C, finite: C)(
 
   /** Exactly one value. */
   def isOne(using c: Coefficients[C]): Boolean = c.isOne(finite) && !hasInfinite
+
+  /** One less than a count of at least one: an infinite one with no finite part stays itself. */
+  def less(using c: Coefficients[C]): Tiered[C] =
+    if (c.isZero(finite)) this else copy(finite = c.less(finite))(powerDegree, bounds)
 
   /** The highest tier with a coefficient, if any infinite one has. */
   def top(using c: Coefficients[C]): Tier =

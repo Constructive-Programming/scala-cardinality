@@ -107,8 +107,10 @@ private[cardinality] object ClosedSpaces {
         case Sum(_)                                          => kids.foldLeft(Tiers.zero[C])(_ + _)
         case Function(_, _)                                  => kids.last.pow(product(kids.init))
         case Repeated(_, _)                                  => sequences(kids.head, kids.last)
-        case _: Entries                                      => (one + kids.last).pow(kids.head)
-        case open                                            => unclosed(open)
+        case map: Entries                                    =>
+          val all = (one + kids.last).pow(kids.head)
+          if (map.filled) all.less else all
+        case open => unclosed(open)
       }
     }
 

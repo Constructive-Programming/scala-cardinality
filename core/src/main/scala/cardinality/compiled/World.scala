@@ -40,13 +40,18 @@ final private[compiled] class World(
   val hidden = new HiddenMembers
 
   /** The fully qualified name of a top-level class of the standard library or the JDK
-    * (`World.standard`) that the module does not compile itself, or `cats.Eval`: the only names the
-    * standard model and the base types are asked.
+    * (`World.standard`) that the module does not compile itself, or a class of cats the model reads
+    * (`StdlibModel.Foreign`): the only names the standard model and the base types are asked.
     */
   def library(c: ClassSymbol): Option[String] =
     Option(c.displayFullName).filter(name =>
-      c.owner.isPackage && (name == analysis.StdlibModel.Eval || !module(c) && World.standard(c))
+      c.owner.isPackage && (analysis.StdlibModel.Foreign(name) || !module(c) && World.standard(c))
     )
+
+  /** The name of a final class of cats the model reads: its receiver is its value, with no member a
+    * subclass supplies.
+    */
+  def valued(c: ClassSymbol): Option[String] = library(c).filter(_ => Shapes.isFinal(c))
 
   /** A library trait that only has effects (`ExecutionContext`, `Runnable`, `AutoCloseable`): each
     * member gives `Unit`, or the trait again (`prepare`, `andThen`). Effects are outside the model,

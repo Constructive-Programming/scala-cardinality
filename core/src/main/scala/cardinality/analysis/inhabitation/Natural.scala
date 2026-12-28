@@ -80,6 +80,15 @@ object Natural {
     def one: Natural = One
     def add(a: Natural, b: Natural): Natural = a + b
     def mul(a: Natural, b: Natural): Natural = a * b
+
+    // One less than a symbolic number is a literal too wide to hold: rounded, the widest power of two
+    // that is one.
+    def less(a: Natural): Natural = a match {
+      case Lit(n)            => Lit(n - 1)
+      case _ if rounds.value => Lit(BigInt(1) << (MaxLiteralBits - 1))
+      case _                 => throw new Exceeded(Breach.Literal)
+    }
+
     def pow(base: Natural, exponent: Natural): Option[Natural] = Some(base ^ exponent)
     def literal(a: Natural): Option[BigInt] = condOpt(a) { case Lit(value) => value }
 

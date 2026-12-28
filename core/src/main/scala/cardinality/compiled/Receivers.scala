@@ -649,7 +649,8 @@ final private[compiled] class Receivers(
       val label = Receivers.whole(tree.symbol)
       shapes.receiver(tree.symbol, env).map(shape => List(Binding(label, shape, Some(label))))
     }
-    if (!Receivers.split(tree.symbol)) members
+    if (world.valued(tree.symbol).nonEmpty) sum
+    else if (!Receivers.split(tree.symbol)) members
     // Instances that are all anonymous are no case to tell apart.
     else if (Sums.unnamed(world, tree.symbol)) whole.getOrElse(unsplit(sum, None))
     else unsplit(sum, whole)
