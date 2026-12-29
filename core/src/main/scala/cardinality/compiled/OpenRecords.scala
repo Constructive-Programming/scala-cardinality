@@ -225,7 +225,7 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
   final private case class View(part: Part, seen: List[TermSymbol], varying: List[Member])
 
   // The members of a class that observe a value, and those of them that vary, read. The laws of a
-  // traversal any of the `parts` has are laws of a value of all.
+  // traversal or fold any of the `parts` has are laws of a value of all.
   private def members(
       part: Part,
       fixed: Set[String],

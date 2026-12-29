@@ -197,8 +197,16 @@ final private[inhabitation] class GoalSolver(
     val impossible =
       Option.when(evidence.fixed.contradictory)(Value(List("contradiction"), Sum(Nil)))
     val read = uncounted(flat, evidence).flatMap(viewed) ++ impossible
-    new Reads(instantiated(MappingMembers.read(read.distinct, valued), viewed), evidence)
+    new Reads(instantiated(lawful(read, viewed), viewed), evidence)
   }
+
+  // The context as the laws of its members read it: a source they read as its fields is those.
+  private def lawful(env: List[Value], viewed: Value => List[Value]): List[Value] =
+    MappingMembers.read(env.distinct, valued).flatMap {
+      case value @ Value(_, _: Product, Reading.Unread | Reading.Read) =>
+        flatten(List(value)).flatMap(viewed)
+      case value => List(value)
+    }
 
   // An environment without the callables whose calls say all of them. A proof met after a callable
   // was called may fix what it takes or gives, or leave it closed: read again, by its values or at
@@ -248,7 +256,7 @@ final private[inhabitation] class GoalSolver(
         val (upcasts, bounds) =
           evidence.views(own).filterNot(_ == own).partition(EvidenceAnalysis.endpoint)
         val supertypes = bounds.map(_ -> Reading.View) ++
-          (upcasts ++ raised(own, evidence)).map(_ -> Reading.Raised)
+          (upcasts ++ evidence.raised(own)).map(_ -> Reading.Raised)
         Value(path, own, Reading.Read) :: supertypes.zipWithIndex.flatMap {
           case ((above, reading), i) =>
             flatten(List(Value(path :+ s"view:$i", rewrite(above), reading)))
@@ -256,23 +264,6 @@ final private[inhabitation] class GoalSolver(
         }
       case read => List(read.copy(shape = rewrite(read.shape)))
     }
-
-  // A callable's views: each path whose result the proofs put below another type, giving that
-  // type. A function the program builds is taken apart to its parameters and result, so an upcast
-  // is needed nowhere but at an atomic type.
-  private def raised(shape: Shape, evidence: EvidenceAnalysis.Context): List[Shape] = {
-    def paths(callable: Shape): List[Shape] = producerPaths(callable).flatMap { producer =>
-      evidence
-        .views(producer.output)
-        .filter(above => above != producer.output && EvidenceAnalysis.endpoint(above))
-        .map(Function(producer.parameters, _))
-    }
-    shape match {
-      case callable: Function  => paths(callable)
-      case Poly(binders, body) => paths(body).map(Poly(binders, _))
-      case _                   => Nil
-    }
-  }
 
   // PB5: each polymorphic path the context's applied values fix joins it as one monomorphic
   // callable per instantiation, named by its member, path and instance. An instance's result may be
@@ -292,7 +283,7 @@ final private[inhabitation] class GoalSolver(
         flatten(List(Value(path :+ s"instance:$index:$number", shape))).flatMap(viewed)
       }
     }
-    val grown = MappingMembers.read((env ++ instances).distinct, valued).distinct
+    val grown = lawful(env ++ instances, viewed).distinct
     if (grown.size > env.size) instantiated(grown, viewed)
     else {
       refuseReopened(env, context)

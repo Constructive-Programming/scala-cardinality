@@ -100,10 +100,14 @@ private[cardinality] object Traversing {
 
   /** A shape with each value of a constructor it traverses as what it holds, where there is one. */
   def opened(shape: Shape, values: Shape => Option[Shape]): Option[Shape] = {
-    val least = Plated.universe(shape).flatMap(traversal).map((_, f, least) => f -> least).toMap
-    Option.when(least.nonEmpty)(Plated.transform[Shape] {
+    val parts = Plated.universe(shape)
+    val least = parts.flatMap(traversal).map((_, f, least) => f -> least).toMap
+    val folds = parts.map(part => Value(Nil, part)).flatMap(Folding.of).toMap
+    Option.when(least.nonEmpty || folds.nonEmpty)(Plated.transform[Shape] {
       case source @ Applied(Head.Rigid(f), List(key)) if least.contains(f) =>
         held(key, values).fold(source)(contents(f, least(f)))
+      case source @ Applied(Head.Rigid(f), keys) if folds.contains(f) =>
+        Folding.contents(f, folds(f), values)(keys).getOrElse(source)
       case other => other
     }(shape))
   }
@@ -132,7 +136,7 @@ private[cardinality] object Traversing {
       sides: MappingMembers.Sides
   ): List[Value] = {
     val (unread, read) = others
-      .filterNot(value => MappingMembers.maps(f, value) || folds(f, value))
+      .filterNot(says(f, own.head))
       .partitionMap(value =>
         contained(value, sides).map(shape => value.copy(shape = shape)).toRight(value)
       )
@@ -143,6 +147,12 @@ private[cardinality] object Traversing {
     if (!fits) leave(if (before) List(s"a guess, $Met") else own.flatMap(v => absent(v.shape)), Met)
     if (fits || before) own.head.copy(reading = Reading.Spent) :: read else others
   }
+
+  // Whether a traversal of `f` says all a member does: it maps, or it folds no fewer elements.
+  private def says(f: String, own: Value)(value: Value): Boolean =
+    MappingMembers.maps(f, value) || Folding
+      .of(value)
+      .exists((of, no) => traversal(own.shape).exists((_, _, least) => of == f && no <= least))
 
   private def contained(value: Value, sides: MappingMembers.Sides): Option[Shape] =
     value.shape match {
@@ -166,15 +176,7 @@ private[cardinality] object Traversing {
     sequence.end :: refill(sequence.end).filter(_._1 > 0).map(_ => sequence.element).toList
 
   // The values of the type a key names.
-  private def held(key: Shape, values: Shape => Option[Shape]): Option[Shape] =
+  private[inhabitation] def held(key: Shape, values: Shape => Option[Shape]): Option[Shape] =
     if (Shape.declared(key)) values(key) else Some(key)
-
-  // Whether a member is `foldLeft` or `foldRight`: of the elements in order.
-  private def folds(f: String, value: Value): Boolean = cond(value.typed) {
-    case Function(List(source, z, Function(step, out)), end) =>
-      val (a, b) = (Atom("0"), Atom("1"))
-      source == rigid(f, List(a)) && List(z, out, end).forall(_ == b) &&
-      (step == List(a, b) || step == List(b, a))
-  }
 
 }

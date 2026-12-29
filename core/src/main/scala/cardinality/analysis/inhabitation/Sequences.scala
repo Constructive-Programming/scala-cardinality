@@ -1,6 +1,7 @@
 package cardinality.analysis.inhabitation
 
 import cats.syntax.all.*
+import dev.constructive.eo.optics.Plated
 
 import Inhabitation.{Binding, Shape}
 import Shape.*
@@ -36,9 +37,8 @@ private[inhabitation] object Sequences {
   /** The length that settles every longer one. */
   def reach(bindings: List[Binding], result: Shape, values: Shape => Option[Shape]): Option[Int] = {
     val whole = Function(bindings.map(_.shape), result)
-    val traversed = Traversing.opened(whole, values)
-    chosen(traversed.getOrElse(whole), read = false, again = false)
-      .map(_.size.max(traversed.fold(1)(_ => 2)))
+    chosen(Traversing.opened(whole, values).getOrElse(whole), read = false, again = false)
+      .map(_.size.max(if (Plated.universe(whole).exists(Traversing.is)) 2 else 1))
       .filter(_ <= MaxReach)
   }
 

@@ -131,10 +131,10 @@ class TraversingSpec extends Specification {
   // `unit` in the evidence, add nothing.
   def told = found.collect {
     case (name, Count.Unresolved(_)) if name.startsWith("walks.T.") => name.drop(8)
-  }.toSet === Set("comm", "bind", "fail", "monad", "give", "both")
+  }.toSet === Set("comm", "bind", "fail", "monad", "give")
 
-  // `size` is overridden (`Loud`), and beside `foldLeft` alone it reads an `F[A]` in a way of its own.
-  // Beside `traverse` it is what its body says.
+  // `size` is overridden (`Loud`). Beside `traverse`, or `foldLeft` alone (PB9), it is what its body
+  // says: 2^32 for each length.
   def agreed = {
     val alone = Compiled.counts(
       List(
@@ -148,11 +148,11 @@ class TraversingSpec extends Specification {
         )
       )
     )
-    (alone("walks.U.fold").render === "?").and(alone("walks.U.trav").render === "ω")
+    (alone("walks.U.fold").render === "ω").and(alone("walks.U.trav").render === "ω")
   }
 
-  // The parts no longer declare `size` apart: a value of both has the traversal.
-  def met = reasons("both").exists(_.contains("apart")) must beFalse
+  // The parts do not declare `size` apart: a value of both has the traversal. `both` is `head`.
+  def met = all("both" -> "ω")
 
   // A `Comm` declares nothing of its own: its law says that no order is observed. A monad's evidence
   // or a failure gives a traversal more than an applicative's laws say.

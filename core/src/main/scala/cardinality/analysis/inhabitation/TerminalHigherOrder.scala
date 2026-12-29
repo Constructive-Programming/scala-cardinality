@@ -11,8 +11,9 @@ import Inhabitation.Shape.*
   * callable inputs (including functional argument codomains).
   *
   * An application of a rigid constructor is atomic too, terminal where no input mentions the
-  * constructor; a closed type is data, built from its literals and split. A polymorphic member is
-  * its type: a goal fixes its binders, so its result may not be one of them.
+  * constructor, but in the key of a source (`MappingMembers`), which no such application builds
+  * where no input is any type; a closed type is data, built from its literals and split. A
+  * polymorphic member is its type: a goal fixes its binders, so its result may not be one of them.
   */
 private[cardinality] object TerminalHigherOrder {
 
@@ -24,10 +25,16 @@ private[cardinality] object TerminalHigherOrder {
     val higher = calls.filter(_._2._1.exists(Shape.functionPrism.getOption(_).nonEmpty))
     lazy val inputs = calls.flatMap(_._2._1)
     lazy val inputAtoms = inputs.flatMap(_.atoms).toSet
+    lazy val any = calls.exists {
+      case (own, (parameters, _)) =>
+        parameters.exists(cond(_) { case Atom(id) => own(id) })
+    }
+    def feeds(head: String)(input: Shape) =
+      mentions(input, Set(head)) && (any || !MappingMembers.isSource(input))
     environment.forall(shape => readable(opened(shape)._2, allowFunctionalInput = true)) &&
     higher.nonEmpty && higher.forall {
       case (own, (_, Atom(id)))                   => !own(id) && !inputAtoms(id)
-      case (_, (_, Applied(Head.Rigid(head), _))) => !inputs.exists(mentions(_, Set(head)))
+      case (_, (_, Applied(Head.Rigid(head), _))) => !inputs.exists(feeds(head))
       case _                                      => false
     }
   }

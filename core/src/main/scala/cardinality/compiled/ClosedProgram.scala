@@ -198,7 +198,7 @@ final private[compiled] class ClosedProgram(
     )
 
   // A member nothing overrides, or whose every override agrees with it (`Capabilities.derived`, or
-  // the laws of the traversal beside it).
+  // the laws of the traversal or fold beside it).
   private def closedMember(owner: ClassSymbol, member: TermOrTypeSymbol): Boolean =
     member.isPrivate || member.isFinalMember || World.isConstructor(member) ||
       (member match {
@@ -206,9 +206,10 @@ final private[compiled] class ClosedProgram(
         case _                => false
       })
 
-  /** Whether `owner` has a traversal whose laws decide the member: it reads what the class
-    * traverses, and it or one it overrides is declared in the traversal's class, one of its parents
-    * or one that extends it. Where a type of either is not on the classpath, that is not known.
+  /** Whether `owner` has a traversal or a fold whose laws decide the member: it reads what the
+    * class traverses, and it or one it overrides is declared in the traversal's class, one of its
+    * parents or one that extends it. Where a type of either is not on the classpath, that is not
+    * known.
     */
   def traversed(owner: ClassSymbol, member: TermSymbol): Boolean =
     util

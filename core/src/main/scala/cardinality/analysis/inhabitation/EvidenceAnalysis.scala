@@ -8,6 +8,7 @@ import cardinality.analysis.resolution.TopTypes
 import cardinality.types.{Graphs, Traversals}
 import dev.constructive.eo.optics.Plated
 
+import GoalSolver.producerPaths
 import Inhabitation.Shape
 import Inhabitation.Shape.*
 
@@ -75,7 +76,26 @@ private[cardinality] object EvidenceAnalysis {
       lowers: Shape => List[Shape],
       validate: (List[Shape], List[Shape], Shape) => Either[String, Unit],
       fixed: FixedTypes
-  )
+  ) {
+
+    /** A callable's views: each path whose result the proofs put below another type, giving that
+      * type. A function the program builds is taken apart to its parameters and result, so an
+      * upcast is needed nowhere but at an atomic type.
+      */
+    def raised(shape: Shape): List[Shape] = {
+      def paths(callable: Shape): List[Shape] = producerPaths(callable).flatMap { producer =>
+        views(producer.output)
+          .filter(above => above != producer.output && endpoint(above))
+          .map(Function(producer.parameters, _))
+      }
+      shape match {
+        case callable: Function  => paths(callable)
+        case Poly(binders, body) => paths(body).map(Poly(binders, _))
+        case _                   => Nil
+      }
+    }
+
+  }
 
   private def named(proof: Evidence): Boolean =
     Shape.declared(proof.left) || Shape.declared(proof.right)

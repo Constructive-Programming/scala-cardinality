@@ -8,7 +8,7 @@ and
 [D25](code-cardinality-foundations.md#d25-a-supplied-sum-is-eliminated-once-per-argument-and-path).
 Design memo: capabilities.md C8, C10 and C11 (restricted as SYNTHESIS D-capabilities and crosscheck
 X3 require; X7 and X8 are answered below). Regressions: `PolymorphicMemberSpec`,
-`MappingMembersSpec` (PB6), `SequencingSpec` (PB7), `TraversingSpec` (PB8), `NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
+`MappingMembersSpec` (PB6), `SequencingSpec` (PB7), `TraversingSpec` (PB8), `FoldingSpec` (PB9), `NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
 `c11`), `EnvironmentBinderSpec` (PB5; compiled with scalac 3.9.0), and the updated `OpaqueSumForwardingSpec`, `InhabitationSpec`, `GroundTypesSpec`.
 
 ## Rules
@@ -173,6 +173,22 @@ left out of its record, as a member whose result instantiates its binder is, and
 joins a context after it was read, and does not read so, is left out in its turn (`a guess, a value or a law
 beside a traversal of its constructor, not read with it`).
 
+**PB9 — folds** (register D62; `Folding`). `F` rigid of one argument, with no traversal and no monad's or
+applicative's laws. A member `∀A B. F[A] → B → ((B, A) → B) → B`, its step in either order, is a natural
+`F[A] → List[A]`, and one with `A → B` in place of the first `B` a natural `F[A] → A × List[A]`. All of one `F` are
+the same. In a context:
+
+- each value and producer of `F` gives the elements and then a source, `μX. F°[A] + A·X`, one element first
+  where a member says there is one;
+- the folds are dropped, and sources are mapped as in PB6: by the `map` of `F` where there is one, by
+  `∀A. F°[A] → F[A]` where there is none;
+- a source in the key of another (`F°[G[A]]`) names a type and holds nothing.
+
+So with `fa: F[A]`, `Option[A]` is `Π (n + 1)`, ω, `F[A]` is 1, and with a `map` too `Π (n + 1)`, the element itself
+or one of the n. A context is left as it was where a member gives an `F` at a type no source is taken at
+(`one[A](a: A): F[A]`, `mapFilter`), since what such a value holds is not known, where a value's type is not read,
+and beside another mapping (`imap` alone).
+
 A bounded binder that occurs, any view-bounded one and any with two bounds is
 `polymorphic capability binder: M (bounded)`; a higher-kinded one `polymorphic capability binder:
 G[_] (higher-kinded)`. A context bound bounds nothing: `[M: C]` is the `using C[M]` clause it stands
@@ -190,7 +206,7 @@ reported; any other count is `polymorphic capability binder: M (instantiations a
 not searched for C.m)`. PB5 lifts the boundary for a path whose binders it fixes: the result's
 instantiation is then a part of a supplied value's type, never a free choice.
 
-Cats evidence (`Monoid`, `Applicative`) is never reduced by laws, but for the members of PB6, PB7 and PB8: it
+Cats evidence (`Monoid`, `Applicative`) is never reduced by laws, but for the members of PB6 to PB9: it
 is a foreign declaration, and a source algebra (`combine: (M, M) → M`) fails PB1's polarity test.
 
 **Deferred inline members.** An abstract `inline` (or `transparent inline`) member — a method or a
@@ -363,9 +379,10 @@ finite (register D2).
   member its laws do not define (`attempt`, `combineK`). A cats `Apply` or `FlatMap` is read, its
   `map2Eval` over an `Eval` read as its value (D58). A member that has a body
   and restates the others for the caller's `G` (`compose`, `foldM`, `foldMapK`, `traverseVoid`) adds nothing (D60). A
-  bounded one (`updated_[A, B >: A]`) keeps its record an estimate, but beside a traversal (D61).
+  bounded one (`updated_[A, B >: A]`) keeps its record an estimate, but beside a traversal (D61) or a fold (D62).
 - PB8 reads a traversal of a rigid `F` alone: `Traverse[List]`, `bitraverse`, `traverseFilter`, and one of an
-  `F` that is a monad too, are left out of their records.
+  `F` that is a monad too, are left out of their records. PB9 reads a fold of a rigid `F` alone: one of an `F` that is a monad, an
+  applicative or an `Alternative` too, `Foldable[List]`, `bifoldLeft` and an `UnorderedFoldable` are not read.
 - PB1 does not see through rigid constructors (no functorial action), sequences, proofs or other
   members' binders, and does not uncurry a curried generator (`A => B => M`): those stay PB2–PB4.
 - Callable sums over lower-bounded arguments, over arguments a polymorphic input may build, and of a

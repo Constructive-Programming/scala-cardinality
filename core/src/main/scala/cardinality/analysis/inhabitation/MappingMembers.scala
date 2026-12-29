@@ -35,15 +35,27 @@ private[inhabitation] object MappingMembers {
 
   val Mapped = "mapped"
 
-  def marked(head: String): String = s"$head°"
+  def marked(head: String): String = s"$head$Mark"
+
+  /** Whether a type is that of a source: only the context gives a value of it. */
+  def isSource(shape: Shape): Boolean = cond(shape) {
+    case Applied(Head.Rigid(head), _) =>
+      head.endsWith(Mark)
+  }
+
+  private val Mark = "°"
 
   /** The context with the sources of each constructor it maps marked, one it traverses read first
     * (`Traversing`). A context marked before that a later value fits no longer is refused.
     */
   def read(all: List[Value], values: Shape => Option[Shape]): List[Value] = {
     val env = Traversing.read(all, values)
-    (env.flatMap(actionOf).map(_._1) ++ env.flatMap(_.lawful)).distinct
-      .foldLeft(env)(acting)
+    val folds = env.flatMap(Folding.of)
+    (env.flatMap(actionOf) ++ folds)
+      .map(_._1)
+      .appendedAll(env.flatMap(_.lawful))
+      .distinct
+      .foldLeft(env)(acting(_, _, values))
   }
 
   /** Whether a member maps `head` forwards, or gives the units in place of what it holds. */
@@ -100,7 +112,11 @@ private[inhabitation] object MappingMembers {
       .map(_.toMap)
   }
 
-  private def acting(env: List[Value], head: String): List[Value] = {
+  private def acting(
+      env: List[Value],
+      head: String,
+      values: Shape => Option[Shape]
+  ): List[Value] = {
     val (maps, ways) = env.flatMap(v => actionOf(v).filter(_._1 == head).map(v -> _._2)).unzip
     val single = ways.flatten.collect { case (at, way) if way.sizeIs == 1 => at -> way.head }
     val action = single.toMap
@@ -114,12 +130,44 @@ private[inhabitation] object MappingMembers {
     Sequencing
       .of(own, head, maps = forwards)
       .flatMap(sequenced(own, _, acts))
-      .orElse(Option.when(acts.nonEmpty && agree)(mapped(own, new Reading(head, action), acts)))
+      .orElse(if (forwards || maps.isEmpty) folded(own, head, acts, values) else None)
+      .orElse(
+        Option
+          .when(acts.nonEmpty && agree)(canonical(head, action, acts))
+          .flatMap(mapped(own, new Members(head, action), acts, _))
+      )
       .getOrElse(own)
   }
 
-  // The context of a mapping alone.
-  private def mapped(env: List[Value], reading: Reading, acts: List[Value]): List[Value] = {
+  // The context of a constructor it folds (PB9), and maps where `acts` do: each source is what it
+  // holds, then itself.
+  private def folded(
+      env: List[Value],
+      head: String,
+      acts: List[Value],
+      values: Shape => Option[Shape]
+  ): Option[List[Value]] = {
+    val folds = env.filter(Folding.of(_).exists(_._1 == head))
+    // Sources marked before a fold joined them are not opened.
+    val before = folds.exists(isMapped)
+    Option
+      .when(folds.nonEmpty && (before || !env.exists(v => holds(v.shape, marked(head)))))(
+        folds.flatMap(Folding.of).map(_._2).max
+      )
+      .flatMap { least =>
+        val action = if (acts.isEmpty) Map.empty[Int, Boolean] else Map(0 -> true)
+        val reading = new Members(head, action, Some(Folding.contents(head, least, values)))
+        mapped(env, reading, (folds ++ acts).distinct, Folding.action(head, least, acts.nonEmpty))
+      }
+  }
+
+  // The context of a mapping alone, `act` in place of its members, where every other member fits.
+  private def mapped(
+      env: List[Value],
+      reading: Members,
+      acts: List[Value],
+      act: Value
+  ): Option[List[Value]] = {
     import reading.head
     val members = env.map(value =>
       if (settled(value) || acts.contains(value))
@@ -133,13 +181,10 @@ private[inhabitation] object MappingMembers {
     val left = members.flatten.filterNot(_._2.gives)
     natural
       .orElse(Option.when(env.exists(v => holds(v.shape, marked(head))))(refused(left)))
-      .fold(env) {
-        _.flatMap {
-          case (value, _) if acts.contains(value) =>
-            Option.when(value == acts.head)(canonical(head, reading.action, acts))
-          case (value, member) => Some(value.copy(shape = member.shape))
-        }
-      }
+      .map(_.flatMap {
+        case (value, _) if acts.contains(value) => Option.when(value == acts.head)(act)
+        case (value, member)                    => Some(value.copy(shape = member.shape))
+      })
   }
 
   // The context of a monad or an applicative (PB7): one action, and `pure` apart. The members their
@@ -150,7 +195,7 @@ private[inhabitation] object MappingMembers {
       laws: Sequencing,
       acts: List[Value]
   ): Option[List[Value]] = {
-    val reading = new Reading(laws.head, Map(0 -> true))
+    val reading = new Members(laws.head, Map(0 -> true))
     val (read, others) = env
       .filterNot(value => acts.contains(value) || laws.defines(value) || laws.runs(value))
       .partition(settled)
@@ -163,7 +208,7 @@ private[inhabitation] object MappingMembers {
     Option.when(left)(laws.run :: read ++ rest.flatMap(_._2))
   }
 
-  private def placed(laws: Sequencing, reading: Reading)(value: Value): Option[Value] =
+  private def placed(laws: Sequencing, reading: Members)(value: Value): Option[Value] =
     if (laws.isPure(value)) Some(Sequencing.lifted(value))
     else reading.whole(laws.ended(value.shape)).map(shape => value.copy(shape = shape))
 
@@ -230,11 +275,13 @@ private[inhabitation] object MappingMembers {
     def side(fromContext: Boolean)(shape: Shape): Option[Shape] = {
       def all(kids: List[Shape])(way: Shape => Option[Shape]) = Traversals.defined(kids.map(way))
       shape match {
-        case _ if !held(shape) || Traversing.refills(shape)   => Some(shape)
-        case Applied(Head.Rigid(`head`), keys) if fromContext => source(keys)
-        case Applied(Shape.Meet, _)                           => None
-        case _: Applied                                       => Some(shape)
-        case Function(parameters, result)                     =>
+        case _ if !held(shape) || Traversing.refills(shape) => Some(shape)
+        // A value it bounds has been read as the bound, whose members are in the context.
+        case Evidence(_: Atom, _: Product | _: Poly, false) if fromContext => Some(shape)
+        case Applied(Head.Rigid(`head`), keys) if fromContext              => source(keys)
+        case Applied(Shape.Meet, _)                                        => None
+        case _: Applied                                                    => Some(shape)
+        case Function(parameters, result)                                  =>
           all(parameters)(side(!fromContext)).flatMap(in =>
             side(fromContext)(result).map(out => Function(in, out))
           )
@@ -248,9 +295,12 @@ private[inhabitation] object MappingMembers {
 
   }
 
-  // The members of a context beside an action of `head`.
-  final private class Reading(of: String, val action: Action)
-      extends Sides(of, keys => Some(rigid(marked(of), keys))) {
+  // The members of a context beside an action of `head`, its sources read as `opened` says.
+  final private class Members(
+      of: String,
+      action: Action,
+      opened: Option[List[Shape] => Option[Shape]] = None
+  ) extends Sides(of, opened.getOrElse(keys => Some(rigid(marked(of), keys)))) {
 
     def member(shape: Shape): Option[Member] = shape match {
       case Poly(binders, body) if held(shape) =>
@@ -276,19 +326,27 @@ private[inhabitation] object MappingMembers {
       )
       def read(parameter: Shape) =
         if (sources.contains(parameter)) Some(rigid(marked(head), children(parameter)))
-        else if (own(parameter) && held(parameter)) None
-        else side(false)(parameter)
+        // Where nothing maps them, a source in another's key is a type's name.
+        else
+          Option
+            .when(action.isEmpty || !own(parameter) || !held(parameter))(parameter)
+            .flatMap(side(false))
       for {
         taken <- takes(ids, sources)
         _ <- Option.when(taken.forall((id, way) => others.forall(moves(_, id, !way))))(())
         parameters <- Traversals.defined(producer.parameters.map(read))
         (out, gives) <- output(ids, taken, others, producer.output)
+        if known(ids -- sources.flatMap(_.atoms), producer.output)
       } yield Member(
         Poly(binders, if (parameters.isEmpty) out else Function(parameters, out)),
         takes = parameters.exists(holds(_, marked(head))),
         gives = gives
       )
     }
+
+    // What a value holds of a type no source is taken at, one of `fresh`, is not known.
+    private def known(fresh: Set[String], out: Shape): Boolean =
+      opened.isEmpty || !held(out) || !out.atoms.exists(fresh)
 
     // The binders the sources are taken at where the action moves them, each bare in one place.
     private def takes(ids: Set[String], sources: List[Shape]): Option[Map[String, Boolean]] = {
@@ -329,7 +387,7 @@ private[inhabitation] object MappingMembers {
     ): Option[(Shape, Boolean)] = {
       val (moved, still) = keys.zipWithIndex.partition((_, at) => action.contains(at))
       val free = moved.flatMap(_._1.atoms).filter(ids)
-      def source(key: Shape, at: Int) = key match {
+      def sourced(key: Shape, at: Int) = key match {
         case Atom(id) if ids(id) => taken.get(id).contains(action(at))
         case _                   => !key.atoms.exists(ids)
       }
@@ -337,7 +395,7 @@ private[inhabitation] object MappingMembers {
         case Atom(id) if ids(id) && !taken.contains(id) => others.forall(moves(_, id, action(at)))
       }
       if (still.exists((key, _) => free.exists(key.atoms))) None
-      else if (moved.forall(source)) Some(rigid(marked(head), keys) -> false)
+      else if (moved.forall(sourced)) side(true)(rigid(head, keys)).map(_ -> false)
       else
         Option.when(moved.forall(chosen) && free.distinct.sizeCompare(free) == 0)(
           rigid(head, keys) -> true

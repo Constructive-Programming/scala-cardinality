@@ -484,7 +484,9 @@ private[cardinality] object PolymorphicMembers {
 
   private def consumes(shape: Shape, id: String): Boolean = shape match {
     case Function(parameters, result) =>
-      parameters.exists(constructs(_, id)) || consumes(result, id)
+      // The key of a source is a type's name.
+      parameters.filterNot(MappingMembers.isSource).exists(constructs(_, id)) ||
+      consumes(result, id)
     case Evidence(lower, upper, false) => constructs(lower, id) || consumes(upper, id)
     case _: Evidence | _: Constructor  => constructs(shape, id)
     case _: Applied                    => false

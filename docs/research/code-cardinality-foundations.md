@@ -519,7 +519,7 @@ a closed structural type an elimination-only view (upper) or a construction (low
   `KindedIdentitySpec` (positive and adversarial: nominal keys separate `Option[A]` from
   `Either[Unit, A]`, hygiene, closure scope, views of views, bounds, refusals).
 
-**Boundary.** Nothing structural is assumed of a rigid `F` — no law but those of a supplied mapping (D56), monad or applicative (D57), or traversal (D61), no variance (a variant hole is
+**Boundary.** Nothing structural is assumed of a rigid `F` — no law but those of a supplied mapping (D56), monad or applicative (D57), traversal (D61) or fold (D62), no variance (a variant hole is
 refused), no bound (a bounded higher-kinded binder is refused). A key never identifies two types
 by their shapes: a structurally substituted argument, a union of distinct keys, a path, an
 abstract member or an unsupplied name has no key and stays `?`. A subtype proof below
@@ -1132,7 +1132,7 @@ of its receiver's static type (`deferred inline member resolved at each expansio
 **Boundary.** PB1 does not read through rigid constructors, sequences, proofs, packages or another
 member's binders; a reduction for higher-kinded binders needs type-lambda shapes; algebra premises
 (`Monoid`, `Applicative` evidence, foreign or source) are never reduced by laws, but for those of
-a mapping (D56), a monad and an applicative (D57), and a traversal (D61). PB2
+a mapping (D56), a monad and an applicative (D57), a traversal (D61) and a fold (D62). PB2
 reports no count above 1 beside a consumer of the result's constructor, and never instantiates at a type a goal does not fix; beside a
 member with a bare-binder result it reports no finite count at all (`zero[A](c: Church): A`, true
 0). A member whose result is a bare binder matches every goal, so beside a constructor it can grow
@@ -2926,7 +2926,7 @@ body makes one, and agrees with that.
 abstract member has no body to agree with: `traverse` is one in `Traverse`, so D60 reaches it only where a class gives
 it a body (`NonEmptyTraverse`), and D61 where it has none. One that gives an instance of another class
 (`composeFunctor`) or an `F[G[B]]` (`Distributive.cosequence`) stays a capability, and so does every other member
-something overrides (`updated_`, `size`), but beside a traversal (D61). Reading those with a `G` as derived too moves no count of cats or eo.
+something overrides (`updated_`, `size`), but beside a traversal (D61) or a fold (D62). Reading those with a `G` as derived too moves no count of cats or eo.
 
 *Evidence.* `LawfulTraitsSpec` (`composed`, `ran`, `owned`, `remade`, `held`, `chosen`). Corpus, for a `G`: 333
 estimates of cats become counts and two constructors that were `?` become estimates; four estimates of eo and three of
@@ -2979,17 +2979,70 @@ Counts, each derived by length and pinned in `TraversingSpec`:
 
 **What goes beyond the law.** The laws of `traverse` alone do not say that `foldLeft` visits the same elements in the
 same order, nor that an overriding `size` counts them. cats states both as laws of `Traverse` and `Foldable`
-(`foldMap` derived from `traverse`, `size` consistent with `foldMap`), and the ruling is read as including them. It
+(`foldMap` derived from `traverse`, `size` consistent with `foldMap`), and the owner confirmed both on 2026-12-29. It
 is an assumption about what the code is given; the bodies counted for a goal `Traverse[F]` include unlawful ones.
 
 **Boundary.** Not read, and left out of the record as before (an estimate): the traversal of a named constructor
 (`Traverse[List]`), `bitraverse`, `traverseFilter`, one beside the laws of a monad or an applicative of the same `F`,
 one beside a value of `F` at a type whose values are not known, and one a goal builds. Evidence of a class that
 declares no member of its own (`CommutativeApplicative`) is refused: `unorderedTraverse` promises no order, and its
-type does not say so. A `Foldable` alone is unchanged: its concrete members still vary.
+type does not say so. A `Foldable` alone is D62's.
 
 *Evidence.* `TraversingSpec`. Corpus: 37 estimates of cats and two of eo-generics become counts, no exact count
 changes and no row becomes `?`. `Traverse.zipWithIndex` and `mapWithIndex` are ω (`~1` before), `traverseTap` ε₀,
 `Traverse.updated_` ωⁿ, the 21 `TupleNSemigroupalOps.traverse` ε₀, `PlateMacro.mapTraverse` ωⁿ. Another 103
 estimates change value and stay estimates, most from `~1` to `~ε₀`. Rows whose reasons leave out a member like
 `traverse` go from 503 to 379.
+
+## D62. Supplied folds satisfy their laws
+
+**Decision** (owner ruling 2026-12-29; v1.md §2). Members the code is given with the type of `foldLeft` or
+`foldRight`, or of `reduceLeftTo` or `reduceRightTo`,
+
+`∀A B. F[A] → B → ((B, A) → B) → B`, `∀A B. F[A] → (A → B) → ((B, A) → B) → B`
+
+the step in either order, `F` a type parameter, are lawful folds: all of one `F` give the same elements in the same
+order. So where nothing traverses `F`,
+
+`F[A] ≅ List[A] × F°[A]`,
+
+its elements and itself, of which nothing more is known; the list is not empty where the second type is met (rule
+PB9). By type, never by name. As beside a traversal (D61), a member with a body, in the fold's class, one it extends
+or one that extends it, that takes an `F[A]` for an `A` of its own (`size`, `exists`, `toList`, `get`) agrees with its
+body, overridden or not, on both sides.
+
+**Derivation.** `∀B. B → ((B, A) → B) → B` is the Church encoding of `List[A]`, and `∀B. (A → B) → ((B, A) → B) → B`
+that of `A × List[A]`, so by parametricity one such member is exactly a natural map from `F[A]` to a list. That is
+no assumption. What the ruling adds is that several agree. Nothing is said of what else an `F[A]` holds, so the value
+itself stays, mapped as D56 maps it. Naturality of the list in `A` makes the elements of a mapped value the mapped
+elements.
+
+Counts, each derived by length and pinned in `FoldingSpec`:
+
+- `F[A] => Option[A]` is `Π (n + 1)`, ω, `F[A] => Boolean` `Π 2`, ω, `F[A] => List[A]` ε₀, and `F[A] => A` 0 for the
+  length 0; with a `reduceLeftTo` it is `Π n` over n ≥ 1, ω.
+- `F[A] => F[A]` is 1, the value itself, and with a `map` `Π (n + 1)`: each element goes to itself or to one of the
+  n. `F[A] => F[Unit]` with a `map` is 1.
+- `F[G[A]] => A` with both reducible is ε₀, one element of n lists of m.
+
+**What goes beyond parametricity.** That `foldRight` gives the list of `foldLeft`, and `reduceLeftTo` too; and that
+an overriding `size` counts the same elements. cats states these as laws of `Foldable` and `Reducible`. It is
+an assumption about what the code is given; the bodies counted for a goal `Foldable[F]` include unlawful ones.
+
+**Boundary.** Not read, and left as before: a fold beside the laws of a monad or an applicative of the same `F`, or
+beside an `imap` alone; one beside a member that gives values of `F` at a type no source is taken at
+(`one[A](a: A): F[A]`, `mapFilter`, `empty` beside a `map`), for what those hold is not known (`one(a)` holds `a`, but
+how often is not said); one beside a value of `F` at a type whose values are not known; `Foldable[List]`, `bifoldLeft`,
+an abstract `foldMap` over a `Monoid`, and an `UnorderedFoldable`, which promises no order.
+
+A proof that an abstract type is below a record of `F`'s members (`type TypeClassType <: Foldable[F]` in cats' `Ops`
+classes) no longer keeps PB6, PB8 and PB9 from reading the context: a value of the type is read as the record already,
+and the proof itself adds nothing.
+
+*Evidence.* `FoldingSpec`. Corpus: 323 estimates of cats, eight of eo and eight of eo 2.1.1 become counts, no exact
+count changes and no row becomes `?`; 87 estimates of cats change value and stay estimates. `Foldable.exists` is ω
+(`~2` before), `Foldable.get` ωⁿ (`~1`), `sliding2` ε₀ (`~1`), `Reducible.reduceLeftToOption` ε₀ (`~ω`),
+`Foldable.compose` ε₀ (`~2.95e20·ε₀`). The proof read moves the `Ops` classes: `Bifunctor.Ops.bimap` is 1 and
+`Apply.Ops.ap` ω (`~1` both), and `Applicative.Ops.self` is 0, for its trait gives no `F[A]` without it. eo's
+`pickSingletonOrThrow` is 0 (`~1`): an empty value gives no element, and its throw is no value. Some estimates fall:
+`NestedReducible.reduceLeftTo` `~ω` to `~1`, and the instances over tuples from `~ε₀` to `~ωⁿ`.
