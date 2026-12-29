@@ -197,8 +197,13 @@ final private[compiled] class ClosedProgram(
       }
     )
 
+  // A member nothing overrides, or whose every override agrees with it (`Capabilities.derived`).
   private def closedMember(member: TermOrTypeSymbol): Boolean =
-    member.isPrivate || member.isFinalMember || World.isConstructor(member)
+    member.isPrivate || member.isFinalMember || World.isConstructor(member) ||
+      (member match {
+        case term: TermSymbol => Capabilities.derived(term)
+        case _                => false
+      })
 
   // How `subclass`, a class of the program extending `owner`, may override `member`.
   private def namedOverriding(

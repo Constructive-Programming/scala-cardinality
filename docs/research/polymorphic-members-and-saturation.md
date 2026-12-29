@@ -339,9 +339,9 @@ finite (register D2).
 - PB6 reads no context where a member takes a mapped value at a type it does not keep: `combineK`,
   `coflatMap`, an arrow's `compose` beside `dimap`. `imap` alone has no law. PB7 reads none with a
   member its laws do not define (`attempt`, `combineK`). A cats `Apply` or `FlatMap` is read, its
-  `map2Eval` over an `Eval` read as its value (D58). The `compose` of an `Applicative` adds
-  nothing (D60). One that gives an instance of another class (`composeFunctor`, the `compose` of a
-  `Contravariant`) keeps its record an estimate.
+  `map2Eval` over an `Eval` read as its value (D58). A member that has a body
+  and restates the others for the caller's `G` (`compose`, `foldM`, `foldMapK`, `traverseVoid`) adds nothing (D60). An
+  abstract one (`traverse`) and a bounded one (`updated_[A, B >: A]`) keep their record an estimate.
 - PB1 does not see through rigid constructors (no functorial action), sequences, proofs or other
   members' binders, and does not uncurry a curried generator (`A => B => M`): those stay PB2–PB4.
 - Callable sums over lower-bounded arguments, over arguments a polymorphic input may build, and of a

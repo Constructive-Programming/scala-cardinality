@@ -20,8 +20,10 @@ class LawfulTraitsSpec extends Specification {
     stored                                               $filled
     taken and given                                      $elements
     in its own class                                     $inside
-  A member that composes instances of its class adds nothing
+  A member that restates the others for a constructor of the caller's adds nothing
     where it has a body to agree with                    $composed
+    whatever the result is of that constructor           $ran
+    in its own class too                                 $owned
     and else stays a capability                          $chosen
   """
 
@@ -222,6 +224,31 @@ class LawfulTraitsSpec extends Specification {
     )
     List("N.lift", "N.both").map(found) === List("1", "ω")
   }
+
+  // As above: what `run` gives is a term of its arguments, `pure` and `ap`. One that gives a value of the
+  // class's own `F` around the caller's constructor is not ruled on.
+  def ran = {
+    val run = "def run[G[_], A, B](fa: F[A], f: A => G[B])(using G: Ap[G]): G[B]"
+    val inner = "def run[G[_], A](fga: G[F[A]])(using G: Ap[G]): F[G[A]]"
+    val found = composing(s"$run = ???", s"override $run = ???")
+    (List("N.lift", "N.both").map(found) === List("1", "ω")).and(
+      List(composing(run, ""), composing(s"$inner = ???", s"override $inner = ???"))
+        .map(_("N.lift")) === List("?", "?")
+    )
+  }
+
+  // `one` is `unit`, whatever class the instance is of: its `run` is the one here.
+  def owned = rows("""
+    |trait Own[F[_]] {
+    |  def unit: F[Boolean]
+    |  def run[G[_], A](ga: G[A]): G[A] = ga
+    |  def one: F[Boolean] = unit
+    |}
+    |object Sub extends Own[Option] {
+    |  def unit = None
+    |  override def run[G[_], A](ga: G[A]): G[A] = ga
+    |}
+    |""".stripMargin)("Own.one") === "1"
 
   // An abstract one says nothing of what it gives, and an instance of another trait is not composed of
   // this one's members.

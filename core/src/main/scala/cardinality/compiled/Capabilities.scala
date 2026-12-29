@@ -7,7 +7,7 @@ import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
 import tastyquery.Trees.DefDef
-import tastyquery.Types.{AppliedType, Type, TypeLambda}
+import tastyquery.Types.{AppliedType, TypeLambda, TypeOrWildcard}
 
 /** A capability's own type parameters, read for a member a record declares (`Shapes.member`) and
   * for one it inherits (`Receivers`) alike.
@@ -45,26 +45,30 @@ private[compiled] object Capabilities {
       )
   } yield closed.filter(_ => output != Shape.Product(Nil))
 
-  /** Whether a member composes instances of its class: concrete, it gives an instance of that class
-    * for the class's own `F` around a constructor of the caller's (cats' `compose[G[_]:
-    * Applicative]: Applicative[[A] =>> F[G[A]]]`). Its body builds that from the class's other
-    * members, and an override agrees with it (register D60), so it observes nothing they do not.
+  /** Whether a member restates the others of its class for a constructor `G` of the caller's:
+    * concrete, it gives a value of `G` (cats' `foldM[G[_], A, B](…)(implicit G: Monad[G]): G[B]`),
+    * or an instance of its class for the class's own `F` around it (`compose[G[_]: Applicative]:
+    * Applicative[[A] =>> F[G[A]]]`). Its body builds that from what the caller gives and the
+    * class's other members, and an override agrees with it (register D60), so it observes nothing
+    * they do not.
     */
-  def composes(member: TermSymbol)(using Context): Boolean = member.tree.exists {
+  def derived(member: TermSymbol)(using Context): Boolean = member.tree.exists {
     case d: DefDef if !member.isAbstractMember =>
       val own = Shapes.typeParameters(d).toSet
-      def around(body: Type) = body match {
-        case applied: AppliedType =>
-          World.mentioned(applied.tycon, _.owner == member.owner).nonEmpty &&
-          applied.args.exists(World.mentioned(_, own).nonEmpty)
+      def composed(argument: TypeOrWildcard) = argument match {
+        case lambda: TypeLambda =>
+          lambda.resultType match {
+            case body: AppliedType =>
+              World.mentioned(body.tycon, _.owner == member.owner).nonEmpty &&
+              body.args.exists(World.mentioned(_, own).nonEmpty)
+            case _ => false
+          }
         case _ => false
       }
       d.resultTpt.toType.dealias match {
-        case result: AppliedType if World.classNamed(result).contains(member.owner) =>
-          result.args.exists {
-            case lambda: TypeLambda => around(lambda.resultType)
-            case _                  => false
-          }
+        case result: AppliedType =>
+          World.mentioned(result.tycon, own).nonEmpty ||
+          (World.classNamed(result).contains(member.owner) && result.args.exists(composed))
         case _ => false
       }
     case _ => false

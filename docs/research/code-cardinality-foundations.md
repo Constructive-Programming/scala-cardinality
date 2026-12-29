@@ -2893,27 +2893,35 @@ collections in cats that counted 0 count at least one, and nine that make one fr
 `NonEmptyMap` (one value before), and 73 estimates become counts. `NonEmptyCollection.toNem` becomes `?`: its proof
 `A <:< (T, V)` is not read beside a goal that holds a `T`.
 
-## D60. A member that composes instances of its class adds nothing
+## D60. A member that restates the others for the caller's constructor adds nothing
 
-**Decision** (both sides; owner ruling 2026-12-29, for `compose` on `Applicative`; v1.md §2). A member of a class `C[F]`
-is no capability when it is concrete and gives a `C` for the class's own `F` around a constructor of the caller's:
-`def compose[G[_]: Applicative]: Applicative[[A] =>> F[G[A]]]` (`Capabilities.composes`). By type, never by name, so
-the `compose` of `Functor`, `Apply`, `Traverse` and `SemigroupK`, which give their own class too, are read the same way.
+**Decision** (both sides; owner rulings 2026-12-29: `compose`, of every class whose `compose` gives its own class; then
+`foldM`, `traverseVoid`, `foldMapK` and `traverse`; v1.md §2). A member of a class `C[F]` is no capability when it is
+concrete, has a type constructor parameter `G` of its own, and gives
 
-**Derivation.** The body of such a member has the class's other members and the instance for `G` to build from, so
-what it gives is a term over what the caller holds already. Where no supplied template overrides it, that needs no
-assumption. cats overrides that of `Applicative` in `NonEmptyAlternative`, so the closed world says only that some body runs. That
-an override agrees with the first body is assumed, as D47 assumes it of `Ordering.reverse`. It is an assumption
-about supplied code, not a law of the class. With it `lift(a: A)(using F: Ap[F]): F[A]`, `Ap` of `pure`, `ap` and
-`compose`, is `pure(a)`, 1, and `both(a: F[A], b: F[B]): F[(A, B)]` is ω, as without `compose`.
+- a value of `G`: `def foldM[G[_], A, B](fa: F[A], z: B)(f: (B, A) => G[B])(implicit G: Monad[G]): G[B]`; or
+- a `C` for the class's own `F` around `G`: `def compose[G[_]: Applicative]: Applicative[[A] =>> F[G[A]]]`.
 
-**Boundary.** An abstract member has no body to agree with. One that gives an instance of another class
-(`Contravariant.compose: Functor`, `composeFunctor`, `composeContravariant`) stays a capability, and so does one defined
-from the others that takes an instance for the caller's `G` and gives no instance (`traverse`, `foldM`,
-`foldMapK`): the ruling does not cover them.
+By type, never by name (`Capabilities.derived`). `ClosedProgram.overriding` reads it as a member nothing overrides.
 
-*Evidence.* `LawfulTraitsSpec` (`composed`, `chosen`). Corpus: 299 estimates of cats become counts and two constructors
-that were `?` become estimates; four estimates of eo and three of eo 2.1.1 become counts. No count changes. Among
-them 37 methods and members of cats and `CanModifyAP.modifyA` go from `~1` to 0: each asks for an instance or an `F[A]`
-that nothing in scope gives (`modifyA[G[_]](f: A => G[B])(using Applicative[G]): S => G[T]` has no `T`), and the estimate
-had accepted one unknown implementation.
+**Derivation.** The body of such a member has the class's other members and what the caller gives, `G`'s instance
+included, so what it gives is a term over what the caller holds already. Where no supplied template overrides it,
+that needs no assumption. cats overrides `Applicative.compose` in `NonEmptyAlternative` and `Foldable.foldM` in the
+instance for `List`, so the closed world says only that some body runs. That an override agrees with the first
+body is assumed, as D47 assumes it of `Ordering.reverse`. It is an assumption about supplied code, not a law of
+the class. With it `lift(a: A)(using F: Ap[F]): F[A]`, `Ap` of `pure`, `ap` and `compose`, is `pure(a)`, 1, and
+`both(a: F[A], b: F[B]): F[(A, B)]` is ω, as without `compose`.
+
+**Boundary.** An abstract member has no body to agree with: `traverse` is one in `Traverse`, so a `Traverse` stays an
+estimate, and the ruling reaches it only where a class gives it a body (`NonEmptyTraverse`). One that gives an
+instance of another class (`composeFunctor`) or an `F[G[B]]` (`Distributive.cosequence`) stays a capability, and so does
+every other member something overrides (`updated_`, `size`). Reading those with a `G` as derived too moves no count of
+cats or eo.
+
+*Evidence.* `LawfulTraitsSpec` (`composed`, `ran`, `owned`, `chosen`). Corpus: 333 estimates of cats become counts and
+two constructors that were `?` become estimates; four estimates of eo and three of eo 2.1.1 become counts. No count
+changes. Among them 47 rows of cats and `CanModifyAP.modifyA` go from `~1` to 0: each asks for an instance or an
+`F[A]` that nothing in scope gives without the measured member (`modifyA[G[_]](f: A => G[B])(using Applicative[G]): S =>
+G[T]` has no `T`), and the estimate had accepted one unknown implementation. `foldM`, `foldMapK` and `traverseVoid`, left
+out of 818, 660 and 660 readings, are left out of none. Most rows over a `Foldable` stay estimates for other reasons:
+the instance for a `Monoid` it takes, and `traverse` and `updated_` in a `Traverse`.
