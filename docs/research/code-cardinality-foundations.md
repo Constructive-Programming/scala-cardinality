@@ -519,7 +519,7 @@ a closed structural type an elimination-only view (upper) or a construction (low
   `KindedIdentitySpec` (positive and adversarial: nominal keys separate `Option[A]` from
   `Either[Unit, A]`, hygiene, closure scope, views of views, bounds, refusals).
 
-**Boundary.** Nothing structural is assumed of a rigid `F` — no law but those of a supplied mapping (D56), monad or applicative (D57), no variance (a variant hole is
+**Boundary.** Nothing structural is assumed of a rigid `F` — no law but those of a supplied mapping (D56), monad or applicative (D57), or traversal (D61), no variance (a variant hole is
 refused), no bound (a bounded higher-kinded binder is refused). A key never identifies two types
 by their shapes: a structurally substituted argument, a union of distinct keys, a path, an
 abstract member or an unsupplied name has no key and stays `?`. A subtype proof below
@@ -1132,7 +1132,7 @@ of its receiver's static type (`deferred inline member resolved at each expansio
 **Boundary.** PB1 does not read through rigid constructors, sequences, proofs, packages or another
 member's binders; a reduction for higher-kinded binders needs type-lambda shapes; algebra premises
 (`Monoid`, `Applicative` evidence, foreign or source) are never reduced by laws, but for those of
-a mapping (D56), a monad and an applicative (D57). PB2
+a mapping (D56), a monad and an applicative (D57), and a traversal (D61). PB2
 reports no count above 1 beside a consumer of the result's constructor, and never instantiates at a type a goal does not fix; beside a
 member with a bare-binder result it reports no finite count at all (`zero[A](c: Church): A`, true
 0). A member whose result is a bare binder matches every goal, so beside a constructor it can grow
@@ -2922,11 +2922,11 @@ a node may be its own next, and a class that overrides `next` with a field is a 
 where there is no bound. `CommutativeSemigroup.reverse` gives `this` too, but it overrides `Semigroup.reverse`, whose
 body makes one, and agrees with that.
 
-**Boundary.** A `next` whose default makes a node is read as derived, for the source does not tell the two apart. An
-abstract member has no body to agree with: `traverse` is one in `Traverse`, so a `Traverse` stays an estimate, and the
-ruling reaches it only where a class gives it a body (`NonEmptyTraverse`). One that gives an instance of another class
+**Boundary.** A `next` whose default makes a node is read as derived, for the source does not tell the two apart (accepted by the owner 2026-12-29). An
+abstract member has no body to agree with: `traverse` is one in `Traverse`, so D60 reaches it only where a class gives
+it a body (`NonEmptyTraverse`), and D61 where it has none. One that gives an instance of another class
 (`composeFunctor`) or an `F[G[B]]` (`Distributive.cosequence`) stays a capability, and so does every other member
-something overrides (`updated_`, `size`). Reading those with a `G` as derived too moves no count of cats or eo.
+something overrides (`updated_`, `size`), but beside a traversal (D61). Reading those with a `G` as derived too moves no count of cats or eo.
 
 *Evidence.* `LawfulTraitsSpec` (`composed`, `ran`, `owned`, `remade`, `held`, `chosen`). Corpus, for a `G`: 333
 estimates of cats become counts and two constructors that were `?` become estimates; four estimates of eo and three of
@@ -2942,3 +2942,54 @@ readings of cats). `MapMonoid.empty: Map[K, V]` goes from `~ε₀` to 1, the emp
 `Eq[Comparison] & Monoid[Comparison]` is `(2^18·3^12884901898)·ωⁿ`: `eqv` and `neqv` are `2^9` each, `empty`,
 `combine` and `combineN` are `3`, `3^9` and `3^(3·2^32)`, and `combineAll` and `combineAllOption` read a sequence of
 any length.
+
+## D61. A supplied traversal satisfies its laws
+
+**Decision** (owner ruling 2026-12-29; v1.md §2). A member the code is given with the type of `traverse`,
+
+`∀G A B. F[A] → (A → G[B]) → Applicative[G] → G[F[B]]`
+
+`F` a type parameter, is a lawful traversal. So an `F[A]` is
+
+`Σₙ Aⁿ × (∀B. Bⁿ → F[B])`,
+
+n elements in order and what puts n others in their places (rule PB8). By type, never by name: the evidence is any
+record of members the applicative laws define (D57). Two consequences are read with it:
+
+- a `map`, `void`, `foldLeft` or `foldRight` of the same `F` is what the traversal gives, and adds nothing;
+- a member with a body, in the traversal's class, one it extends or one that extends it, that takes an `F[A]` for an
+  `A` of its own (`size`, `exists`, `zipWithIndex`, `updated_`) agrees with its body, overridden or not, on both sides
+  (`ClosedProgram.traversed`).
+
+**Derivation.** The laws of a traversal (naturality in the applicative, identity, composition) make a functor with
+one the same thing as a finitary container, by the representation theorem of Jaskelioff and O'Connor: each `F[A]` has
+one length, one list of elements and one refill. The traversal is then that decomposition run in `G`, so the code may
+be given the decomposition in its place. Naturality holds for the applicative operations alone: a `G` with more
+(`raiseError`) is a different premise and is not read. Where `G` is an `Apply` there is no way to give a `G[F[B]]`
+from no element, so there is at least one.
+
+Counts, each derived by length and pinned in `TraversingSpec`:
+
+- `F[A] => F[A]`: at length n each of the n places takes one of the n elements, `nⁿ`, and `Π nⁿ` is ω. With `map`
+  alone it is 1.
+- `F[A] => F[Unit]` is 1: one refill, one filling. `F[A] => F[B]` is 0 at length 1, so 0.
+- `F[A] => Option[A]` is `Π (n + 1)`, ω, and `F[A] => A` is 0 for length 0; from an `Apply` it is `Π n` over
+  n ≥ 1, ω.
+- `F[A], (A => G[B]), Applicative[G] => G[F[B]]` is ε₀: effects run in any order, any number of times.
+
+**What goes beyond the law.** The laws of `traverse` alone do not say that `foldLeft` visits the same elements in the
+same order, nor that an overriding `size` counts them. cats states both as laws of `Traverse` and `Foldable`
+(`foldMap` derived from `traverse`, `size` consistent with `foldMap`), and the ruling is read as including them. It
+is an assumption about what the code is given; the bodies counted for a goal `Traverse[F]` include unlawful ones.
+
+**Boundary.** Not read, and left out of the record as before (an estimate): the traversal of a named constructor
+(`Traverse[List]`), `bitraverse`, `traverseFilter`, one beside the laws of a monad or an applicative of the same `F`,
+one beside a value of `F` at a type whose values are not known, and one a goal builds. Evidence of a class that
+declares no member of its own (`CommutativeApplicative`) is refused: `unorderedTraverse` promises no order, and its
+type does not say so. A `Foldable` alone is unchanged: its concrete members still vary.
+
+*Evidence.* `TraversingSpec`. Corpus: 37 estimates of cats and two of eo-generics become counts, no exact count
+changes and no row becomes `?`. `Traverse.zipWithIndex` and `mapWithIndex` are ω (`~1` before), `traverseTap` ε₀,
+`Traverse.updated_` ωⁿ, the 21 `TupleNSemigroupalOps.traverse` ε₀, `PlateMacro.mapTraverse` ωⁿ. Another 103
+estimates change value and stay estimates, most from `~1` to `~ε₀`. Rows whose reasons leave out a member like
+`traverse` go from 503 to 379.

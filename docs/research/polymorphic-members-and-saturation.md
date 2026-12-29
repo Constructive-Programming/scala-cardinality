@@ -8,7 +8,7 @@ and
 [D25](code-cardinality-foundations.md#d25-a-supplied-sum-is-eliminated-once-per-argument-and-path).
 Design memo: capabilities.md C8, C10 and C11 (restricted as SYNTHESIS D-capabilities and crosscheck
 X3 require; X7 and X8 are answered below). Regressions: `PolymorphicMemberSpec`,
-`MappingMembersSpec` (PB6), `SequencingSpec` (PB7), `NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
+`MappingMembersSpec` (PB6), `SequencingSpec` (PB7), `TraversingSpec` (PB8), `NeutralSaturationSpec` (fixtures compiled with scalac 3.9.0; the C11 fixture is the crosscheck's
 `c11`), `EnvironmentBinderSpec` (PB5; compiled with scalac 3.9.0), and the updated `OpaqueSumForwardingSpec`, `InhabitationSpec`, `GroundTypesSpec`.
 
 ## Rules
@@ -151,6 +151,28 @@ the context to PB6 and PB5. Estimate: where each such member gives an `F`, they 
 member the laws of its monad or applicative do not define read as absent: Err.attempt`). One that
 joins after the context was read is refused, or left out the same way.
 
+**PB8 — traversals** (register D61; `Traversing`). A member `∀G A B. F[A] → (A → G[B]) → E[G] → G[F[B]]`, `F`
+rigid of one argument and `E[G]` a record of members the applicative laws define (PB7), with a `G[Unit]` or not,
+is read where its type is closed as the member
+
+`∀A. F[A] → μX. (∀B. [B] → F[B]) + A·X`
+
+the elements of an `F[A]` in order, ended by what puts others in their places. Where `E[G]` has no `pure` there
+is at least one element. In a context:
+
+- each value and producer of `F` gives such a sequence, and the traversal is spent on it;
+- the mapping members of `F`, `void`, `foldLeft` and `foldRight` are dropped;
+- a sequence is split by its length (rule SE), and at length n its end is `∀B. Bⁿ → F[B]`. Two elements settle
+  the longer lengths at least: `c(1)` may be 1 where `c(n)` is `nⁿ`;
+- a callable called without end gives some values with no element and some with one (`Family`).
+
+A goal `F[B]` is then built from an end and as many `B` (PB2), exactly where nothing takes an `F[B]` again. So
+with `fa: F[A]`, `F[A]` is `Π nⁿ`, ω, and `F[Unit]` is 1. A traversal is not read beside the laws of a monad or an
+applicative for the same `F`, nor beside a value of `F` at a type whose values are not known. Estimate: it is
+left out of its record, as a member whose result instantiates its binder is, and so is one a goal builds. What
+joins a context after it was read, and does not read so, is left out in its turn (`a guess, a value or a law
+beside a traversal of its constructor, not read with it`).
+
 A bounded binder that occurs, any view-bounded one and any with two bounds is
 `polymorphic capability binder: M (bounded)`; a higher-kinded one `polymorphic capability binder:
 G[_] (higher-kinded)`. A context bound bounds nothing: `[M: C]` is the `using C[M]` clause it stands
@@ -168,7 +190,7 @@ reported; any other count is `polymorphic capability binder: M (instantiations a
 not searched for C.m)`. PB5 lifts the boundary for a path whose binders it fixes: the result's
 instantiation is then a part of a supplied value's type, never a free choice.
 
-Cats evidence (`Monoid`, `Applicative`) is never reduced by laws, but for the members of PB6 and PB7: it
+Cats evidence (`Monoid`, `Applicative`) is never reduced by laws, but for the members of PB6, PB7 and PB8: it
 is a foreign declaration, and a source algebra (`combine: (M, M) → M`) fails PB1's polarity test.
 
 **Deferred inline members.** An abstract `inline` (or `transparent inline`) member — a method or a
@@ -340,8 +362,10 @@ finite (register D2).
   `coflatMap`, an arrow's `compose` beside `dimap`. `imap` alone has no law. PB7 reads none with a
   member its laws do not define (`attempt`, `combineK`). A cats `Apply` or `FlatMap` is read, its
   `map2Eval` over an `Eval` read as its value (D58). A member that has a body
-  and restates the others for the caller's `G` (`compose`, `foldM`, `foldMapK`, `traverseVoid`) adds nothing (D60). An
-  abstract one (`traverse`) and a bounded one (`updated_[A, B >: A]`) keep their record an estimate.
+  and restates the others for the caller's `G` (`compose`, `foldM`, `foldMapK`, `traverseVoid`) adds nothing (D60). A
+  bounded one (`updated_[A, B >: A]`) keeps its record an estimate, but beside a traversal (D61).
+- PB8 reads a traversal of a rigid `F` alone: `Traverse[List]`, `bitraverse`, `traverseFilter`, and one of an
+  `F` that is a monad too, are left out of their records.
 - PB1 does not see through rigid constructors (no functorial action), sequences, proofs or other
   members' binders, and does not uncurry a curried generator (`A => B => M`): those stay PB2–PB4.
 - Callable sums over lower-bounded arguments, over arguments a polymorphic input may build, and of a

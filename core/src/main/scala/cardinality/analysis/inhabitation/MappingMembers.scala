@@ -37,12 +37,19 @@ private[inhabitation] object MappingMembers {
 
   def marked(head: String): String = s"$head°"
 
-  /** The context with the sources of each constructor it maps marked. A context marked before that
-    * a later value fits no longer is refused.
+  /** The context with the sources of each constructor it maps marked, one it traverses read first
+    * (`Traversing`). A context marked before that a later value fits no longer is refused.
     */
-  def read(env: List[Value]): List[Value] =
+  def read(all: List[Value], values: Shape => Option[Shape]): List[Value] = {
+    val env = Traversing.read(all, values)
     (env.flatMap(actionOf).map(_._1) ++ env.flatMap(_.lawful)).distinct
       .foldLeft(env)(acting)
+  }
+
+  /** Whether a member maps `head` forwards, or gives the units in place of what it holds. */
+  def maps(head: String, value: Value): Boolean =
+    actionOf(value).exists((of, ways) => of == head && ways.get(0).exists(_(true))) ||
+      Sequencing.voids(head, value)
 
   // One value's action: its constructor, and the arguments it moves.
   private def actionOf(value: Value): Option[(String, Ways)] =
@@ -212,8 +219,38 @@ private[inhabitation] object MappingMembers {
   val Unnatural =
     "a member that takes a mapped value at a type it does not keep, beside one already mapped"
 
+  /** The values of a context that hold sources of `head`, each read as `source` says. */
+  sealed class Sides(val head: String, source: List[Shape] => Option[Shape]) {
+
+    protected def held(shape: Shape): Boolean = mentions(shape, Set(head))
+
+    /** A value the context gives, its sources read, or one a member takes, where a value built
+      * does. A key names a type, so it is left as it is.
+      */
+    def side(fromContext: Boolean)(shape: Shape): Option[Shape] = {
+      def all(kids: List[Shape])(way: Shape => Option[Shape]) = Traversals.defined(kids.map(way))
+      shape match {
+        case _ if !held(shape) || Traversing.refills(shape)   => Some(shape)
+        case Applied(Head.Rigid(`head`), keys) if fromContext => source(keys)
+        case Applied(Shape.Meet, _)                           => None
+        case _: Applied                                       => Some(shape)
+        case Function(parameters, result)                     =>
+          all(parameters)(side(!fromContext)).flatMap(in =>
+            side(fromContext)(result).map(out => Function(in, out))
+          )
+        case _: Product | _: Sum | _: Repeated | _: Entries =>
+          all(children(shape))(side(fromContext)).map(rebuild(shape, _)(identity))
+        case Existential(witnesses, body) if fromContext =>
+          side(fromContext)(body).map(Existential(witnesses, _))
+        case _ => None
+      }
+    }
+
+  }
+
   // The members of a context beside an action of `head`.
-  final private class Reading(val head: String, val action: Action) {
+  final private class Reading(of: String, val action: Action)
+      extends Sides(of, keys => Some(rigid(marked(of), keys))) {
 
     def member(shape: Shape): Option[Member] = shape match {
       case Poly(binders, body) if held(shape) =>
@@ -228,29 +265,6 @@ private[inhabitation] object MappingMembers {
       */
     def whole(shape: Shape): Option[Shape] =
       if (cond(shape) { case _: Poly => held(shape) }) None else side(true)(shape)
-
-    private def held(shape: Shape): Boolean = mentions(shape, Set(head))
-
-    // A value the context gives, its sources marked, or one a member takes, where a mapped value
-    // does. A key names a type, so it is left as it is.
-    private def side(fromContext: Boolean)(shape: Shape): Option[Shape] = {
-      def all(kids: List[Shape])(way: Shape => Option[Shape]) = Traversals.defined(kids.map(way))
-      shape match {
-        case _ if !held(shape)                                => Some(shape)
-        case Applied(Head.Rigid(`head`), keys) if fromContext => Some(rigid(marked(head), keys))
-        case Applied(Shape.Meet, _)                           => None
-        case _: Applied                                       => Some(shape)
-        case Function(parameters, result)                     =>
-          all(parameters)(side(!fromContext)).flatMap(in =>
-            side(fromContext)(result).map(out => Function(in, out))
-          )
-        case _: Product | _: Sum | _: Repeated | _: Entries =>
-          all(children(shape))(side(fromContext)).map(rebuild(shape, _)(identity))
-        case Existential(witnesses, body) if fromContext =>
-          side(fromContext)(body).map(Existential(witnesses, _))
-        case _ => None
-      }
-    }
 
     // A member's own binders: one a source is taken at stands elsewhere only where a function of
     // the action moves it (`foldMap`), or in what it gives, moved the same way.

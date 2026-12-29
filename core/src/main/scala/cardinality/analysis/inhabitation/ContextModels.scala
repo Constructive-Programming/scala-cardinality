@@ -50,7 +50,7 @@ private[inhabitation] object ContextModels {
         case Sum(alternatives)        => alternatives.exists(truth(_, valuation))
         case Function(parameters, to) =>
           !parameters.forall(truth(_, valuation)) || truth(to, valuation)
-        case Repeated(_, end)   => truth(end, valuation)
+        case sequence: Repeated => Traversing.needs(sequence).forall(truth(_, valuation))
         case map: Entries       => !map.filled || truth(Shape.held(map), valuation)
         case Ground(_, size)    => !size.isZero
         case Singleton(_, None) => true

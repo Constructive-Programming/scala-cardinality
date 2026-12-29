@@ -159,7 +159,7 @@ final private[compiled] class World(
   export dependencies.of as withoutTasty
 
   /** What extends a class, overrides a member or shares an instance (`ClosedProgram`). */
-  export closed.{finalClass, mixes, overriders, overriding}
+  export closed.{finalClass, mixes, overriders, overriding, traversed}
 
   /** The values of an intersection, each part one no other lies below (AGENTS.md, the closed
     * world). Where some part is closed (final or sealed, as is every class below it, all of them

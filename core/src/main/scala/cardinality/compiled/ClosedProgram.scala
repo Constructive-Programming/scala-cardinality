@@ -186,7 +186,7 @@ final private[compiled] class ClosedProgram(
   def overriding(owner: ClassSymbol, member: TermOrTypeSymbol): Overriding =
     overridings.getOrElseUpdate(
       (owner, member),
-      if (closedMember(member)) Overriding.No
+      if (closedMember(owner, member)) Overriding.No
       else {
         val below = subclasses(owner)
         val ownerLine = linearized(owner)._1.toSet
@@ -197,13 +197,29 @@ final private[compiled] class ClosedProgram(
       }
     )
 
-  // A member nothing overrides, or whose every override agrees with it (`Capabilities.derived`).
-  private def closedMember(member: TermOrTypeSymbol): Boolean =
+  // A member nothing overrides, or whose every override agrees with it (`Capabilities.derived`, or
+  // the laws of the traversal beside it).
+  private def closedMember(owner: ClassSymbol, member: TermOrTypeSymbol): Boolean =
     member.isPrivate || member.isFinalMember || World.isConstructor(member) ||
       (member match {
-        case term: TermSymbol => Capabilities.derived(term)
+        case term: TermSymbol => Capabilities.derived(term) || traversed(owner, term)
         case _                => false
       })
+
+  /** Whether `owner` has a traversal whose laws decide the member: it reads what the class
+    * traverses, and it or one it overrides is declared in the traversal's class, one of its parents
+    * or one that extends it. Where a type of either is not on the classpath, that is not known.
+    */
+  def traversed(owner: ClassSymbol, member: TermSymbol): Boolean =
+    util
+      .Try {
+        val declaring = (member :: member.allOverriddenSymbols.toList).map(_.owner.asClass)
+        Traversed.reads(member) && linearized(owner)._1
+          .exists(c => traversing(c) && declaring.exists(d => c.isSubClass(d) || d.isSubClass(c)))
+      }
+      .getOrElse(false)
+
+  private val traversing = new Memo[ClassSymbol, Boolean](Traversed.declares(_))
 
   // How `subclass`, a class of the program extending `owner`, may override `member`.
   private def namedOverriding(

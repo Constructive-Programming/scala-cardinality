@@ -59,12 +59,25 @@ private[cardinality] object PolymorphicMembers {
     (twoSided.orElse(bounded), instantiating(shape, binders)) match {
       case (Some(p), _)             => Left(s"polymorphic capability binder: ${p.name} (bounded)")
       case (None, Some((p, where))) =>
-        Left(s"polymorphic capability binder: ${p.name} ($where instantiates the binder)")
+        Traversing.of(binders.map(_._2), shape).toRight(instantiated(p.name, where))
       case (None, None) =>
         val kept = occurring.map(_._2)
         Right(if (kept.isEmpty) shape else yoneda(kept, shape).getOrElse(Poly(kept, shape)))
     }
   }
+
+  private def instantiated(binder: String, where: String): String =
+    s"polymorphic capability binder: $binder ($where instantiates the binder)"
+
+  /** Whether a member read is a traversal. */
+  def traverses(shape: Shape): Boolean = Traversing.is(shape)
+
+  /** Why a member whose result applies a binder is not read. */
+  def byResult(binder: Binder): String = instantiated(binder.name, "the result")
+
+  /** The estimate that leaves a member out of its record. */
+  def absent(member: String, why: String): String =
+    s"a polymorphic capability read as absent from its record: $member, $why"
 
   // The first binder a caller instantiates, and where: the result first, then a parameter.
   private def instantiating(

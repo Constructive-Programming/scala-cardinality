@@ -80,9 +80,15 @@ private[inhabitation] object Family {
   // before it: as many as its length, of which there are ω.
   private def cases(output: Shape): List[Shape] = output match {
     case Sum(alternatives)      => alternatives.flatMap(cases)
-    case Repeated(element, end) => cases(end) :+ Product(List(Endless, element, end))
-    case map: Entries           => cases(Shape.held(map))
-    case other                  => List(other)
+    case Repeated(element, end) =>
+      Traversing.refill(end).fold(cases(end) :+ Product(List(Endless, element, end))) {
+        // What puts others in the place of none, and of some: how many adds nothing to ω of them.
+        (least, others) =>
+          Option.when(least == 0)(others(0)).toList :+
+            Product(List(Endless, element, others(1)))
+      }
+    case map: Entries => cases(Shape.held(map))
+    case other        => List(other)
   }
 
 }

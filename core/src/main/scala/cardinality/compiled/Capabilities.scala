@@ -30,17 +30,17 @@ private[compiled] object Capabilities {
     read <- if (output == Shape.Product(Nil)) Right(Nil) else inputs(inside)
     closed <- PolymorphicMembers
       .close(method.displayFullName, typed.map(_._3), Shape.Function(read, output))
+      .filterOrElse(
+        !PolymorphicMembers.traverses(_) || Traversed.ordered(method),
+        s"polymorphic capability binder of a member that observes no order: ${method.name}"
+      )
       .map(Some(_))
       // Estimate: the member left out of its record, a guess (an input record observes less, a
       // result record's member may have been the one that could not be built).
       .left
       .flatMap(why =>
         Estimates
-          .fallback(
-            s"a polymorphic capability read as absent from its record: ${method.name}, $why"
-          )(
-            None
-          )
+          .fallback(PolymorphicMembers.absent(method.name.toString, why))(None)
           .toRight(Uncovered(why))
       )
   } yield closed.filter(_ => output != Shape.Product(Nil))

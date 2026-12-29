@@ -49,15 +49,19 @@ Further idealizations stand beside it (v1.md §2):
 - **An override agrees with the body it replaces, where that body builds its result from the class's other
   members** (owner rulings 2026-12-29, register D60). A concrete member adds nothing, overridden or not, when it gives
   a value of a constructor `G[_]` of its own (`foldM`, `foldMapK`, `traverseVoid`) or a new instance of its own class
-  (`reverse: Semigroup[A] = new Semigroup[A] { … }`, `intercalate`, `compose`). By type and body, never by name (`Capabilities.derived`). An abstract one (`traverse`), an instance of another
-  class, an `F[G[B]]` and a `this` (`def next: Node = this`) stay capabilities. Every other overridden member still varies.
+  (`reverse: Semigroup[A] = new Semigroup[A] { … }`, `intercalate`, `compose`). By type and body, never by name (`Capabilities.derived`). An abstract one, an instance of another
+  class, an `F[G[B]]` and a `this` (`def next: Node = this`) stay capabilities. Every other overridden member still varies, but for those beside a traversal (D61).
 - **Assumed laws are a list.** A member with the type of `map` (or `contramap`, `dimap`, `bimap`,
   `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value, and an
   `imap` beside a `map` is that map, a `void` the map to the unit (owner rulings 2026-12-28, register
   D56). `pure` with `flatMap` obeys the monad laws, and with `ap`, `map2` or `product` the applicative ones (owner ruling
   2026-12-28, register D57), `flatten`, `map2`, `productL`, `ifA`, `whenA`,
   `map2Eval` and the like being what cats defines them as. A `tailRecM` loop that runs a source at every
-  pass is a value though it may never end; one that runs none is divergence. By type, never by name.
+  pass is a value though it may never end; one that runs none is divergence. `traverse` over an applicative
+  obeys the traversal laws (owner ruling 2026-12-29, register D61): an `F[A]` is its n elements in order and
+  what puts n others in their places, so `map`, `foldLeft` and the like add nothing beside it, and a concrete
+  member of its class that takes an `F[A]` (`size`, `zipWithIndex`) agrees with its body. By type, never by
+  name.
   A law is assumed of what the code is given, never asked of what it builds. No other law is
   assumed: each further one needs the owner's ruling, an entry in v1.md §2 and the register.
 - **A value class is its field.** A value class (`extends AnyVal`) a method builds counts as its one

@@ -84,7 +84,7 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
   // The varying members of each part: those no earlier part holds, and those the value holds
   // elsewhere, in an earlier part or as code (`meet`). Any two parts are compared.
   private def merged(parts: List[Part], fixed: Set[String]): Either[String, List[Split]] =
-    Traversals.sequence(parts.map(members(_, fixed))).flatMap { views =>
+    Traversals.sequence(parts.map(members(_, fixed, parts.map(_._2)))).flatMap { views =>
       val pairs = views.zipWithIndex.combinations(2).toList.flatMap { pair =>
         val List((left, i), (right, j)) = pair: @unchecked
         val named = right.seen.groupBy(_.name)
@@ -224,8 +224,13 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
   // A part, its members that observe a value, and those of them that vary, read.
   final private case class View(part: Part, seen: List[TermSymbol], varying: List[Member])
 
-  // The members of a class that observe a value, and those of them that vary, read.
-  private def members(part: Part, fixed: Set[String]): Either[String, View] = {
+  // The members of a class that observe a value, and those of them that vary, read. The laws of a
+  // traversal any of the `parts` has are laws of a value of all.
+  private def members(
+      part: Part,
+      fixed: Set[String],
+      parts: List[ClassSymbol]
+  ): Either[String, View] = {
     val c = part._2
     val line = c :: World.ancestors(c)
     def refused(left: Boolean, what: => String) =
@@ -249,7 +254,8 @@ final private[compiled] class OpenRecords(world: World)(using Context) {
         .map(name => s"open class with an abstract type member: ${c.name}.$name")
         .toLeft(())
       seen = terms(c)
-      varying <- Traversals.sequence(seen.map(varies(c, _)))
+      free = seen.filterNot(m => parts.exists(world.traversed(_, m)))
+      varying <- Traversals.sequence(free.map(varies(c, _)))
       read <- Traversals.sequence(varying.flatten.map { m =>
         signature(c, m, c.thisType).map(Member(m, _))
       })

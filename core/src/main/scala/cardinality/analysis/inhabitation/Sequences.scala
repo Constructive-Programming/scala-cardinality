@@ -16,8 +16,9 @@ import Shape.*
   *
   * `reach` is enough elements to give every type a value of the environment gives: one, unless some
   * case gives different ones (`Either[B, C]`, an element or what a callable makes of one, asks for
-  * two). More than `MaxReach`, or a member whose own type parameter a case gives, leaves the
-  * lengths undecided (`None`).
+  * two), or puts elements back in their places (`Traversing`), which asks for two. More than
+  * `MaxReach`, or a member whose own type parameter a case gives, leaves the lengths undecided
+  * (`None`).
   */
 private[inhabitation] object Sequences {
 
@@ -27,14 +28,19 @@ private[inhabitation] object Sequences {
 
   /** The environments a sequence stands for, by length; the last is every length from `reach` on.
     */
-  def lengths(sequence: Repeated, reach: Int): List[Shape] =
-    (0 to reach).toList.map(n => Product(List.fill(n)(sequence.element) :+ sequence.end))
+  def lengths(sequence: Repeated, reach: Int): List[Shape] = {
+    val (least, end) = Traversing.refill(sequence.end).getOrElse((0, (_: Int) => sequence.end))
+    (least to reach.max(least)).toList.map(n => Product(List.fill(n)(sequence.element) :+ end(n)))
+  }
 
   /** The length that settles every longer one. */
-  def reach(bindings: List[Binding], result: Shape): Option[Int] =
-    chosen(Function(bindings.map(_.shape), result), read = false, again = false)
-      .map(_.size.max(1))
+  def reach(bindings: List[Binding], result: Shape, values: Shape => Option[Shape]): Option[Int] = {
+    val whole = Function(bindings.map(_.shape), result)
+    val traversed = Traversing.opened(whole, values)
+    chosen(traversed.getOrElse(whole), read = false, again = false)
+      .map(_.size.max(traversed.fold(1)(_ => 2)))
       .filter(_ <= MaxReach)
+  }
 
   // The types only some case of an element, or of what a callable makes, gives. `read`: whether the
   // program reads this shape (it is supplied) rather than builds it; `again`: whether it has many

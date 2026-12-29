@@ -63,7 +63,7 @@ final private[inhabitation] class GoalSolver(
     largest = Shape.nesting(result :: bindings.map(_.shape))
     reservedAtoms ++= bindings.flatMap(_.shape.names)
     reservedAtoms ++= result.names
-    reach = Sequences.reach(bindings, result)
+    reach = Sequences.reach(bindings, result, valued)
     labels ++= bindings.flatMap(binding => binding.label.map(binding.id -> _))
     val env = bindings.distinct.map(binding => Value(List("input", binding.id), binding.shape))
     val root = goal(env, result)
@@ -176,7 +176,7 @@ final private[inhabitation] class GoalSolver(
 
   private def readGoal(raw: List[Value], target: Shape): Int = {
     val reads = prepared.getOrElseUpdate(raw, prepare(raw))
-    val normalized = rewriting(reads.evidence)(target)
+    val normalized = rewriting(reads.evidence)(Traversing.goal(target))
     // A Unit goal has its one construction whatever the context holds.
     if (normalized != Product(Nil))
       reads.refused(normalized).foreach(reason => throw new Inhabitation.Unsupported(reason))
@@ -197,7 +197,7 @@ final private[inhabitation] class GoalSolver(
     val impossible =
       Option.when(evidence.fixed.contradictory)(Value(List("contradiction"), Sum(Nil)))
     val read = uncounted(flat, evidence).flatMap(viewed) ++ impossible
-    new Reads(instantiated(MappingMembers.read(read.distinct), viewed), evidence)
+    new Reads(instantiated(MappingMembers.read(read.distinct, valued), viewed), evidence)
   }
 
   // An environment without the callables whose calls say all of them. A proof met after a callable
@@ -292,7 +292,7 @@ final private[inhabitation] class GoalSolver(
         flatten(List(Value(path :+ s"instance:$index:$number", shape))).flatMap(viewed)
       }
     }
-    val grown = MappingMembers.read((env ++ instances).distinct).distinct
+    val grown = MappingMembers.read((env ++ instances).distinct, valued).distinct
     if (grown.size > env.size) instantiated(grown, viewed)
     else {
       refuseReopened(env, context)
@@ -619,8 +619,7 @@ final private[inhabitation] class GoalSolver(
   // The environments a sequence is split to. Estimate: with half the state budget spent, the empty
   // one alone, a lower bound (`EmptyCut`).
   private def lengths(sequence: Repeated): List[Shape] =
-    if (spare(EmptyCut)) List(sequence.end)
-    else Sequences.lengths(sequence, reach.getOrElse(1))
+    Sequences.lengths(sequence, if (spare(EmptyCut)) 0 else reach.getOrElse(1))
 
   // Closed values are split uniformly: every branch is the same goal without them, once per
   // combination of their values, so the one memoised branch is raised to their joint space. An
