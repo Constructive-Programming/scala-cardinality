@@ -65,6 +65,8 @@ A site with no fallback still refuses, and a row whose reading still ends in `?`
   measured one asks `Estimates.directed`: kept, an upper bound, or left out, a lower one that only
   confirms the upper one. Alone it is read only beside an upper bound above 0, and is not shown:
   beside a guess it would replace a closer number.
+- A lower bound of `ε₀` keeps its mark, though no tier is above it: a row read by an estimate says so
+  (owner ruling 2026-12-29).
 - Reading a type with a value as one value never raises a count, wherever the type stands: the
   one-valued type is a retract of it. So a recursive occurrence, or a class past the limit below,
   read as one value is a lower bound where the class surely has a value (`Inhabited`: a proof by

@@ -14,7 +14,8 @@ import Shape.*
   * what puts others in their places.
   *
   * No law says what a run of several sources holds. So each source, run again and again, gives
-  * infinitely many lists that say nothing of each other, and `pure` one, of some length.
+  * infinitely many lists that say nothing of each other. `pure` holds its value once (register
+  * D64), which tells nothing.
   */
 final private[inhabitation] case class Holds(least: Int, refills: Boolean) {
 
@@ -43,15 +44,10 @@ final private[inhabitation] case class Holds(least: Int, refills: Boolean) {
         )
     )
 
-  /** What `pure` holds: its value, some number of times. */
-  def lifted(head: String): Value =
-    Value(List(Holds.Unit, head), contents(head)(Product(Nil)))
-
 }
 
 private[inhabitation] object Holds {
 
-  private val Unit = "unit"
   private val Held = "held"
 
   /** What an action already read, or an instance of it, was read with. */

@@ -3045,11 +3045,11 @@ count changes and no row becomes `?`; 87 estimates of cats change value and stay
 `pickSingletonOrThrow` is 0 (`~1`): an empty value gives no element, and its throw is no value. Some estimates fall:
 `NestedReducible.reduceLeftTo` `~ω` to `~1`, and the instances over tuples from `~ε₀` to `~ωⁿ`.
 
-## D63. No law ties a fold or a traversal to a monad or an applicative
+## D63. No law says what a run of a monad or an applicative holds
 
 **Decision** (the owner asked for it on 2026-12-29; v1.md §2). Where the code is given folds or a traversal of a type
-parameter `F` and also a monad or an applicative of it, D57, D61 and D62 hold together and nothing more is assumed. In
-particular no law says how many elements `flatMap(fa)(f)`, `product(fa, fb)` or `pure(a)` holds (rule PB10).
+parameter `F` and also a monad or an applicative of it, D57, D61 and D62 hold together. No law says how many elements
+`flatMap(fa)(f)` or `product(fa, fb)` holds (rule PB10); D64 says what `pure(a)` does.
 
 **Derivation.** By the monad laws a value of `F` is some runs of sources mapped, and by naturality its elements are
 those of the runs, mapped. What is left open is the length each run holds, and lengths of different runs say nothing of
@@ -3063,12 +3063,10 @@ Counts, each pinned in `HoldsSpec`, with `fa: F[A]` unless said:
 
 - `Option[A]`, `Boolean`, `F[A]` and `F[Unit]` are ε₀: an answer of at least two is chosen for each sequence of
   lengths, and no degree bounds how many of them a body reads. Without the monad they are ω, ω, 1 and 1.
-- `A` is 0, for all lists may be empty at once (the monad `F[A] = 1`), and ε₀ from a `reduceLeftTo`. `F[B]` is 0.
-- From an `a: A` alone, `F[A]` is `pure(a)`, 1, with a traversal too: each of its places takes `a`. `Option[A]` is
-  none or `a` for each length of `pure(a)`, `2^ω`, ω. `A` is 1.
+- `A` is 0, for `fa` may be empty and then every run of it is, and ε₀ from a `reduceLeftTo`. `F[B]` is 0.
+- From an `a: A` alone, `F[A]` is `pure(a)`, 1, with a traversal too.
 
-**Boundary.** As D57, D61 and D62. A law `size(pure(a)) = 1` holds of every monad cats folds, but `Foldable` does not
-state it, and it is not assumed. A member the laws do not define (`combineK`) is left out, a guess, as in D57.
+**Boundary.** As D57, D61 and D62. A member the laws do not define (`combineK`) is left out, a guess, as in D57.
 
 *Evidence.* `HoldsSpec`. Corpus: three estimates of cats, four of eo and four of eo 2.1.1 become counts, no exact count
 changes and no row becomes `?`. `ForgetFold.andThen(using FlatMap[F])` is ε₀ (`~1` before). The constructor of eo's
@@ -3076,3 +3074,18 @@ changes and no row becomes `?`. `ForgetFold.andThen(using FlatMap[F])` is ε₀ 
 code there throws unless it holds one. Another 27 estimates of cats go from `~1` to `~ε₀`, among them the 21
 `SemigroupalArityFunctions.traverse`. A member two pieces of evidence give is read once beside PB7's laws too, which
 keeps `catsDataMonadForIndexedStateT` within the state budget: ε₀ (`~1` before).
+
+## D64. `pure(a)` holds one element
+
+**Decision** (owner ruling 2026-12-29; v1.md §2). Where the code is given folds or a traversal of a type parameter `F`
+and a `pure` read by D57's laws, `pure(a)` holds `a`, once.
+
+**Derivation.** By naturality `pure(a)` holds copies of `a`; the ruling sets their number. Its fold is then a term over
+`a` and its refill is `pure` again, so neither adds a value. The monad of D63's derivation has it, `m₀` being 1, so the
+other counts of PB10 stand. From an `a: A` alone, `Option[A]` is none or `a`, 2, and `A` is 1 (`HoldsSpec.lifted`).
+Without the ruling `Option[A]` was `2^ω`, ω, a choice for each length.
+
+**What goes beyond the laws.** This is no law of cats, and some of its instances break it: `pure` of `Tuple2K[F, G, *]`
+holds two elements, one from each side, with a `Monad` and a `Foldable`, and `pure` of `Const[C, *]` holds none, with an
+`Applicative` and a `Traverse`. Code generic in `F` that asks whether `pure(a)` has one element is counted as if the
+answer were always yes.

@@ -218,12 +218,12 @@ private[inhabitation] object MappingMembers {
     val left = (before || absent.forall(laws.gives)) &&
       !absent.map(laws.absent).exists(Estimates.refuses)
     if (before && !left) throw new Inhabitation.Unsupported(Sequencing.Lawless)
-    Option.when(left)(laws.run :: read ++ rest.flatMap(_._2).flatten.distinct)
+    Option.when(left)(laws.run :: read ++ rest.flatMap(_._2).distinct)
   }
 
-  private def placed(laws: Sequencing, reading: Members)(value: Value): Option[List[Value]] =
-    if (laws.isPure(value)) Some(laws.lifted(value))
-    else reading.whole(laws.ended(value.shape)).map(shape => List(value.copy(shape = shape)))
+  private def placed(laws: Sequencing, reading: Members)(value: Value): Option[Value] =
+    if (laws.isPure(value)) Some(Sequencing.lifted(value))
+    else reading.whole(laws.ended(value.shape)).map(shape => value.copy(shape = shape))
 
   private def holds(shape: Shape, head: String): Boolean = mentions(shape, Set(head))
 

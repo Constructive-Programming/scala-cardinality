@@ -39,12 +39,6 @@ final private[inhabitation] case class Sequencing(
 
   def isPure(value: Value): Boolean = value.typed == Sequencing.pure(head)
 
-  /** `pure`, and what it holds: with a traversal, that says what `pure` is. */
-  def lifted(pure: Value): List[Value] = {
-    val own = pure.copy(path = Mapped :: Sequencing.Lift :: pure.path)
-    holds.fold(List(own))(held => List(own).filterNot(_ => held.refills) :+ held.lifted(head))
-  }
-
   /** A member `∀A. P → F[A]`, `A` nowhere in `P` (`raiseError`, `empty`), as the source it is, one
     * that gives nothing: by naturality its value at `A` is that at the empty type, mapped.
     */
@@ -215,6 +209,8 @@ private[inhabitation] object Sequencing {
         if modes.contains(name) && (kept.isEmpty || Holds.kept(kept).nonEmpty) =>
       head -> modes(name)
   }
+
+  def lifted(value: Value): Value = value.copy(path = Mapped :: Lift :: value.path)
 
   /** Whether a mapped value is an action of these laws, or their `pure`. */
   def reads(value: Value): Boolean = lifts(value) || running(value).nonEmpty

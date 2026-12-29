@@ -189,18 +189,17 @@ or one of the n. A context is left as it was where a member gives an `F` at a ty
 (`one[A](a: A): F[A]`, `mapFilter`), since what such a value holds is not known, where a value's type is not read,
 and beside another mapping (`imap` alone).
 
-**PB10 — folds and traversals beside a monad or an applicative** (register D63; `Holds`). `F` rigid of one argument, with
+**PB10 — folds and traversals beside a monad or an applicative** (registers D63, D64; `Holds`). `F` rigid of one argument, with
 the laws of PB7 and those of PB8 or PB9. The context is PB7's, its run reading what the sources hold, and
 
 - each source `P → F°[X]` gives beside itself `(ω, P) → List[X]`, one list for each way it is run (`X × List[X]` where
   a member says there is an element), which `Family` counts;
-- `pure` gives `List[1]`, one length;
-- with a traversal each list ends in its refill (PB8), and `pure(y)` is the refill of `pure`'s length at `y, …, y`, so
-  `pure` itself is dropped;
+- with a traversal each list ends in its refill (PB8);
+- `pure` stays PB7's: `pure(a)` holds `a` once (register D64), so its list and its refill say nothing more;
 - the folds, the traversals and the maps are dropped.
 
 A source then gives infinitely many values the rest may tell apart (`Repeated.many`). So with `fa: F[A]`, `Option[A]`,
-`Boolean` and `F[A]` are ε₀, `A` is 0, and with an `a: A` alone `Option[A]` is `2^ω`, ω. The reading stops where PB7's
+`Boolean` and `F[A]` are ε₀, `A` is 0, and with an `a: A` alone `Option[A]` is 2. The reading stops where PB7's
 does; a fold is then left as it was and a traversal left out, as before.
 
 A bounded binder that occurs, any view-bounded one and any with two bounds is

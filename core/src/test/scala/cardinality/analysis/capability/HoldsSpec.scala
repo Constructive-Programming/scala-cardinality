@@ -5,10 +5,10 @@ import cardinality.{Compiled, EstimatesSpec}
 import org.specs2.Specification
 import org.specs2.execute.Result
 
-// PB10 (register D63): the laws of a fold or a traversal and those of a monad or an applicative of the
+// PB10 (registers D63, D64): the laws of a fold or a traversal and those of a monad or an applicative of the
 // same constructor are assumed apart, and none says what a run of several sources holds. So `fa`, `fa`
-// twice, … hold lists of lengths that say nothing of each other, and `pure(a)` holds `a` some number of
-// times, the same for every `a`. Each count is derived above its check.
+// twice, … hold lists of lengths that say nothing of each other. `pure(a)` holds `a`, once. Each count is
+// derived above its check.
 class HoldsSpec extends Specification {
   import Inhabitation.Count
 
@@ -19,7 +19,7 @@ class HoldsSpec extends Specification {
       a fold that takes an element gives one                $filled
       a value of the constructor is one of the runs         $built
       with a traversal, one of them with other elements     $rebuilt
-      pure holds copies of its value                        $lifted
+      pure holds its value once                             $lifted
       no count above has a reason                           $told
       runs in another applicative are a lower bound         $walked
       a member that adds values is left out                 $guessed
@@ -54,8 +54,8 @@ class HoldsSpec extends Specification {
     |  def otherTrav[F[_], A, B](fa: F[A])(using F: Trav[F], M: Mon[F]): F[B] = ???
     |  def lift[F[_], A](a: A)(using F: Fold[F], M: Mon[F]): F[A] = ???
     |  def liftTrav[F[_], A](a: A)(using F: Trav[F], M: Mon[F]): F[A] = ???
-    |  def copies[F[_], A](a: A)(using F: Fold[F], M: Mon[F]): Option[A] = ???
-    |  def copy[F[_], A](a: A)(using F: Red[F], M: Mon[F]): A = ???
+    |  def lone[F[_], A](a: A)(using F: Fold[F], M: Mon[F]): Option[A] = ???
+    |  def only[F[_], A](a: A)(using F: Red[F], M: Mon[F]): A = ???
     |}
     |object U {
     |  def walk[F[_], G[_], A, B, C](fa: F[A], fb: F[B])(f: (A, B) => G[C])(
@@ -98,9 +98,9 @@ class HoldsSpec extends Specification {
   // `otherTrav` has nothing to put in one place: 0.
   def rebuilt = all("sameTrav" -> "ε₀", "otherTrav" -> "0")
 
-  // No source, so one length m. `lift` is `pure(a)`, run once or often, as is `liftTrav`, which puts `a`
-  // in each place: 1. `copies` is none or `a` for each m: 2^ω, ω. `copy` is `a`: 1.
-  def lifted = all("lift" -> "1", "liftTrav" -> "1", "copies" -> "ω", "copy" -> "1")
+  // No source, so `lift` and `liftTrav` are `pure(a)`, run once or often: 1. Its one element is `a`, so a
+  // fold of it says nothing: `lone` is none or `a`, 2, and `only` is `a`, 1.
+  def lifted = all("lift" -> "1", "liftTrav" -> "1", "lone" -> "2", "only" -> "1")
 
   def told = found.collect {
     case (name, Count.Unresolved(_)) if name.startsWith("holds.T.") => name

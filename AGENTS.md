@@ -63,8 +63,9 @@ Further idealizations stand beside it (v1.md §2):
   member of its class that takes an `F[A]` (`size`, `zipWithIndex`) agrees with its body. `foldLeft`,
   `foldRight` and `reduceLeftTo` obey the fold laws (owner ruling 2026-12-29, register D62): all of one `F` give the
   same list, so without a `traverse` an `F[A]` is its elements in order and an unread `F[A]`, and the concrete members
-  beside them agree with their bodies the same way. No law ties them to a `flatMap` or an `ap` of the same `F`
-  (register D63): each run of sources holds a list of its own, and `pure(a)` holds `a` some number of times. By type, never by name.
+  beside them agree with their bodies the same way. `pure(a)` of the same `F` holds one element, `a`
+  (owner ruling 2026-12-29, register D64), and no law says what a `flatMap` or an `ap` holds (register D63): each run of
+  sources holds a list of its own. By type, never by name.
   A law is assumed of what the code is given, never asked of what it builds. No other law is
   assumed: each further one needs the owner's ruling, an entry in v1.md §2 and the register.
 - **A value class is its field.** A value class (`extends AnyVal`) a method builds counts as its one
