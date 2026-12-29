@@ -25,7 +25,7 @@ class FoldingSpec extends Specification {
       a member with a body agrees with it                   $agreed
     No fold
       beside a member that gives values at any type         $free
-      a monad's laws or another mapping's                   $beside
+      or beside another mapping's laws                      $beside
       nor where an override may read more                   $apart
   """
 
@@ -47,10 +47,6 @@ class FoldingSpec extends Specification {
     |trait Fun[F[_]] { def map[A, B](fa: F[A])(f: A => B): F[B] }
     |trait Inv[F[_]] { def imap[A, B](fa: F[A])(f: A => B)(g: B => A): F[B] }
     |trait One[F[_]] { def one[A](a: A): F[A] }
-    |trait Mon[F[_]] extends Fun[F] {
-    |  def pure[A](a: A): F[A]
-    |  def flatMap[A, B](fa: F[A])(f: A => F[B]): F[B]
-    |}
     |trait Ops[F[_], A] {
     |  type C <: FoldL[F]
     |  def self: F[A]
@@ -85,7 +81,6 @@ class FoldingSpec extends Specification {
     |  def opsHead[F[_], A](ops: Ops[F, A]): Option[A] = ???
     |  def opsMap[F[_], A, B](ops: Maps[F, A], f: A => B): F[B] = ???
     |  def lone[F[_], A](a: A)(using O: One[F], F: Fold[F], M: Fun[F]): Option[A] = ???
-    |  def monad[F[_], A](fa: F[A])(using F: Fold[F], M: Mon[F]): Option[A] = ???
     |  def inv[F[_], A](fa: F[A])(using F: Fold[F], M: Inv[F]): Option[A] = ???
     |  def odd[F[_], A](fa: F[A])(using F: Odd[F]): Boolean = ???
     |}
@@ -131,7 +126,7 @@ class FoldingSpec extends Specification {
   // nothing, nor does `foldRight`.
   def agreed = found.collect {
     case (name, Count.Unresolved(_)) if name.startsWith("folds.T.") => name.drop(8)
-  }.toSet === Set("lone", "monad", "inv")
+  }.toSet === Set("lone", "inv")
 
   private def reasons(name: String): List[String] = found(s"folds.T.$name") match {
     case Count.Unresolved(reasons) => reasons
@@ -144,7 +139,7 @@ class FoldingSpec extends Specification {
   // none: the count is not the 2 of a context that says nothing of what it holds.
   def free = unread("lone")
 
-  def beside = unread("monad").and(unread("inv"))
+  def beside = unread("inv")
 
   // `Odd` folds nothing: `even`, overridden, may say more than `odd`, two flags in all, 2^4.
   def apart = all("odd" -> "16")

@@ -519,7 +519,7 @@ a closed structural type an elimination-only view (upper) or a construction (low
   `KindedIdentitySpec` (positive and adversarial: nominal keys separate `Option[A]` from
   `Either[Unit, A]`, hygiene, closure scope, views of views, bounds, refusals).
 
-**Boundary.** Nothing structural is assumed of a rigid `F` — no law but those of a supplied mapping (D56), monad or applicative (D57), traversal (D61) or fold (D62), no variance (a variant hole is
+**Boundary.** Nothing structural is assumed of a rigid `F` — no law but those of a supplied mapping (D56), monad or applicative (D57), traversal (D61) or fold (D62), none that ties the last two to the others (D63), no variance (a variant hole is
 refused), no bound (a bounded higher-kinded binder is refused). A key never identifies two types
 by their shapes: a structurally substituted argument, a union of distinct keys, a path, an
 abstract member or an unsupplied name has no key and stays `?`. A subtype proof below
@@ -2983,10 +2983,9 @@ same order, nor that an overriding `size` counts them. cats states both as laws 
 is an assumption about what the code is given; the bodies counted for a goal `Traverse[F]` include unlawful ones.
 
 **Boundary.** Not read, and left out of the record as before (an estimate): the traversal of a named constructor
-(`Traverse[List]`), `bitraverse`, `traverseFilter`, one beside the laws of a monad or an applicative of the same `F`,
-one beside a value of `F` at a type whose values are not known, and one a goal builds. Evidence of a class that
+(`Traverse[List]`), `bitraverse`, `traverseFilter`, one beside a value of `F` at a type whose values are not known, and one a goal builds. Evidence of a class that
 declares no member of its own (`CommutativeApplicative`) is refused: `unorderedTraverse` promises no order, and its
-type does not say so. A `Foldable` alone is D62's.
+type does not say so. A `Foldable` alone is D62's, and one beside a monad or an applicative of the same `F` D63's.
 
 *Evidence.* `TraversingSpec`. Corpus: 37 estimates of cats and two of eo-generics become counts, no exact count
 changes and no row becomes `?`. `Traverse.zipWithIndex` and `mapWithIndex` are ω (`~1` before), `traverseTap` ε₀,
@@ -3026,11 +3025,10 @@ Counts, each derived by length and pinned in `FoldingSpec`:
 - `F[G[A]] => A` with both reducible is ε₀, one element of n lists of m.
 
 **What goes beyond parametricity.** That `foldRight` gives the list of `foldLeft`, and `reduceLeftTo` too; and that
-an overriding `size` counts the same elements. cats states these as laws of `Foldable` and `Reducible`. It is
-an assumption about what the code is given; the bodies counted for a goal `Foldable[F]` include unlawful ones.
+an overriding `size` counts the same elements. cats states these as laws of `Foldable` and `Reducible`, and the owner
+confirmed on 2026-12-29 that all folds of one `F` agree, `reduceLeftTo` included. It is an assumption about what the code is given; the bodies counted for a goal `Foldable[F]` include unlawful ones.
 
-**Boundary.** Not read, and left as before: a fold beside the laws of a monad or an applicative of the same `F`, or
-beside an `imap` alone; one beside a member that gives values of `F` at a type no source is taken at
+**Boundary.** Not read, and left as before: a fold beside an `imap` alone; one beside a member that gives values of `F` at a type no source is taken at
 (`one[A](a: A): F[A]`, `mapFilter`, `empty` beside a `map`), for what those hold is not known (`one(a)` holds `a`, but
 how often is not said); one beside a value of `F` at a type whose values are not known; `Foldable[List]`, `bifoldLeft`,
 an abstract `foldMap` over a `Monoid`, and an `UnorderedFoldable`, which promises no order.
@@ -3046,3 +3044,35 @@ count changes and no row becomes `?`; 87 estimates of cats change value and stay
 `Apply.Ops.ap` ω (`~1` both), and `Applicative.Ops.self` is 0, for its trait gives no `F[A]` without it. eo's
 `pickSingletonOrThrow` is 0 (`~1`): an empty value gives no element, and its throw is no value. Some estimates fall:
 `NestedReducible.reduceLeftTo` `~ω` to `~1`, and the instances over tuples from `~ε₀` to `~ωⁿ`.
+
+## D63. No law ties a fold or a traversal to a monad or an applicative
+
+**Decision** (the owner asked for it on 2026-12-29; v1.md §2). Where the code is given folds or a traversal of a type
+parameter `F` and also a monad or an applicative of it, D57, D61 and D62 hold together and nothing more is assumed. In
+particular no law says how many elements `flatMap(fa)(f)`, `product(fa, fb)` or `pure(a)` holds (rule PB10).
+
+**Derivation.** By the monad laws a value of `F` is some runs of sources mapped, and by naturality its elements are
+those of the runs, mapped. What is left open is the length each run holds, and lengths of different runs say nothing of
+each other. Witness, for any lengths `m₁, m₂, …` of at least one: `F[A] = Σₖ A^(mₖ)` with `m₀ = 1`, `pure(a)` the one
+element of degree 0. `flatMap(x)(f)`, `x` of degree k with elements `aᵢ`, is `f(a₀)` where k is 0; `x` with each `aᵢ`
+replaced by the one element of `f(aᵢ)` where every `f(aᵢ)` has degree 0; and otherwise the first element of `f(a₀)` in
+every place of the degree k + the degree of `f(a₀)`. The monad laws hold by these cases, and as a finitary container `F`
+has a lawful traversal. There a source `fa` of degree 1 run k times holds `mₖ` elements.
+
+Counts, each pinned in `HoldsSpec`, with `fa: F[A]` unless said:
+
+- `Option[A]`, `Boolean`, `F[A]` and `F[Unit]` are ε₀: an answer of at least two is chosen for each sequence of
+  lengths, and no degree bounds how many of them a body reads. Without the monad they are ω, ω, 1 and 1.
+- `A` is 0, for all lists may be empty at once (the monad `F[A] = 1`), and ε₀ from a `reduceLeftTo`. `F[B]` is 0.
+- From an `a: A` alone, `F[A]` is `pure(a)`, 1, with a traversal too: each of its places takes `a`. `Option[A]` is
+  none or `a` for each length of `pure(a)`, `2^ω`, ω. `A` is 1.
+
+**Boundary.** As D57, D61 and D62. A law `size(pure(a)) = 1` holds of every monad cats folds, but `Foldable` does not
+state it, and it is not assumed. A member the laws do not define (`combineK`) is left out, a guess, as in D57.
+
+*Evidence.* `HoldsSpec`. Corpus: three estimates of cats, four of eo and four of eo 2.1.1 become counts, no exact count
+changes and no row becomes `?`. `ForgetFold.andThen(using FlatMap[F])` is ε₀ (`~1` before). The constructor of eo's
+`Composer.direct2forget` is 0 (`~1`): its `from` takes one `B` out of an `F[B]`, which may hold none or many, and the
+code there throws unless it holds one. Another 27 estimates of cats go from `~1` to `~ε₀`, among them the 21
+`SemigroupalArityFunctions.traverse`. A member two pieces of evidence give is read once beside PB7's laws too, which
+keeps `catsDataMonadForIndexedStateT` within the state budget: ε₀ (`~1` before).

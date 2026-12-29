@@ -126,18 +126,31 @@ private[inhabitation] object MappingMembers {
     val agree = single.distinct.sizeCompare(action.size) == 0
     val forwards = acts.nonEmpty && action == Map(0 -> true)
     // Beside a `map`, `void` is the map to the unit.
-    val own = if (forwards) env.filterNot(Sequencing.voids(head, _)) else env
-    Sequencing
-      .of(own, head, maps = forwards)
-      .flatMap(sequenced(own, _, acts))
-      .orElse(if (forwards || maps.isEmpty) folded(own, head, acts, values) else None)
-      .orElse(
-        Option
-          .when(acts.nonEmpty && agree)(canonical(head, action, acts))
-          .flatMap(mapped(own, new Members(head, action), acts, _))
-      )
-      .getOrElse(own)
+    val all = if (forwards) env.filterNot(Sequencing.voids(head, _)) else env
+    Holds.of(head, all).flatMap(holding(all, head, _, acts)(values)).getOrElse {
+      val own = Traversing.without(head, all)
+      Sequencing
+        .of(own, head, maps = forwards)
+        .flatMap(sequenced(own, _, acts))
+        .orElse(if (forwards || maps.isEmpty) folded(own, head, acts, values) else None)
+        .orElse(
+          Option
+            .when(acts.nonEmpty && agree)(canonical(head, action, acts))
+            .flatMap(mapped(own, new Members(head, action), acts, _))
+        )
+        .getOrElse(own)
+    }
   }
+
+  // The context of a monad or an applicative whose values a fold or a traversal reads (PB10): each
+  // source is run, and tells what it holds.
+  private def holding(env: List[Value], head: String, holds: Holds, acts: List[Value])(
+      values: Shape => Option[Shape]
+  ): Option[List[Value]] = for {
+    laws <- Sequencing.of(env, head, maps = acts.nonEmpty || holds.refills)
+    read <- sequenced(env, laws.copy(holds = Some(holds)), acts)
+    told <- Traversals.defined(read.map(holds.of(head, values)))
+  } yield read ++ told.flatten.filterNot(value => read.exists(_.path == value.path))
 
   // The context of a constructor it folds (PB9), and maps where `acts` do: each source is what it
   // holds, then itself.
@@ -197,7 +210,7 @@ private[inhabitation] object MappingMembers {
   ): Option[List[Value]] = {
     val reading = new Members(laws.head, Map(0 -> true))
     val (read, others) = env
-      .filterNot(value => acts.contains(value) || laws.defines(value) || laws.runs(value))
+      .filterNot(value => acts.contains(value) || laws.covers(value))
       .partition(settled)
     val rest = others.map(value => value -> placed(laws, reading)(value))
     val absent = rest.collect { case (value, None) => value }
@@ -205,12 +218,12 @@ private[inhabitation] object MappingMembers {
     val left = (before || absent.forall(laws.gives)) &&
       !absent.map(laws.absent).exists(Estimates.refuses)
     if (before && !left) throw new Inhabitation.Unsupported(Sequencing.Lawless)
-    Option.when(left)(laws.run :: read ++ rest.flatMap(_._2))
+    Option.when(left)(laws.run :: read ++ rest.flatMap(_._2).flatten.distinct)
   }
 
-  private def placed(laws: Sequencing, reading: Members)(value: Value): Option[Value] =
-    if (laws.isPure(value)) Some(Sequencing.lifted(value))
-    else reading.whole(laws.ended(value.shape)).map(shape => value.copy(shape = shape))
+  private def placed(laws: Sequencing, reading: Members)(value: Value): Option[List[Value]] =
+    if (laws.isPure(value)) Some(laws.lifted(value))
+    else reading.whole(laws.ended(value.shape)).map(shape => List(value.copy(shape = shape)))
 
   private def holds(shape: Shape, head: String): Boolean = mentions(shape, Set(head))
 
@@ -223,7 +236,8 @@ private[inhabitation] object MappingMembers {
   def split(values: List[Value]): (List[Value], List[Value]) = values.partition(isMapped)
 
   // One a call was spent on, or an action read before.
-  private def settled(value: Value): Boolean = value.reading == Reading.Spent || isMapped(value)
+  private def settled(value: Value): Boolean =
+    value.reading == Reading.Spent || isMapped(value) || Traversing.refills(value.shape)
 
   private def isMapped(value: Value): Boolean = value.path.head == Mapped
 

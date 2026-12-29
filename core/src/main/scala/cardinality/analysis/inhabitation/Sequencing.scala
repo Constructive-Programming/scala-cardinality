@@ -21,7 +21,11 @@ import Shape.*
   * Each type is then bound once: more values of it change no goal from unbuilt to built, nor from
   * finitely to infinitely many terms. A monad's `tailRecM` may also run sources for ever.
   */
-final private[inhabitation] case class Sequencing(head: String, mode: Sequencing.Mode) {
+final private[inhabitation] case class Sequencing(
+    head: String,
+    mode: Sequencing.Mode,
+    holds: Option[Holds] = None
+) {
 
   /** Whether the laws define the member from the others. */
   def defines(value: Value): Boolean =
@@ -29,7 +33,17 @@ final private[inhabitation] case class Sequencing(head: String, mode: Sequencing
 
   private lazy val laws = Sequencing.members(head).filter(mode.binds || !_.binds)
 
+  /** Whether a member says no more than the action, or than what its sources hold. */
+  def covers(value: Value): Boolean = defines(value) || runs(value) || holds.nonEmpty &&
+    (MappingMembers.maps(head, value) || Holds.of(head, List(value)).nonEmpty)
+
   def isPure(value: Value): Boolean = value.typed == Sequencing.pure(head)
+
+  /** `pure`, and what it holds: with a traversal, that says what `pure` is. */
+  def lifted(pure: Value): List[Value] = {
+    val own = pure.copy(path = Mapped :: Sequencing.Lift :: pure.path)
+    holds.fold(List(own))(held => List(own).filterNot(_ => held.refills) :+ held.lifted(head))
+  }
 
   /** A member `∀A. P → F[A]`, `A` nowhere in `P` (`raiseError`, `empty`), as the source it is, one
     * that gives nothing: by naturality its value at `A` is that at the empty type, mapped.
@@ -48,7 +62,7 @@ final private[inhabitation] case class Sequencing(head: String, mode: Sequencing
 
   /** The action: a source, then what its value is mapped to. */
   val run: Value = Value(
-    List(Mapped, head, mode.toString),
+    List(Mapped, head, mode.toString) ++ holds.toList.flatMap(_.tags),
     Poly(
       Sequencing.binders,
       Function(
@@ -197,10 +211,10 @@ private[inhabitation] object Sequencing {
 
   // The constructor an action already read runs, and how.
   private def mode(value: Value): Option[(String, Mode)] = condOpt(value.path) {
-    case Mapped :: head :: name :: Nil if modes.contains(name) => head -> modes(name)
+    case Mapped :: head :: name :: kept
+        if modes.contains(name) && (kept.isEmpty || Holds.kept(kept).nonEmpty) =>
+      head -> modes(name)
   }
-
-  def lifted(value: Value): Value = value.copy(path = Mapped :: Lift :: value.path)
 
   /** Whether a mapped value is an action of these laws, or their `pure`. */
   def reads(value: Value): Boolean = lifts(value) || running(value).nonEmpty
@@ -333,10 +347,8 @@ final private[inhabitation] class SequencingRules(
           gives.zipWithIndex.map((shape, at) => Value(List("run", s"$source", s"$at"), shape))
         Source(goal(env, source), values, result)
     }
-    val unsettled = Option.when(
-      sources.nonEmpty && (reads.shapes ++ sources.flatMap(_.gives.map(_.shape))).exists(unbounded)
-    )(Rule(Nil, Some(Sequencing.Unsettled)))
-    val leaves = refused ++ pure ++ unsettled
+    val holds = offers.exists((value, _) => Holds.before(value).nonEmpty)
+    val leaves = refused ++ pure ++ (if (holds) Nil else unsettled(sources))
     val modes = offers.flatMap((value, _) => Sequencing.running(value))
     val runs =
       if (modes.exists(_.binds)) bound(sources, leaves)
@@ -345,8 +357,16 @@ final private[inhabitation] class SequencingRules(
       if (modes.contains(Sequencing.Mode.Loop))
         sources.filterNot(_.impossible).map(source => Rule(List(source.at)))
       else Nil
-    runs.copy(endless = endless, told = told(sources.flatMap(_.gives)))
+    // Where sources tell what they hold, each run may choose by infinitely many lengths.
+    if (holds) runs.copy(sources = runs.sources.map(_.copy(many = true)), endless = endless)
+    else runs.copy(endless = endless, told = told(sources.flatMap(_.gives)))
   }
+
+  // Sources beside a call or a sequence of infinitely many values, where none tells what it holds.
+  private def unsettled(sources: List[Source]): Option[Rule] = Option.when(
+    sources.nonEmpty &&
+      (reads.shapes ++ sources.flatMap(_.gives.map(_.shape))).exists(unbounded)
+  )(Rule(Nil, Some(Sequencing.Unsettled)))
 
   // A monad's: the built sources all run, and the rest is the same goal with what they give. The
   // last run of one that gives something is mapped, and one that gives nothing is the last.

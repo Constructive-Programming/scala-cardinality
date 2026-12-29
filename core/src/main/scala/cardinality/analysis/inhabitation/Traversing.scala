@@ -65,7 +65,7 @@ private[cardinality] object Traversing {
   }
 
   // The values of `f` over `element`: at least so many of them, then the way back.
-  private def contents(f: String, least: Int)(element: Shape): Shape = {
+  private[inhabitation] def contents(f: String, least: Int)(element: Shape): Shape = {
     val b = Binder(Refill, "B")
     val others = Repeated(Atom(b.id))
     val taken = if (least == 0) others else Product(List(Atom(b.id), others))
@@ -92,6 +92,18 @@ private[cardinality] object Traversing {
   }
 
   def is(shape: Shape): Boolean = traversal(shape).nonEmpty
+
+  /** The fewest elements a value says a value of `f` has, where it traverses it. */
+  def least(f: String, value: Value): Option[Int] =
+    if (value.reading == Reading.Spent) None
+    else traversal(value.shape).collect { case (_, `f`, least) => least }
+
+  /** The context without the traversals of `f`. Estimate: they are left out. */
+  def without(f: String, env: List[Value]): List[Value] = {
+    val (own, others) = env.partition(least(f, _).nonEmpty)
+    leave(own.flatMap(value => absent(value.shape)), Met)
+    others
+  }
 
   // The estimate that leaves a traversal out, where it is one.
   private def absent(shape: Shape): Option[String] = traversal(shape).map((g, _, _) =>
@@ -126,12 +138,15 @@ private[cardinality] object Traversing {
         keys =>
           condOpt(keys) { case List(key) => held(key, values).map(contents(f, least)) }.flatten
       )
-      traversed(f, own, others)(sides)
+      // The laws of a monad or an applicative read what it holds with them (`Holds`).
+      if (own.forall(_.reading != Reading.Spent) && Sequencing.of(others, f, maps = true).nonEmpty)
+        env
+      else traversed(f, own, others)(sides)
     }
 
   // The context with the values of `f` read, its traversals (`own`) kept as a mark. Estimate: a
-  // traversal beside the laws of a monad or an applicative, or a member that does not read so, is
-  // left out; once the context is read so, that member is.
+  // traversal beside a member that does not read so is left out; once the context is read so, that
+  // member is, or the laws of a monad or an applicative.
   private def traversed(f: String, own: List[Value], others: List[Value])(
       sides: MappingMembers.Sides
   ): List[Value] = {

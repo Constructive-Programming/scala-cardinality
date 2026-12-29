@@ -24,7 +24,7 @@ class TraversingSpec extends Specification {
       in an intersection too                                         $met
     No traversal
       where the evidence is no applicative's, or says more           $refused
-      beside a monad's laws                                          $beside
+      beside a monad with a member its laws do not define            $beside
       nor is one built                                               $unbuilt
   """
 
@@ -37,6 +37,7 @@ class TraversingSpec extends Specification {
     |trait Un[F[_]] extends Ap[F] { def unit: F[Unit] }
     |trait Mon[F[_]] extends Ap[F] { def flatMap[A, B](fa: F[A])(f: A => F[B]): F[B] }
     |trait Fail[F[_]] extends Ap[F] { def fail[A](b: Boolean): F[A] }
+    |trait Run[F[_]] extends Mon[F] { def run[A](fa: F[A]): A }
     |trait Comm[F[_]] extends Ap[F]
     |trait Fold[F[_]] {
     |  def foldLeft[A, B](fa: F[A], b: B)(f: (B, A) => B): B
@@ -86,7 +87,7 @@ class TraversingSpec extends Specification {
     |  def comm[F[_], A](fa: F[A])(using F: TravC[F]): List[A] = ???
     |  def bind[F[_], A](fa: F[A])(using F: TravM[F]): List[A] = ???
     |  def fail[F[_], A](fa: F[A])(using F: TravF[F]): List[A] = ???
-    |  def monad[F[_], A](fa: F[A])(using F: Trav[F], M: Mon[F]): F[A] = ???
+    |  def run[F[_], A](fa: F[A])(using F: Trav[F], O: Run[F]): F[A] = ???
     |  def give[F[_]](using F: Trav[F]): Trav[F] = ???
     |  def both[F[_], A](fa: F[A])(using F: Trav[F] & Loud[F]): Option[A] = ???
     |}
@@ -131,7 +132,7 @@ class TraversingSpec extends Specification {
   // `unit` in the evidence, add nothing.
   def told = found.collect {
     case (name, Count.Unresolved(_)) if name.startsWith("walks.T.") => name.drop(8)
-  }.toSet === Set("comm", "bind", "fail", "monad", "give")
+  }.toSet === Set("comm", "bind", "fail", "run", "give")
 
   // `size` is overridden (`Loud`). Beside `traverse`, or `foldLeft` alone (PB9), it is what its body
   // says: 2^32 for each length.
@@ -161,10 +162,10 @@ class TraversingSpec extends Specification {
       .and(reasons("bind") must contain(contain("instantiates the binder")))
       .and(reasons("fail") must contain(contain("instantiates the binder")))
 
-  // The traversal is left out where a row estimates: `fa` run any number of times.
+  // The traversal is left out where a row estimates.
   def beside =
-    (reasons("monad") === List(Traversing.Met))
-      .and(estimated("monad") must contain(contain("absent from its record: traverse")))
+    (reasons("run") === List(Traversing.Met))
+      .and(estimated("run") must contain(contain("absent from its record: traverse")))
 
   // The member is left out of the record built, as before.
   def unbuilt = (reasons("give") === List(Traversing.Unbuilt))
