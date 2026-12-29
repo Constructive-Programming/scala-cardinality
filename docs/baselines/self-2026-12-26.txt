@@ -122,20 +122,20 @@ rule. `StdlibModel.Eval` is new.
 `Entries` is `filled` or not and so is a `Rule`, one more `Boolean` each. `Tiered.less`, `Coefficients.less`, `Formula.Less`,
 `Shape.filled`, `StdlibModel.Foreign` and `World.valued` are new, `StdlibModel.Eval` is gone.
 
-2026-12-29, a member that restates the others of its class for the caller's constructor adds nothing (register D60).
-`core` declares none, so no row moves by the rule. `Capabilities.derived` is new.
+2026-12-29, a member whose body restates the others of its class adds nothing (register D60). `core` declares none, so
+no row moves by the rule. `Capabilities.derived` and `Factories.fresh` are new.
 
 Generic method / constructor implementation cardinalities
-  2582 signatures: 146 finite · 151 ω · 29 ωⁿ · 2248 ε₀ · 8 unresolved
+  2584 signatures: 146 finite · 151 ω · 29 ωⁿ · 2250 ε₀ · 8 unresolved
   7 unresolved on: not read from compiled classes yet
   1 unresolved on: constructor position readings disagree
-  1283 estimated on: a lower bound, a recursive occurrence read as one value
-  1266 estimated on: an upper bound, the observed fields' space with no builder at the site
-  1261 estimated on: a recursive occurrence read as one value
-  1261 estimated on: an upper bound, the fields of a case read as public
-  1105 estimated on: an upper bound, the parameters that are no public field read as public
-  817 estimated on: a class past _ others read as one value
-  817 estimated on: a lower bound, a class past _ others read as one value
+  1285 estimated on: a lower bound, a recursive occurrence read as one value
+  1268 estimated on: an upper bound, the observed fields' space with no builder at the site
+  1263 estimated on: a recursive occurrence read as one value
+  1263 estimated on: an upper bound, the fields of a case read as public
+  1107 estimated on: an upper bound, the parameters that are no public field read as public
+  819 estimated on: a class past _ others read as one value
+  819 estimated on: a lower bound, a class past _ others read as one value
   762 estimated on: an anonymous contextual parameter read as an ordinary input
   131 estimated on: an upper bound, a parameter passed to a parent read as observed
   44 estimated on: an upper bound, a map or set over an open type read as the list of its entries
@@ -145,9 +145,9 @@ Generic method / constructor implementation cardinalities
   20 estimated on: a lower bound, the terms that read a sequence past half the state budget left out
   16 estimated on: a lower bound, the constructions the solver does not vouch for left out
   9 estimated on: a lower bound, the terms that call a value infinitely often past half the state budget left out
-  6 estimated on: an upper bound, the binders of a case clause around read beside the values they are taken from
   6 estimated on: an upper bound, with the members that may call it as free capabilities
   5 estimated on: a lower bound, a coefficient too wide for the size algebra read as one
+  5 estimated on: an upper bound, the binders of a case clause around read beside the values they are taken from
   4 estimated on: a lower bound, the record member that may be the measured one left out
   3 estimated on: a guess, a result package's witness chosen among the types its inputs name
   3 estimated on: a member hidden at the use site read as observable
@@ -1174,9 +1174,10 @@ Generic method / constructor implementation cardinalities
 ε₀  cardinality.compiled.Bounds.members  members(atom: Shape, bound: Shape): List[Shape]  core/src/main/scala/cardinality/compiled/Bounds.scala:195  [method]
 ~ε₀  cardinality.compiled.Bounds.restricting  restricting(bounds: TypeBounds)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Bounds.scala:204  [method]
 ~ε₀  cardinality.compiled.Capabilities.method  method(method: TermSymbol, own: List[Symbol], env: Shapes.Env)(using Context)(result: Shapes.Env => Either[Unread, Shape], inputs: Shapes.Env => Either[Unread, List[Shape]]): Either[Unread, Option[Shape]]  core/src/main/scala/cardinality/compiled/Capabilities.scala:21  [method]
-~ε₀  cardinality.compiled.Capabilities.derived  derived(member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Capabilities.scala:55  [method]
-~ε₀  cardinality.compiled.Capabilities.derived.<case#1>.composed  composed(argument: TypeOrWildcard)  core/src/main/scala/cardinality/compiled/Capabilities.scala:58  [method]
-~ε₀  cardinality.compiled.Capabilities.polymorphic  polymorphic(method: TermSymbol, parameters: List[Symbol])(using Context)  core/src/main/scala/cardinality/compiled/Capabilities.scala:79  [method]
+~ε₀  cardinality.compiled.Capabilities.derived  derived(member: TermSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Capabilities.scala:57  [method]
+~ε₀  cardinality.compiled.Capabilities.restates  restates(d: DefDef)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Capabilities.scala:62  [method]
+~ε₀  cardinality.compiled.Capabilities.restates.<block#1>.<lambda#1>.chosen  chosen  core/src/main/scala/cardinality/compiled/Capabilities.scala:64  [method]
+~ε₀  cardinality.compiled.Capabilities.polymorphic  polymorphic(method: TermSymbol, parameters: List[Symbol])(using Context)  core/src/main/scala/cardinality/compiled/Capabilities.scala:74  [method]
 ~ε₀  cardinality.compiled.ClosedProgram.<init>  ClosedProgram(own: List[ClassSymbol], unloaded: List[String], dependencies: => (List[ClassSymbol], List[String]), ownFiles: => List[CompiledClasses.ClassFile], classpathFiles: => List[CompiledClasses.ClassFile])(using Context)  core/src/main/scala/cardinality/compiled/ClosedProgram.scala:45  [constructor]
 ~ε₀  cardinality.compiled.ClosedProgram.Part.<init>  Part(tops: List[ClassSymbol], files: => List[CompiledClasses.ClassFile])  core/src/main/scala/cardinality/compiled/ClosedProgram.scala:56  [constructor]
 ~ε₀  cardinality.compiled.ClosedProgram.Part.below  val below: Map[ClassSymbol, List[ClassSymbol]]  core/src/main/scala/cardinality/compiled/ClosedProgram.scala:58  [method]
@@ -1430,11 +1431,12 @@ Generic method / constructor implementation cardinalities
 ~ε₀  cardinality.compiled.Factories.constructs  constructs(body: TermTree, c: ClassSymbol, depth: Int)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Factories.scala:352  [method]
 ~ε₀  cardinality.compiled.Factories.builds  builds(term: TermTree, c: ClassSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Factories.scala:360  [method]
 ~ε₀  cardinality.compiled.Factories.builds.creator  creator  core/src/main/scala/cardinality/compiled/Factories.scala:361  [method]
-~ε₀  cardinality.compiled.Factories.applies  applies(method: TermSymbol, c: ClassSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Factories.scala:369  [method]
-~ε₀  cardinality.compiled.Factories.callee  callee(term: TermTree)(using Context): Option[TermSymbol]  core/src/main/scala/cardinality/compiled/Factories.scala:374  [method]
-~ε₀  cardinality.compiled.Factories.results  results(term: TermTree, locals: Map[Symbol, TermTree])(using Context): List[TermTree]  core/src/main/scala/cardinality/compiled/Factories.scala:378  [method]
-ε₀  cardinality.compiled.Factories.largest  largest(observed: Card, builders: List[Option[Card]]): Option[Card]  core/src/main/scala/cardinality/compiled/Factories.scala:400  [method]
-ε₀  cardinality.compiled.Factories.below  below(a: Card, b: Card): Option[Boolean]  core/src/main/scala/cardinality/compiled/Factories.scala:418  [method]
+~ε₀  cardinality.compiled.Factories.fresh  fresh(body: TermTree)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Factories.scala:371  [method]
+~ε₀  cardinality.compiled.Factories.applies  applies(method: TermSymbol, c: ClassSymbol)(using Context): Boolean  core/src/main/scala/cardinality/compiled/Factories.scala:381  [method]
+~ε₀  cardinality.compiled.Factories.callee  callee(term: TermTree)(using Context): Option[TermSymbol]  core/src/main/scala/cardinality/compiled/Factories.scala:386  [method]
+~ε₀  cardinality.compiled.Factories.results  results(term: TermTree, locals: Map[Symbol, TermTree])(using Context): List[TermTree]  core/src/main/scala/cardinality/compiled/Factories.scala:390  [method]
+ε₀  cardinality.compiled.Factories.largest  largest(observed: Card, builders: List[Option[Card]]): Option[Card]  core/src/main/scala/cardinality/compiled/Factories.scala:412  [method]
+ε₀  cardinality.compiled.Factories.below  below(a: Card, b: Card): Option[Boolean]  core/src/main/scala/cardinality/compiled/Factories.scala:430  [method]
 ε₀  cardinality.compiled.Fallbacks.recursive  recursive(name: String, inhabited: Boolean): Either[Unread, Shape]  core/src/main/scala/cardinality/compiled/Fallbacks.scala:17  [method]
 ε₀  cardinality.compiled.Fallbacks.past  past(reader: String, limit: Int, inhabited: Boolean): Either[Unread, Shape]  core/src/main/scala/cardinality/compiled/Fallbacks.scala:22  [method]
 ε₀  cardinality.compiled.Fallbacks.single  single(what: String, name: String, inhabited: Boolean): Option[Shape]  core/src/main/scala/cardinality/compiled/Fallbacks.scala:26  [method]

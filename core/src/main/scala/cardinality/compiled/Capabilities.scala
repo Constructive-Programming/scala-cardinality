@@ -7,7 +7,7 @@ import cardinality.types.Traversals
 import tastyquery.Contexts.*
 import tastyquery.Symbols.*
 import tastyquery.Trees.DefDef
-import tastyquery.Types.{AppliedType, TypeLambda, TypeOrWildcard}
+import tastyquery.Types.AppliedType
 
 /** A capability's own type parameters, read for a member a record declares (`Shapes.member`) and
   * for one it inherits (`Receivers`) alike.
@@ -45,33 +45,31 @@ private[compiled] object Capabilities {
       )
   } yield closed.filter(_ => output != Shape.Product(Nil))
 
-  /** Whether a member restates the others of its class for a constructor `G` of the caller's:
-    * concrete, it gives a value of `G` (cats' `foldM[G[_], A, B](…)(implicit G: Monad[G]): G[B]`),
-    * or an instance of its class for the class's own `F` around it (`compose[G[_]: Applicative]:
-    * Applicative[[A] =>> F[G[A]]]`). Its body builds that from what the caller gives and the
-    * class's other members, and an override agrees with it (register D60), so it observes nothing
-    * they do not.
+  /** Whether a member restates the others of its class, so that it observes nothing they do not:
+    * concrete, its body builds what it gives from the class's other members and what the caller
+    * gives, and an override agrees with the body it replaces (register D60). It gives
+    *
+    *   - a value of a constructor `G` of the caller's: cats' `foldM[G[_], A, B](…)(implicit G:
+    *     Monad[G]): G[B]`;
+    *   - a new instance of its class: `reverse: Semigroup[A] = new Semigroup[A] { … }`,
+    *     `compose[G[_]: Applicative]: Applicative[[A] =>> F[G[A]]]`.
     */
-  def derived(member: TermSymbol)(using Context): Boolean = member.tree.exists {
-    case d: DefDef if !member.isAbstractMember =>
-      val own = Shapes.typeParameters(d).toSet
-      def composed(argument: TypeOrWildcard) = argument match {
-        case lambda: TypeLambda =>
-          lambda.resultType match {
-            case body: AppliedType =>
-              World.mentioned(body.tycon, _.owner == member.owner).nonEmpty &&
-              body.args.exists(World.mentioned(_, own).nonEmpty)
-            case _ => false
-          }
-        case _ => false
-      }
-      d.resultTpt.toType.dealias match {
-        case result: AppliedType =>
-          World.mentioned(result.tycon, own).nonEmpty ||
-          (World.classNamed(result).contains(member.owner) && result.args.exists(composed))
-        case _ => false
-      }
-    case _ => false
+  def derived(member: TermSymbol)(using Context): Boolean =
+    // What it overrides is not known where a parent of its class is not on the classpath.
+    !member.isAbstractMember && (member :: util
+      .Try(member.allOverriddenSymbols.toList)
+      .getOrElse(Nil))
+      .flatMap(_.tree)
+      .exists { case d: DefDef => restates(d); case _ => false }
+
+  private def restates(d: DefDef)(using Context): Boolean = d.rhs.exists { body =>
+    val result = d.resultTpt.toType.dealias
+    def chosen = result match {
+      case applied: AppliedType =>
+        World.mentioned(applied.tycon, Shapes.typeParameters(d).toSet).nonEmpty
+      case _ => false
+    }
+    chosen || World.classNamed(result).contains(d.symbol.owner) && Factories.fresh(body)
   }
 
   // A capability's own type parameters, each under the identity `PolymorphicMembers.close` looks

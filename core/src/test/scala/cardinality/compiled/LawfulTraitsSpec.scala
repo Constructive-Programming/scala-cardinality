@@ -20,10 +20,12 @@ class LawfulTraitsSpec extends Specification {
     stored                                               $filled
     taken and given                                      $elements
     in its own class                                     $inside
-  A member that restates the others for a constructor of the caller's adds nothing
+  A member whose body restates the others of its class adds nothing
     where it has a body to agree with                    $composed
     whatever the result is of that constructor           $ran
     in its own class too                                 $owned
+    or a new instance of its class                       $remade
+    but not one it may hold                              $held
     and else stays a capability                          $chosen
   """
 
@@ -218,10 +220,12 @@ class LawfulTraitsSpec extends Specification {
   // The composed instance is built from `pure` and `ap`: `lift` is `pure(a)`, 1, and `both` is ω, as
   // without the member.
   def composed = {
-    val found = composing(
-      "def compose[G[_]](using G: Ap[G]): Ap[[A] =>> F[G[A]]] = ???",
-      "override def compose[G[_]](using G: Ap[G]): Ap[[A] =>> F[G[A]]] = ???"
-    )
+    val compose = """def compose[G[_]](using G: Ap[G]): Ap[[A] =>> F[G[A]]] =
+      |    new Ap[[A] =>> F[G[A]]] {
+      |      def pure[A](a: A) = ???
+      |      def ap[A, B](ff: F[G[A => B]])(fa: F[G[A]]) = ???
+      |    }""".stripMargin
+    val found = composing(compose, s"override $compose")
     List("N.lift", "N.both").map(found) === List("1", "ω")
   }
 
@@ -249,6 +253,39 @@ class LawfulTraitsSpec extends Specification {
     |  override def run[G[_], A](ga: G[A]): G[A] = ga
     |}
     |""".stripMargin)("Own.one") === "1"
+
+  private val op = """
+    |trait Op[A] {
+    |  def on(x: A): Boolean
+    |  def negated: Op[A] = new Op[A] { def on(x: A) = !Op.this.on(x) }
+    |  def and(that: Boolean): Op[A] = x => on(x) && that
+    |  def asks(x: A): Boolean = on(x)
+    |}
+    |trait Same[A] extends Op[A] { override def negated: Same[A] = this }
+    |object Sub extends Same[Int] {
+    |  def on(x: Int) = true
+    |  override def negated: Same[Int] = this
+    |  override def and(that: Boolean): Op[Int] = this
+    |}
+    |object N {
+    |  def test[A](x: A)(using O: Op[A]): Boolean = ???
+    |  def same[A](x: A)(using O: Same[A]): Boolean = ???
+    |}
+    |""".stripMargin
+
+  // `on(x)` is all an `Op` tells of `x`: 2^2 bodies. An override of `negated` agrees with the first body,
+  // whichever class declares it.
+  def remade = {
+    val found = rows(op)
+    List("N.test", "N.same", "Op.asks").map(found) === List("4", "4", "4")
+  }
+
+  // `next` is this node where nothing else is said, and an override gives another: a list of nodes.
+  def held = rows("""
+    |trait Node { def on: Boolean; def next: Node = this }
+    |final class Link(val on: Boolean, override val next: Node) extends Node
+    |object N { def test(n: Node): Boolean = ??? }
+    |""".stripMargin)("N.test") === "?"
 
   // An abstract one says nothing of what it gives, and an instance of another trait is not composed of
   // this one's members.

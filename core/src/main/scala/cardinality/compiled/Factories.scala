@@ -365,6 +365,18 @@ private[compiled] object Factories {
     term.isInstanceOf[Apply] && (creator || callee(term).exists(applies(_, c)))
   }
 
+  /** Whether every result of a body is an instance it makes: `new C { … }`, or a function read as a
+    * trait of one abstract member.
+    */
+  def fresh(body: TermTree)(using Context): Boolean = results(body, Map.empty).forall {
+    case Lambda(_, made) => made.nonEmpty
+    case result          =>
+      Reentry.unapplied(result)._1 match {
+        case Select(New(_), _) => true
+        case _                 => false
+      }
+  }
+
   // A case class's synthetic `apply` in its companion.
   private def applies(method: TermSymbol, c: ClassSymbol)(using Context): Boolean =
     c.isCaseClass && method.name.toString == "apply" && method.isSynthetic &&

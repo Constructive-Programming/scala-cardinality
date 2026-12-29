@@ -2893,35 +2893,52 @@ collections in cats that counted 0 count at least one, and nine that make one fr
 `NonEmptyMap` (one value before), and 73 estimates become counts. `NonEmptyCollection.toNem` becomes `?`: its proof
 `A <:< (T, V)` is not read beside a goal that holds a `T`.
 
-## D60. A member that restates the others for the caller's constructor adds nothing
+## D60. A member whose body restates the others of its class adds nothing
 
-**Decision** (both sides; owner rulings 2026-12-29: `compose`, of every class whose `compose` gives its own class; then
-`foldM`, `traverseVoid`, `foldMapK` and `traverse`; v1.md §2). A member of a class `C[F]` is no capability when it is
-concrete, has a type constructor parameter `G` of its own, and gives
+**Decision** (both sides; owner rulings 2026-12-29: `compose`, of every class whose `compose` gives its own class;
+then `foldM`, `traverseVoid`, `foldMapK` and `traverse`; then concrete members that give their own class, as `reverse`
+and `intercalate` do; v1.md §2). A member of a class `C` is no capability when it is concrete and it, or one it
+overrides, gives
 
-- a value of `G`: `def foldM[G[_], A, B](fa: F[A], z: B)(f: (B, A) => G[B])(implicit G: Monad[G]): G[B]`; or
-- a `C` for the class's own `F` around `G`: `def compose[G[_]: Applicative]: Applicative[[A] =>> F[G[A]]]`.
+- a value of a type constructor parameter `G` of its own: `def foldM[G[_], A, B](fa: F[A], z: B)(f: (B, A) =>
+  G[B])(implicit G: Monad[G]): G[B]`; or
+- a `C` its body makes, by `new` or by a function read as a trait of one abstract member: `def reverse: Semigroup[A] =
+  new Semigroup[A] { … }`, `def intercalate(middle: A): Semigroup[A] = (a, b) => …`, `def compose[G[_]: Applicative]:
+  Applicative[[A] =>> F[G[A]]] = new ComposedApplicative[F, G] { … }`.
 
-By type, never by name (`Capabilities.derived`). `ClosedProgram.overriding` reads it as a member nothing overrides.
+By type and body, never by name (`Capabilities.derived`). `ClosedProgram.overriding` reads it as a member nothing
+overrides.
 
 **Derivation.** The body of such a member has the class's other members and what the caller gives, `G`'s instance
-included, so what it gives is a term over what the caller holds already. Where no supplied template overrides it,
-that needs no assumption. cats overrides `Applicative.compose` in `NonEmptyAlternative` and `Foldable.foldM` in the
-instance for `List`, so the closed world says only that some body runs. That an override agrees with the first
-body is assumed, as D47 assumes it of `Ordering.reverse`. It is an assumption about supplied code, not a law of
-the class. With it `lift(a: A)(using F: Ap[F]): F[A]`, `Ap` of `pure`, `ap` and `compose`, is `pure(a)`, 1, and
-`both(a: F[A], b: F[B]): F[(A, B)]` is ω, as without `compose`.
+included, so what it gives is a term over what the caller holds already. Where no supplied template overrides it, that
+needs no assumption. cats overrides `Applicative.compose` in `NonEmptyAlternative` and `Foldable.foldM` in the
+instance for `List`, so the closed world says only that some body runs. That an override agrees with the first body is
+assumed, as D47 assumes it of `Ordering.reverse`. It is an assumption about supplied code, not a law of the class.
+With it `lift(a: A)(using F: Ap[F]): F[A]`, `Ap` of `pure`, `ap` and `compose`, is `pure(a)`, 1, and `both(a: F[A], b:
+F[B]): F[(A, B)]` is ω, as without `compose`.
 
-**Boundary.** An abstract member has no body to agree with: `traverse` is one in `Traverse`, so a `Traverse` stays an
-estimate, and the ruling reaches it only where a class gives it a body (`NonEmptyTraverse`). One that gives an
-instance of another class (`composeFunctor`) or an `F[G[B]]` (`Distributive.cosequence`) stays a capability, and so does
-every other member something overrides (`updated_`, `size`). Reading those with a `G` as derived too moves no count of
-cats or eo.
+The body must make its instance. In `trait Node { def on: Boolean; def next: Node = this }` the default says only that
+a node may be its own next, and a class that overrides `next` with a field is a list of nodes: agreement would count 2
+where there is no bound. `CommutativeSemigroup.reverse` gives `this` too, but it overrides `Semigroup.reverse`, whose
+body makes one, and agrees with that.
 
-*Evidence.* `LawfulTraitsSpec` (`composed`, `ran`, `owned`, `chosen`). Corpus: 333 estimates of cats become counts and
-two constructors that were `?` become estimates; four estimates of eo and three of eo 2.1.1 become counts. No count
-changes. Among them 47 rows of cats and `CanModifyAP.modifyA` go from `~1` to 0: each asks for an instance or an
-`F[A]` that nothing in scope gives without the measured member (`modifyA[G[_]](f: A => G[B])(using Applicative[G]): S =>
-G[T]` has no `T`), and the estimate had accepted one unknown implementation. `foldM`, `foldMapK` and `traverseVoid`, left
-out of 818, 660 and 660 readings, are left out of none. Most rows over a `Foldable` stay estimates for other reasons:
-the instance for a `Monoid` it takes, and `traverse` and `updated_` in a `Traverse`.
+**Boundary.** A `next` whose default makes a node is read as derived, for the source does not tell the two apart. An
+abstract member has no body to agree with: `traverse` is one in `Traverse`, so a `Traverse` stays an estimate, and the
+ruling reaches it only where a class gives it a body (`NonEmptyTraverse`). One that gives an instance of another class
+(`composeFunctor`) or an `F[G[B]]` (`Distributive.cosequence`) stays a capability, and so does every other member
+something overrides (`updated_`, `size`). Reading those with a `G` as derived too moves no count of cats or eo.
+
+*Evidence.* `LawfulTraitsSpec` (`composed`, `ran`, `owned`, `remade`, `held`, `chosen`). Corpus, for a `G`: 333
+estimates of cats become counts and two constructors that were `?` become estimates; four estimates of eo and three of
+eo 2.1.1 become counts. No count changes. Among them 47 rows of cats and `CanModifyAP.modifyA` go from `~1` to 0: each
+asks for an instance or an `F[A]` that nothing in scope gives without the measured member (`modifyA[G[_]](f: A =>
+G[B])(using Applicative[G]): S => G[T]` has no `T`), and the estimate had accepted one unknown implementation.
+`foldM`, `foldMapK` and `traverseVoid`, left out of 818, 660 and 660 readings, are left out of none. Most rows over a
+`Foldable` stay estimates for other reasons: `traverse` and `updated_` in a `Traverse`.
+
+Corpus, for an instance made: 144 more estimates of cats become counts, 57 of its kernel, nine of eo and one of eo
+2.1.1, and no count changes. No `Semigroup` or `Monoid` is read as a recursive occurrence any more (1808 and 1296
+readings of cats). `MapMonoid.empty: Map[K, V]` goes from `~ε₀` to 1, the empty map, for nothing gives a `K`.
+`Eq[Comparison] & Monoid[Comparison]` is `(2^18·3^12884901898)·ωⁿ`: `eqv` and `neqv` are `2^9` each, `empty`,
+`combine` and `combineN` are `3`, `3^9` and `3^(3·2^32)`, and `combineAll` and `combineAllOption` read a sequence of
+any length.

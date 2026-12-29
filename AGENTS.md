@@ -46,11 +46,11 @@ Further idealizations stand beside it (v1.md §2):
   `NonEmptyLazyList` of `A` are `A × List[A]`; `NonEmptySet` and `NonEmptyMap` are the sets and maps less the
   empty one. These and `Eval` are the only names outside the standard library the model reads
   (`StdlibModel.Foreign`); no other invariant a constructor checks is read.
-- **An override agrees with the body it replaces, for a constructor of the caller's** (owner rulings
-  2026-12-29, register D60). A concrete member with a `G[_]` of its own adds nothing, overridden or not, when it
-  gives a value of `G` (`foldM`, `foldMapK`, `traverseVoid`) or an instance of its own class for the class's `F`
-  around `G` (`compose`). By type, never by name (`Capabilities.derived`). An abstract one (`traverse`), an instance of
-  another class and an `F[G[B]]` stay capabilities. Every other overridden member still varies.
+- **An override agrees with the body it replaces, where that body builds its result from the class's other
+  members** (owner rulings 2026-12-29, register D60). A concrete member adds nothing, overridden or not, when it gives
+  a value of a constructor `G[_]` of its own (`foldM`, `foldMapK`, `traverseVoid`) or a new instance of its own class
+  (`reverse: Semigroup[A] = new Semigroup[A] { … }`, `intercalate`, `compose`). By type and body, never by name (`Capabilities.derived`). An abstract one (`traverse`), an instance of another
+  class, an `F[G[B]]` and a `this` (`def next: Node = this`) stay capabilities. Every other overridden member still varies.
 - **Assumed laws are a list.** A member with the type of `map` (or `contramap`, `dimap`, `bimap`,
   `lift`, …), over an `F` that is a type parameter, maps by the identity to the same value, and an
   `imap` beside a `map` is that map, a `void` the map to the unit (owner rulings 2026-12-28, register
